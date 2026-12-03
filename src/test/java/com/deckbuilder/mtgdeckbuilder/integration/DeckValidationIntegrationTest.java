@@ -508,9 +508,9 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
             // When/Then
             mockMvc.perform(get("/decks"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(testDeck.getId().intValue()))
-                .andExpect(jsonPath("$[0].main_board[*].card_id", hasItem(lightningBolt.getId().intValue())))
-                .andExpect(jsonPath("$[0].main_board[*].quantity", hasItem(4)));
+                .andExpect(jsonPath("$.decks[0].id").value(testDeck.getId().intValue()))
+                .andExpect(jsonPath("$.decks[0].main_board[*].card_id", hasItem(lightningBolt.getId().intValue())))
+                .andExpect(jsonPath("$.decks[0].main_board[*].quantity", hasItem(4)));
         }
 
         @Test
@@ -519,20 +519,20 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
             // Given - testDeck belongs to testUser, uses standardFormat and is a draft
             mockMvc.perform(get("/decks").param("user_id", testUser.getId().toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(testDeck.getId().intValue()));
+                .andExpect(jsonPath("$.decks[0].id").value(testDeck.getId().intValue()));
 
             mockMvc.perform(get("/decks").param("format", standardFormat.getId().toString())
                     .param("status", "draft"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(testDeck.getId().intValue()));
+                .andExpect(jsonPath("$.decks[0].id").value(testDeck.getId().intValue()));
 
             mockMvc.perform(get("/decks").param("status", "published"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isEmpty());
+                .andExpect(jsonPath("$.decks").isEmpty());
 
             mockMvc.perform(get("/decks").param("format", commanderFormat.getId().toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isEmpty());
+                .andExpect(jsonPath("$.decks").isEmpty());
         }
 
         @Test

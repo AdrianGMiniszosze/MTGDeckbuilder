@@ -79,6 +79,8 @@ ni del historial de chat.
 | D-050 | 2026-11-19 | Rate limit de auth compartido por PostgreSQL | Aceptada |
 | D-051 | 2026-11-19 | Verificación de email y recuperación con tokens de acción | Aceptada |
 | D-052 | 2026-11-19 | Perfil prod estricto y Compose solo para desarrollo | Aceptada |
+| D-053 | 2026-11-20 | Ficha de carta en diálogo con URL y contrato ampliado | Aceptada |
+| D-054 | 2026-11-22 | Datos de comunidad y de otros mazos quedan fuera del producto | Aceptada (no se implementa) |
 
 ## 4. Entradas
 
@@ -1360,3 +1362,99 @@ ni del historial de chat.
   siendo gates externos. Ver `docs/PRODUCTION_READINESS.md`.
 - **Revisar si:** se selecciona plataforma de despliegue; entonces crear manifiestos,
   secretos, probes y políticas de red específicos para esa plataforma.
+
+### D-053 - Ficha de carta en diálogo con URL y contrato ampliado
+
+- **Fecha:** 2026-11-20
+- **Estado:** Aceptada
+- **Decisión:** La ficha de carta se abre como un diálogo grande sobre la pantalla actual,
+  no como página separada por defecto. En escritorio ocupa hasta 960 px con imagen a la
+  izquierda y contenido con scroll a la derecha; en móvil ocupa la pantalla completa. La
+  apertura actualiza la URL para que atrás/Esc cierren y el enlace sea compartible. Una
+  carga directa del enlace puede renderizar la misma ficha como página. El contenido
+  incluye imagen, reglas, legalidades, miniaturas de impresiones y rulings. “Añadir a mazo”
+  solo aparece si el usuario ya tiene al menos un mazo en borrador. El contenido fijo vive
+  en una única vista de ficha; Rulings solo aparece como pestaña cuando la carta tiene
+  rulings.
+- **Contexto:** El catálogo y el editor necesitan consultar una carta sin perder filtros,
+  scroll ni el mazo en construcción. La ficha es demasiado densa para un modal pequeño y
+  demasiado contextual para una página completa en cada clic.
+- **Por qué:** Un diálogo conserva el contexto y permite comparar cartas con abrir/cerrar.
+  El elemento nativo `<dialog>` aporta foco, fondo inerte, `Esc`, gesto de atrás y retorno
+  de foco sin reimplementarlos. La URL mantiene el botón atrás y los enlaces profundos.
+- **Alternativas descartadas:** página completa por defecto (pierde filtros y scroll);
+  drawer lateral de 480 px (no cabe imagen y texto con comodidad); ventana nueva del
+  navegador (rompe la PWA, el historial y duplica estado); modal pequeño (scroll anidado y
+  datos apretados).
+- **Consecuencias:** El frontend necesita una ruta de modal con historial. El backend debe
+  ampliar el contrato con set, legalidades, rulings e impresiones; el detalle está en
+  `docs/CARD_DETAIL_API_GAPS.md`. La maqueta usa datos e imágenes locales de Scryfall y no
+  es una fuente de producción.
+- **Revisar si:** se quieren páginas públicas indexables de carta o la ficha crece hacia
+  comparador, historial de precios o colección personal.
+
+### D-054 - Datos de comunidad y de otros mazos quedan fuera del producto
+
+- **Fecha:** 2026-11-22
+- **Estado:** Aceptada (no se implementa ni se muestra)
+- **Decisión:** No se añade nada de comunidad ni de otros mazos: ni agregados, ni “mazos
+  similares”, ni inclusión de cartas, ni staples, ni ingestión de EDHREC, MTGGoldfish,
+  MTGDecks, Archidekt o Moxfield. Tampoco entra como fase del plan. Es una posibilidad de
+  futuro, solo si la app tiene uso real y hay licencia para los datos. La investigación
+  queda guardada como nota interna, fuera del roadmap.
+- **Contexto:** La investigación de `docs/EXTERNAL_DECK_DATA_RESEARCH.md` revisó términos y
+  viabilidad. EDHREC, MTGGoldfish y MTGDecks limitan el acceso a uso personal no comercial
+  y prohíben la recolección automatizada; Moxfield no tiene API pública y solo plantea
+  acceso no comercial; Archidekt tiene API de lectura pero sus términos siguen prohibiendo
+  el uso comercial y los sitios competidores. Sin volumen propio, además, un porcentaje de
+  inclusión sería ruido estadístico.
+- **Por qué:** Es una función que depende de masa crítica y de licencias. Con pocos mazos es
+  peor enseñar un dato que no enseñarlo, e ingerir datos ajenos sin permiso añade riesgo
+  contractual y una dependencia frágil a cambio de un beneficio que todavía no existe.
+  Mostrar enlaces o estadísticas ahora solo crearía expectativas que el producto no puede
+  sostener.
+- **Alternativas descartadas:** scraping de EDHREC/Goldfish/MTGDecks (prohibido y frágil);
+  usar `json.edhrec.com` como API (sin API pública y con términos incompatibles); lanzar
+  estadísticas con muestras de pocos mazos (falsa precisión); reservar ya tablas, endpoints
+  o consentimiento para una función que quizá no se haga.
+- **Consecuencias:** El plan no cambia: no hay fase, endpoint, tabla ni UI. No se reserva
+  trabajo de consentimiento ni se guardan copias de mazos ajenos. Si algún día se retoma,
+  el orden sería agregados propios con consentimiento, fuentes abiertas (MTGJSON, 17Lands)
+  y enlaces; datos de terceros solo con licencia y nunca por scraping.
+- **Revisar si:** la app tiene uso sostenido y corpus propio suficiente para muestras de al
+  menos ~30 mazos por comandante/formato; aparece una licencia o partnership con Space Cow
+  Media, MTGGoldfish o MTGDecks; o se decide explícitamente abrir esa línea de producto.
+- **Detalle:** `docs/EXTERNAL_DECK_DATA_RESEARCH.md`, conservado solo como investigación.
+
+### D-055 - Contrato de la ficha de carta y envoltorios paginados
+
+- **Fecha:** 2026-12-03
+- **Estado:** Aceptada e implementada
+- **Decision:** Se cierra el contrato de la ficha con campos planos en `Card` (`oracle_id`,
+  `set_name`, `set_code`, `released_at`, `card_faces`) y tres lecturas publicas nuevas:
+  `GET /cards/{id}/legalities`, `GET /cards/{id}/rulings` y
+  `GET /cards/{id}/printings?pagesize=20&pagenumber=0`. `/cards` y
+  `/formats/{id}/cards` pasan a `CardSearchResponse`; `/decks` y
+  `/users/{id}/decks` pasan a `DeckListResponse`. `Set` expone `code` y `released_at` y
+  los sets se ordenan por `released_at DESC NULLS LAST, name ASC`. El filtro `colors` de
+  `/cards/search` compara el conjunto exacto de identidad, sin depender del orden ni de
+  subcadenas. `CardDeck` incorpora el resumen de la carta (nombre, coste, tipo, rareza,
+  imagen, codigo de set, numero de coleccionista, limite de copias y `oracle_id`).
+- **Contexto:** La maqueta de la ficha y el editor ya usan estos datos, pero los construian
+  con `cards-data.js`. Sin ellos el frontend real necesitaria N+1 o un catalogo estatico.
+- **Por que:** `oracle_id` es la identidad estable de reprint; el nombre no sirve para
+  agrupar impresiones. Un unico envoltorio de pagina evita que cada pantalla invente su
+  propia barra de resultados. El resumen en `CardDeck` permite pintar el editor sin una
+  peticion por carta. La comparacion por conjunto corrige el falso positivo de `W` contra
+  `WU`.
+- **Alternativas descartadas:** objeto anidado `set` (rompe el contrato plano ya usado por
+  la ficha); escribir legalidades/rulings desde HTTP (los llena el importador, D-039);
+  paginar rulings (volumen bajo); mantener arrays simples en `/cards` y `/decks` (obliga a
+  duplicar paginacion en el cliente); comparar colores por `LIKE` (falsos positivos).
+- **Consecuencias:** No hay migracion nueva: `cards.oracle_id`, `card_faces`,
+  `card_rulings`, `card_legality`, `sets.code` y `sets.released_at` ya existen. Los
+  endpoints nuevos son publicos, devuelven `[]` o pagina vacia sin datos y `404
+  CARD_NOT_FOUND` para una carta inexistente. Las caras y los sets se cargan en lote para
+  evitar N+1. El detalle queda en `docs/CARD_DETAIL_API_GAPS.md`.
+- **Revisar si:** se anaden precios a la ficha, se necesita orden de legalidades distinto
+  del alfabetico por formato, o el volumen de rulings obliga a paginar.

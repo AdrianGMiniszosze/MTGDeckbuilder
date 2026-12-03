@@ -1,12 +1,14 @@
 package com.deckbuilder.mtgdeckbuilder.contract;
 
 import com.deckbuilder.apigenerator.openapi.api.model.CardDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.CardSearchResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.FormatDTO;
 import com.deckbuilder.mtgdeckbuilder.application.FormatService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CardMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.FormatMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.FormatNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.model.Card;
+import com.deckbuilder.mtgdeckbuilder.model.CardSearchResult;
 import com.deckbuilder.mtgdeckbuilder.model.Format;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -177,29 +179,32 @@ class FormatControllerTest {
 		// Given
 		final Card card = Card.builder().id(1L).name("Lightning Bolt").build();
 		final CardDTO cardDTO = mock(CardDTO.class);
-		when(this.formatService.findCardsByFormatId(1L, 10, 0)).thenReturn(List.of(card));
+		when(this.formatService.searchCardsByFormatId(1L, 20, 0))
+				.thenReturn(CardSearchResult.of(List.of(card), 1));
 		when(this.cardMapper.toDto(card)).thenReturn(cardDTO);
 
 		// When
-		final ResponseEntity<List<CardDTO>> response = this.formatController.listCardsForFormat(1, null, null);
+		final ResponseEntity<CardSearchResponseDTO> response = this.formatController.listCardsForFormat(1, null, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		assertThat(response.getBody()).containsExactly(cardDTO);
+		assertThat(response.getBody().getCards()).containsExactly(cardDTO);
+		assertThat(response.getBody().getTotal_count()).isEqualTo(1);
 	}
 
 	@Test
 	@DisplayName("Should forward the requested page size and number")
 	void shouldListCardsForFormatWithPaging() {
 		// Given
-		when(this.formatService.findCardsByFormatId(1L, 25, 2)).thenReturn(List.of());
+		when(this.formatService.searchCardsByFormatId(1L, 25, 2))
+				.thenReturn(CardSearchResult.of(List.of(), 0));
 
 		// When
-		final ResponseEntity<List<CardDTO>> response = this.formatController.listCardsForFormat(1, 25, 2);
+		final ResponseEntity<CardSearchResponseDTO> response = this.formatController.listCardsForFormat(1, 25, 2);
 
 		// Then
-		assertThat(response.getBody()).isEmpty();
-		verify(this.formatService).findCardsByFormatId(1L, 25, 2);
+		assertThat(response.getBody().getCards()).isEmpty();
+		verify(this.formatService).searchCardsByFormatId(1L, 25, 2);
 	}
 
 	@Test

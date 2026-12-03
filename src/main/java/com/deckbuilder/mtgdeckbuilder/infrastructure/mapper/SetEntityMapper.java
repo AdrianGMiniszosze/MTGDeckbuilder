@@ -11,11 +11,9 @@ import java.util.List;
 public interface SetEntityMapper {
 
 	@Mapping(source = "type", target = "setType")
-	@Mapping(target = "releasedAt", ignore = true)
 	SetEntity toEntity(Set model);
 
 	@Mapping(source = "setType", target = "type")
-	@Mapping(target = "releaseDate", ignore = true)
 	@Mapping(target = "baseSetSize", ignore = true)
 	@Mapping(target = "totalSetSize", ignore = true)
 	@Mapping(target = "isDigital", ignore = true)

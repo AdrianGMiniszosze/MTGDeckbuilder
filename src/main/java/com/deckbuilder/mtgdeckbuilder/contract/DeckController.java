@@ -3,8 +3,10 @@ package com.deckbuilder.mtgdeckbuilder.contract;
 import com.deckbuilder.apigenerator.openapi.api.DecksApi;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.CompleteDeckDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckListResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckValidationDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCardRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.PageInfoDTO;
 import com.deckbuilder.mtgdeckbuilder.application.DeckService;
 import com.deckbuilder.mtgdeckbuilder.application.implement.DeckAccessPolicy;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckMapper;
@@ -14,11 +16,13 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompos
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
+import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -34,14 +38,34 @@ public class DeckController implements DecksApi {
 	private final DeckAccessPolicy deckAccessPolicy;
 
 	@Override
-	public ResponseEntity<List<CompleteDeckDTO>> listDecks(Integer pagesize, Integer pagenumber, Integer userId,
-			Integer format, String status) {
-		final var decks = this.deckService.getAll(pagesize != null ? pagesize : 20,
-				pagenumber != null ? pagenumber : 0,
+	public ResponseEntity<DeckListResponseDTO> listDecks(
+			@RequestParam(name = "pagesize", required = false) Integer pagesize,
+			@RequestParam(name = "pagenumber", required = false) Integer pagenumber,
+			@RequestParam(name = "user_id", required = false) Integer userId,
+			@RequestParam(name = "format", required = false) Integer format,
+			@RequestParam(name = "status", required = false) String status) {
+		final int size = pagesize != null ? pagesize : 20;
+		final int pageNumber = pagenumber != null ? pagenumber : 0;
+		final DeckListResult result = this.deckService.getAllPage(size, pageNumber,
 				userId != null ? userId.longValue() : null,
 				format != null ? format.longValue() : null,
 				parseStatus(status), this.currentActorProvider.currentActorOrNull());
-		return ResponseEntity.ok(this.deckMapper.toCompleteDecksDTO(decks));
+		return ResponseEntity.ok(DeckListResponseDTO.builder()
+			.decks(this.deckMapper.toCompleteDecksDTO(result.getDecks()))
+			.total_count(result.getTotalCount())
+			.page_info(pageInfo(pageNumber, size, result.getTotalCount()))
+			.build());
+	}
+
+	private static PageInfoDTO pageInfo(int pageNumber, int pageSize, int totalCount) {
+		final int totalPages = pageSize <= 0 ? 0 : (int) Math.ceil((double) totalCount / pageSize);
+		return PageInfoDTO.builder()
+			.current_page(pageNumber)
+			.page_size(pageSize)
+			.total_pages(totalPages)
+			.has_next_page((pageNumber + 1) * pageSize < totalCount)
+			.has_previous_page(pageNumber > 0)
+			.build();
 	}
 
 	private static DeckStatus parseStatus(String status) {

@@ -1,6 +1,7 @@
 package com.deckbuilder.mtgdeckbuilder.application;
 
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
+import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
 import com.deckbuilder.mtgdeckbuilder.model.User;
 
 import java.util.List;
@@ -20,4 +21,5 @@ public interface UserService {
 	User resetPassword(Long id, String rawPassword);
 	void deleteById(Long id);
 	List<Deck> getUserDecks(Long userId, int pageSize, int pageNumber);
+	DeckListResult getUserDecksPage(Long userId, int pageSize, int pageNumber);
 }

@@ -1,21 +1,17 @@
 package com.deckbuilder.mtgdeckbuilder.application.implement;
 
+import com.deckbuilder.mtgdeckbuilder.application.CardService;
 import com.deckbuilder.mtgdeckbuilder.application.FormatService;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardLegalityRepository;
-import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.FormatRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.FormatNotFoundException;
-import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.CardEntityMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.FormatEntityMapper;
-import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
 import com.deckbuilder.mtgdeckbuilder.model.Card;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
+import com.deckbuilder.mtgdeckbuilder.model.CardSearchResult;
 import com.deckbuilder.mtgdeckbuilder.model.Format;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,8 +24,7 @@ import java.util.Optional;
 public class FormatServiceImpl implements FormatService {
 	private final FormatRepository formatRepository;
 	private final FormatEntityMapper formatEntityMapper;
-	private final CardRepository cardRepository;
-	private final CardEntityMapper cardEntityMapper;
+	private final CardService cardService;
 	private final CardLegalityRepository cardLegalityRepository;
 
 	@Override
@@ -77,18 +72,16 @@ public class FormatServiceImpl implements FormatService {
 
 	@Override
 	public List<Card> findCardsByFormatId(Long formatId, int pageSize, int pageNumber) {
-		final Optional<FormatEntity> format = this.formatRepository.findById(formatId);
-		if (format.isEmpty()) {
+		return searchCardsByFormatId(formatId, pageSize, pageNumber).getCards();
+	}
+
+	@Override
+	public CardSearchResult searchCardsByFormatId(Long formatId, int pageSize, int pageNumber) {
+		if (!this.formatRepository.existsById(formatId)) {
 			throw new FormatNotFoundException(formatId);
 		}
-
-		final Pageable pageable = PageRequest.of(pageNumber, pageSize);
-		final CardSearchCriteria criteria = CardSearchCriteria.builder()
-			.formatId(formatId)
-			.build();
-		final Page<CardEntity> cardEntities = this.cardRepository.searchCardsWithDetailedCriteria(criteria, pageable);
-
-		return this.cardEntityMapper.toModelList(cardEntities.getContent());
+		return this.cardService.searchCardsWithCriteria(CardSearchCriteria.builder().formatId(formatId).build(),
+				pageSize, pageNumber);
 	}
 
 	@Override

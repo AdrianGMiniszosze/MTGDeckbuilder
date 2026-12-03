@@ -1,7 +1,10 @@
 package com.deckbuilder.mtgdeckbuilder.contract.mapper;
 
 import com.deckbuilder.apigenerator.openapi.api.model.CardDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.CardFaceDTO;
 import com.deckbuilder.mtgdeckbuilder.model.Card;
+import com.deckbuilder.mtgdeckbuilder.model.CardFace;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.Named;
@@ -9,6 +12,7 @@ import org.mapstruct.NullValuePropertyMappingStrategy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.List;
 import java.util.Locale;
 
 @Mapper(componentModel = "spring", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
@@ -21,6 +25,9 @@ public interface CardMapper {
 	@Mapping(source = "cardSupertype", target = "card_supertype")
 	@Mapping(source = "cardText", target = "card_text")
 	@Mapping(source = "cardSetId", target = "card_set")
+	@Mapping(source = "cardSetName", target = "set_name")
+	@Mapping(source = "cardSetCode", target = "set_code")
+	@Mapping(source = "releasedAt", target = "released_at")
 	@Mapping(source = "imageUrl", target = "image_url")
 	@Mapping(source = "manaCost", target = "mana_cost")
 	@Mapping(source = "flavorText", target = "flavor_text")
@@ -36,6 +43,8 @@ public interface CardMapper {
 	@Mapping(source = "collectorNumber", target = "collector_number")
 	@Mapping(source = "promo", target = "promo")
 	@Mapping(source = "variation", target = "variation")
+	@Mapping(source = "oracleId", target = "oracle_id")
+	@Mapping(source = "faces", target = "card_faces")
 	@Mapping(target = "card_subtype", ignore = true)
 	CardDTO toDto(Card card);
 
@@ -69,6 +78,10 @@ public interface CardMapper {
 	@Mapping(target = "colorIdentityColors", ignore = true)
 	@Mapping(target = "scryfallId", ignore = true)
 	@Mapping(target = "oracleId", ignore = true)
+	@Mapping(target = "cardSetName", ignore = true)
+	@Mapping(target = "cardSetCode", ignore = true)
+	@Mapping(target = "releasedAt", ignore = true)
+	@Mapping(target = "faces", ignore = true)
 	@Mapping(target = "importedAt", ignore = true)
 	@Mapping(target = "updatedAt", ignore = true)
 	@Mapping(target = "usd", ignore = true)
@@ -79,8 +92,25 @@ public interface CardMapper {
 	@Mapping(target = "eurEtched", ignore = true)
 	@Mapping(target = "tix", ignore = true)
 	@Mapping(target = "priceObservedAt", ignore = true)
-	@Mapping(target = "faces", ignore = true)
 	Card toEntity(CardDTO cardDTO);
+
+	@Mapping(source = "faceIndex", target = "face_index")
+	@Mapping(source = "manaCost", target = "mana_cost")
+	@Mapping(source = "typeLine", target = "type_line")
+	@Mapping(source = "oracleText", target = "oracle_text")
+	@Mapping(source = "imageUris", target = "image_url", qualifiedByName = "imageUrisNormal")
+	CardFaceDTO toDto(CardFace face);
+
+	List<CardFaceDTO> toCardFaceDtos(List<CardFace> faces);
+
+	@Named("imageUrisNormal")
+	default String imageUrisNormal(JsonNode imageUris) {
+		if (imageUris == null) {
+			return null;
+		}
+		final JsonNode normal = imageUris.get("normal");
+		return normal != null && !normal.isNull() ? normal.asText() : null;
+	}
 
 	// List mapping methods
 	java.util.List<CardDTO> toDtoList(java.util.List<Card> cards);

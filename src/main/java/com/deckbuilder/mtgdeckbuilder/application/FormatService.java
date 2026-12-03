@@ -1,6 +1,7 @@
 package com.deckbuilder.mtgdeckbuilder.application;
 
 import com.deckbuilder.mtgdeckbuilder.model.Card;
+import com.deckbuilder.mtgdeckbuilder.model.CardSearchResult;
 import com.deckbuilder.mtgdeckbuilder.model.Format;
 
 import java.util.List;
@@ -77,6 +78,11 @@ public interface FormatService {
 	 * @return list of cards legal in the format
 	 */
 	List<Card> findCardsByFormatId(Long formatId, int pageSize, int pageNumber);
+
+	/**
+	 * Retrieves legal cards for a format with the total count for pagination.
+	 */
+	CardSearchResult searchCardsByFormatId(Long formatId, int pageSize, int pageNumber);
 
 	/**
 	 * Checks if a card is legal in a specific format.

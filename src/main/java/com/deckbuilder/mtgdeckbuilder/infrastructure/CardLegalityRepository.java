@@ -25,6 +25,18 @@ public interface CardLegalityRepository extends JpaRepository<CardLegalityEntity
     List<CardLegalityEntity> findByFormatIdAndCardIdIn(Long formatId, Collection<Long> cardIds);
 
     /**
+     * Every legality row of a card, joined with its format so the ficha can
+     * order and render it without an N+1 lookup.
+     */
+    @Query("""
+            SELECT cl FROM CardLegalityEntity cl
+            JOIN FETCH cl.format f
+            WHERE cl.cardId = :cardId
+            ORDER BY f.name ASC, f.id ASC
+            """)
+    List<CardLegalityEntity> findAllByCardIdOrdered(@Param("cardId") Long cardId);
+
+    /**
      * Check if a card is banned in a specific format
      */
     @Query("SELECT CASE WHEN COUNT(cl) > 0 THEN true ELSE false END " +

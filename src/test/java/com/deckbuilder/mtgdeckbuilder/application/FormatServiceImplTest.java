@@ -2,15 +2,14 @@ package com.deckbuilder.mtgdeckbuilder.application;
 
 import com.deckbuilder.mtgdeckbuilder.application.implement.FormatServiceImpl;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardLegalityRepository;
-import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.FormatRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.FormatNotFoundException;
-import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.CardEntityMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.FormatEntityMapper;
-import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardLegalityEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
 import com.deckbuilder.mtgdeckbuilder.model.Card;
+import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
+import com.deckbuilder.mtgdeckbuilder.model.CardSearchResult;
 import com.deckbuilder.mtgdeckbuilder.model.Format;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -19,9 +18,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -31,6 +27,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -44,10 +41,7 @@ class FormatServiceImplTest {
 	private FormatEntityMapper formatEntityMapper;
 
 	@Mock
-	private CardRepository cardRepository;
-
-	@Mock
-	private CardEntityMapper cardEntityMapper;
+	private CardService cardService;
 
 	@Mock
 	private CardLegalityRepository cardLegalityRepository;
@@ -391,25 +385,13 @@ class FormatServiceImplTest {
 		final int pageSize = 10;
 		final int pageNumber = 0;
 
-		final CardEntity cardEntity1 = new CardEntity();
-		cardEntity1.setId(1L);
-		cardEntity1.setName("Card One");
-
-		final CardEntity cardEntity2 = new CardEntity();
-		cardEntity2.setId(2L);
-		cardEntity2.setName("Card Two");
-
-		final List<CardEntity> cardEntities = Arrays.asList(cardEntity1, cardEntity2);
-		final Page<CardEntity> cardPage = new PageImpl<>(cardEntities, PageRequest.of(pageNumber, pageSize),
-				cardEntities.size());
-
 		final Card card1 = Card.builder().id(1L).name("Card One").build();
 		final Card card2 = Card.builder().id(2L).name("Card Two").build();
 		final List<Card> expectedCards = Arrays.asList(card1, card2);
 
-		when(this.formatRepository.findById(formatId)).thenReturn(Optional.of(this.testFormatEntity));
-		when(this.cardRepository.searchCardsWithDetailedCriteria(any(), any(PageRequest.class))).thenReturn(cardPage);
-		when(this.cardEntityMapper.toModelList(cardEntities)).thenReturn(expectedCards);
+		when(this.formatRepository.existsById(formatId)).thenReturn(true);
+		when(this.cardService.searchCardsWithCriteria(any(CardSearchCriteria.class), eq(pageSize), eq(pageNumber)))
+				.thenReturn(CardSearchResult.of(expectedCards, 2));
 
 		// When
 		final List<Card> result = this.formatService.findCardsByFormatId(formatId, pageSize, pageNumber);
@@ -419,9 +401,8 @@ class FormatServiceImplTest {
 		assertThat(result).hasSize(2);
 		assertThat(result.get(0).getId()).isEqualTo(1L);
 		assertThat(result.get(1).getId()).isEqualTo(2L);
-		verify(this.formatRepository).findById(formatId);
-		verify(this.cardRepository).searchCardsWithDetailedCriteria(any(), any(PageRequest.class));
-		verify(this.cardEntityMapper).toModelList(cardEntities);
+		verify(this.formatRepository).existsById(formatId);
+		verify(this.cardService).searchCardsWithCriteria(any(CardSearchCriteria.class), eq(pageSize), eq(pageNumber));
 	}
 
 	@Test
@@ -429,11 +410,10 @@ class FormatServiceImplTest {
 	void shouldReturnEmptyList_WhenNoCardsAreLegal() {
 		// Given
 		final Long formatId = 1L;
-		final Page<CardEntity> emptyPage = new PageImpl<>(Collections.emptyList(), PageRequest.of(0, 10), 0);
 
-		when(this.formatRepository.findById(formatId)).thenReturn(Optional.of(this.testFormatEntity));
-		when(this.cardRepository.searchCardsWithDetailedCriteria(any(), any(PageRequest.class))).thenReturn(emptyPage);
-		when(this.cardEntityMapper.toModelList(Collections.emptyList())).thenReturn(Collections.emptyList());
+		when(this.formatRepository.existsById(formatId)).thenReturn(true);
+		when(this.cardService.searchCardsWithCriteria(any(CardSearchCriteria.class), eq(10), eq(0)))
+				.thenReturn(CardSearchResult.of(Collections.emptyList(), 0));
 
 		// When
 		final List<Card> result = this.formatService.findCardsByFormatId(formatId, 10, 0);
@@ -441,21 +421,21 @@ class FormatServiceImplTest {
 		// Then
 		assertThat(result).isNotNull();
 		assertThat(result).isEmpty();
-		verify(this.formatRepository).findById(formatId);
-		verify(this.cardRepository).searchCardsWithDetailedCriteria(any(), any(PageRequest.class));
+		verify(this.formatRepository).existsById(formatId);
+		verify(this.cardService).searchCardsWithCriteria(any(CardSearchCriteria.class), eq(10), eq(0));
 	}
 
 	@Test
 	@DisplayName("Should throw exception when finding cards for non-existent format")
 	void shouldThrowException_WhenFindingCardsForNonExistentFormat() {
 		// Given
-		when(this.formatRepository.findById(999L)).thenReturn(Optional.empty());
+		when(this.formatRepository.existsById(999L)).thenReturn(false);
 
 		// When/Then
 		assertThatThrownBy(() -> this.formatService.findCardsByFormatId(999L, 10, 0))
 				.isInstanceOf(FormatNotFoundException.class).hasMessageContaining("Format not found with id: 999");
 
-		verify(this.formatRepository).findById(999L);
-		verifyNoInteractions(this.cardRepository, this.cardEntityMapper);
+		verify(this.formatRepository).existsById(999L);
+		verifyNoInteractions(this.cardService);
 	}
 }

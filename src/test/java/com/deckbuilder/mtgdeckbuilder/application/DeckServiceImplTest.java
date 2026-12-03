@@ -5,17 +5,21 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.CardInDeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckCommanderRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.SetRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotLegalException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.DeckEntityMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardInDeckEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckCommanderEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.SetEntity;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckIssue;
+import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckIssueCode;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
@@ -38,6 +42,8 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -59,6 +65,9 @@ class DeckServiceImplTest {
 
 	@Mock
 	private CardRepository cardRepository;
+
+	@Mock
+	private SetRepository setRepository;
 
 	@Mock
 	private DeckValidationService deckValidationService;
@@ -1201,5 +1210,78 @@ class DeckServiceImplTest {
 		// Then
 		assertThat(result).isEmpty();
 		verify(this.deckRepository).searchVisible(4L, null, "draft", 4L, false, Pageable.ofSize(10));
+	}
+
+	@Test
+	@DisplayName("Should return paged decks with the card summary")
+	void shouldReturnPagedDecksWithCardSummary() {
+		// Given
+		final UUID oracleId = UUID.randomUUID();
+		final CardEntity card = new CardEntity();
+		card.setId(100L);
+		card.setName("Lightning Bolt");
+		card.setManaCost("{R}");
+		card.setCmc(1);
+		card.setTypeLine("Instant");
+		card.setCardType("Instant");
+		card.setRarity("common");
+		card.setImageUrl("https://example.com/bolt.jpg");
+		card.setCardSetId(7L);
+		card.setCollectorNumber("001");
+		card.setCopiesLimit(4);
+		card.setOracleId(oracleId);
+
+		final SetEntity set = new SetEntity();
+		set.setId(7L);
+		set.setName("Dominaria United");
+		set.setCode("DMU");
+
+		final Page<DeckEntity> page = new PageImpl<>(List.of(this.testDeckEntity),
+				org.springframework.data.domain.PageRequest.of(0, 10), 25);
+		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
+				any(Pageable.class))).thenReturn(page);
+		when(this.cardInDeckRepository.findByDeckIdIn(anyCollection())).thenReturn(List.of(this.testCardInDeck));
+		when(this.cardRepository.findAllById(Set.of(100L))).thenReturn(List.of(card));
+		when(this.setRepository.findAllById(Set.of(7L))).thenReturn(List.of(set));
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+		when(this.deckCommanderRepository.findByDeckIdIn(anyCollection())).thenReturn(List.of());
+
+		// When
+		final DeckListResult result = this.deckService.getAllPage(10, 0, null, null, null, ADMIN);
+
+		// Then
+		assertThat(result.getTotalCount()).isEqualTo(25);
+		final Deck.CardInDeck cardInDeck = result.getDecks().getFirst().getCards().getFirst();
+		assertThat(cardInDeck.getCardName()).isEqualTo("Lightning Bolt");
+		assertThat(cardInDeck.getManaCost()).isEqualTo("{R}");
+		assertThat(cardInDeck.getCmc()).isEqualTo(1);
+		assertThat(cardInDeck.getTypeLine()).isEqualTo("Instant");
+		assertThat(cardInDeck.getCardType()).isEqualTo("Instant");
+		assertThat(cardInDeck.getRarity()).isEqualTo("common");
+		assertThat(cardInDeck.getImageUrl()).isEqualTo("https://example.com/bolt.jpg");
+		assertThat(cardInDeck.getCardSetCode()).isEqualTo("DMU");
+		assertThat(cardInDeck.getCollectorNumber()).isEqualTo("001");
+		assertThat(cardInDeck.getCopiesLimit()).isEqualTo(4);
+		assertThat(cardInDeck.getOracleId()).isEqualTo(oracleId);
+	}
+
+	@Test
+	@DisplayName("Should return the total count for the user deck page")
+	void shouldReturnUserDeckPage() {
+		// Given
+		final Page<DeckEntity> page = new PageImpl<>(List.of(this.testDeckEntity),
+				org.springframework.data.domain.PageRequest.of(0, 1), 3);
+		when(this.deckRepository.findByUserId(1L, Pageable.ofSize(1))).thenReturn(page);
+		when(this.cardInDeckRepository.findByDeckIdIn(anyCollection())).thenReturn(List.of());
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+		when(this.deckCommanderRepository.findByDeckIdIn(anyCollection())).thenReturn(List.of());
+
+		// When
+		final DeckListResult result = this.deckService.findByUserIdPage(1L, 1, 0);
+
+		// Then
+		assertThat(result.getTotalCount()).isEqualTo(3);
+		assertThat(result.getDecks()).hasSize(1);
+		verify(this.deckRepository).findByUserId(1L, Pageable.ofSize(1));
 	}
 }

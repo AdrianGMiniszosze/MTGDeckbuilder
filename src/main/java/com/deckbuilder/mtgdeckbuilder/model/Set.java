@@ -5,6 +5,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
+
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -14,7 +16,7 @@ public class Set {
 	private String name;
 	private String code;
 	private String type;
-	private String releaseDate;
+	private LocalDate releasedAt;
 	private Integer baseSetSize;
 	private Integer totalSetSize;
 	private Boolean isDigital;

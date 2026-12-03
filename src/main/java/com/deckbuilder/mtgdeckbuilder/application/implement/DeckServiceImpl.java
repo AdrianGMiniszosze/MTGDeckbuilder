@@ -6,32 +6,39 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.CardInDeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckCommanderRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.SetRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotLegalException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.DeckEntityMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardInDeckEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckCommanderEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.SetEntity;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
+import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -42,19 +49,26 @@ public class DeckServiceImpl implements DeckService {
 	private final DeckEntityMapper deckEntityMapper;
 	private final CardInDeckRepository cardInDeckRepository;
 	private final CardRepository cardRepository;
+	private final SetRepository setRepository;
 	private final DeckValidationService deckValidationService;
 	private final DeckCommanderRepository deckCommanderRepository;
 
 	@Override
 	public List<Deck> getAll(int pageSize, int pageNumber, Long userId, Long formatId, DeckStatus status,
 			Actor viewer) {
+		return getAllPage(pageSize, pageNumber, userId, formatId, status, viewer).getDecks();
+	}
+
+	@Override
+	public DeckListResult getAllPage(int pageSize, int pageNumber, Long userId, Long formatId, DeckStatus status,
+			Actor viewer) {
 		final Pageable pageable = PageRequest.of(pageNumber, pageSize);
 		final String statusValue = status != null ? status.getValue() : null;
 		final Long viewerId = viewer != null ? viewer.userId() : null;
 		final boolean admin = viewer != null && viewer.admin();
-		return this.withCards(
-				this.deckRepository.searchVisible(userId, formatId, statusValue, viewerId, admin, pageable)
-						.getContent());
+		final Page<DeckEntity> page = this.deckRepository.searchVisible(userId, formatId, statusValue, viewerId, admin,
+				pageable);
+		return DeckListResult.of(this.withCards(page.getContent()), (int) page.getTotalElements());
 	}
 
 	@Override
@@ -64,8 +78,14 @@ public class DeckServiceImpl implements DeckService {
 
 	@Override
 	public List<Deck> findByUserId(Long userId, int pageSize, int pageNumber) {
+		return findByUserIdPage(userId, pageSize, pageNumber).getDecks();
+	}
+
+	@Override
+	public DeckListResult findByUserIdPage(Long userId, int pageSize, int pageNumber) {
 		final Pageable pageable = PageRequest.of(pageNumber, pageSize);
-		return this.withCards(this.deckRepository.findByUserId(userId, pageable).getContent());
+		final Page<DeckEntity> page = this.deckRepository.findByUserId(userId, pageable);
+		return DeckListResult.of(this.withCards(page.getContent()), (int) page.getTotalElements());
 	}
 
 	@Override
@@ -322,8 +342,11 @@ public class DeckServiceImpl implements DeckService {
 	 * Builds the returned deck from the persisted row and its current card rows.
 	 */
 	private Deck buildDeckWithCards(DeckEntity entity) {
-		final List<Deck.CardInDeck> cards = this.cardInDeckRepository.findByDeckId(entity.getId()).stream()
-			.map(this::toCardInDeck)
+		final List<CardInDeckEntity> rows = this.cardInDeckRepository.findByDeckId(entity.getId());
+		final Map<Long, CardEntity> cardsById = loadCards(rows);
+		final Map<Long, SetEntity> setsById = loadSets(cardsById.values());
+		final List<Deck.CardInDeck> cards = rows.stream()
+			.map(row -> toCardInDeck(row, cardsById.get(row.getCardId()), setsById))
 			.toList();
 		final List<Long> commanderCardIds = this.deckCommanderRepository.findByDeckId(entity.getId())
 			.stream()
@@ -347,10 +370,13 @@ public class DeckServiceImpl implements DeckService {
 		}
 
 		final List<Long> deckIds = entities.stream().map(DeckEntity::getId).toList();
-		final Map<Long, List<Deck.CardInDeck>> cardsByDeck = this.cardInDeckRepository.findByDeckIdIn(deckIds)
-			.stream()
+		final List<CardInDeckEntity> rows = this.cardInDeckRepository.findByDeckIdIn(deckIds);
+		final Map<Long, CardEntity> cardsById = loadCards(rows);
+		final Map<Long, SetEntity> setsById = loadSets(cardsById.values());
+		final Map<Long, List<Deck.CardInDeck>> cardsByDeck = rows.stream()
 			.collect(Collectors.groupingBy(CardInDeckEntity::getDeckId,
-					Collectors.mapping(this::toCardInDeck, Collectors.toList())));
+					Collectors.mapping(row -> toCardInDeck(row, cardsById.get(row.getCardId()), setsById),
+							Collectors.toList())));
 		final Map<Long, List<Long>> commandersByDeck = this.deckCommanderRepository.findByDeckIdIn(deckIds)
 			.stream()
 			.collect(Collectors.groupingBy(DeckCommanderEntity::getDeckId,
@@ -365,9 +391,49 @@ public class DeckServiceImpl implements DeckService {
 			.toList();
 	}
 
-	private Deck.CardInDeck toCardInDeck(CardInDeckEntity card) {
-		return new Deck.CardInDeck(card.getId(), card.getCardId(), card.getDeckId(), card.getQuantity(),
-				card.getSection());
+	private Map<Long, CardEntity> loadCards(List<CardInDeckEntity> rows) {
+		final Set<Long> cardIds = rows.stream().map(CardInDeckEntity::getCardId).collect(Collectors.toSet());
+		if (cardIds.isEmpty()) {
+			return Map.of();
+		}
+		return this.cardRepository.findAllById(cardIds).stream()
+			.collect(Collectors.toMap(CardEntity::getId, card -> card, (first, duplicate) -> first));
+	}
+
+	private Map<Long, SetEntity> loadSets(Collection<CardEntity> cards) {
+		final Set<Long> setIds = cards.stream()
+			.map(CardEntity::getCardSetId)
+			.filter(Objects::nonNull)
+			.collect(Collectors.toSet());
+		if (setIds.isEmpty()) {
+			return Map.of();
+		}
+		return this.setRepository.findAllById(setIds).stream()
+			.collect(Collectors.toMap(SetEntity::getId, set -> set, (first, duplicate) -> first));
+	}
+
+	private Deck.CardInDeck toCardInDeck(CardInDeckEntity row, CardEntity card, Map<Long, SetEntity> setsById) {
+		final SetEntity set = card != null && card.getCardSetId() != null ? setsById.get(card.getCardSetId()) : null;
+		return Deck.CardInDeck.builder()
+			.id(row.getId())
+			.cardId(row.getCardId())
+			.deckId(row.getDeckId())
+			.quantity(row.getQuantity())
+			.section(row.getSection())
+			.cardName(card != null ? card.getName() : null)
+			.manaCost(card != null ? card.getManaCost() : null)
+			.cmc(card != null ? card.getCmc() : null)
+			.typeLine(card != null ? card.getTypeLine() : null)
+			.cardType(card != null ? card.getCardType() : null)
+			.rarity(card != null ? card.getRarity() : null)
+			.power(card != null ? card.getPower() : null)
+			.toughness(card != null ? card.getToughness() : null)
+			.imageUrl(card != null ? card.getImageUrl() : null)
+			.cardSetCode(set != null ? set.getCode() : null)
+			.collectorNumber(card != null ? card.getCollectorNumber() : null)
+			.copiesLimit(card != null ? card.getCopiesLimit() : null)
+			.oracleId(card != null ? card.getOracleId() : null)
+			.build();
 	}
 
 	/**

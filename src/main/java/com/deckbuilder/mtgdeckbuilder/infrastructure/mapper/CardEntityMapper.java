@@ -36,6 +36,9 @@ public interface CardEntityMapper {
 	CardEntity toEntity(Card model);
 
 	@Mapping(target = "faces", ignore = true)
+	@Mapping(target = "cardSetName", ignore = true)
+	@Mapping(target = "cardSetCode", ignore = true)
+	@Mapping(target = "releasedAt", ignore = true)
 	@Named("crudModel")
 	Card toModel(CardEntity entity);
 

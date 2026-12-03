@@ -17,6 +17,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Custom implementation of CardRepository using EntityManager for dynamic queries
@@ -138,10 +139,30 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                 criteria.getRarity().toLowerCase()));
         }
 
-        // Color identity filter (maps to color_identity column)
+        // Color identity filter: exact set equality, independent of order.
+        // A substring match would make "W" match "WU"; requiring the same
+        // length plus every requested color avoids that without trusting the
+        // stored order (SQL wildcards are not used for equality).
         if (criteria.getColors() != null && !criteria.getColors().trim().isEmpty()) {
-            predicates.add(cb.like(cardRoot.get("colorIdentity"),
-                "%" + criteria.getColors() + "%"));
+            final String normalized = criteria.getColors().trim()
+                .toUpperCase(Locale.ROOT)
+                .chars()
+                .filter(ch -> "WUBRG".indexOf(ch) >= 0)
+                .distinct()
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
+                .toString();
+            if (normalized.isEmpty()) {
+                predicates.add(cb.or(
+                    cb.isNull(cardRoot.get("colorIdentity")),
+                    cb.equal(cb.length(cardRoot.get("colorIdentity")), 0)));
+            } else {
+                predicates.add(cb.equal(
+                    cb.length(cardRoot.get("colorIdentity")), normalized.length()));
+                normalized.chars()
+                    .mapToObj(ch -> String.valueOf((char) ch))
+                    .forEach(color -> predicates.add(cb.like(cardRoot.get("colorIdentity"),
+                        "%" + color + "%")));
+            }
         }
 
         // CMC range filters

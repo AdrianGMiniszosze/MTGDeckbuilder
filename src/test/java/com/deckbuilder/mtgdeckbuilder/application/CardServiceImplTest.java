@@ -1,11 +1,25 @@
 package com.deckbuilder.mtgdeckbuilder.application;
 
 import com.deckbuilder.mtgdeckbuilder.application.implement.CardServiceImpl;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.CardFaceRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.CardLegalityRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRulingRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.SetRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.CardEntityMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardFaceEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardLegalityEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardRulingEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.SetEntity;
 import com.deckbuilder.mtgdeckbuilder.model.Card;
+import com.deckbuilder.mtgdeckbuilder.model.CardFace;
+import com.deckbuilder.mtgdeckbuilder.model.CardLegality;
+import com.deckbuilder.mtgdeckbuilder.model.CardPrinting;
+import com.deckbuilder.mtgdeckbuilder.model.CardPrintingsResult;
+import com.deckbuilder.mtgdeckbuilder.model.CardRuling;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchResult;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,11 +35,13 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageRequest;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.math.BigDecimal;
-import java.time.OffsetDateTime;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,6 +56,18 @@ class CardServiceImplTest {
 
 	@Mock
 	private CardRepository cardRepository;
+
+	@Mock
+	private CardFaceRepository cardFaceRepository;
+
+	@Mock
+	private CardLegalityRepository cardLegalityRepository;
+
+	@Mock
+	private CardRulingRepository cardRulingRepository;
+
+	@Mock
+	private SetRepository setRepository;
 
 	@Mock
 	private CardEntityMapper cardEntityMapper;
@@ -400,7 +428,7 @@ class CardServiceImplTest {
 			.build();
 
 		when(this.cardRepository.findById(2L)).thenReturn(Optional.of(faceCardEntity));
-		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(parentCardEntity));
+		when(this.cardRepository.findAllById(Set.of(1L))).thenReturn(List.of(parentCardEntity));
 		when(this.cardEntityMapper.toModel(parentCardEntity)).thenReturn(parentCard);
 
 		// When
@@ -411,7 +439,7 @@ class CardServiceImplTest {
 		assertThat(result.get().getId()).isEqualTo(1L);
 		assertThat(result.get().getName()).isEqualTo("Beanstalk Giant // Fertile Footsteps");
 		verify(this.cardRepository, times(1)).findById(2L);
-		verify(this.cardRepository, times(1)).findById(1L);
+		verify(this.cardRepository, times(1)).findAllById(Set.of(1L));
 		verify(this.cardEntityMapper, times(1)).toModel(parentCardEntity);
 	}
 
@@ -430,7 +458,7 @@ class CardServiceImplTest {
 			.build();
 
 		when(this.cardRepository.findById(2L)).thenReturn(Optional.of(faceCardEntity));
-		when(this.cardRepository.findById(999L)).thenReturn(Optional.empty());
+		when(this.cardRepository.findAllById(Set.of(999L))).thenReturn(List.of());
 		when(this.cardEntityMapper.toModel(faceCardEntity)).thenReturn(faceCard);
 
 		// When
@@ -441,7 +469,7 @@ class CardServiceImplTest {
 		assertThat(result.get().getId()).isEqualTo(2L);
 		assertThat(result.get().getName()).isEqualTo("Beanstalk Giant");
 		verify(this.cardRepository, times(1)).findById(2L);
-		verify(this.cardRepository, times(1)).findById(999L);
+		verify(this.cardRepository, times(1)).findAllById(Set.of(999L));
 		verify(this.cardEntityMapper, times(1)).toModel(faceCardEntity);
 	}
 
@@ -591,7 +619,7 @@ class CardServiceImplTest {
 		when(this.paginationConfig.validatePageSize(10)).thenReturn(10);
 		when(this.paginationConfig.validatePageNumber(0)).thenReturn(0);
 		when(this.cardRepository.searchCardsWithDetailedCriteria(any(), any(Pageable.class))).thenReturn(entityPage);
-		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(parentCard));
+		when(this.cardRepository.findAllById(Set.of(1L))).thenReturn(List.of(parentCard));
 		when(this.cardEntityMapper.toModel(parentCard)).thenReturn(parentCardModel);
 
 		// When
@@ -744,7 +772,7 @@ class CardServiceImplTest {
 			.build();
 
 		when(this.cardRepository.findRandomCards(2, null, null, null)).thenReturn(Arrays.asList(faceCard1, faceCard2));
-		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(parentCard));
+		when(this.cardRepository.findAllById(Set.of(1L))).thenReturn(List.of(parentCard));
 		when(this.cardEntityMapper.toModel(parentCard)).thenReturn(parentCardModel);
 
 		// When
@@ -792,5 +820,301 @@ class CardServiceImplTest {
 		assertThat(result.getCards().get(0).getName()).isEqualTo("Lightning Bolt");
 
 		verify(this.cardRepository, times(1)).searchCardsWithDetailedCriteria(eq(criteria), any(Pageable.class));
+	}
+
+	// ========================================
+	// Card detail endpoints
+	// ========================================
+
+	@Test
+	@DisplayName("Should map card legalities ordered with the format name")
+	void shouldGetCardLegalities() {
+		// Given
+		final FormatEntity modern = new FormatEntity();
+		modern.setId(2L);
+		modern.setName("Modern");
+
+		final CardLegalityEntity legal = new CardLegalityEntity();
+		legal.setCardId(1L);
+		legal.setFormatId(2L);
+		legal.setLegalityStatus("legal");
+		legal.setFormat(modern);
+
+		final CardLegalityEntity banned = new CardLegalityEntity();
+		banned.setCardId(1L);
+		banned.setFormatId(3L);
+		banned.setLegalityStatus("banned");
+
+		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(this.testCardEntity));
+		when(this.cardLegalityRepository.findAllByCardIdOrdered(1L)).thenReturn(List.of(legal, banned));
+
+		// When
+		final List<CardLegality> result = this.cardService.getCardLegalities(1L);
+
+		// Then
+		assertThat(result).hasSize(2);
+		assertThat(result.get(0).getFormatId()).isEqualTo(2L);
+		assertThat(result.get(0).getFormatName()).isEqualTo("Modern");
+		assertThat(result.get(0).getStatus()).isEqualTo("legal");
+		assertThat(result.get(1).getFormatName()).isNull();
+		assertThat(result.get(1).getStatus()).isEqualTo("banned");
+	}
+
+	@Test
+	@DisplayName("Should map rulings shared by the card oracle identity")
+	void shouldGetCardRulings() {
+		// Given
+		final UUID oracleId = UUID.randomUUID();
+		this.testCardEntity.setOracleId(oracleId);
+		final CardRulingEntity ruling = new CardRulingEntity(oracleId, LocalDate.of(2024, 1, 2),
+				"Lightning Bolt can target any target.", "wotc");
+
+		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(this.testCardEntity));
+		when(this.cardRulingRepository.findByOracleIdOrderByPublishedAtDescSourceAscCommentAsc(oracleId))
+				.thenReturn(List.of(ruling));
+
+		// When
+		final List<CardRuling> result = this.cardService.getCardRulings(1L);
+
+		// Then
+		assertThat(result).hasSize(1);
+		assertThat(result.get(0).getOracleId()).isEqualTo(oracleId);
+		assertThat(result.get(0).getPublishedAt()).isEqualTo(LocalDate.of(2024, 1, 2));
+		assertThat(result.get(0).getSource()).isEqualTo("wotc");
+	}
+
+	@Test
+	@DisplayName("Should return no rulings when the card has no oracle identity")
+	void shouldReturnNoRulingsWithoutOracleId() {
+		// Given
+		this.testCardEntity.setOracleId(null);
+		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(this.testCardEntity));
+
+		// When
+		final List<CardRuling> result = this.cardService.getCardRulings(1L);
+
+		// Then
+		assertThat(result).isEmpty();
+		verifyNoInteractions(this.cardRulingRepository);
+	}
+
+	@Test
+	@DisplayName("Should return printings newest first, paginated and flagged")
+	void shouldGetCardPrintingsOrdered() {
+		// Given
+		final UUID oracleId = UUID.randomUUID();
+		this.testCardEntity.setOracleId(oracleId);
+		this.testCardEntity.setCardSetId(10L);
+		this.testCardEntity.setCollectorNumber("001");
+		this.testCardEntity.setRarity("rare");
+		this.testCardEntity.setImageUrl("img-1");
+
+		final CardEntity reprint = new CardEntity();
+		reprint.setId(2L);
+		reprint.setOracleId(oracleId);
+		reprint.setCardSetId(11L);
+		reprint.setCollectorNumber(null);
+		reprint.setRarity("mythic");
+		reprint.setImageUrl("img-2");
+
+		final CardEntity printingWithoutSet = new CardEntity();
+		printingWithoutSet.setId(3L);
+		printingWithoutSet.setOracleId(oracleId);
+		printingWithoutSet.setCollectorNumber("003");
+		printingWithoutSet.setRarity("common");
+		printingWithoutSet.setImageUrl("img-3");
+
+		final SetEntity oldSet = new SetEntity();
+		oldSet.setId(10L);
+		oldSet.setName("Old Set");
+		oldSet.setCode("OLD");
+		oldSet.setReleasedAt(LocalDate.of(2020, 1, 1));
+
+		final SetEntity newSet = new SetEntity();
+		newSet.setId(11L);
+		newSet.setName("New Set");
+		newSet.setCode("NEW");
+		newSet.setReleasedAt(LocalDate.of(2023, 5, 5));
+
+		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(this.testCardEntity));
+		when(this.cardRepository.findPrintingsByOracleId(oracleId, 1L))
+				.thenReturn(List.of(this.testCardEntity, reprint, printingWithoutSet));
+		when(this.setRepository.findAllById(Set.of(10L, 11L))).thenReturn(List.of(oldSet, newSet));
+		when(this.paginationConfig.validatePageSize(10)).thenReturn(10);
+		when(this.paginationConfig.validatePageNumber(0)).thenReturn(0);
+
+		// When
+		final CardPrintingsResult result = this.cardService.getCardPrintings(1L, 10, 0);
+
+		// Then
+		assertThat(result.getTotalCount()).isEqualTo(3);
+		assertThat(result.getItems()).hasSize(3);
+		final CardPrinting newest = result.getItems().get(0);
+		assertThat(newest.getId()).isEqualTo(2L);
+		assertThat(newest.getCollectorNumber()).isNull();
+		assertThat(newest.getSetName()).isEqualTo("New Set");
+		assertThat(newest.getSetCode()).isEqualTo("NEW");
+		assertThat(newest.isCurrent()).isFalse();
+		assertThat(result.getItems().get(1).isCurrent()).isTrue();
+		assertThat(result.getItems().get(2).getId()).isEqualTo(3L);
+		assertThat(result.getItems().get(2).getReleasedAt()).isNull();
+	}
+
+	@Test
+	@DisplayName("Should return the current printing when the card has no oracle identity or set")
+	void shouldGetCardPrintingsWithoutOracleId() {
+		// Given
+		this.testCardEntity.setOracleId(null);
+		this.testCardEntity.setCardSetId(null);
+
+		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(this.testCardEntity));
+		when(this.paginationConfig.validatePageSize(20)).thenReturn(20);
+		when(this.paginationConfig.validatePageNumber(0)).thenReturn(0);
+
+		// When
+		final CardPrintingsResult result = this.cardService.getCardPrintings(1L, 20, 0);
+
+		// Then
+		assertThat(result.getTotalCount()).isEqualTo(1);
+		assertThat(result.getItems().get(0).isCurrent()).isTrue();
+		assertThat(result.getItems().get(0).getReleasedAt()).isNull();
+		assertThat(result.getItems().get(0).getSetName()).isNull();
+		assertThat(result.getItems().get(0).getSetCode()).isNull();
+		verify(this.cardRepository, never()).findPrintingsByOracleId(any(), any());
+		verifyNoInteractions(this.setRepository);
+	}
+
+	@Test
+	@DisplayName("Should clamp out-of-range printing pages to an empty result")
+	void shouldClampPrintingPages() {
+		// Given
+		final UUID oracleId = UUID.randomUUID();
+		this.testCardEntity.setOracleId(oracleId);
+		this.testCardEntity.setCardSetId(10L);
+
+		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(this.testCardEntity));
+		when(this.cardRepository.findPrintingsByOracleId(oracleId, 1L)).thenReturn(List.of(this.testCardEntity));
+		when(this.setRepository.findAllById(Set.of(10L))).thenReturn(List.of());
+		when(this.paginationConfig.validatePageSize(1)).thenReturn(1);
+		when(this.paginationConfig.validatePageNumber(5)).thenReturn(5);
+
+		// When
+		final CardPrintingsResult result = this.cardService.getCardPrintings(1L, 1, 5);
+
+		// Then
+		assertThat(result.getTotalCount()).isEqualTo(1);
+		assertThat(result.getItems()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("Should enrich cards with faces and set metadata")
+	void shouldEnrichCardWithFacesAndSet() {
+		// Given
+		this.testCardEntity.setCardSetId(10L);
+		final Card cardModel = Card.builder().id(1L).name("Lightning Bolt").build();
+
+		final CardFaceEntity faceEntity = new CardFaceEntity();
+		faceEntity.setCardId(1L);
+		faceEntity.setFaceIndex((short) 0);
+		faceEntity.setName("Front");
+		faceEntity.setManaCost("{R}");
+		final CardFace faceModel = CardFace.builder().faceIndex((short) 0).name("Front").manaCost("{R}").build();
+
+		final SetEntity set = new SetEntity();
+		set.setId(10L);
+		set.setName("Dominaria United");
+		set.setCode("DMU");
+		set.setReleasedAt(LocalDate.of(2022, 9, 9));
+
+		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(this.testCardEntity));
+		when(this.cardFaceRepository.findByCardIdInOrderByCardIdAscFaceIndexAsc(List.of(1L)))
+				.thenReturn(List.of(faceEntity));
+		when(this.setRepository.findAllById(Set.of(10L))).thenReturn(List.of(set));
+		when(this.cardEntityMapper.toModel(this.testCardEntity)).thenReturn(cardModel);
+		when(this.cardEntityMapper.toModel(faceEntity)).thenReturn(faceModel);
+
+		// When
+		final Optional<Card> result = this.cardService.getCardById(1L);
+
+		// Then
+		assertThat(result).isPresent();
+		assertThat(result.get().getFaces()).containsExactly(faceModel);
+		assertThat(result.get().getCardSetName()).isEqualTo("Dominaria United");
+		assertThat(result.get().getCardSetCode()).isEqualTo("DMU");
+		assertThat(result.get().getReleasedAt()).isEqualTo(LocalDate.of(2022, 9, 9));
+	}
+
+	@Test
+	@DisplayName("Should not overwrite import fields supplied by an update")
+	void shouldKeepIncomingImportFieldsOnUpdate() {
+		// Given
+		final Card incoming = Card.builder().name("Updated").build();
+		final CardEntity existing = new CardEntity();
+		existing.setId(1L);
+		existing.setScryfallId(UUID.randomUUID());
+		existing.setOracleId(UUID.randomUUID());
+		existing.setUsd(BigDecimal.ONE);
+		existing.setUsdFoil(BigDecimal.ONE);
+		existing.setUsdEtched(BigDecimal.ONE);
+		existing.setEur(BigDecimal.ONE);
+		existing.setEurFoil(BigDecimal.ONE);
+		existing.setEurEtched(BigDecimal.ONE);
+		existing.setTix(BigDecimal.ONE);
+		existing.setPriceObservedAt(OffsetDateTime.now());
+
+		final CardEntity incomingEntity = new CardEntity();
+		incomingEntity.setId(1L);
+		incomingEntity.setName("Updated");
+		incomingEntity.setScryfallId(UUID.randomUUID());
+		incomingEntity.setOracleId(UUID.randomUUID());
+		incomingEntity.setUsd(BigDecimal.TEN);
+		incomingEntity.setUsdFoil(BigDecimal.TEN);
+		incomingEntity.setUsdEtched(BigDecimal.TEN);
+		incomingEntity.setEur(BigDecimal.TEN);
+		incomingEntity.setEurFoil(BigDecimal.TEN);
+		incomingEntity.setEurEtched(BigDecimal.TEN);
+		incomingEntity.setTix(BigDecimal.TEN);
+		incomingEntity.setPriceObservedAt(OffsetDateTime.now());
+
+		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(existing));
+		when(this.cardEntityMapper.toEntity(incoming)).thenReturn(incomingEntity);
+		when(this.cardRepository.saveAndFlush(incomingEntity)).thenReturn(incomingEntity);
+		when(this.cardEntityMapper.toModel(incomingEntity))
+				.thenReturn(Card.builder().id(1L).name("Updated").build());
+
+		// When
+		final Optional<Card> result = this.cardService.updateCard(1L, incoming);
+
+		// Then
+		assertThat(result).isPresent();
+		assertThat(incomingEntity.getUsd()).isEqualTo(BigDecimal.TEN);
+		verify(this.cardRepository).saveAndFlush(incomingEntity);
+	}
+
+	@Test
+	@DisplayName("Should skip the parent lookup when the page already contains it")
+	void shouldSkipParentLookupWhenParentIsInThePage() {
+		// Given
+		final CardEntity face = new CardEntity();
+		face.setId(2L);
+		face.setName("Beanstalk Giant");
+		face.setParentCardId(1L);
+		final CardEntity parent = new CardEntity();
+		parent.setId(1L);
+		parent.setName("Beanstalk Giant // Fertile Footsteps");
+		final Card parentModel = Card.builder().id(1L).name("Beanstalk Giant // Fertile Footsteps").build();
+
+		when(this.paginationConfig.validatePageSize(10)).thenReturn(10);
+		when(this.paginationConfig.validatePageNumber(0)).thenReturn(0);
+		when(this.cardRepository.searchCardsWithDetailedCriteria(any(), any(Pageable.class)))
+				.thenReturn(new PageImpl<>(List.of(face, parent)));
+		when(this.cardEntityMapper.toModel(parent)).thenReturn(parentModel);
+
+		// When
+		final List<Card> result = this.cardService.searchCardsByName("Bean", 10, 0);
+
+		// Then
+		assertThat(result).containsExactly(parentModel);
+		verify(this.cardRepository, never()).findAllById(any());
 	}
 }

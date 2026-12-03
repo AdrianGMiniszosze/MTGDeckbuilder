@@ -1,11 +1,18 @@
 package com.deckbuilder.mtgdeckbuilder.contract;
 
 import com.deckbuilder.apigenerator.openapi.api.model.CardDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.CardFaceDTO;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CardMapper;
 import com.deckbuilder.mtgdeckbuilder.model.Card;
+import com.deckbuilder.mtgdeckbuilder.model.CardFace;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
+
+import java.time.LocalDate;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -67,6 +74,53 @@ class CardMapperTest {
 	@DisplayName("Should map a null rarity back to null")
 	void shouldMapNullRarityBackToNull() {
 		assertThat(this.mapper.rarityToString(null)).isNull();
+	}
+
+	@Test
+	@DisplayName("Should map the set metadata and card faces")
+	void shouldMapSetMetadataAndFaces() throws Exception {
+		final JsonNode imageUris = new ObjectMapper().readTree("{\"normal\":\"https://example.com/front.png\"}");
+		final CardFace face = CardFace.builder()
+			.faceIndex((short) 0)
+			.name("Front")
+			.manaCost("{R}")
+			.typeLine("Instant")
+			.oracleText("Deals 3 damage.")
+			.power("1")
+			.toughness("1")
+			.imageUris(imageUris)
+			.build();
+		final Card card = card("rare").toBuilder()
+			.cardSetId(10L)
+			.cardSetName("Dominaria United")
+			.cardSetCode("DMU")
+			.releasedAt(LocalDate.of(2022, 9, 9))
+			.faces(List.of(face))
+			.build();
+
+		final CardDTO dto = this.mapper.toDto(card);
+
+		assertThat(dto.getSet_name()).isEqualTo("Dominaria United");
+		assertThat(dto.getSet_code()).isEqualTo("DMU");
+		assertThat(dto.getReleased_at()).isEqualTo(LocalDate.of(2022, 9, 9));
+		assertThat(dto.getCard_faces()).hasSize(1);
+		assertThat(dto.getCard_faces().getFirst().getName()).isEqualTo("Front");
+		assertThat(dto.getCard_faces().getFirst().getImage_url()).isEqualTo("https://example.com/front.png");
+	}
+
+	@Test
+	@DisplayName("Should leave the face image empty when the JSON has no normal image")
+	void shouldLeaveFaceImageEmpty() throws Exception {
+		final CardFace withoutImage = CardFace.builder().faceIndex((short) 0).name("Front").manaCost("").build();
+		final CardFace missingNormal = CardFace.builder().faceIndex((short) 1).name("Back").manaCost("")
+			.imageUris(new ObjectMapper().readTree("{}")).build();
+		final CardFace nullNormal = CardFace.builder().faceIndex((short) 2).name("Back").manaCost("")
+			.imageUris(new ObjectMapper().readTree("{\"normal\":null}")).build();
+
+		final List<CardFaceDTO> dtos = this.mapper.toCardFaceDtos(List.of(withoutImage, missingNormal, nullNormal));
+
+		assertThat(dtos).hasSize(3);
+		assertThat(dtos).extracting(CardFaceDTO::getImage_url).containsOnlyNulls();
 	}
 
 	private static Card card(String rarity) {

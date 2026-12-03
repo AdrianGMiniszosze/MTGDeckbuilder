@@ -68,7 +68,7 @@ class SetServiceImplTest {
 
 		final Pageable pageable = PageRequest.of(0, 10);
 		final Page<SetEntity> entityPage = new PageImpl<>(Arrays.asList(this.testSetEntity, set2));
-		when(this.setRepository.findAll(pageable)).thenReturn(entityPage);
+		when(this.setRepository.findAllOrdered(pageable)).thenReturn(entityPage);
 		when(this.setEntityMapper.toModelList(anyList())).thenReturn(Arrays.asList(this.testSet, setModel2));
 
 		// When
@@ -78,7 +78,7 @@ class SetServiceImplTest {
 		assertThat(result).hasSize(2);
 		assertThat(result.get(0).getName()).isEqualTo("Core Set 2021");
 		assertThat(result.get(1).getName()).isEqualTo("Zendikar Rising");
-		verify(this.setRepository).findAll(any(Pageable.class));
+		verify(this.setRepository).findAllOrdered(any(Pageable.class));
 	}
 
 	@Test

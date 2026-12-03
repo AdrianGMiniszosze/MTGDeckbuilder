@@ -10,6 +10,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UserNotFoundExcep
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.UserEntityMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
+import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
 import com.deckbuilder.mtgdeckbuilder.model.AccountActionPurpose;
 import com.deckbuilder.mtgdeckbuilder.model.User;
 import lombok.RequiredArgsConstructor;
@@ -176,5 +177,10 @@ public class UserServiceImpl implements UserService {
 	@Override
 	public List<Deck> getUserDecks(Long userId, int pageSize, int pageNumber) {
 		return this.deckService.findByUserId(userId, pageSize, pageNumber);
+	}
+
+	@Override
+	public DeckListResult getUserDecksPage(Long userId, int pageSize, int pageNumber) {
+		return this.deckService.findByUserIdPage(userId, pageSize, pageNumber);
 	}
 }

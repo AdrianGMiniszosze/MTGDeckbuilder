@@ -447,9 +447,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Card'
+                $ref: '#/components/schemas/CardSearchResponse'
   /cards/{id}:
     get:
       summary: Get a card by ID
@@ -473,6 +471,109 @@ paths:
                 $ref: '#/components/schemas/Card'
         '404':
           description: Card not found
+
+  /cards/{id}/legalities:
+    get:
+      summary: List legalities for a card
+      operationId: getCardLegalities
+      tags:
+        - Cards
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Card legalities ordered by format name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CardLegality'
+        '404':
+          description: Card not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /cards/{id}/rulings:
+    get:
+      summary: List rulings for a card
+      operationId: getCardRulings
+      tags:
+        - Cards
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Rulings shared across printings of the card
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CardRuling'
+        '404':
+          description: Card not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /cards/{id}/printings:
+    get:
+      summary: List printings sharing the card's oracle identity
+      operationId: getCardPrintings
+      tags:
+        - Cards
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: pagesize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: pagenumber
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Paginated printings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardPrintingsResponse'
+        '404':
+          description: Card not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /users:
     get:
@@ -618,9 +719,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/CompleteDeck'
+                $ref: '#/components/schemas/DeckListResponse'
 
   /formats:
     get:
@@ -784,9 +883,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/CompleteDeck'
+                $ref: '#/components/schemas/DeckListResponse'
     post:
       summary: Create a new deck
       operationId: createDeck
@@ -1299,9 +1396,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Card'
+                $ref: '#/components/schemas/CardSearchResponse'
 
   /cards/search:
     get:
@@ -1567,6 +1662,16 @@ components:
           minLength: 1
           maxLength: 100
           example: "Dominaria United"
+        code:
+          type: string
+          nullable: true
+          maxLength: 10
+          example: "DMU"
+        released_at:
+          type: string
+          format: date
+          nullable: true
+          example: "2022-09-09"
 
     Card:
       type: object
@@ -1583,6 +1688,10 @@ components:
         id:
           type: integer
           readOnly: true
+        oracle_id:
+          type: string
+          format: uuid
+          nullable: true
         card_name:
           type: string
           minLength: 1
@@ -1685,6 +1794,18 @@ components:
         card_set:
           type: integer
           minimum: 1
+        set_name:
+          type: string
+          nullable: true
+          maxLength: 200
+        set_code:
+          type: string
+          nullable: true
+          maxLength: 10
+        released_at:
+          type: string
+          format: date
+          nullable: true
         collector_number:
           type: string
           maxLength: 20
@@ -1698,6 +1819,42 @@ components:
           type: boolean
           default: false
           description: "Indicates if this is an alternate art or variant version"
+        card_faces:
+          type: array
+          default: []
+          items:
+            $ref: '#/components/schemas/CardFace'
+
+    CardFace:
+      type: object
+      required:
+        - face_index
+        - name
+        - mana_cost
+      properties:
+        face_index:
+          type: integer
+          minimum: 0
+        name:
+          type: string
+        mana_cost:
+          type: string
+        type_line:
+          type: string
+          nullable: true
+        oracle_text:
+          type: string
+          nullable: true
+        power:
+          type: string
+          nullable: true
+        toughness:
+          type: string
+          nullable: true
+        image_url:
+          type: string
+          format: uri
+          nullable: true
 
     User:
       type: object
@@ -2014,6 +2171,154 @@ components:
           enum: [main, sideboard, maybeboard]
           default: main
           example: "main"
+        card_name:
+          type: string
+          readOnly: true
+        mana_cost:
+          type: string
+          nullable: true
+          readOnly: true
+        cmc:
+          type: integer
+          readOnly: true
+        type_line:
+          type: string
+          readOnly: true
+        card_type:
+          type: string
+          readOnly: true
+        rarity:
+          type: string
+          enum: [common, uncommon, rare, mythic, special, bonus]
+          readOnly: true
+        power:
+          type: string
+          nullable: true
+          readOnly: true
+        toughness:
+          type: string
+          nullable: true
+          readOnly: true
+        image_url:
+          type: string
+          readOnly: true
+        set_code:
+          type: string
+          nullable: true
+          readOnly: true
+        collector_number:
+          type: string
+          nullable: true
+          readOnly: true
+        copies_limit:
+          type: integer
+          nullable: true
+          readOnly: true
+        oracle_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+
+    CardLegality:
+      type: object
+      required:
+        - format_id
+        - format_name
+        - status
+      properties:
+        format_id:
+          type: integer
+          minimum: 1
+        format_name:
+          type: string
+        status:
+          type: string
+          enum: [legal, not_legal, restricted, banned]
+
+    CardRuling:
+      type: object
+      required:
+        - published_at
+        - source
+        - comment
+      properties:
+        published_at:
+          type: string
+          format: date
+        source:
+          type: string
+        comment:
+          type: string
+
+    CardPrinting:
+      type: object
+      required:
+        - id
+        - collector_number
+        - rarity
+        - image_url
+        - is_current
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        set_id:
+          type: integer
+          nullable: true
+        set_name:
+          type: string
+          nullable: true
+        set_code:
+          type: string
+          nullable: true
+        collector_number:
+          type: string
+        released_at:
+          type: string
+          format: date
+          nullable: true
+        rarity:
+          type: string
+          enum: [common, uncommon, rare, mythic, special, bonus]
+        image_url:
+          type: string
+        is_current:
+          type: boolean
+
+    CardPrintingsResponse:
+      type: object
+      required:
+        - items
+        - total_count
+        - page_info
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CardPrinting'
+        total_count:
+          type: integer
+          minimum: 0
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
+
+    DeckListResponse:
+      type: object
+      required:
+        - decks
+        - total_count
+        - page_info
+      properties:
+        decks:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompleteDeck'
+        total_count:
+          type: integer
+          minimum: 0
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
 
     DeckIssue:
       type: object

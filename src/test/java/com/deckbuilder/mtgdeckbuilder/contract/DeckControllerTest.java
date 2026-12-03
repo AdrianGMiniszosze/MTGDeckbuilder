@@ -2,6 +2,7 @@ package com.deckbuilder.mtgdeckbuilder.contract;
 
 import com.deckbuilder.apigenerator.openapi.api.model.DeckDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.CompleteDeckDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckListResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCardRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckValidationDTO;
 import com.deckbuilder.mtgdeckbuilder.application.DeckService;
@@ -13,6 +14,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompos
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
+import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
 import com.deckbuilder.mtgdeckbuilder.model.ValidationStatus;
@@ -88,68 +90,71 @@ class DeckControllerTest {
 		final CompleteDeckDTO deckDTO2 = CompleteDeckDTO.builder().id(2).deck_name("Deck 2").user_id(1).format(1)
 				.build();
 
-		when(this.deckService.getAll(20, 0, null, null, null, ACTOR)).thenReturn(Arrays.asList(this.testDeck, deck2));
+		when(this.deckService.getAllPage(20, 0, null, null, null, ACTOR))
+				.thenReturn(DeckListResult.of(Arrays.asList(this.testDeck, deck2), 2));
 		when(this.deckMapper.toCompleteDecksDTO(anyList())).thenReturn(Arrays.asList(this.testCompleteDeckDTO, deckDTO2));
 
 		// When
-		final ResponseEntity<List<CompleteDeckDTO>> response = this.deckController.listDecks(null, null, null, null,
+		final ResponseEntity<DeckListResponseDTO> response = this.deckController.listDecks(null, null, null, null,
 				null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		assertThat(response.getBody()).hasSize(2);
-		assertThat(response.getBody().getFirst().getDeck_name()).isEqualTo("Test Deck");
-		verify(this.deckService).getAll(20, 0, null, null, null, ACTOR);
+		assertThat(response.getBody().getDecks()).hasSize(2);
+		assertThat(response.getBody().getDecks().getFirst().getDeck_name()).isEqualTo("Test Deck");
+		assertThat(response.getBody().getTotal_count()).isEqualTo(2);
+		verify(this.deckService).getAllPage(20, 0, null, null, null, ACTOR);
 	}
 
 	@Test
 	@DisplayName("Should list decks with custom pagination")
 	void shouldListDecks_WithCustomPagination() {
 		// Given
-		when(this.deckService.getAll(20, 1, null, null, null, ACTOR)).thenReturn(Collections.singletonList(this.testDeck));
+		when(this.deckService.getAllPage(20, 1, null, null, null, ACTOR))
+				.thenReturn(DeckListResult.of(Collections.singletonList(this.testDeck), 1));
 		when(this.deckMapper.toCompleteDecksDTO(anyList())).thenReturn(Collections.singletonList(this.testCompleteDeckDTO));
 
 		// When
-		final ResponseEntity<List<CompleteDeckDTO>> response = this.deckController.listDecks(20, 1, null, null, null);
+		final ResponseEntity<DeckListResponseDTO> response = this.deckController.listDecks(20, 1, null, null, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		assertThat(response.getBody()).hasSize(1);
-		verify(this.deckService).getAll(20, 1, null, null, null, ACTOR);
+		assertThat(response.getBody().getDecks()).hasSize(1);
+		verify(this.deckService).getAllPage(20, 1, null, null, null, ACTOR);
 	}
 
 	@Test
 	@DisplayName("Should filter decks by owner, format and status")
 	void shouldFilterDecks() {
 		// Given
-		when(this.deckService.getAll(20, 0, 5L, 2L, DeckStatus.PUBLISHED, ACTOR))
-			.thenReturn(Collections.singletonList(this.testDeck));
+		when(this.deckService.getAllPage(20, 0, 5L, 2L, DeckStatus.PUBLISHED, ACTOR))
+			.thenReturn(DeckListResult.of(Collections.singletonList(this.testDeck), 1));
 		when(this.deckMapper.toCompleteDecksDTO(anyList())).thenReturn(Collections.singletonList(this.testCompleteDeckDTO));
 
 		// When
-		final ResponseEntity<List<CompleteDeckDTO>> response = this.deckController.listDecks(null, null, 5, 2,
+		final ResponseEntity<DeckListResponseDTO> response = this.deckController.listDecks(null, null, 5, 2,
 				"published");
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		verify(this.deckService).getAll(20, 0, 5L, 2L, DeckStatus.PUBLISHED, ACTOR);
+		verify(this.deckService).getAllPage(20, 0, 5L, 2L, DeckStatus.PUBLISHED, ACTOR);
 	}
 
 	@Test
 	@DisplayName("Should accept the draft status filter case-insensitively")
 	void shouldAcceptDraftStatusFilter() {
 		// Given
-		when(this.deckService.getAll(20, 0, null, null, DeckStatus.DRAFT, ACTOR))
-			.thenReturn(Collections.singletonList(this.testDeck));
+		when(this.deckService.getAllPage(20, 0, null, null, DeckStatus.DRAFT, ACTOR))
+			.thenReturn(DeckListResult.of(Collections.singletonList(this.testDeck), 1));
 		when(this.deckMapper.toCompleteDecksDTO(anyList())).thenReturn(Collections.singletonList(this.testCompleteDeckDTO));
 
 		// When
-		final ResponseEntity<List<CompleteDeckDTO>> response = this.deckController.listDecks(null, null, null, null,
+		final ResponseEntity<DeckListResponseDTO> response = this.deckController.listDecks(null, null, null, null,
 				"DRAFT");
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		verify(this.deckService).getAll(20, 0, null, null, DeckStatus.DRAFT, ACTOR);
+		verify(this.deckService).getAllPage(20, 0, null, null, DeckStatus.DRAFT, ACTOR);
 	}
 
 	@Test

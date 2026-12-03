@@ -24,7 +24,7 @@ public class SetServiceImpl implements SetService {
 	@Override
 	public List<Set> findAll(int pageSize, int pageNumber) {
 		final Pageable pageable = PageRequest.of(pageNumber, pageSize);
-		return this.setEntityMapper.toModelList(this.setRepository.findAll(pageable).getContent());
+		return this.setEntityMapper.toModelList(this.setRepository.findAllOrdered(pageable).getContent());
 	}
 
 	@Override

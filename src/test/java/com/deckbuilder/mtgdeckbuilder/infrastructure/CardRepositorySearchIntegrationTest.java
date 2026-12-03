@@ -1,9 +1,13 @@
 package com.deckbuilder.mtgdeckbuilder.infrastructure;
 
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardFaceEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardLegalityEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardRulingEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -13,6 +17,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -33,6 +38,15 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
 
     @Autowired
     private FormatRepository formatRepository;
+
+    @Autowired
+    private CardFaceRepository cardFaceRepository;
+
+    @Autowired
+    private CardRulingRepository cardRulingRepository;
+
+    @Autowired
+    private EntityManager entityManager;
 
     private CardEntity lightningBolt;
     private CardEntity counterspell;
@@ -158,13 +172,57 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
         }
 
         @Test
-        @DisplayName("Should filter by color identity substring")
+        @DisplayName("Should filter by exact color identity set")
         void shouldFilterByColors() {
             // When
-            final Page<CardEntity> result = search(CardSearchCriteria.builder().colors("U").build());
+            final Page<CardEntity> result = search(CardSearchCriteria.builder().colors("u").build());
 
             // Then
             assertThat(names(result)).containsExactly("Counterspell");
+        }
+
+        @Test
+        @DisplayName("Should match color identity regardless of order without substring false positives")
+        void shouldMatchColorsAsExactSet() {
+            // Given
+            cardRepository.save(card("Absorb", "Instant", "rare", 3, "WU",
+                    "Counter target spell. Gain 3 life.", null, null, 2L, false, false, "en"));
+            cardRepository.flush();
+
+            // When
+            final Page<CardEntity> result = search(CardSearchCriteria.builder().colors("UW").build());
+
+            // Then
+            assertThat(names(result)).containsExactly("Absorb");
+        }
+
+        @Test
+        @DisplayName("Should not match a single color inside a multicolor identity")
+        void shouldNotMatchColorSubstring() {
+            // Given
+            cardRepository.save(card("Absorb", "Instant", "rare", 3, "WU",
+                    "Counter target spell. Gain 3 life.", null, null, 2L, false, false, "en"));
+            cardRepository.flush();
+
+            // When
+            final Page<CardEntity> result = search(CardSearchCriteria.builder().colors("W").build());
+
+            // Then
+            assertThat(names(result)).containsExactly("Serra Angel");
+        }
+
+        @Test
+        @DisplayName("Should match colorless cards and ignore blank color filters")
+        void shouldMatchColorlessCards() {
+            // Given
+            cardRepository.save(card("Ornithopter", "Artifact", "uncommon", 0, "",
+                    "Flying.", "0", "2", 1L, false, false, "en"));
+            cardRepository.flush();
+
+            // When / Then
+            assertThat(names(search(CardSearchCriteria.builder().colors("C").build())))
+                    .containsExactly("Ornithopter");
+            assertThat(names(search(CardSearchCriteria.builder().colors("  ").build()))).hasSize(6);
         }
 
         @Test
@@ -417,5 +475,112 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
             assertThat(rarityResult).isEmpty();
             assertThat(cardRepository.count()).isEqualTo(5);
         }
+    }
+
+    @Nested
+    @DisplayName("Card detail queries")
+    class CardDetailQueries {
+
+        @Test
+        @DisplayName("Should order legalities by format name")
+        void shouldOrderLegalitiesByFormatName() {
+            // Given
+            final FormatEntity alpha = formatRepository.save(format("Alpha Format"));
+            final FormatEntity zeta = formatRepository.save(format("Zeta Format"));
+            cardLegalityRepository.save(legality(lightningBolt.getId(), zeta.getId(), "legal"));
+            cardLegalityRepository.save(legality(lightningBolt.getId(), alpha.getId(), "banned"));
+            cardLegalityRepository.flush();
+            // Drop the managed rows whose format association was never populated
+            // by the fixture, so the join fetch is exercised like production.
+            entityManager.clear();
+
+            // When
+            final List<CardLegalityEntity> result = cardLegalityRepository
+                    .findAllByCardIdOrdered(lightningBolt.getId());
+
+            // Then
+            assertThat(result).extracting(row -> row.getFormat().getName())
+                    .containsExactly("Alpha Format", "Modern Search", "Zeta Format");
+        }
+
+        @Test
+        @DisplayName("Should load faces ordered by index")
+        void shouldLoadFacesOrderedByIndex() {
+            // Given
+            cardFaceRepository.saveAndFlush(face(lightningBolt.getId(), (short) 1, "Back"));
+            cardFaceRepository.saveAndFlush(face(lightningBolt.getId(), (short) 0, "Front"));
+
+            // When
+            final List<CardFaceEntity> result = cardFaceRepository
+                    .findByCardIdInOrderByCardIdAscFaceIndexAsc(List.of(lightningBolt.getId()));
+
+            // Then
+            assertThat(result).extracting(CardFaceEntity::getName).containsExactly("Front", "Back");
+        }
+
+        @Test
+        @DisplayName("Should return rulings newest first for the oracle identity")
+        void shouldOrderRulingsNewestFirst() {
+            // Given
+            final UUID oracleId = lightningBolt.getOracleId();
+            cardRulingRepository.save(new CardRulingEntity(oracleId, LocalDate.of(2020, 1, 1), "Older", "wotc"));
+            cardRulingRepository.save(new CardRulingEntity(oracleId, LocalDate.of(2024, 1, 1), "Newer", "scryfall"));
+            cardRulingRepository.flush();
+
+            // When
+            final List<CardRulingEntity> result = cardRulingRepository
+                    .findByOracleIdOrderByPublishedAtDescSourceAscCommentAsc(oracleId);
+
+            // Then
+            assertThat(result).extracting(CardRulingEntity::getComment).containsExactly("Newer", "Older");
+        }
+
+        @Test
+        @DisplayName("Should include the current obsolete printing but hide the rest")
+        void shouldFilterPrintingsByObsoleteFlag() {
+            // Given
+            final CardEntity obsoleteCurrent = reprint("Obsolete Current", lightningBolt.getOracleId(), true);
+            final CardEntity obsoleteOther = reprint("Obsolete Other", lightningBolt.getOracleId(), true);
+            final CardEntity visibleReprint = reprint("Visible Reprint", lightningBolt.getOracleId(), false);
+            cardRepository.saveAllAndFlush(List.of(obsoleteCurrent, obsoleteOther, visibleReprint));
+
+            // When - the obsolete card is the one being viewed, so it stays visible
+            final List<CardEntity> result = cardRepository
+                    .findPrintingsByOracleId(lightningBolt.getOracleId(), obsoleteCurrent.getId());
+
+            // Then
+            assertThat(result).extracting(CardEntity::getName)
+                    .containsExactlyInAnyOrder("Lightning Bolt", "Visible Reprint", "Obsolete Current");
+            assertThat(result).extracting(CardEntity::getName).doesNotContain("Obsolete Other");
+        }
+    }
+
+    private static FormatEntity format(String name) {
+        return FormatEntity.builder().name(name).description("test").build();
+    }
+
+    private static CardLegalityEntity legality(Long cardId, Long formatId, String status) {
+        final CardLegalityEntity legality = new CardLegalityEntity();
+        legality.setCardId(cardId);
+        legality.setFormatId(formatId);
+        legality.setLegalityStatus(status);
+        return legality;
+    }
+
+    private static CardFaceEntity face(Long cardId, short index, String name) {
+        final CardFaceEntity face = new CardFaceEntity();
+        face.setCardId(cardId);
+        face.setFaceIndex(index);
+        face.setName(name);
+        face.setManaCost("");
+        face.setFaceData(JsonNodeFactory.instance.objectNode());
+        return face;
+    }
+
+    private CardEntity reprint(String name, UUID oracleId, boolean obsolete) {
+        final CardEntity reprint = card(name, "Instant", "common", 1, "R", "", null, null, 2L, false, false, "en");
+        reprint.setOracleId(oracleId);
+        reprint.setIsObsolete(obsolete);
+        return reprint;
     }
 }

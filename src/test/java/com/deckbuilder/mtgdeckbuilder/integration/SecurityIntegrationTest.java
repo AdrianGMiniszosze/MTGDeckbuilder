@@ -84,8 +84,8 @@ class SecurityIntegrationTest extends PostgresIntegrationTest {
 	void shouldListPublicDecksAnonymously() throws Exception {
 		this.mockMvc.perform(get("/decks"))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$[*].id", hasItem(this.publicDeck.getId().intValue())))
-			.andExpect(jsonPath("$[*].id", not(hasItem(this.privateDraft.getId().intValue()))));
+			.andExpect(jsonPath("$.decks[*].id", hasItem(this.publicDeck.getId().intValue())))
+			.andExpect(jsonPath("$.decks[*].id", not(hasItem(this.privateDraft.getId().intValue()))));
 	}
 
 	@Test

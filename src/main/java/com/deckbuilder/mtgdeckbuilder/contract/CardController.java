@@ -2,6 +2,10 @@ package com.deckbuilder.mtgdeckbuilder.contract;
 
 import com.deckbuilder.apigenerator.openapi.api.CardsApi;
 import com.deckbuilder.apigenerator.openapi.api.model.CardDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.CardLegalityDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.CardPrintingDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.CardPrintingsResponseDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.CardRulingDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.CardTagDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.CardSearchResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.CardTagRequestDTO;
@@ -13,6 +17,10 @@ import com.deckbuilder.mtgdeckbuilder.contract.mapper.CardMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CardTagMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.model.Card;
+import com.deckbuilder.mtgdeckbuilder.model.CardLegality;
+import com.deckbuilder.mtgdeckbuilder.model.CardPrinting;
+import com.deckbuilder.mtgdeckbuilder.model.CardPrintingsResult;
+import com.deckbuilder.mtgdeckbuilder.model.CardRuling;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchResult;
 import com.deckbuilder.mtgdeckbuilder.model.CardTag;
@@ -24,6 +32,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Locale;
 
 @RestController
 @RequiredArgsConstructor
@@ -34,14 +43,20 @@ public class CardController implements CardsApi {
 	private final CardTagMapper cardTagMapper;
 
 	@Override
-	public ResponseEntity<List<CardDTO>> listCards(
+	public ResponseEntity<CardSearchResponseDTO> listCards(
 			@RequestParam(name = "pagesize", required = false) Integer pagesize,
 			@RequestParam(name = "pagenumber", required = false) Integer pagenumber,
 			@RequestParam(name = "include_obsolete", required = false) Boolean includeObsolete) {
-		final var cards = this.cardService.getAllCards(pagesize != null ? pagesize : 20,
-				pagenumber != null ? pagenumber : 0, Boolean.TRUE.equals(includeObsolete));
-		final var cardDtos = cards.stream().map(this.cardMapper::toDto).toList();
-		return ResponseEntity.ok(cardDtos);
+		final int size = pagesize != null ? pagesize : 20;
+		final int pageNumber = pagenumber != null ? pagenumber : 0;
+		final CardSearchResult result = this.cardService.getAllCardsPage(size, pageNumber,
+				Boolean.TRUE.equals(includeObsolete));
+		final List<CardDTO> cardDtos = result.getCards().stream().map(this.cardMapper::toDto).toList();
+		return ResponseEntity.ok(CardSearchResponseDTO.builder()
+			.cards(cardDtos)
+			.total_count(result.getTotalCount())
+			.page_info(pageInfo(pageNumber, size, result.getTotalCount()))
+			.build());
 	}
 
 	@Override
@@ -51,6 +66,98 @@ public class CardController implements CardsApi {
 		return ResponseEntity.ok(this.cardMapper.toDto(card));
 	}
 
+	@Override
+	public ResponseEntity<List<CardLegalityDTO>> getCardLegalities(Integer id) {
+		final List<CardLegalityDTO> legalities = this.cardService.getCardLegalities(id.longValue()).stream()
+			.map(this::toDto)
+			.toList();
+		return ResponseEntity.ok(legalities);
+	}
+
+	@Override
+	public ResponseEntity<List<CardRulingDTO>> getCardRulings(Integer id) {
+		final List<CardRulingDTO> rulings = this.cardService.getCardRulings(id.longValue()).stream()
+			.map(this::toDto)
+			.toList();
+		return ResponseEntity.ok(rulings);
+	}
+
+	@Override
+	public ResponseEntity<CardPrintingsResponseDTO> getCardPrintings(Integer id,
+			@RequestParam(name = "pagesize", required = false) Integer pagesize,
+			@RequestParam(name = "pagenumber", required = false) Integer pagenumber) {
+		final int size = pagesize != null ? pagesize : 20;
+		final int pageNumber = pagenumber != null ? pagenumber : 0;
+		final CardPrintingsResult result = this.cardService.getCardPrintings(id.longValue(), size, pageNumber);
+		final List<CardPrintingDTO> items = result.getItems().stream().map(this::toDto).toList();
+		return ResponseEntity.ok(CardPrintingsResponseDTO.builder()
+			.items(items)
+			.total_count(result.getTotalCount())
+			.page_info(pageInfo(pageNumber, size, result.getTotalCount()))
+			.build());
+	}
+
+	private CardLegalityDTO toDto(CardLegality legality) {
+		return CardLegalityDTO.builder()
+			.format_id(legality.getFormatId().intValue())
+			.format_name(legality.getFormatName())
+			.status(toLegalityStatus(legality.getStatus()))
+			.build();
+	}
+
+	private CardLegalityDTO.Status toLegalityStatus(String status) {
+		return switch (status.toLowerCase(Locale.ROOT)) {
+			case "legal" -> CardLegalityDTO.Status.LEGAL;
+			case "not_legal" -> CardLegalityDTO.Status.NOT_LEGAL;
+			case "restricted" -> CardLegalityDTO.Status.RESTRICTED;
+			case "banned" -> CardLegalityDTO.Status.BANNED;
+			default -> CardLegalityDTO.Status.NOT_LEGAL;
+		};
+	}
+
+	private CardRulingDTO toDto(CardRuling ruling) {
+		return CardRulingDTO.builder()
+			.published_at(ruling.getPublishedAt())
+			.source(ruling.getSource())
+			.comment(ruling.getComment())
+			.build();
+	}
+
+	private CardPrintingDTO toDto(CardPrinting printing) {
+		return CardPrintingDTO.builder()
+			.id(printing.getId().intValue())
+			.set_id(printing.getSetId() != null ? printing.getSetId().intValue() : null)
+			.set_name(printing.getSetName())
+			.set_code(printing.getSetCode())
+			.collector_number(printing.getCollectorNumber())
+			.released_at(printing.getReleasedAt())
+			.rarity(toRarity(printing.getRarity()))
+			.image_url(printing.getImageUrl())
+			.is_current(printing.isCurrent())
+			.build();
+	}
+
+	private CardPrintingDTO.Rarity toRarity(String rarity) {
+		return switch (rarity.toLowerCase(Locale.ROOT)) {
+			case "common" -> CardPrintingDTO.Rarity.COMMON;
+			case "uncommon" -> CardPrintingDTO.Rarity.UNCOMMON;
+			case "rare" -> CardPrintingDTO.Rarity.RARE;
+			case "mythic" -> CardPrintingDTO.Rarity.MYTHIC;
+			case "bonus" -> CardPrintingDTO.Rarity.BONUS;
+			default -> CardPrintingDTO.Rarity.SPECIAL;
+		};
+	}
+
+	private static PageInfoDTO pageInfo(int pageNumber, int pageSize, int totalCount) {
+		final int totalPages = pageSize <= 0 ? 0 : (int) Math.ceil((double) totalCount / pageSize);
+		return PageInfoDTO.builder()
+			.current_page(pageNumber)
+			.page_size(pageSize)
+			.total_pages(totalPages)
+			.has_next_page((pageNumber + 1) * pageSize < totalCount)
+			.has_previous_page(pageNumber > 0)
+			.build();
+	}
 	@Override
 	public ResponseEntity<List<CardTagDTO>> listTagsForCard(Integer id) {
 		final var cardTags = this.cardTagService.findByCardId(id.longValue());

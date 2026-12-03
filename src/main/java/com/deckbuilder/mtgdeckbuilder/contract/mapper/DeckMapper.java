@@ -120,13 +120,50 @@ public interface DeckMapper {
 	@Mapping(source = "cardId", target = "card_id")
 	@Mapping(source = "deckId", target = "deck_id")
 	@Mapping(source = "section", target = "section", qualifiedByName = "stringToSection")
+	@Mapping(source = "cardName", target = "card_name")
+	@Mapping(source = "manaCost", target = "mana_cost")
+	@Mapping(source = "typeLine", target = "type_line")
+	@Mapping(source = "cardType", target = "card_type")
+	@Mapping(source = "rarity", target = "rarity", qualifiedByName = "deckRarityToDto")
+	@Mapping(source = "imageUrl", target = "image_url")
+	@Mapping(source = "cardSetCode", target = "set_code")
+	@Mapping(source = "collectorNumber", target = "collector_number")
+	@Mapping(source = "copiesLimit", target = "copies_limit")
+	@Mapping(source = "oracleId", target = "oracle_id")
 	CardDeckDTO toCardDeckDTO(CardInDeck cardInDeck);
 
 	@Mapping(target = "id", ignore = true)
 	@Mapping(source = "card_id", target = "cardId")
 	@Mapping(source = "deck_id", target = "deckId")
 	@Mapping(source = "section", target = "section", qualifiedByName = "sectionToString")
+	@Mapping(target = "cardName", ignore = true)
+	@Mapping(target = "manaCost", ignore = true)
+	@Mapping(target = "cmc", ignore = true)
+	@Mapping(target = "typeLine", ignore = true)
+	@Mapping(target = "cardType", ignore = true)
+	@Mapping(target = "rarity", ignore = true)
+	@Mapping(target = "power", ignore = true)
+	@Mapping(target = "toughness", ignore = true)
+	@Mapping(target = "imageUrl", ignore = true)
+	@Mapping(target = "cardSetCode", ignore = true)
+	@Mapping(target = "collectorNumber", ignore = true)
+	@Mapping(target = "copiesLimit", ignore = true)
+	@Mapping(target = "oracleId", ignore = true)
 	CardInDeck toCardInDeck(CardDeckDTO cardDeckDTO);
+
+	@Named("deckRarityToDto")
+	default CardDeckDTO.Rarity deckRarityToDto(String rarity) {
+		if (rarity == null) {
+			return null;
+		}
+		final String normalized = rarity.trim().toLowerCase(java.util.Locale.ROOT);
+		for (final CardDeckDTO.Rarity value : CardDeckDTO.Rarity.values()) {
+			if (value.getValue().equals(normalized)) {
+				return value;
+			}
+		}
+		return CardDeckDTO.Rarity.SPECIAL;
+	}
 
 	@Named("sectionToString")
 	default String sectionToString(CardDeckDTO.Section section) {

@@ -1,6 +1,9 @@
 package com.deckbuilder.mtgdeckbuilder.application;
 
 import com.deckbuilder.mtgdeckbuilder.model.Card;
+import com.deckbuilder.mtgdeckbuilder.model.CardLegality;
+import com.deckbuilder.mtgdeckbuilder.model.CardPrintingsResult;
+import com.deckbuilder.mtgdeckbuilder.model.CardRuling;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchResult;
 
@@ -10,6 +13,7 @@ import java.util.Optional;
 public interface CardService {
 	// Basic CRUD operations
 	List<Card> getAllCards(int pageSize, int pageNumber, boolean includeObsolete);
+	CardSearchResult getAllCardsPage(int pageSize, int pageNumber, boolean includeObsolete);
 	Optional<Card> getCardById(Long id);
 	Card createCard(Card card);
 	Optional<Card> updateCard(Long id, Card card);
@@ -36,6 +40,11 @@ public interface CardService {
 
 	// Random card operations
 	List<Card> getRandomCards(int count, String type, String rarity, Long formatId);
+
+	// Card detail
+	List<CardLegality> getCardLegalities(Long cardId);
+	List<CardRuling> getCardRulings(Long cardId);
+	CardPrintingsResult getCardPrintings(Long cardId, int pageSize, int pageNumber);
 
 	// Alias methods for test compatibility
 	default Optional<Card> findById(Long id) {

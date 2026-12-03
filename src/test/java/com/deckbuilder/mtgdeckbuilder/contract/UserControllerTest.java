@@ -1,6 +1,7 @@
 package com.deckbuilder.mtgdeckbuilder.contract;
 
 import com.deckbuilder.apigenerator.openapi.api.model.CompleteDeckDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckListResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.UserDTO;
 import com.deckbuilder.mtgdeckbuilder.application.UserService;
 import com.deckbuilder.mtgdeckbuilder.application.implement.DeckAccessPolicy;
@@ -10,6 +11,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UserNotFoundExcep
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
+import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
 import com.deckbuilder.mtgdeckbuilder.model.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -192,18 +194,20 @@ class UserControllerTest {
 
 		final CompleteDeckDTO deckDTO2 = CompleteDeckDTO.builder().id(2).deck_name("Red Aggro").user_id(1).build();
 
-		when(this.userService.getUserDecks(1L, 20, 0)).thenReturn(Arrays.asList(deck1, deck2));
+		when(this.userService.getUserDecksPage(1L, 20, 0))
+				.thenReturn(DeckListResult.of(Arrays.asList(deck1, deck2), 2));
 		when(this.deckMapper.toCompleteDecksDTO(anyList())).thenReturn(Arrays.asList(deckDTO1, deckDTO2));
 
 		// When
-		final ResponseEntity<List<CompleteDeckDTO>> response = this.userController.getUserDecks(1, 20, 0);
+		final ResponseEntity<DeckListResponseDTO> response = this.userController.getUserDecks(1, 20, 0);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		assertThat(response.getBody()).hasSize(2);
-		assertThat(response.getBody().get(0).getDeck_name()).isEqualTo("Blue Control");
-		assertThat(response.getBody().get(1).getDeck_name()).isEqualTo("Red Aggro");
-		verify(this.userService).getUserDecks(1L, 20, 0);
+		assertThat(response.getBody().getDecks()).hasSize(2);
+		assertThat(response.getBody().getDecks().get(0).getDeck_name()).isEqualTo("Blue Control");
+		assertThat(response.getBody().getDecks().get(1).getDeck_name()).isEqualTo("Red Aggro");
+		assertThat(response.getBody().getTotal_count()).isEqualTo(2);
+		verify(this.userService).getUserDecksPage(1L, 20, 0);
 	}
 
 	@Test
@@ -230,14 +234,16 @@ class UserControllerTest {
 
 		final CompleteDeckDTO deckDTO = CompleteDeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).build();
 
-		when(this.userService.getUserDecks(1L, 20, 0)).thenReturn(List.of(deck));
+		when(this.userService.getUserDecksPage(1L, 20, 0))
+				.thenReturn(DeckListResult.of(List.of(deck), 1));
 		when(this.deckMapper.toCompleteDecksDTO(anyList())).thenReturn(Collections.singletonList(deckDTO));
 
 		// When
-		final ResponseEntity<List<CompleteDeckDTO>> response = this.userController.getUserDecks(1, null, null);
+		final ResponseEntity<DeckListResponseDTO> response = this.userController.getUserDecks(1, null, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		verify(this.userService).getUserDecks(1L, 20, 0);
+		assertThat(response.getBody().getDecks()).hasSize(1);
+		verify(this.userService).getUserDecksPage(1L, 20, 0);
 	}
 }

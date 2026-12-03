@@ -2,20 +2,23 @@ package com.deckbuilder.mtgdeckbuilder.contract;
 
 import com.deckbuilder.apigenerator.openapi.api.FormatsApi;
 import com.deckbuilder.apigenerator.openapi.api.model.CardDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.CardSearchResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.FormatDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.PageInfoDTO;
 import com.deckbuilder.mtgdeckbuilder.application.FormatService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CardMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.FormatMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.FormatNotFoundException;
+import com.deckbuilder.mtgdeckbuilder.model.CardSearchResult;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 @RestController
 @RequiredArgsConstructor
@@ -64,10 +67,23 @@ public class FormatController implements FormatsApi {
 	}
 
 	@Override
-	public ResponseEntity<List<CardDTO>> listCardsForFormat(Integer id, Integer pagesize, Integer pagenumber) {
-		final var cards = this.formatService.findCardsByFormatId(id.longValue(), pagesize != null ? pagesize : 10,
-				pagenumber != null ? pagenumber : 0);
-		final var cardDtos = cards.stream().map(this.cardMapper::toDto).collect(Collectors.toList());
-		return ResponseEntity.ok(cardDtos);
+	public ResponseEntity<CardSearchResponseDTO> listCardsForFormat(Integer id,
+			@RequestParam(name = "pagesize", required = false) Integer pagesize,
+			@RequestParam(name = "pagenumber", required = false) Integer pagenumber) {
+		final int size = pagesize != null ? pagesize : 20;
+		final int pageNumber = pagenumber != null ? pagenumber : 0;
+		final CardSearchResult result = this.formatService.searchCardsByFormatId(id.longValue(), size, pageNumber);
+		final List<CardDTO> cardDtos = result.getCards().stream().map(this.cardMapper::toDto).toList();
+		return ResponseEntity.ok(CardSearchResponseDTO.builder()
+			.cards(cardDtos)
+			.total_count(result.getTotalCount())
+			.page_info(PageInfoDTO.builder()
+				.current_page(pageNumber)
+				.page_size(size)
+				.total_pages(size <= 0 ? 0 : (int) Math.ceil((double) result.getTotalCount() / size))
+				.has_next_page((pageNumber + 1) * size < result.getTotalCount())
+				.has_previous_page(pageNumber > 0)
+				.build())
+			.build());
 	}
 }

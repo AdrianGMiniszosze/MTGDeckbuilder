@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -38,6 +39,9 @@ public class Card {
 	private String language;
 	private String archetype;
 	private Long cardSetId;
+	private String cardSetName;
+	private String cardSetCode;
+	private LocalDate releasedAt;
 	private String collectorNumber;
 		private UUID scryfallId;
 		private UUID oracleId;

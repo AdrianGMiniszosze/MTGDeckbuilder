@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 @Data
 @NoArgsConstructor
@@ -40,5 +41,26 @@ public class Deck {
 		private Long deckId;
 		private int quantity;
 		private String section;
+		private String cardName;
+		private String manaCost;
+		private Integer cmc;
+		private String typeLine;
+		private String cardType;
+		private String rarity;
+		private String power;
+		private String toughness;
+		private String imageUrl;
+		private String cardSetCode;
+		private String collectorNumber;
+		private Integer copiesLimit;
+		private UUID oracleId;
+
+		public CardInDeck(Long id, Long cardId, Long deckId, int quantity, String section) {
+			this.id = id;
+			this.cardId = cardId;
+			this.deckId = deckId;
+			this.quantity = quantity;
+			this.section = section;
+		}
 	}
 }

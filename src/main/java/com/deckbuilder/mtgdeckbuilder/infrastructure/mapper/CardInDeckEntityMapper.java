@@ -12,6 +12,19 @@ public interface CardInDeckEntityMapper {
 	@Mapping(target = "deck", ignore = true)
 	CardInDeckEntity toEntity(CardInDeck model);
 
+	@Mapping(target = "cardName", ignore = true)
+	@Mapping(target = "manaCost", ignore = true)
+	@Mapping(target = "cmc", ignore = true)
+	@Mapping(target = "typeLine", ignore = true)
+	@Mapping(target = "cardType", ignore = true)
+	@Mapping(target = "rarity", ignore = true)
+	@Mapping(target = "power", ignore = true)
+	@Mapping(target = "toughness", ignore = true)
+	@Mapping(target = "imageUrl", ignore = true)
+	@Mapping(target = "cardSetCode", ignore = true)
+	@Mapping(target = "collectorNumber", ignore = true)
+	@Mapping(target = "copiesLimit", ignore = true)
+	@Mapping(target = "oracleId", ignore = true)
 	CardInDeck toModel(CardInDeckEntity entity);
 
 	List<CardInDeckEntity> toEntityList(List<CardInDeck> models);
