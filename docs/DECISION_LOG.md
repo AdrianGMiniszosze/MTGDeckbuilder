@@ -81,6 +81,8 @@ ni del historial de chat.
 | D-052 | 2026-11-19 | Perfil prod estricto y Compose solo para desarrollo | Aceptada |
 | D-053 | 2026-11-20 | Ficha de carta en diálogo con URL y contrato ampliado | Aceptada |
 | D-054 | 2026-11-22 | Datos de comunidad y de otros mazos quedan fuera del producto | Aceptada (no se implementa) |
+| D-055 | 2026-12-03 | Contrato de la ficha de carta y envoltorios paginados | Aceptada e implementada |
+| D-056 | 2026-12-04 | Refresh token en cookie HttpOnly | Aceptada e implementada |
 
 ## 4. Entradas
 
@@ -1197,7 +1199,7 @@ ni del historial de chat.
 ### D-046 - Access JWT corto y refresh opaco rotatorio
 
 - **Fecha:** 2026-11-19
-- **Estado:** Aceptada
+- **Estado:** Aceptada (ampliada por D-056)
 - **Decisión:** Emitir access JWT HS256 con vida de 15 minutos y refresh token opaco aleatorio
   con vida de 7 días. Guardar solo SHA-256 del refresh en `refresh_tokens`; cada refresh lo
   revoca y entrega uno nuevo. Reutilizar uno revocado revoca todas las sesiones del usuario.
@@ -1458,3 +1460,34 @@ ni del historial de chat.
   evitar N+1. El detalle queda en `docs/CARD_DETAIL_API_GAPS.md`.
 - **Revisar si:** se anaden precios a la ficha, se necesita orden de legalidades distinto
   del alfabetico por formato, o el volumen de rulings obliga a paginar.
+
+### D-056 - Refresh token en cookie HttpOnly
+
+- **Fecha:** 2026-12-04
+- **Estado:** Aceptada e implementada
+- **Decision:** El refresh token deja de viajar en el JSON. `POST /auth/login` y
+  `POST /auth/refresh` devuelven solo `access_token`, `token_type` y `expires_in`, y
+  entregan el refresh en la cookie `mtg_refresh_token` con `HttpOnly`, `Secure` en
+  produccion, `SameSite=Strict`, `Path=/auth` y `Max-Age` igual al TTL real del refresh.
+  `POST /auth/refresh` y `POST /auth/logout` leen el token exclusivamente de esa cookie;
+  ya no aceptan body. CORS pasa a permitir credenciales con origenes explicitos.
+- **Contexto:** La revision de seguridad del frontend descarto guardar el refresh en
+  `localStorage`: un XSS podria exfiltrarlo y mantener la sesion siete dias. El access
+  token sigue siendo un JWT de 15 minutos guardado solo en memoria por el cliente.
+- **Por que:** Una cookie `HttpOnly` no es accesible desde JavaScript, por lo que un XSS
+  no puede leer el refresh. `SameSite=Strict`, CORS con allowlist y POST JSON reducen el
+  riesgo CSRF sin anadir todavia un token dedicado. Rotar y borrar la cookie en cada fallo
+  mantiene la deteccion de replay y evita reutilizar una sesion invalida.
+- **Alternativas descartadas:** `localStorage` y `sessionStorage` (legibles por XSS);
+  cookie sin `SameSite` ni CORS explicito (CSRF y origenes no confiables); refresh en el
+  body "por comodidad" (vuelve a exponerlo a JavaScript); token CSRF adicional en esta
+  fase (innecesario con `SameSite=Strict` y same-site).
+- **Consecuencias:** Cambio de contrato: el frontend debe enviar `credentials: 'include'`
+  si no usa un proxy same-origin y no puede leer el refresh. Los clientes nativos quedan
+  pospuestos hasta definir un almacenamiento seguro propio. No hay migracion Flyway:
+  `refresh_tokens` no cambia. Un login fallido no borra una cookie existente; todo fallo
+  de refresh, el logout y el reset de contrasena si la borran. `Cache-Control: no-store`
+  acompana a login, refresh y logout.
+- **Revisar si:** se anade un cliente nativo, el frontend pasa a ser cross-site o se
+  necesita `SameSite=None`; en ese caso habra que anadir doble-submit CSRF y revisar la
+  politica de origenes.

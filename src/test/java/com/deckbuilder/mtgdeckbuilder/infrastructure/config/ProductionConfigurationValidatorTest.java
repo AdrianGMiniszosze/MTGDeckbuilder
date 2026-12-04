@@ -3,6 +3,7 @@ package com.deckbuilder.mtgdeckbuilder.infrastructure.config;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthEmailProperties;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthRateLimitProperties;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CorsProperties;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.RefreshCookieProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
@@ -102,6 +103,15 @@ class ProductionConfigurationValidatorTest {
 		assertInvalid(environment -> environment.setProperty("spring.flyway.baseline-on-migrate", "true"));
 	}
 
+	@Test
+	@DisplayName("Should require a Secure refresh cookie without SameSite=None")
+	void shouldRequireHardenedRefreshCookie() {
+		assertInvalidCookie(cookie -> cookie.setSecure(false));
+		assertInvalidCookie(cookie -> cookie.setSameSite("None"));
+		assertInvalidCookie(cookie -> cookie.setSameSite(null));
+		assertInvalidCookie(cookie -> cookie.setSameSite(" "));
+	}
+
 	private static void assertInvalid(EnvironmentChange change) {
 		final Fixture fixture = fixture();
 		change.apply(fixture.environment());
@@ -120,9 +130,15 @@ class ProductionConfigurationValidatorTest {
 		assertThatThrownBy(validator(fixture)::validate).isInstanceOf(IllegalStateException.class);
 	}
 
+	private static void assertInvalidCookie(java.util.function.Consumer<RefreshCookieProperties> change) {
+		final Fixture fixture = fixture();
+		change.accept(fixture.cookie());
+		assertThatThrownBy(validator(fixture)::validate).isInstanceOf(IllegalStateException.class);
+	}
+
 	private static ProductionConfigurationValidator validator(Fixture fixture) {
 		return new ProductionConfigurationValidator(fixture.environment(), fixture.email(),
-				fixture.limits(), fixture.cors());
+				fixture.limits(), fixture.cors(), fixture.cookie());
 	}
 
 	private static Fixture fixture() {
@@ -139,7 +155,8 @@ class ProductionConfigurationValidatorTest {
 		final AuthRateLimitProperties limits = new AuthRateLimitProperties();
 		final CorsProperties cors = new CorsProperties();
 		cors.setAllowedOrigins(List.of("https://app.example.com"));
-		return new Fixture(environment, email, limits, cors);
+		final RefreshCookieProperties cookie = new RefreshCookieProperties();
+		return new Fixture(environment, email, limits, cors, cookie);
 	}
 
 	@SuppressWarnings("unchecked")
@@ -148,7 +165,7 @@ class ProductionConfigurationValidatorTest {
 	}
 
 	private record Fixture(MockEnvironment environment, AuthEmailProperties email,
-			AuthRateLimitProperties limits, CorsProperties cors) {
+			AuthRateLimitProperties limits, CorsProperties cors, RefreshCookieProperties cookie) {
 	}
 
 	@FunctionalInterface

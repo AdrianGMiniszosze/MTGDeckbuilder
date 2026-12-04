@@ -94,7 +94,9 @@ Incluye:
 - Sistema de diseño basado en la maqueta.
 - i18n desde el inicio: claves, plurales, fechas, números, errores por código y cambio de
   idioma. Locales iniciales `es` y `en`.
-- Cliente API, manejo de sesión, refresh y rutas protegidas.
+- Cliente API, manejo de sesión, refresh y rutas protegidas. Si el frontend no usa un
+  proxy same-origin, debe enviar `credentials: 'include'` para recibir la cookie
+  `mtg_refresh_token`; el refresh nunca se lee desde JavaScript.
 - Registro, login, verificación, recuperación y cuenta.
 - Landing, explorar y detalle conectados al API real.
 - Estados de carga, vacío y error.

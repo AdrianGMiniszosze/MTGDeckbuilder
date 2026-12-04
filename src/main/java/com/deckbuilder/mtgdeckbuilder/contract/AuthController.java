@@ -4,7 +4,6 @@ import com.deckbuilder.apigenerator.openapi.api.AuthApi;
 import com.deckbuilder.apigenerator.openapi.api.model.LoginRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.EmailRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.PasswordResetConfirmRequestDTO;
-import com.deckbuilder.apigenerator.openapi.api.model.RefreshRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.RegisterRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.TokenResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.UserDTO;
@@ -13,13 +12,18 @@ import com.deckbuilder.mtgdeckbuilder.application.AuthService;
 import com.deckbuilder.mtgdeckbuilder.application.UserService;
 import com.deckbuilder.mtgdeckbuilder.application.implement.AccountLifecycleService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.UserMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidRefreshTokenException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UserNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.RefreshCookieService;
 import com.deckbuilder.mtgdeckbuilder.model.AuthSession;
 import com.deckbuilder.mtgdeckbuilder.model.User;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -31,6 +35,7 @@ public class AuthController implements AuthApi {
 	private final AccountLifecycleService accountLifecycleService;
 	private final UserMapper userMapper;
 	private final CurrentActorProvider currentActorProvider;
+	private final RefreshCookieService refreshCookieService;
 
 	@Override
 	public ResponseEntity<UserDTO> registerUser(@Valid RegisterRequestDTO registerRequestDTO) {
@@ -43,19 +48,29 @@ public class AuthController implements AuthApi {
 
 	@Override
 	public ResponseEntity<TokenResponseDTO> loginUser(@Valid LoginRequestDTO loginRequestDTO) {
-		return ResponseEntity.ok(toResponse(
-				this.authService.login(loginRequestDTO.getUsername(), loginRequestDTO.getPassword())));
+		final AuthSession session = this.authService.login(loginRequestDTO.getUsername(),
+				loginRequestDTO.getPassword());
+		return ResponseEntity.ok()
+			.headers(cookieHeaders(this.refreshCookieService.create(session.refreshToken())))
+			.body(toResponse(session));
 	}
 
 	@Override
-	public ResponseEntity<TokenResponseDTO> refreshTokens(@Valid RefreshRequestDTO refreshRequestDTO) {
-		return ResponseEntity.ok(toResponse(this.authService.refresh(refreshRequestDTO.getRefresh_token())));
+	public ResponseEntity<TokenResponseDTO> refreshTokens() {
+		final String refreshToken = this.refreshCookieService.read()
+			.orElseThrow(InvalidRefreshTokenException::new);
+		final AuthSession session = this.authService.refresh(refreshToken);
+		return ResponseEntity.ok()
+			.headers(cookieHeaders(this.refreshCookieService.create(session.refreshToken())))
+			.body(toResponse(session));
 	}
 
 	@Override
-	public ResponseEntity<Void> logoutUser(@Valid RefreshRequestDTO refreshRequestDTO) {
-		this.authService.logout(refreshRequestDTO.getRefresh_token());
-		return ResponseEntity.noContent().build();
+	public ResponseEntity<Void> logoutUser() {
+		this.refreshCookieService.read().ifPresent(this.authService::logout);
+		return ResponseEntity.noContent()
+			.headers(cookieHeaders(this.refreshCookieService.clear()))
+			.build();
 	}
 
 	@Override
@@ -80,7 +95,9 @@ public class AuthController implements AuthApi {
 	public ResponseEntity<Void> resetPassword(@Valid PasswordResetConfirmRequestDTO passwordResetConfirmRequestDTO) {
 		this.accountLifecycleService.resetPassword(passwordResetConfirmRequestDTO.getReset_token(),
 				passwordResetConfirmRequestDTO.getNew_password());
-		return ResponseEntity.noContent().build();
+		return ResponseEntity.noContent()
+			.headers(cookieHeaders(this.refreshCookieService.clear()))
+			.build();
 	}
 
 	@Override
@@ -92,7 +109,14 @@ public class AuthController implements AuthApi {
 	}
 
 	private static TokenResponseDTO toResponse(AuthSession session) {
-		return TokenResponseDTO.builder().access_token(session.accessToken()).refresh_token(session.refreshToken())
+		return TokenResponseDTO.builder().access_token(session.accessToken())
 				.token_type("Bearer").expires_in((int) session.expiresIn()).build();
+	}
+
+	private static HttpHeaders cookieHeaders(ResponseCookie cookie) {
+		final HttpHeaders headers = new HttpHeaders();
+		headers.add(HttpHeaders.SET_COOKIE, cookie.toString());
+		headers.setCacheControl(CacheControl.noStore());
+		return headers;
 	}
 }

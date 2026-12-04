@@ -272,9 +272,9 @@ The full API contract is defined in `src/main/resources/api/openapi.yml`.
 | `GET /tags` | List tags |
 | `POST /tags` | Create a tag |
 | `POST /auth/register` | Register a regular user |
-| `POST /auth/login` | Obtain access and refresh tokens |
-| `POST /auth/refresh` | Rotate a refresh token |
-| `POST /auth/logout` | Revoke a refresh token |
+| `POST /auth/login` | Obtain an access token and set the refresh cookie |
+| `POST /auth/refresh` | Rotate the refresh cookie |
+| `POST /auth/logout` | Revoke and clear the refresh cookie |
 | `POST /auth/verify-email` | Verify email with a single-use token |
 | `POST /auth/verify-email/resend` | Resend verification without revealing account state |
 | `POST /auth/password-reset/request` | Request password recovery |
@@ -285,7 +285,7 @@ Cards and sets are read-only over HTTP: their data comes from the Scryfall impor
 
 All list endpoints support pagination and default to 20 items on page 0. Parameter names are not fully standardized in the current contract: `/sets` uses `pageSize` / `pageNumber`, while the rest use `pagesize` / `pagenumber`. Follow `src/main/resources/api/openapi.yml` for each endpoint.
 
-Authentication uses a 15-minute HS256 access JWT and a 7-day opaque refresh token. Refresh tokens rotate on every use; replaying a revoked token revokes the user's sessions. Supply `JWT_SECRET` with at least 32 bytes in web profiles.
+Authentication uses a 15-minute HS256 access JWT returned in the JSON body and a 7-day opaque refresh token delivered only in the `mtg_refresh_token` HttpOnly cookie. The cookie uses `Secure` in production, `SameSite=Strict`, `Path=/auth` and a `Max-Age` equal to the refresh TTL; it is never returned in JSON. `/auth/refresh` and `/auth/logout` read the cookie and accept no body. Refresh tokens rotate on every use; replaying a revoked token revokes the user's sessions and clears the cookie. CORS allows only explicit origins and enables credentials. Supply `JWT_SECRET` with at least 32 bytes in web profiles.
 
 Passwords must contain at least 8 characters and at most 72 UTF-8 bytes (BCrypt limit).
 

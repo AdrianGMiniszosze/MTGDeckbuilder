@@ -6,15 +6,18 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.mail.SimpleMailMessage;
 import org.mockito.ArgumentCaptor;
@@ -28,12 +31,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @DisplayName("Authentication API Integration Tests")
 @AutoConfigureMockMvc
 class AuthIntegrationTest extends PostgresIntegrationTest {
+
+	private static final String REFRESH_COOKIE = "mtg_refresh_token";
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -137,17 +143,20 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("Should log in and return a token pair")
+	@DisplayName("Should log in with an access token in the body and a refresh cookie")
 	void shouldLogin() throws Exception {
-		this.mockMvc
+		final MvcResult result = this.mockMvc
 			.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"username\":\"johndoe\",\"password\":\"secret-password\"}"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.access_token").isNotEmpty())
-			.andExpect(jsonPath("$.refresh_token").isNotEmpty())
+			.andExpect(jsonPath("$.refresh_token").doesNotExist())
 			.andExpect(jsonPath("$.token_type").value("Bearer"))
-			.andExpect(jsonPath("$.expires_in").value(900));
+			.andExpect(jsonPath("$.expires_in").value(900))
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+			.andReturn();
 
+		assertRefreshCookie(result.getResponse().getHeader(HttpHeaders.SET_COOKIE));
 		assertThat(this.userRepository.findById(this.user.getId()).orElseThrow().getLastLogin()).isNotNull();
 	}
 
@@ -170,7 +179,8 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 			.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"username\":\"johndoe\",\"password\":\"secret-password\"}"))
 			.andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.error").value("EMAIL_NOT_VERIFIED"));
+			.andExpect(jsonPath("$.error").value("EMAIL_NOT_VERIFIED"))
+			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
 		assertThat(this.userRepository.findById(this.user.getId()).orElseThrow().getLastLogin()).isNull();
 
 		this.mockMvc
@@ -192,13 +202,15 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("Should reject a wrong password")
+	@DisplayName("Should reject a wrong password without clearing an existing cookie")
 	void shouldRejectWrongPassword() throws Exception {
 		this.mockMvc
-			.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+			.perform(post("/auth/login").cookie(new Cookie(REFRESH_COOKIE, "existing-session"))
+				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"username\":\"johndoe\",\"password\":\"nope\"}"))
 			.andExpect(status().isUnauthorized())
-			.andExpect(jsonPath("$.error").value("INVALID_CREDENTIALS"));
+			.andExpect(jsonPath("$.error").value("INVALID_CREDENTIALS"))
+			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
 	}
 
 	@Test
@@ -227,15 +239,15 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 	@Test
 	@DisplayName("Should revoke rotated sessions when account is disabled")
 	void shouldRevokeSessionsForDisabledAccount() throws Exception {
-		final String refresh = login().get("refresh_token").asText();
+		final String refresh = loginCookie();
 		this.user.setIsActive(false);
 		this.userRepository.save(this.user);
 
 		this.mockMvc
-			.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"refresh_token\":\"" + refresh + "\"}"))
+			.perform(post("/auth/refresh").cookie(new Cookie(REFRESH_COOKIE, refresh)))
 			.andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.error").value("ACCOUNT_DISABLED"));
+			.andExpect(jsonPath("$.error").value("ACCOUNT_DISABLED"))
+			.andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=0")));
 
 		assertThat(this.refreshTokenRepository.findAll())
 			.filteredOn(token -> token.getUserId().equals(this.user.getId()))
@@ -243,54 +255,90 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("Should rotate the refresh token and reject its reuse")
-	void shouldRotateRefreshToken() throws Exception {
-		final JsonNode tokens = login();
-		final String refresh = tokens.get("refresh_token").asText();
+	@DisplayName("Should clear the cookie when the account email is no longer verified")
+	void shouldClearCookieForUnverifiedAccount() throws Exception {
+		final String refresh = loginCookie();
+		this.user.setEmailVerifiedAt(null);
+		this.userRepository.save(this.user);
 
-		final String rotated = this.mockMvc
-			.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"refresh_token\":\"" + refresh + "\"}"))
+		this.mockMvc
+			.perform(post("/auth/refresh").cookie(new Cookie(REFRESH_COOKIE, refresh)))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("EMAIL_NOT_VERIFIED"))
+			.andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=0")));
+	}
+
+	@Test
+	@DisplayName("Should rotate the refresh cookie and reject its reuse")
+	void shouldRotateRefreshToken() throws Exception {
+		final String refresh = loginCookie();
+
+		final MvcResult rotated = this.mockMvc
+			.perform(post("/auth/refresh").cookie(new Cookie(REFRESH_COOKIE, refresh)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.access_token").isNotEmpty())
-			.andReturn().getResponse().getContentAsString();
+			.andExpect(jsonPath("$.refresh_token").doesNotExist())
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+			.andReturn();
 
-		final String newRefresh = this.objectMapper.readTree(rotated).get("refresh_token").asText();
+		final String newRefresh = cookieValue(rotated.getResponse().getHeader(HttpHeaders.SET_COOKIE));
 		assertThat(newRefresh).isNotEqualTo(refresh);
 
 		// Replaying the old token is treated as theft and revokes every session.
 		this.mockMvc
-			.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"refresh_token\":\"" + refresh + "\"}"))
+			.perform(post("/auth/refresh").cookie(new Cookie(REFRESH_COOKIE, refresh)))
 			.andExpect(status().isUnauthorized())
-			.andExpect(jsonPath("$.error").value("INVALID_REFRESH_TOKEN"));
+			.andExpect(jsonPath("$.error").value("INVALID_REFRESH_TOKEN"))
+			.andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.not(
+					org.hamcrest.Matchers.containsString(refresh))))
+			.andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=0")))
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
 
 		this.mockMvc
-			.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"refresh_token\":\"" + newRefresh + "\"}"))
+			.perform(post("/auth/refresh").cookie(new Cookie(REFRESH_COOKIE, newRefresh)))
 			.andExpect(status().isUnauthorized());
 	}
 
 	@Test
-	@DisplayName("Should revoke the refresh token on logout")
+	@DisplayName("Should reject a refresh without a cookie and clear it")
+	void shouldRejectRefreshWithoutCookie() throws Exception {
+		this.mockMvc
+			.perform(post("/auth/refresh"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.error").value("INVALID_REFRESH_TOKEN"))
+			.andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=0")))
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
+	}
+
+	@Test
+	@DisplayName("Should revoke the refresh token and clear the cookie on logout")
 	void shouldLogout() throws Exception {
-		final String refresh = login().get("refresh_token").asText();
+		final String refresh = loginCookie();
 
 		this.mockMvc
-			.perform(post("/auth/logout").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"refresh_token\":\"" + refresh + "\"}"))
-			.andExpect(status().isNoContent());
+			.perform(post("/auth/logout").cookie(new Cookie(REFRESH_COOKIE, refresh)))
+			.andExpect(status().isNoContent())
+			.andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=0")))
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
 
 		this.mockMvc
-			.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"refresh_token\":\"" + refresh + "\"}"))
+			.perform(post("/auth/refresh").cookie(new Cookie(REFRESH_COOKIE, refresh)))
 			.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	@DisplayName("Should make logout idempotent without a cookie")
+	void shouldLogoutWithoutCookie() throws Exception {
+		this.mockMvc
+			.perform(post("/auth/logout"))
+			.andExpect(status().isNoContent())
+			.andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=0")));
 	}
 
 	@Test
 	@DisplayName("Should reset password without revealing whether the email exists")
 	void shouldResetPassword() throws Exception {
-		final String oldRefresh = login().get("refresh_token").asText();
+		final String oldRefresh = loginCookie();
 		this.user.setEmailVerifiedAt(null);
 		this.userRepository.save(this.user);
 
@@ -311,11 +359,11 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 		this.mockMvc
 			.perform(post("/auth/password-reset").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"reset_token\":\"" + resetToken + "\",\"new_password\":\"new-secret-456\"}"))
-			.andExpect(status().isNoContent());
+			.andExpect(status().isNoContent())
+			.andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=0")));
 		assertThat(this.userRepository.findById(this.user.getId()).orElseThrow().getEmailVerifiedAt()).isNotNull();
 		this.mockMvc
-			.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"refresh_token\":\"" + oldRefresh + "\"}"))
+			.perform(post("/auth/refresh").cookie(new Cookie(REFRESH_COOKIE, oldRefresh)))
 			.andExpect(status().isUnauthorized());
 		this.mockMvc
 			.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
@@ -350,11 +398,31 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	private JsonNode login() throws Exception {
-		final String body = this.mockMvc
+		return this.objectMapper.readTree(loginResult().getResponse().getContentAsString());
+	}
+
+	private String loginCookie() throws Exception {
+		return cookieValue(loginResult().getResponse().getHeader(HttpHeaders.SET_COOKIE));
+	}
+
+	private MvcResult loginResult() throws Exception {
+		return this.mockMvc
 			.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"username\":\"johndoe\",\"password\":\"secret-password\"}"))
-			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-		return this.objectMapper.readTree(body);
+			.andExpect(status().isOk()).andReturn();
+	}
+
+	private static String cookieValue(String setCookie) {
+		assertThat(setCookie).isNotNull().startsWith(REFRESH_COOKIE + "=");
+		return setCookie.substring((REFRESH_COOKIE + "=").length(), setCookie.indexOf(';'));
+	}
+
+	private static void assertRefreshCookie(String setCookie) {
+		assertThat(setCookie).isNotNull();
+		assertThat(setCookie).contains(REFRESH_COOKIE + "=", "Path=/auth", "Max-Age=604800", "HttpOnly",
+				"SameSite=Strict");
+		// The testcontainers profile runs over plain HTTP, like local development.
+		assertThat(setCookie).doesNotContain("Secure");
 	}
 
 	private static String tokenFromEmail(SimpleMailMessage message) {

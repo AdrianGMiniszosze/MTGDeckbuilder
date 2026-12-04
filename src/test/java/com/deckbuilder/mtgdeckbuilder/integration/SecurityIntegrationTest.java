@@ -242,15 +242,33 @@ class SecurityIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("Should allow only configured browser origins")
+	@DisplayName("Should allow only configured browser origins with credentials")
 	void shouldApplyCorsAllowlist() throws Exception {
 		this.mockMvc.perform(get("/cards").header("Origin", "http://localhost:3000"))
 			.andExpect(status().isOk())
-			.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"));
+			.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"))
+			.andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+
+		this.mockMvc
+			.perform(post("/auth/login").header("Origin", "http://localhost:3000")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"username\":\"owner\",\"password\":\"" + PASSWORD + "\"}"))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"))
+			.andExpect(header().string("Access-Control-Allow-Credentials", "true"))
+			.andExpect(header().exists("Set-Cookie"));
 
 		this.mockMvc.perform(get("/cards").header("Origin", "https://evil.example"))
 			.andExpect(status().isForbidden())
-			.andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+			.andExpect(header().doesNotExist("Access-Control-Allow-Origin"))
+			.andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
+
+		this.mockMvc
+			.perform(post("/auth/login").header("Origin", "https://evil.example")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"username\":\"owner\",\"password\":\"" + PASSWORD + "\"}"))
+			.andExpect(status().isForbidden())
+			.andExpect(header().doesNotExist("Set-Cookie"));
 	}
 
 	private UserEntity saveUser(String username, String email, String role) {

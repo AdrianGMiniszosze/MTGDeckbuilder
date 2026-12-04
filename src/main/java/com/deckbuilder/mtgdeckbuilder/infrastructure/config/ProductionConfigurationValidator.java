@@ -3,6 +3,7 @@ package com.deckbuilder.mtgdeckbuilder.infrastructure.config;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthEmailProperties;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthRateLimitProperties;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CorsProperties;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.RefreshCookieProperties;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
@@ -28,6 +29,7 @@ public class ProductionConfigurationValidator {
 	private final AuthEmailProperties emailProperties;
 	private final AuthRateLimitProperties rateLimitProperties;
 	private final CorsProperties corsProperties;
+	private final RefreshCookieProperties refreshCookieProperties;
 
 	@PostConstruct
 	void validate() {
@@ -35,6 +37,7 @@ public class ProductionConfigurationValidator {
 		requireHttpsFrontend(this.emailProperties.getFrontendBaseUrl());
 		requireHttpsCorsOrigins(this.corsProperties.getAllowedOrigins());
 		requireFrontendOriginAllowed();
+		requireHardenedRefreshCookie();
 		requireRemoteSmtp(this.environment.getProperty("spring.mail.host"));
 		requireSecureSmtpTransport();
 		requireCredentialsWhenSmtpAuthEnabled();
@@ -70,6 +73,17 @@ public class ProductionConfigurationValidator {
 		final String frontendOrigin = frontend.getScheme() + "://" + frontend.getRawAuthority();
 		if (!this.corsProperties.getAllowedOrigins().contains(frontendOrigin)) {
 			throw new IllegalStateException("APP_PUBLIC_URL origin must be included in CORS_ALLOWED_ORIGINS");
+		}
+	}
+
+	private void requireHardenedRefreshCookie() {
+		if (!this.refreshCookieProperties.isSecure()) {
+			throw new IllegalStateException("Production refresh cookie must set Secure");
+		}
+		if (this.refreshCookieProperties.getSameSite() == null
+				|| this.refreshCookieProperties.getSameSite().isBlank()
+				|| "none".equalsIgnoreCase(this.refreshCookieProperties.getSameSite())) {
+			throw new IllegalStateException("Production refresh cookie must not use SameSite=None");
 		}
 	}
 

@@ -1,10 +1,13 @@
 package com.deckbuilder.mtgdeckbuilder.infrastructure.exception;
 
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.RefreshCookieService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -23,9 +26,12 @@ import java.util.List;
  * Global exception handler for consistent error responses across the API
  */
 @RestControllerAdvice
+@RequiredArgsConstructor
 public class GlobalExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+	private final RefreshCookieService refreshCookieService;
 
 	/**
 	 * Handle card not found exceptions
@@ -140,7 +146,7 @@ public class GlobalExceptionHandler {
 				.error("INVALID_REFRESH_TOKEN").status(HttpStatus.UNAUTHORIZED.value()).path(request.getRequestURI())
 				.timestamp(LocalDateTime.now()).build();
 
-		return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
+		return ResponseEntity.status(HttpStatus.UNAUTHORIZED).headers(refreshFailureHeaders(request)).body(error);
 	}
 
 	/**
@@ -155,7 +161,7 @@ public class GlobalExceptionHandler {
 				.error("ACCOUNT_DISABLED").status(HttpStatus.FORBIDDEN.value()).path(request.getRequestURI())
 				.timestamp(LocalDateTime.now()).build();
 
-		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(error);
+		return ResponseEntity.status(HttpStatus.FORBIDDEN).headers(refreshFailureHeaders(request)).body(error);
 	}
 
 	/**
@@ -167,7 +173,7 @@ public class GlobalExceptionHandler {
 		final ErrorResponse error = ErrorResponse.builder().success(false).message(ex.getMessage())
 				.error("EMAIL_NOT_VERIFIED").status(HttpStatus.FORBIDDEN.value()).path(request.getRequestURI())
 				.timestamp(LocalDateTime.now()).build();
-		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(error);
+		return ResponseEntity.status(HttpStatus.FORBIDDEN).headers(refreshFailureHeaders(request)).body(error);
 	}
 
 	/**
@@ -485,5 +491,23 @@ public class GlobalExceptionHandler {
 				.timestamp(LocalDateTime.now()).build();
 
 		return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
+	}
+
+	/**
+	 * A failed refresh must always discard the browser cookie, including replay
+	 * and disabled/unverified accounts. Login failures keep any existing cookie.
+	 */
+	private HttpHeaders refreshFailureHeaders(HttpServletRequest request) {
+		final HttpHeaders headers = new HttpHeaders();
+		if (isRefreshRequest(request)) {
+			headers.add(HttpHeaders.SET_COOKIE, this.refreshCookieService.clear().toString());
+			headers.setCacheControl(CacheControl.noStore());
+		}
+		return headers;
+	}
+
+	private static boolean isRefreshRequest(HttpServletRequest request) {
+		final String uri = request.getRequestURI();
+		return uri != null && uri.endsWith("/auth/refresh");
 	}
 }

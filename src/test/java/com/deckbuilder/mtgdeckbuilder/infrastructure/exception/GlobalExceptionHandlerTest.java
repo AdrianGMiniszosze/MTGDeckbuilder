@@ -5,6 +5,9 @@ import com.deckbuilder.mtgdeckbuilder.model.DeckIssueCode;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
 import com.deckbuilder.mtgdeckbuilder.model.IssueSeverity;
 import com.deckbuilder.mtgdeckbuilder.model.ValidationStatus;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.JwtProperties;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.RefreshCookieProperties;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.RefreshCookieService;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -12,6 +15,7 @@ import jakarta.validation.constraints.NotNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -34,7 +38,8 @@ class GlobalExceptionHandlerTest {
 
     private static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
 
-    private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
+    private final GlobalExceptionHandler handler = new GlobalExceptionHandler(
+            new RefreshCookieService(new RefreshCookieProperties(), new JwtProperties()));
 
     private static MockHttpServletRequest request() {
         return new MockHttpServletRequest("GET", PATH);
@@ -315,6 +320,21 @@ class GlobalExceptionHandlerTest {
     void shouldMapInvalidRefreshToken() {
         assertMapped(handler.handleInvalidRefreshToken(new InvalidRefreshTokenException(), request()),
                 HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN");
+    }
+
+    @Test
+    @DisplayName("Should clear the cookie on a failed refresh but not on a failed login")
+    void shouldClearCookieOnlyOnRefreshFailure() {
+        final ResponseEntity<ErrorResponse> refresh = handler.handleInvalidRefreshToken(
+                new InvalidRefreshTokenException(), new MockHttpServletRequest("POST", "/auth/refresh"));
+
+        assertThat(refresh.getHeaders().getFirst(HttpHeaders.SET_COOKIE))
+                .contains("mtg_refresh_token=", "Max-Age=0", "HttpOnly");
+        assertThat(refresh.getHeaders().getCacheControl()).isEqualTo("no-store");
+
+        final ResponseEntity<ErrorResponse> login = handler.handleInvalidCredentials(
+                new InvalidCredentialsException(), new MockHttpServletRequest("POST", "/auth/login"));
+        assertThat(login.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).isNull();
     }
 
     @Test

@@ -3,7 +3,6 @@ package com.deckbuilder.mtgdeckbuilder.contract;
 import com.deckbuilder.apigenerator.openapi.api.model.LoginRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.EmailRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.PasswordResetConfirmRequestDTO;
-import com.deckbuilder.apigenerator.openapi.api.model.RefreshRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.RegisterRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.TokenResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.UserDTO;
@@ -12,8 +11,10 @@ import com.deckbuilder.mtgdeckbuilder.application.AuthService;
 import com.deckbuilder.mtgdeckbuilder.application.UserService;
 import com.deckbuilder.mtgdeckbuilder.application.implement.AccountLifecycleService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.UserMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidRefreshTokenException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UserNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.RefreshCookieService;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.AuthSession;
 import com.deckbuilder.mtgdeckbuilder.model.User;
@@ -24,14 +25,18 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 
+import java.time.Duration;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -53,6 +58,9 @@ class AuthControllerTest {
 
 	@Mock
 	private CurrentActorProvider currentActorProvider;
+
+	@Mock
+	private RefreshCookieService refreshCookieService;
 
 	@InjectMocks
 	private AuthController authController;
@@ -81,42 +89,71 @@ class AuthControllerTest {
 	}
 
 	@Test
-	@DisplayName("Should return the token pair on login")
+	@DisplayName("Should return only the access token and set the refresh cookie on login")
 	void shouldLogin() {
 		when(this.authService.login("johndoe", "secret")).thenReturn(new AuthSession("access", "refresh", 900L));
+		when(this.refreshCookieService.create("refresh")).thenReturn(cookie("refresh"));
 
-		final TokenResponseDTO body = this.authController
-			.loginUser(LoginRequestDTO.builder().username("johndoe").password("secret").build())
-			.getBody();
+		final ResponseEntity<TokenResponseDTO> response = this.authController
+			.loginUser(LoginRequestDTO.builder().username("johndoe").password("secret").build());
 
+		final TokenResponseDTO body = response.getBody();
 		assertThat(body).isNotNull();
 		assertThat(body.getAccess_token()).isEqualTo("access");
-		assertThat(body.getRefresh_token()).isEqualTo("refresh");
 		assertThat(body.getToken_type()).isEqualTo("Bearer");
 		assertThat(body.getExpires_in()).isEqualTo(900);
+		assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE))
+			.contains("mtg_refresh_token=refresh", "HttpOnly", "SameSite=Strict", "Path=/auth");
+		assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
 	}
 
 	@Test
-	@DisplayName("Should rotate tokens on refresh")
+	@DisplayName("Should rotate the refresh cookie on refresh")
 	void shouldRefresh() {
+		when(this.refreshCookieService.read()).thenReturn(Optional.of("old"));
 		when(this.authService.refresh("old")).thenReturn(new AuthSession("access", "new", 900L));
+		when(this.refreshCookieService.create("new")).thenReturn(cookie("new"));
 
-		final TokenResponseDTO body = this.authController
-			.refreshTokens(RefreshRequestDTO.builder().refresh_token("old").build())
-			.getBody();
+		final ResponseEntity<TokenResponseDTO> response = this.authController.refreshTokens();
 
-		assertThat(body).isNotNull();
-		assertThat(body.getRefresh_token()).isEqualTo("new");
+		assertThat(response.getBody()).isNotNull();
+		assertThat(response.getBody().getAccess_token()).isEqualTo("access");
+		assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).contains("mtg_refresh_token=new");
+		assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
 	}
 
 	@Test
-	@DisplayName("Should log out with 204")
+	@DisplayName("Should reject a refresh without a cookie")
+	void shouldRejectRefreshWithoutCookie() {
+		when(this.refreshCookieService.read()).thenReturn(Optional.empty());
+
+		assertThatThrownBy(this.authController::refreshTokens).isInstanceOf(InvalidRefreshTokenException.class);
+	}
+
+	@Test
+	@DisplayName("Should log out with 204 and clear the cookie")
 	void shouldLogout() {
-		final ResponseEntity<Void> response = this.authController
-			.logoutUser(RefreshRequestDTO.builder().refresh_token("token").build());
+		when(this.refreshCookieService.read()).thenReturn(Optional.of("token"));
+		when(this.refreshCookieService.clear()).thenReturn(expiredCookie());
+
+		final ResponseEntity<Void> response = this.authController.logoutUser();
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+		assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).contains("Max-Age=0");
 		verify(this.authService).logout("token");
+	}
+
+	@Test
+	@DisplayName("Should make logout idempotent without a cookie")
+	void shouldLogoutWithoutCookie() {
+		when(this.refreshCookieService.read()).thenReturn(Optional.empty());
+		when(this.refreshCookieService.clear()).thenReturn(expiredCookie());
+
+		final ResponseEntity<Void> response = this.authController.logoutUser();
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+		assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).contains("Max-Age=0");
+		verify(this.authService, never()).logout(any());
 	}
 
 	@Test
@@ -150,13 +187,16 @@ class AuthControllerTest {
 	}
 
 	@Test
-	@DisplayName("Should reset password and return 204")
+	@DisplayName("Should reset password, return 204 and clear the cookie")
 	void shouldResetPassword() {
+		when(this.refreshCookieService.clear()).thenReturn(expiredCookie());
+
 		final ResponseEntity<Void> response = this.authController.resetPassword(
 				PasswordResetConfirmRequestDTO.builder().reset_token("reset-token")
 						.new_password("new-password-123").build());
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+		assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).contains("Max-Age=0");
 		verify(this.accountLifecycleService).resetPassword("reset-token", "new-password-123");
 	}
 
@@ -182,5 +222,15 @@ class AuthControllerTest {
 		when(this.userService.findById(3L)).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> this.authController.getCurrentUser()).isInstanceOf(UserNotFoundException.class);
+	}
+
+	private static ResponseCookie cookie(String value) {
+		return ResponseCookie.from("mtg_refresh_token", value).httpOnly(true).secure(false).path("/auth")
+				.maxAge(Duration.ofDays(7)).sameSite("Strict").build();
+	}
+
+	private static ResponseCookie expiredCookie() {
+		return ResponseCookie.from("mtg_refresh_token", "").httpOnly(true).secure(false).path("/auth")
+				.maxAge(Duration.ZERO).sameSite("Strict").build();
 	}
 }

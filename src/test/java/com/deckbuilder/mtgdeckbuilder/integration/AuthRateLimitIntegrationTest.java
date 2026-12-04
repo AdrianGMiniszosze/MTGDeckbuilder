@@ -1,6 +1,7 @@
 package com.deckbuilder.mtgdeckbuilder.integration;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -90,15 +91,14 @@ class AuthRateLimitIntegrationTest extends PostgresIntegrationTest {
 	@DisplayName("Should throttle refresh and logout independently")
 	void shouldThrottleRefreshAndLogout() throws Exception {
 		final String refreshAddress = "198.51.100.75";
-		final String refreshBody = "{\"refresh_token\":\"unknown-refresh-token\"}";
-		refresh(refreshAddress, refreshBody).andExpect(status().isUnauthorized());
-		refresh(refreshAddress, refreshBody).andExpect(status().isUnauthorized());
-		refresh(refreshAddress, refreshBody).andExpect(status().isTooManyRequests());
+		refresh(refreshAddress).andExpect(status().isUnauthorized());
+		refresh(refreshAddress).andExpect(status().isUnauthorized());
+		refresh(refreshAddress).andExpect(status().isTooManyRequests());
 
 		final String logoutAddress = "198.51.100.76";
-		logout(logoutAddress, refreshBody).andExpect(status().isNoContent());
-		logout(logoutAddress, refreshBody).andExpect(status().isNoContent());
-		logout(logoutAddress, refreshBody).andExpect(status().isTooManyRequests());
+		logout(logoutAddress).andExpect(status().isNoContent());
+		logout(logoutAddress).andExpect(status().isNoContent());
+		logout(logoutAddress).andExpect(status().isTooManyRequests());
 	}
 
 	@Test
@@ -135,14 +135,14 @@ class AuthRateLimitIntegrationTest extends PostgresIntegrationTest {
 				.content("{\"username\":\"unknown-user\",\"password\":\"wrong-password\"}"));
 	}
 
-	private org.springframework.test.web.servlet.ResultActions refresh(String address, String body) throws Exception {
+	private org.springframework.test.web.servlet.ResultActions refresh(String address) throws Exception {
 		return this.mockMvc.perform(post("/auth/refresh").with(remoteAddress(address))
-				.contentType(MediaType.APPLICATION_JSON).content(body));
+				.cookie(new Cookie("mtg_refresh_token", "unknown-refresh-token")));
 	}
 
-	private org.springframework.test.web.servlet.ResultActions logout(String address, String body) throws Exception {
+	private org.springframework.test.web.servlet.ResultActions logout(String address) throws Exception {
 		return this.mockMvc.perform(post("/auth/logout").with(remoteAddress(address))
-				.contentType(MediaType.APPLICATION_JSON).content(body));
+				.cookie(new Cookie("mtg_refresh_token", "unknown-refresh-token")));
 	}
 
 	private org.springframework.test.web.servlet.ResultActions verifyEmail(String address, String body)

@@ -41,7 +41,16 @@ limits, and auto-baselining.
   one peer; configure an edge rate limiter until a trusted-proxy design is
   approved. Never trust `X-Forwarded-For` directly.
 - CORS accepts only the explicit HTTPS origins in `CORS_ALLOWED_ORIGINS`; no
-  wildcard and no credentialed cookies.
+  wildcard. Credentials are enabled because the browser must send the refresh
+  cookie, so every origin must be trusted.
+- The refresh token is an HttpOnly cookie named `mtg_refresh_token` with
+  `Secure`, `SameSite=Strict` and `Path=/auth`. HTTPS is mandatory: without it the
+  browser rejects the cookie. The proxy must preserve the public origin so CORS
+  and cookie scoping stay correct.
+- Verify in a real browser DevTools that the cookie shows `HttpOnly`, `Secure` and
+  `SameSite=Strict`, that login/refresh responses include `Cache-Control: no-store`,
+  and that logout clears it. If `SameSite=None` or a cross-site frontend is ever
+  required, add double-submit CSRF protection first.
 - `GET /actuator/health` and readiness/liveness status are public, with details
   hidden. Other actuator endpoints, including metrics and Prometheus, require
   `ADMIN`; expose/scrape them only on a trusted network.
@@ -82,7 +91,8 @@ limits, and auto-baselining.
 - [ ] Restrict actuator/Prometheus scraping to trusted monitoring.
 - [ ] Confirm GitHub CI and CodeQL pass; master protection should require review
       and checks rather than bypass.
-- [ ] Smoke-test register → verify → login → refresh → reset → login in staging.
+- [ ] Smoke-test register → verify → login → refresh → reset → login in staging,
+      including the `mtg_refresh_token` cookie attributes and logout clearing it.
 
 Local verification before release:
 

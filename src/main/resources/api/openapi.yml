@@ -60,7 +60,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /auth/login:
     post:
-      summary: Exchange credentials for tokens
+      summary: Exchange credentials for an access token
+      description: The JSON body contains only the access token. The refresh token is delivered as an HttpOnly cookie named mtg_refresh_token.
       operationId: loginUser
       tags:
         - Auth
@@ -73,7 +74,10 @@ paths:
               $ref: '#/components/schemas/LoginRequest'
       responses:
         '200':
-          description: Access and refresh tokens
+          description: Access token issued; the refresh token is set in an HttpOnly cookie.
+          headers:
+            SetRefreshCookie:
+              $ref: '#/components/headers/SetRefreshCookie'
           content:
             application/json:
               schema:
@@ -108,33 +112,36 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /auth/refresh:
     post:
-      summary: Rotate a refresh token
-      description: Revokes the presented refresh token and returns a new token pair.
+      summary: Rotate the refresh cookie
+      description: Reads the refresh token only from the mtg_refresh_token HttpOnly cookie, revokes it, and returns a new access token plus a rotated refresh cookie. A missing, invalid, expired, replayed, disabled or unverified session clears the cookie.
       operationId: refreshTokens
       tags:
         - Auth
       security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RefreshRequest'
       responses:
         '200':
-          description: New access and refresh tokens
+          description: Access token issued and the refresh cookie rotated.
+          headers:
+            SetRefreshCookie:
+              $ref: '#/components/headers/SetRefreshCookie'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/TokenResponse'
         '401':
-          description: Invalid, expired or already rotated refresh token
+          description: Refresh cookie missing, invalid, expired or already rotated; the cookie is cleared.
+          headers:
+            SetRefreshCookie:
+              $ref: '#/components/headers/SetRefreshCookie'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Account disabled or email not verified
+          description: Account disabled or email not verified; the cookie is cleared.
+          headers:
+            SetRefreshCookie:
+              $ref: '#/components/headers/SetRefreshCookie'
           content:
             application/json:
               schema:
@@ -157,21 +164,18 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /auth/logout:
     post:
-      summary: Revoke a refresh token
-      description: Idempotent; a token that is already revoked returns 204.
+      summary: Revoke the refresh cookie
+      description: Reads the refresh token only from the mtg_refresh_token HttpOnly cookie, revokes it and always clears the cookie. Idempotent; a missing cookie also returns 204.
       operationId: logoutUser
       tags:
         - Auth
       security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RefreshRequest'
       responses:
         '204':
-          description: Refresh token revoked or already invalid
+          description: Refresh token revoked or already invalid; the cookie is cleared.
+          headers:
+            SetRefreshCookie:
+              $ref: '#/components/headers/SetRefreshCookie'
         '429':
           description: Authentication request limit exceeded
           headers:
@@ -2626,16 +2630,6 @@ components:
           type: string
           writeOnly: true
 
-    RefreshRequest:
-      type: object
-      required:
-        - refresh_token
-      properties:
-        refresh_token:
-          type: string
-          minLength: 1
-          description: Opaque refresh token returned by login or refresh.
-
     EmailRequest:
       type: object
       required:
@@ -2675,18 +2669,15 @@ components:
 
     TokenResponse:
       type: object
+      description: Access token response. The refresh token is never part of the body; it is delivered only as an HttpOnly cookie.
       required:
         - access_token
-        - refresh_token
         - token_type
         - expires_in
       properties:
         access_token:
           type: string
           description: Short-lived JWT for the Authorization header.
-        refresh_token:
-          type: string
-          description: Opaque, single-use token used to obtain a new pair.
         token_type:
           type: string
           example: "Bearer"
@@ -2737,6 +2728,12 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: Access token issued by /auth/login or /auth/refresh.
+
+  headers:
+    SetRefreshCookie:
+      description: HttpOnly refresh-token cookie. Login and refresh set a rotated value; refresh failures, logout and password reset clear it with Max-Age=0.
+      schema:
+        type: string
 
   parameters:
     PageSize:
