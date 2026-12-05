@@ -61,6 +61,16 @@ class GlobalExceptionHandlerTest {
         assertThat(body.getMessage()).isNotBlank();
     }
 
+    private static void assertError(ResponseEntity<ErrorResponse> response, HttpStatus status, String error) {
+        assertThat(response.getStatusCode()).isEqualTo(status);
+        final ErrorResponse body = body(response);
+        assertThat(body.isSuccess()).isFalse();
+        assertThat(body.getError()).isEqualTo(error);
+        assertThat(body.getStatus()).isEqualTo(status.value());
+        assertThat(body.getTimestamp()).isNotNull();
+        assertThat(body.getMessage()).isNotBlank();
+    }
+
     @Test
     @DisplayName("Should map card not found to 404")
     void shouldMapCardNotFound() {
@@ -201,6 +211,60 @@ class GlobalExceptionHandlerTest {
         assertThat(body(response).getValidationErrors()).hasSize(1);
         assertThat(body(response).getValidationErrors().get(0).getField()).isEqualTo("name");
         assertThat(body(response).getValidationErrors().get(0).getMessage()).isEqualTo("must not be null");
+    }
+
+    @Test
+    @DisplayName("Should map collection validation errors to INVALID_COLLECTION_DATA and no-store")
+    void shouldMapCollectionValidationErrors() {
+        final ResponseEntity<ErrorResponse> response = handler.handleValidationErrors(validationException(),
+                new MockHttpServletRequest("POST", "/collection"));
+
+        assertError(response, HttpStatus.BAD_REQUEST, "INVALID_COLLECTION_DATA");
+        assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+    }
+
+    @Test
+    @DisplayName("Should recognise a collection item URI as a collection request")
+    void shouldRecogniseCollectionItemValidationErrors() {
+        final ResponseEntity<ErrorResponse> response = handler.handleValidationErrors(validationException(),
+                new MockHttpServletRequest("PUT", "/collection/7"));
+
+        assertError(response, HttpStatus.BAD_REQUEST, "INVALID_COLLECTION_DATA");
+        assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+    }
+
+    @Test
+    @DisplayName("Should fall back when the request URI is null")
+    void shouldFallBackWhenRequestUriIsNull() {
+        final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/collection") {
+            @Override
+            public String getRequestURI() {
+                return null;
+            }
+        };
+
+        final ResponseEntity<ErrorResponse> response = handler.handleValidationErrors(validationException(),
+                request);
+
+        assertError(response, HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
+        assertThat(response.getHeaders().getCacheControl()).isNull();
+    }
+
+    @Test
+    @DisplayName("Should tolerate a null URI while deciding refresh failures")
+    void shouldTolerateNullUriOnRefreshFailure() {
+        final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/refresh") {
+            @Override
+            public String getRequestURI() {
+                return null;
+            }
+        };
+
+        final ResponseEntity<ErrorResponse> response = handler
+                .handleInvalidRefreshToken(new InvalidRefreshTokenException(), request);
+
+        assertError(response, HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN");
+        assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).isNull();
     }
 
     @Test
@@ -417,6 +481,12 @@ class GlobalExceptionHandlerTest {
 
         assertMapped(response, HttpStatus.SERVICE_UNAVAILABLE, "RATE_LIMIT_UNAVAILABLE");
         assertThat(body(response).getMessage()).doesNotContain("password", "token");
+    }
+
+    private static MethodArgumentNotValidException validationException() {
+        final BeanPropertyBindingResult binding = new BeanPropertyBindingResult(new Object(), "collectionEntry");
+        binding.addError(new FieldError("collectionEntry", "card_id", null, false, null, null, "must not be null"));
+        return new MethodArgumentNotValidException(null, binding);
     }
 
     private record Sample(@NotNull String name) {

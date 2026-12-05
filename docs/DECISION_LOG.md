@@ -83,6 +83,7 @@ ni del historial de chat.
 | D-054 | 2026-11-22 | Datos de comunidad y de otros mazos quedan fuera del producto | Aceptada (no se implementa) |
 | D-055 | 2026-12-03 | Contrato de la ficha de carta y envoltorios paginados | Aceptada e implementada |
 | D-056 | 2026-12-04 | Refresh token en cookie HttpOnly | Aceptada e implementada |
+| D-057 | 2026-12-05 | Inventario personal en `collection_entries`, no en mazos | Aceptada e implementada (backend) |
 
 ## 4. Entradas
 
@@ -1491,3 +1492,39 @@ ni del historial de chat.
 - **Revisar si:** se anade un cliente nativo, el frontend pasa a ser cross-site o se
   necesita `SameSite=None`; en ese caso habra que anadir doble-submit CSRF y revisar la
   politica de origenes.
+
+### D-057 - Inventario personal en `collection_entries`, no en mazos
+
+- **Fecha:** 2026-12-05
+- **Estado:** Aceptada e implementada (backend)
+- **Decision:** El inventario personal vive en `collection_entries` (V10), con una API
+  privada `/collection`. La identidad de una fila es
+  `user_id + card_id + finish + condition + language`: la misma impresion puede existir
+  varias veces si cambia el acabado, la condicion o el idioma. `POST /collection` fusiona
+  cantidades sobre esa identidad y responde `201` si inserta o `200` si suma; `PUT` solo
+  cambia `quantity`; `DELETE` borra la fila. Cambiar acabado, condicion o idioma exige
+  borrar y volver a crear.
+- **Contexto:** D-009 ya habia decidido que una coleccion no es un mazo, pero no habia
+  fecha ni modelo. El frontend necesitaba inventario antes de la fase 21 y reutilizar
+  `decks` habria exigido un formato falso y excluir la coleccion de toda la validacion.
+- **Por que:** Una tabla propia mantiene el mazo como objeto jugable con formato y
+  legalidad, y separa el inventario, que no tiene ninguno de los dos. La identidad por
+  impresion (`cards.id`, no `oracle_id`) distingue la edicion fisica concreta; acabado,
+  condicion e idioma son atributos de la copia, no de la carta. El `UNIQUE` y el
+  `ON CONFLICT ... DO UPDATE` hacen el merge atomico incluso con dos POST concurrentes.
+  El resumen de carta y set se carga en dos consultas por pagina, nunca una por fila.
+- **Alternativas descartadas:** Guardar la coleccion como un mazo con formato
+  "Collection" (contamina el modelo y obliga a excluirlo de validadores); usar
+  `oracle_id` como identidad (mezcla impresiones y precios distintos); una fila por
+  carta con un contador unico (pierde acabado, condicion e idioma); permitir `PUT` de
+  acabado/condicion/idioma (convierte una actualizacion en un merge ambiguo); calcular
+  la lista con una consulta por fila (N+1).
+- **Consecuencias:** La API es privada: el dueno sale del `uid` del JWT y no de un
+  parametro, y un administrador tampoco ve colecciones ajenas. Una fila ajena o
+  inexistente devuelve `404 COLLECTION_ENTRY_NOT_FOUND`. Los errores usan
+  `INVALID_COLLECTION_DATA` (400), `CARD_NOT_FOUND` (404) y
+  `COLLECTION_QUANTITY_LIMIT` (400); el maximo por fila es 9999. `language` se valida en
+  Java con `^[a-z]{2,3}$`, sin `CHECK` SQL, porque es dato y no politica. Todas las
+  respuestas de `/collection` llevan `Cache-Control: no-store`. No hay wishlist todavia.
+- **Revisar si:** se anade wishlist, importacion/exportacion de colecciones, precios por
+  acabado, o se decide que el idioma deba limitarse a una lista cerrada.

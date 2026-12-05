@@ -226,6 +226,11 @@ Incluye:
 - Exportación del mazo siempre gratuita.
 - Nada de paywall sobre datos de Scryfall ni sobre ver un mazo compartido.
 
+**Estado del inventario:** el backend de colección ya está implementado (D-057): tabla
+`collection_entries` (V10) y API privada `/collection` con alta/merge, cambio de cantidad,
+borrado, filtros y paginación. Es inventario, no mazo, y todavía no tiene pantalla ni
+wishlist. Si la fase 21 lo mete en Plus, el límite debe comprobarse en servidor.
+
 **Depende de:** MVP web, revisión legal y decisión de precios.
 **Tamaño:** L.
 **Cierre:** plan Plus operativo o decisión de monetizar solo con anuncios/donaciones.
@@ -266,7 +271,7 @@ El MVP no se publica sin esta pista.
 | Importación por link de todas las plataformas | Después del texto y de Archidekt |
 | Varios planes de suscripción | Después de validar Plus |
 | Colaboración en tiempo real | Post-MVP |
-| Colección y wishlist | Ya aparcado en D-009 |
+| Colección y wishlist | Backend de colección listo (D-057); falta frontend, import/export y wishlist |
 | Precios/alertas | Post-MVP, dentro de Plus |
 
 ## 7. Puertas de decisión

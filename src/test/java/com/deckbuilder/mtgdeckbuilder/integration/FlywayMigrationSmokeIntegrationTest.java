@@ -20,8 +20,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Verifies that a completely empty database can be provisioned by Flyway alone
  * (V1 baseline + V2 format seed + V3 deck validation model + V4 commander +
  * V5 import support + V6 ruling staging + V7 refresh tokens + V8 auth
- * rate-limit buckets + V9 account-action tokens) and that the
- * resulting schema keeps data shape while format policy lives in Java.
+ * rate-limit buckets + V9 account-action tokens + V10 collection entries) and
+ * that the resulting schema keeps data shape while format policy lives in Java.
  */
 class FlywayMigrationSmokeIntegrationTest {
 
@@ -56,10 +56,10 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
-                    .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+                    .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -78,6 +78,7 @@ class FlywayMigrationSmokeIntegrationTest {
                 assertDeckStateConstraints(connection, standardFormatId, legacyUserId);
                 assertCardDeckIntegrity(connection, standardFormatId, legacyUserId);
                 assertDeckCommanderIntegrity(connection, standardFormatId, legacyUserId);
+                assertCollectionIntegrity(connection, legacyUserId);
             }
         }
     }
@@ -89,7 +90,7 @@ class FlywayMigrationSmokeIntegrationTest {
                 "card_faces", "card_rulings", "formats", "card_legality", "decks",
                 "card_deck", "deck_commander", "tags", "card_tag", "card_relationships",
                 "import_seen", "import_ruling", "refresh_tokens", "auth_rate_limit_buckets",
-                "account_action_tokens"}) {
+                "account_action_tokens", "collection_entries"}) {
             assertThat(hasTable(connection, table)).as("table %s", table).isTrue();
         }
     }
@@ -136,6 +137,14 @@ class FlywayMigrationSmokeIntegrationTest {
         assertThat(hasColumn(connection, "account_action_tokens", "token_hash")).isTrue();
         assertThat(hasColumn(connection, "account_action_tokens", "expires_at")).isTrue();
         assertThat(hasColumn(connection, "account_action_tokens", "consumed_at")).isTrue();
+
+        assertThat(hasColumn(connection, "collection_entries", "user_id")).isTrue();
+        assertThat(hasColumn(connection, "collection_entries", "card_id")).isTrue();
+        assertThat(hasColumn(connection, "collection_entries", "finish")).isTrue();
+        assertThat(hasColumn(connection, "collection_entries", "condition")).isTrue();
+        assertThat(hasColumn(connection, "collection_entries", "language")).isTrue();
+        assertThat(hasColumn(connection, "collection_entries", "quantity")).isTrue();
+        assertThat(hasColumn(connection, "collection_entries", "updated_at")).isTrue();
     }
 
     private static void assertLegacyColumnsAreGone(Connection connection) throws Exception {
@@ -301,6 +310,50 @@ class FlywayMigrationSmokeIntegrationTest {
         execute(connection, "DELETE FROM cards WHERE id = " + secondCard);
         assertThat(countRows(connection, "deck_commander WHERE card_id = " + secondCard)).isZero();
         assertThat(countRows(connection, "decks WHERE id = " + deckId)).isEqualTo(1);
+    }
+
+    private static void assertCollectionIntegrity(Connection connection, long userId) throws Exception {
+        final long cardId = insertCard(connection, "Collection Smoke Card", false, null);
+
+        execute(connection, """
+                INSERT INTO collection_entries(user_id, card_id, finish, condition, language, quantity)
+                VALUES (%d, %d, 'nonfoil', 'near_mint', 'en', 2)
+                """.formatted(userId, cardId));
+        assertThat(countRows(connection, "collection_entries WHERE user_id = " + userId)).isEqualTo(1);
+
+        // Identity is unique per user, printing, finish, condition and language.
+        assertThatThrownBy(() -> execute(connection, """
+                INSERT INTO collection_entries(user_id, card_id, finish, condition, language, quantity)
+                VALUES (%d, %d, 'nonfoil', 'near_mint', 'en', 1)
+                """.formatted(userId, cardId))).isInstanceOf(SQLException.class);
+
+        assertThatThrownBy(() -> execute(connection,
+                "UPDATE collection_entries SET quantity = 0 WHERE user_id = " + userId))
+                .isInstanceOf(SQLException.class);
+        assertThatThrownBy(() -> execute(connection,
+                "UPDATE collection_entries SET quantity = 10000 WHERE user_id = " + userId))
+                .isInstanceOf(SQLException.class);
+        assertThatThrownBy(() -> execute(connection,
+                "UPDATE collection_entries SET finish = 'shiny' WHERE user_id = " + userId))
+                .isInstanceOf(SQLException.class);
+        assertThatThrownBy(() -> execute(connection,
+                "UPDATE collection_entries SET condition = 'perfect' WHERE user_id = " + userId))
+                .isInstanceOf(SQLException.class);
+
+        // The shared trigger refreshes updated_at on every UPDATE.
+        execute(connection, "UPDATE collection_entries SET updated_at = TIMESTAMPTZ '2000-01-01 00:00:00+00'"
+                + " WHERE user_id = " + userId);
+        execute(connection, "UPDATE collection_entries SET quantity = 3 WHERE user_id = " + userId);
+        assertThat(readNullableTimestamp(connection,
+                "SELECT updated_at FROM collection_entries WHERE user_id = " + userId))
+                .isAfter(Timestamp.valueOf("2001-01-01 00:00:00"));
+
+        assertThat(hasIndex(connection, "idx_collection_entries_user")).isTrue();
+        assertThat(hasIndex(connection, "idx_collection_entries_user_updated")).isTrue();
+
+        // Removing the printing removes the inventory row.
+        execute(connection, "DELETE FROM cards WHERE id = " + cardId);
+        assertThat(countRows(connection, "collection_entries WHERE user_id = " + userId)).isZero();
     }
 
     private static long insertUser(Connection connection) throws Exception {

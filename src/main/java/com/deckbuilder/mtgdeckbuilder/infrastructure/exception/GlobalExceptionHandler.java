@@ -44,7 +44,52 @@ public class GlobalExceptionHandler {
 				.error("CARD_NOT_FOUND").status(HttpStatus.NOT_FOUND.value()).path(request.getRequestURI())
 				.timestamp(LocalDateTime.now()).build();
 
-		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).cacheControl(CacheControl.noStore()).body(error);
+	}
+
+	/**
+	 * Handle a collection row that does not exist or belongs to someone else.
+	 */
+	@ExceptionHandler(CollectionEntryNotFoundException.class)
+	public ResponseEntity<ErrorResponse> handleCollectionEntryNotFound(CollectionEntryNotFoundException ex,
+			HttpServletRequest request) {
+		log.warn("Collection entry not found: {}", ex.getMessage());
+
+		final ErrorResponse error = ErrorResponse.builder().success(false).message(ex.getMessage())
+				.error("COLLECTION_ENTRY_NOT_FOUND").status(HttpStatus.NOT_FOUND.value())
+				.path(request.getRequestURI()).timestamp(LocalDateTime.now()).build();
+
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).cacheControl(CacheControl.noStore()).body(error);
+	}
+
+	/**
+	 * Handle invalid collection payloads and filters.
+	 */
+	@ExceptionHandler(InvalidCollectionDataException.class)
+	public ResponseEntity<ErrorResponse> handleInvalidCollectionData(InvalidCollectionDataException ex,
+			HttpServletRequest request) {
+		log.warn("Invalid collection data: {}", ex.getMessage());
+
+		final ErrorResponse error = ErrorResponse.builder().success(false).message(ex.getMessage())
+				.error("INVALID_COLLECTION_DATA").status(HttpStatus.BAD_REQUEST.value()).path(request.getRequestURI())
+				.timestamp(LocalDateTime.now()).build();
+
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).cacheControl(CacheControl.noStore()).body(error);
+	}
+
+	/**
+	 * Handle a merge that would exceed the per-entry quantity cap.
+	 */
+	@ExceptionHandler(CollectionQuantityLimitException.class)
+	public ResponseEntity<ErrorResponse> handleCollectionQuantityLimit(CollectionQuantityLimitException ex,
+			HttpServletRequest request) {
+		log.warn("Collection quantity limit exceeded: {}", ex.getMessage());
+
+		final ErrorResponse error = ErrorResponse.builder().success(false).message(ex.getMessage())
+				.error("COLLECTION_QUANTITY_LIMIT").status(HttpStatus.BAD_REQUEST.value())
+				.path(request.getRequestURI()).timestamp(LocalDateTime.now()).build();
+
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).cacheControl(CacheControl.noStore()).body(error);
 	}
 
 	/**
@@ -407,11 +452,17 @@ public class GlobalExceptionHandler {
 					.message(error.getDefaultMessage()).rejectedValue(error.getRejectedValue()).build());
 		}
 
+		final boolean collectionRequest = isCollectionRequest(request);
 		final ErrorResponse error = ErrorResponse.builder().success(false).message("Validation failed")
-				.error("VALIDATION_ERROR").status(HttpStatus.BAD_REQUEST.value()).path(request.getRequestURI())
+				.error(collectionRequest ? "INVALID_COLLECTION_DATA" : "VALIDATION_ERROR")
+				.status(HttpStatus.BAD_REQUEST.value()).path(request.getRequestURI())
 				.timestamp(LocalDateTime.now()).validationErrors(validationErrors).build();
 
-		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+		final ResponseEntity.BodyBuilder response = ResponseEntity.status(HttpStatus.BAD_REQUEST);
+		if (collectionRequest) {
+			response.cacheControl(CacheControl.noStore());
+		}
+		return response.body(error);
 	}
 
 	/**
@@ -509,5 +560,10 @@ public class GlobalExceptionHandler {
 	private static boolean isRefreshRequest(HttpServletRequest request) {
 		final String uri = request.getRequestURI();
 		return uri != null && uri.endsWith("/auth/refresh");
+	}
+
+	private static boolean isCollectionRequest(HttpServletRequest request) {
+		final String uri = request.getRequestURI();
+		return uri != null && (uri.equals("/collection") || uri.startsWith("/collection/"));
 	}
 }

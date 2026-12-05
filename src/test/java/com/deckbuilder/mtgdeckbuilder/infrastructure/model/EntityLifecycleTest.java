@@ -73,4 +73,33 @@ class EntityLifecycleTest {
 
         assertThat(tag.getCreatedAt()).isEqualTo(original);
     }
+
+    @Test
+    @DisplayName("Should fill both collection timestamps on insert and keep an existing creation date")
+    void shouldFillCollectionTimestamps() {
+        final CollectionEntryEntity entry = new CollectionEntryEntity();
+
+        entry.onCreate();
+
+        assertThat(entry.getCreatedAt()).isNotNull();
+        assertThat(entry.getUpdatedAt()).isNotNull();
+
+        final LocalDateTime original = LocalDateTime.of(2020, 1, 1, 10, 0);
+        entry.setCreatedAt(original);
+        entry.onCreate();
+
+        assertThat(entry.getCreatedAt()).isEqualTo(original);
+    }
+
+    @Test
+    @DisplayName("Should refresh the collection update timestamp")
+    void shouldRefreshCollectionUpdatedAt() {
+        final CollectionEntryEntity entry = new CollectionEntryEntity();
+        final LocalDateTime original = LocalDateTime.of(2020, 1, 1, 10, 0);
+        entry.setUpdatedAt(original);
+
+        entry.onUpdate();
+
+        assertThat(entry.getUpdatedAt()).isAfter(original);
+    }
 }

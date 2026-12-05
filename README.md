@@ -265,6 +265,10 @@ The full API contract is defined in `src/main/resources/api/openapi.yml`.
 | `POST /decks/{id}/unpublish` | Return a published deck to `draft` |
 | `GET /users` | List users |
 | `GET /users/{id}/decks` | List decks for a specific user |
+| `GET /collection` | List the authenticated user's private card collection |
+| `POST /collection` | Add cards, merging into an existing row (`201` new, `200` merged) |
+| `PUT /collection/{id}` | Replace the quantity of a collection row |
+| `DELETE /collection/{id}` | Remove a collection row |
 | `GET /formats` | List game formats |
 | `POST /formats` | Create a format |
 | `PUT /formats/{id}` | Update a format (omitted rules keep their value) |
@@ -290,6 +294,8 @@ Authentication uses a 15-minute HS256 access JWT returned in the JSON body and a
 Passwords must contain at least 8 characters and at most 72 UTF-8 bytes (BCrypt limit).
 
 Public reads: cards, sets, formats, tags, and published non-private decks. Draft/private decks are visible only to their owner or an administrator. Deck writes require owner or administrator; `user_id` filters are not authorization. Reference-data writes and `GET /users` require `ADMIN`; users can read/update their own profile.
+
+`/collection` is private inventory, not a deck: it always requires a bearer token, the owner comes from the JWT and even an administrator cannot read another user's rows. A row is identified by printing (`card_id`) plus `finish` (`nonfoil`|`foil`|`etched`), `condition` (`mint`|`near_mint`|`lightly_played`|`moderately_played`|`heavily_played`|`damaged`) and `language`; `POST` merges quantities on that identity, `PUT` only changes `quantity`, and foreign/missing rows return `404 COLLECTION_ENTRY_NOT_FOUND`. Filters are `search`, `set` (set code), `rarity`, `finish`, `condition` and `language`; `sort` accepts `name`, `set`, `rarity`, `quantity` or `updated_at`, and `direction` accepts `asc` or `desc`. The per-row cap is 9999 and every response uses `Cache-Control: no-store` (D-057).
 
 To provision the first administrator on an empty database, temporarily set `BOOTSTRAP_ADMIN_ENABLED=true` and provide `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_EMAIL`, and `BOOTSTRAP_ADMIN_PASSWORD`. Disable bootstrap after startup. It is disabled by default; no default password exists.
 

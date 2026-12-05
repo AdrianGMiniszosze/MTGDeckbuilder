@@ -1651,6 +1651,209 @@ paths:
                 items:
                   $ref: '#/components/schemas/Card'
 
+  /collection:
+    get:
+      summary: List the authenticated user's card collection
+      description: >
+        Returns only the caller's inventory. The owner is taken from the access
+        token; there is no user filter. Entries are grouped by printing, finish,
+        condition and language.
+      operationId: listCollection
+      tags:
+        - Collection
+      parameters:
+        - name: pagesize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          description: Number of entries per page
+        - name: pagenumber
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          description: Page number (0-indexed)
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+          description: Case-insensitive substring match on the card name
+        - name: set
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 10
+          description: Set code, case-insensitive (for example DMU)
+        - name: rarity
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [common, uncommon, rare, mythic, special, bonus]
+        - name: finish
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [nonfoil, foil, etched]
+        - name: condition
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [mint, near_mint, lightly_played, moderately_played, heavily_played, damaged]
+        - name: language
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[a-z]{2,3}$'
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [name, set, rarity, quantity, updated_at]
+            default: name
+        - name: direction
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+          description: Sort direction for the selected field
+      responses:
+        '200':
+          description: Collection page with entry and card totals
+          headers:
+            Cache-Control:
+              description: Always no-store because the response is private
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionListResponse'
+        '400':
+          description: Invalid filter, sort or direction
+    post:
+      summary: Add a card to the authenticated user's collection
+      description: >
+        Merges with the existing row for the same printing, finish, condition
+        and language. A merged quantity above 9999 is rejected. The response is
+        201 when the row is new and 200 when an existing row gained cards.
+      operationId: addCollectionEntry
+      tags:
+        - Collection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionEntryRequest'
+      responses:
+        '201':
+          description: New collection entry created
+          headers:
+            Cache-Control:
+              description: Always no-store because the response is private
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionEntry'
+        '200':
+          description: Existing collection entry merged
+          headers:
+            Cache-Control:
+              description: Always no-store because the response is private
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionEntry'
+        '400':
+          description: Invalid payload or quantity limit exceeded
+        '404':
+          description: Card not found
+  /collection/{id}:
+    put:
+      summary: Replace the quantity of a collection entry
+      description: >
+        Only the quantity changes. Finish, condition and language are part of
+        the entry identity and require deleting and recreating the row.
+      operationId: updateCollectionEntry
+      tags:
+        - Collection
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionQuantityUpdate'
+      responses:
+        '200':
+          description: Quantity updated
+          headers:
+            Cache-Control:
+              description: Always no-store because the response is private
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionEntry'
+        '400':
+          description: Invalid quantity
+        '404':
+          description: Collection entry not found for this user
+    delete:
+      summary: Delete a collection entry
+      operationId: deleteCollectionEntry
+      tags:
+        - Collection
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '204':
+          description: Collection entry deleted
+          headers:
+            Cache-Control:
+              description: Always no-store because the response is private
+              schema:
+                type: string
+                example: no-store
+        '404':
+          description: Collection entry not found for this user
+
 components:
   schemas:
     Set:
@@ -2722,6 +2925,145 @@ components:
           items:
             $ref: '#/components/schemas/DeckIssue'
 
+    CollectionEntryRequest:
+      type: object
+      required:
+        - card_id
+        - quantity
+      properties:
+        card_id:
+          type: integer
+          minimum: 1
+          description: Card printing identifier (cards.id)
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 9999
+          example: 4
+        finish:
+          type: string
+          enum: [nonfoil, foil, etched]
+          default: nonfoil
+          description: Part of the entry identity; defaults to nonfoil
+        condition:
+          type: string
+          enum: [mint, near_mint, lightly_played, moderately_played, heavily_played, damaged]
+          default: near_mint
+          description: Part of the entry identity; defaults to near_mint
+        language:
+          type: string
+          pattern: '^[a-z]{2,3}$'
+          default: en
+          description: Part of the entry identity; defaults to en
+
+    CollectionQuantityUpdate:
+      type: object
+      required:
+        - quantity
+      properties:
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 9999
+          example: 8
+
+    CollectionEntry:
+      type: object
+      required:
+        - id
+        - card_id
+        - card_name
+        - finish
+        - condition
+        - language
+        - quantity
+        - updated_at
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        card_id:
+          type: integer
+          readOnly: true
+        card_name:
+          type: string
+          readOnly: true
+        set_id:
+          type: integer
+          nullable: true
+          readOnly: true
+        set_name:
+          type: string
+          nullable: true
+          readOnly: true
+        set_code:
+          type: string
+          nullable: true
+          readOnly: true
+        collector_number:
+          type: string
+          nullable: true
+          readOnly: true
+        rarity:
+          type: string
+          enum: [common, uncommon, rare, mythic, special, bonus]
+          readOnly: true
+        image_url:
+          type: string
+          nullable: true
+          readOnly: true
+        mana_cost:
+          type: string
+          nullable: true
+          readOnly: true
+        cmc:
+          type: integer
+          nullable: true
+          readOnly: true
+        type_line:
+          type: string
+          nullable: true
+          readOnly: true
+        finish:
+          type: string
+          enum: [nonfoil, foil, etched]
+        condition:
+          type: string
+          enum: [mint, near_mint, lightly_played, moderately_played, heavily_played, damaged]
+        language:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 9999
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+
+    CollectionListResponse:
+      type: object
+      required:
+        - collection
+        - page_info
+        - total_entries
+        - total_cards
+      properties:
+        collection:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollectionEntry'
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
+        total_entries:
+          type: integer
+          minimum: 0
+          description: Number of matching collection rows, not the page size
+        total_cards:
+          type: integer
+          minimum: 0
+          description: Sum of quantities across every matching row
+
   securitySchemes:
     bearerAuth:
       type: http
@@ -2771,3 +3113,5 @@ tags:
     description: "Operations related to decks"
   - name: Tags
     description: "Operations related to tags"
+  - name: Collection
+    description: "Private card inventory of the authenticated user"
