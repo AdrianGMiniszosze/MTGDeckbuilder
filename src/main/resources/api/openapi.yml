@@ -336,6 +336,151 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /auth/password:
+    post:
+      summary: Change the current password
+      description: Requires the current password. Stored with BCrypt and revokes every refresh session, including the caller's; the browser cookie is cleared. The current access token remains valid until it expires.
+      operationId: changePassword
+      tags:
+        - Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeRequest'
+      responses:
+        '204':
+          description: Password changed; all refresh sessions revoked and the cookie cleared.
+          headers:
+            SetRefreshCookie:
+              $ref: '#/components/headers/SetRefreshCookie'
+        '400':
+          description: Current password is missing or incorrect, or the new password is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Authentication request limit exceeded
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Shared rate-limit store unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /auth/email:
+    post:
+      summary: Request an email change
+      description: Requires the current password. The current email stays verified and usable until the new address confirms the single-use token; the request does not change users.email.
+      operationId: requestEmailChange
+      tags:
+        - Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailChangeRequest'
+      responses:
+        '202':
+          description: Change requested; the confirmation token was sent to the new address
+        '400':
+          description: Current password is missing or incorrect, or the new email is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The new email is already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Authentication request limit exceeded
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Shared rate-limit store unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /auth/email/confirm:
+    post:
+      summary: Confirm an email change
+      description: Consumes a single-use email-change token, marks the new address verified, revokes every refresh session and clears the cookie.
+      operationId: confirmEmailChange
+      tags:
+        - Auth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailChangeConfirmRequest'
+      responses:
+        '204':
+          description: Email changed and verified; all refresh sessions revoked and the cookie cleared.
+          headers:
+            SetRefreshCookie:
+              $ref: '#/components/headers/SetRefreshCookie'
+        '400':
+          description: Token is invalid, expired, already consumed or does not match the pending address
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The new email was registered by another account before confirmation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Authentication request limit exceeded
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Shared rate-limit store unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /auth/me:
     get:
       summary: Get the authenticated user
@@ -2870,6 +3015,53 @@ components:
           writeOnly: true
           description: New raw password; at most 72 bytes (UTF-8).
 
+    PasswordChangeRequest:
+      type: object
+      required:
+        - current_password
+        - new_password
+      properties:
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 255
+          writeOnly: true
+          description: Existing password, used only to authorize the change.
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 255
+          writeOnly: true
+          description: New raw password; at most 72 bytes (UTF-8).
+
+    EmailChangeRequest:
+      type: object
+      required:
+        - current_password
+        - new_email
+      properties:
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 255
+          writeOnly: true
+          description: Existing password, used only to authorize the request.
+        new_email:
+          type: string
+          format: email
+          maxLength: 100
+          description: Address that must confirm the single-use token before it replaces the current one.
+
+    EmailChangeConfirmRequest:
+      type: object
+      required:
+        - change_token
+      properties:
+        change_token:
+          type: string
+          minLength: 1
+          writeOnly: true
+
     TokenResponse:
       type: object
       description: Access token response. The refresh token is never part of the body; it is delivered only as an HttpOnly cookie.
@@ -3073,7 +3265,7 @@ components:
 
   headers:
     SetRefreshCookie:
-      description: HttpOnly refresh-token cookie. Login and refresh set a rotated value; refresh failures, logout and password reset clear it with Max-Age=0.
+      description: HttpOnly refresh-token cookie. Login and refresh set a rotated value; refresh failures, logout, password reset, password change and email-change confirmation clear it with Max-Age=0.
       schema:
         type: string
 

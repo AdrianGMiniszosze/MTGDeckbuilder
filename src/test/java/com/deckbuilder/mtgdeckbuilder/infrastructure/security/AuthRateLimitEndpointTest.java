@@ -27,6 +27,12 @@ class AuthRateLimitEndpointTest {
 				.contains(AuthRateLimitEndpoint.PASSWORD_RESET_REQUEST);
 		assertThat(AuthRateLimitEndpoint.resolve("POST", "/auth/password-reset"))
 				.contains(AuthRateLimitEndpoint.PASSWORD_RESET);
+		assertThat(AuthRateLimitEndpoint.resolve("POST", "/auth/password"))
+				.contains(AuthRateLimitEndpoint.PASSWORD_CHANGE);
+		assertThat(AuthRateLimitEndpoint.resolve("POST", "/auth/email"))
+				.contains(AuthRateLimitEndpoint.EMAIL_CHANGE);
+		assertThat(AuthRateLimitEndpoint.resolve("POST", "/auth/email/confirm"))
+				.contains(AuthRateLimitEndpoint.EMAIL_CHANGE_CONFIRM);
 		assertThat(AuthRateLimitEndpoint.LOGIN.metricName()).isEqualTo("login");
 	}
 

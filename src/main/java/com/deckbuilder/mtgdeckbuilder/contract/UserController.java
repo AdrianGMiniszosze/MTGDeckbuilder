@@ -6,9 +6,11 @@ import com.deckbuilder.apigenerator.openapi.api.model.DeckListResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.PageInfoDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.UserDTO;
 import com.deckbuilder.mtgdeckbuilder.application.UserService;
+import com.deckbuilder.mtgdeckbuilder.application.implement.AccountLifecycleService;
 import com.deckbuilder.mtgdeckbuilder.application.implement.DeckAccessPolicy;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.UserMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidUserDataException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UserNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Objects;
 
 @RestController
 @RequiredArgsConstructor
@@ -31,6 +34,7 @@ public class UserController implements UsersApi {
 	private final DeckMapper deckMapper;
 	private final CurrentActorProvider currentActorProvider;
 	private final DeckAccessPolicy deckAccessPolicy;
+	private final AccountLifecycleService accountLifecycleService;
 
 	@Override
 	@PreAuthorize("hasRole('ADMIN')")
@@ -61,8 +65,27 @@ public class UserController implements UsersApi {
 	public ResponseEntity<UserDTO> updateUser(Integer id, @Valid UserDTO userDTO) {
 		final Actor actor = this.currentActorProvider.requireActor();
 		this.deckAccessPolicy.requireSelfOrAdmin(id.longValue(), actor);
+		final var existing = this.userService.findById(id.longValue())
+				.orElseThrow(() -> new UserNotFoundException(id.longValue()));
+		final boolean self = actor.userId().equals(id.longValue());
+		if (self) {
+			// Credential changes need proof of the current password and their
+			// own endpoints. Keep the generic profile update for the rest.
+			if (userDTO.getHashed_password() != null && !userDTO.getHashed_password().isBlank()) {
+				throw new InvalidUserDataException(
+						"Use POST /auth/password to change your password");
+			}
+			if (!Objects.equals(existing.getEmail(), userDTO.getEmail())) {
+				throw new InvalidUserDataException("Use POST /auth/email to change your email");
+			}
+		}
 		final var user = this.userMapper.toUser(userDTO);
 		final var updated = this.userService.update(id.longValue(), user);
+		if (!self && !Objects.equals(existing.getEmail(), updated.getEmail())) {
+			// Administrative email changes apply immediately but still need
+			// proof of control before the account can log in again.
+			this.accountLifecycleService.resendVerification(updated.getEmail());
+		}
 		return ResponseEntity.ok(this.userMapper.toUserDTO(updated));
 	}
 

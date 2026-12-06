@@ -1,7 +1,10 @@
 package com.deckbuilder.mtgdeckbuilder.contract;
 
 import com.deckbuilder.apigenerator.openapi.api.model.LoginRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.EmailChangeConfirmRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.EmailChangeRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.EmailRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.PasswordChangeRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.PasswordResetConfirmRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.RegisterRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.TokenResponseDTO;
@@ -10,6 +13,7 @@ import com.deckbuilder.apigenerator.openapi.api.model.VerifyEmailRequestDTO;
 import com.deckbuilder.mtgdeckbuilder.application.AuthService;
 import com.deckbuilder.mtgdeckbuilder.application.UserService;
 import com.deckbuilder.mtgdeckbuilder.application.implement.AccountLifecycleService;
+import com.deckbuilder.mtgdeckbuilder.application.implement.AccountSecurityService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.UserMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidRefreshTokenException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UserNotFoundException;
@@ -52,6 +56,9 @@ class AuthControllerTest {
 
 	@Mock
 	private AccountLifecycleService accountLifecycleService;
+
+	@Mock
+	private AccountSecurityService accountSecurityService;
 
 	@Mock
 	private UserMapper userMapper;
@@ -198,6 +205,48 @@ class AuthControllerTest {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
 		assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).contains("Max-Age=0");
 		verify(this.accountLifecycleService).resetPassword("reset-token", "new-password-123");
+	}
+
+	@Test
+	@DisplayName("Should change the password and clear the refresh cookie")
+	void shouldChangePassword() {
+		when(this.currentActorProvider.requireActor()).thenReturn(ACTOR);
+		when(this.refreshCookieService.clear()).thenReturn(expiredCookie());
+
+		final ResponseEntity<Void> response = this.authController.changePassword(
+				PasswordChangeRequestDTO.builder().current_password("current-secret")
+						.new_password("new-secret-123").build());
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+		assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).contains("Max-Age=0");
+		verify(this.accountSecurityService).changePassword(ACTOR, "current-secret", "new-secret-123");
+	}
+
+	@Test
+	@DisplayName("Should accept an email-change request without touching the session")
+	void shouldRequestEmailChange() {
+		when(this.currentActorProvider.requireActor()).thenReturn(ACTOR);
+
+		final ResponseEntity<Void> response = this.authController.requestEmailChange(
+				EmailChangeRequestDTO.builder().current_password("current-secret")
+						.new_email("new@example.com").build());
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+		assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+		verify(this.accountSecurityService).requestEmailChange(ACTOR, "current-secret", "new@example.com");
+	}
+
+	@Test
+	@DisplayName("Should confirm an email change and clear the refresh cookie")
+	void shouldConfirmEmailChange() {
+		when(this.refreshCookieService.clear()).thenReturn(expiredCookie());
+
+		final ResponseEntity<Void> response = this.authController.confirmEmailChange(
+				EmailChangeConfirmRequestDTO.builder().change_token("change-token").build());
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+		assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).contains("Max-Age=0");
+		verify(this.accountSecurityService).confirmEmailChange("change-token");
 	}
 
 	@Test

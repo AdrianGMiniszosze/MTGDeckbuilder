@@ -234,6 +234,21 @@ public class GlobalExceptionHandler {
 	}
 
 	/**
+	 * Reject a credential change unless the caller proved the current password.
+	 */
+	@ExceptionHandler(InvalidCurrentPasswordException.class)
+	public ResponseEntity<ErrorResponse> handleInvalidCurrentPassword(InvalidCurrentPasswordException ex,
+			HttpServletRequest request) {
+		log.warn("Credential change rejected: {}", ex.getMessage());
+
+		final ErrorResponse error = ErrorResponse.builder().success(false).message(ex.getMessage())
+				.error("INVALID_CURRENT_PASSWORD").status(HttpStatus.BAD_REQUEST.value())
+				.path(request.getRequestURI()).timestamp(LocalDateTime.now()).build();
+
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).cacheControl(CacheControl.noStore()).body(error);
+	}
+
+	/**
 	 * Handle duplicate usernames or emails.
 	 */
 	@ExceptionHandler(DuplicateUserException.class)

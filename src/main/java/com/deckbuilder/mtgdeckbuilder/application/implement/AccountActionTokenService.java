@@ -38,6 +38,11 @@ public class AccountActionTokenService {
 
 	@Transactional
 	public String issue(Long userId, AccountActionPurpose purpose) {
+		return issue(userId, purpose, null);
+	}
+
+	@Transactional
+	public String issue(Long userId, AccountActionPurpose purpose, String context) {
 		final LocalDateTime now = LocalDateTime.now(this.clock);
 		this.tokenRepository.deleteExpired(now);
 		this.tokenRepository.consumeActive(userId, purpose, now);
@@ -46,6 +51,7 @@ public class AccountActionTokenService {
 		final AccountActionTokenEntity entity = new AccountActionTokenEntity();
 		entity.setUserId(userId);
 		entity.setPurpose(purpose);
+		entity.setContext(context);
 		entity.setTokenHash(hash(rawToken));
 		entity.setCreatedAt(now);
 		entity.setExpiresAt(now.plus(lifetime(purpose)));
@@ -55,6 +61,11 @@ public class AccountActionTokenService {
 
 	@Transactional
 	public Long consume(String rawToken, AccountActionPurpose expectedPurpose) {
+		return consumeWithContext(rawToken, expectedPurpose).userId();
+	}
+
+	@Transactional
+	public ConsumedToken consumeWithContext(String rawToken, AccountActionPurpose expectedPurpose) {
 		if (rawToken == null || rawToken.isBlank()) {
 			throw new InvalidAccountActionTokenException();
 		}
@@ -66,7 +77,7 @@ public class AccountActionTokenService {
 		}
 		entity.setConsumedAt(LocalDateTime.now(this.clock));
 		this.tokenRepository.save(entity);
-		return entity.getUserId();
+		return new ConsumedToken(entity.getUserId(), entity.getContext());
 	}
 
 	@Scheduled(fixedDelayString = "${app.security.email.token-cleanup-delay:PT1H}")
@@ -79,6 +90,7 @@ public class AccountActionTokenService {
 		return switch (purpose) {
 			case EMAIL_VERIFICATION -> this.emailProperties.getVerificationTokenTtl();
 			case PASSWORD_RESET -> this.emailProperties.getPasswordResetTokenTtl();
+			case EMAIL_CHANGE -> this.emailProperties.getEmailChangeTokenTtl();
 		};
 	}
 
@@ -95,5 +107,8 @@ public class AccountActionTokenService {
 		} catch (NoSuchAlgorithmException exception) {
 			throw new IllegalStateException("SHA-256 is unavailable", exception);
 		}
+	}
+
+	public record ConsumedToken(Long userId, String context) {
 	}
 }

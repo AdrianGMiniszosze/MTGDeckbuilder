@@ -41,6 +41,9 @@ public class UserEntity {
 	@Column(name = "email_verified_at")
 	private LocalDateTime emailVerifiedAt;
 
+	@Column(name = "pending_email")
+	private String pendingEmail;
+
 	@Column(name = "created_at", nullable = false)
 	private LocalDateTime createdAt;
 

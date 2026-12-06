@@ -93,6 +93,13 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("Should map invalid current password to 400")
+    void shouldMapInvalidCurrentPassword() {
+        assertMapped(handler.handleInvalidCurrentPassword(new InvalidCurrentPasswordException(), request()),
+                HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD");
+    }
+
+    @Test
     @DisplayName("Should map invalid deck composition to 400")
     void shouldMapInvalidDeckComposition() {
         assertMapped(handler.handleInvalidDeckComposition(new InvalidDeckCompositionException("bad section"), request()),

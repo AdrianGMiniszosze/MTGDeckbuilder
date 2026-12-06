@@ -23,4 +23,5 @@ public class User {
 	private Boolean isActive;
 	private LocalDateTime lastLogin;
 	private LocalDateTime emailVerifiedAt;
+	private String pendingEmail;
 }

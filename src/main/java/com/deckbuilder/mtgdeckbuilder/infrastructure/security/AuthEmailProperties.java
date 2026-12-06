@@ -17,8 +17,10 @@ public class AuthEmailProperties {
 	private String frontendBaseUrl = "http://localhost:3000";
 	private String verificationPath = "/verify-email";
 	private String passwordResetPath = "/reset-password";
+	private String emailChangePath = "/confirm-email";
 	private Duration verificationTokenTtl = Duration.ofHours(24);
 	private Duration passwordResetTokenTtl = Duration.ofHours(1);
+	private Duration emailChangeTokenTtl = Duration.ofHours(1);
 
 	@PostConstruct
 	void validate() {
@@ -39,6 +41,7 @@ public class AuthEmailProperties {
 		}
 		validateTtl(this.verificationTokenTtl);
 		validateTtl(this.passwordResetTokenTtl);
+		validateTtl(this.emailChangeTokenTtl);
 	}
 
 	private static void validateTtl(Duration ttl) {

@@ -15,7 +15,10 @@ public enum AuthRateLimitEndpoint {
 	EMAIL_VERIFY("POST", "/auth/verify-email", "email_verify"),
 	EMAIL_RESEND("POST", "/auth/verify-email/resend", "email_resend"),
 	PASSWORD_RESET_REQUEST("POST", "/auth/password-reset/request", "password_reset_request"),
-	PASSWORD_RESET("POST", "/auth/password-reset", "password_reset");
+	PASSWORD_RESET("POST", "/auth/password-reset", "password_reset"),
+	PASSWORD_CHANGE("POST", "/auth/password", "password_change"),
+	EMAIL_CHANGE("POST", "/auth/email", "email_change"),
+	EMAIL_CHANGE_CONFIRM("POST", "/auth/email/confirm", "email_change_confirm");
 
 	private final String method;
 	private final String path;

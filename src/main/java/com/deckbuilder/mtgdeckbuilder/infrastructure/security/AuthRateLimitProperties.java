@@ -42,6 +42,15 @@ public class AuthRateLimitProperties {
 	private int passwordResetLimit = 10;
 	private Duration passwordResetWindow = Duration.ofHours(1);
 
+	private int passwordChangeLimit = 10;
+	private Duration passwordChangeWindow = Duration.ofHours(1);
+
+	private int emailChangeLimit = 5;
+	private Duration emailChangeWindow = Duration.ofHours(1);
+
+	private int emailChangeConfirmLimit = 20;
+	private Duration emailChangeConfirmWindow = Duration.ofHours(1);
+
 	private Duration bucketRetention = Duration.ofDays(1);
 
 	@PostConstruct
@@ -65,6 +74,9 @@ public class AuthRateLimitProperties {
 			case EMAIL_RESEND -> new Rule(this.emailResendLimit, this.emailResendWindow);
 			case PASSWORD_RESET_REQUEST -> new Rule(this.passwordResetRequestLimit, this.passwordResetRequestWindow);
 			case PASSWORD_RESET -> new Rule(this.passwordResetLimit, this.passwordResetWindow);
+			case PASSWORD_CHANGE -> new Rule(this.passwordChangeLimit, this.passwordChangeWindow);
+			case EMAIL_CHANGE -> new Rule(this.emailChangeLimit, this.emailChangeWindow);
+			case EMAIL_CHANGE_CONFIRM -> new Rule(this.emailChangeConfirmLimit, this.emailChangeConfirmWindow);
 		};
 	}
 

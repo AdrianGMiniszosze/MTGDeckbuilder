@@ -32,6 +32,24 @@ public class SmtpAuthEmailSender implements AuthEmailSender {
 						+ "{\"reset_token\":\"" + rawToken + "\",\"new_password\":\"<your new password>\"}");
 	}
 
+	@Override
+	public void sendEmailChange(String email, String rawToken) {
+		send(email, "Confirm your new MTGDeckbuilder email",
+				"Confirm your new email using this link:\n"
+						+ actionLink(this.properties.getEmailChangePath(), rawToken)
+						+ "\n\nIf needed, submit POST /auth/email/confirm with JSON body:\n"
+						+ "{\"change_token\":\"" + rawToken + "\"}"
+						+ "\n\nIf you did not request this change, ignore this message.");
+	}
+
+	@Override
+	public void sendEmailChangeNotice(String email) {
+		send(email, "MTGDeckbuilder email change requested",
+				"Someone requested to change the email address of your MTGDeckbuilder account.\n"
+						+ "The current address stays active until the new one is confirmed.\n"
+						+ "If this was not you, change your password immediately.");
+	}
+
 	private void send(String recipient, String subject, String body) {
 		final SimpleMailMessage message = new SimpleMailMessage();
 		message.setFrom(this.properties.getFrom());

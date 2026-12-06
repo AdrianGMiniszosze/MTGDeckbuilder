@@ -5,6 +5,7 @@ import com.deckbuilder.mtgdeckbuilder.application.UserService;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.AccountActionTokenRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DuplicateUserException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidAccountActionTokenException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidUserDataException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UserNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.UserEntityMapper;
@@ -32,6 +33,7 @@ public class UserServiceImpl implements UserService {
 	private final UserEntityMapper userEntityMapper;
 	private final DeckService deckService;
 	private final PasswordHasher passwordHasher;
+	private final RefreshTokenService refreshTokenService;
 
 	@Override
 	public List<User> findAll(int pageSize, int pageNumber) {
@@ -104,7 +106,9 @@ public class UserServiceImpl implements UserService {
 		}
 		UserEntity entity = this.userEntityMapper.toEntity(user);
 		entity.setId(id);
-		if (entity.getHashedPassword() == null || entity.getHashedPassword().isBlank()) {
+		final boolean passwordChanged = entity.getHashedPassword() != null
+				&& !entity.getHashedPassword().isBlank();
+		if (!passwordChanged) {
 			entity.setHashedPassword(existing.getHashedPassword());
 		} else {
 			entity.setHashedPassword(this.passwordHasher.hash(entity.getHashedPassword()));
@@ -117,13 +121,16 @@ public class UserServiceImpl implements UserService {
 		entity.setEmailVerifiedAt(!emailChanged
 				? existing.getEmailVerifiedAt()
 				: null);
+		// Direct email changes are administrative. Clear any pending opt-in so
+		// an older confirmation link cannot overwrite the new identity.
+		entity.setPendingEmail(emailChanged ? null : existing.getPendingEmail());
 		if (emailChanged) {
-			final LocalDateTime now = LocalDateTime.now();
-			for (AccountActionPurpose purpose : AccountActionPurpose.values()) {
-				this.accountActionTokenRepository.consumeActive(id, purpose, now);
-			}
+			consumeActionTokens(id);
 		}
 		entity = this.userRepository.save(entity);
+		if (emailChanged || passwordChanged) {
+			this.refreshTokenService.revokeAllForUser(id);
+		}
 		return this.userEntityMapper.toModel(entity);
 	}
 
@@ -158,6 +165,53 @@ public class UserServiceImpl implements UserService {
 			entity.setEmailVerifiedAt(LocalDateTime.now());
 		}
 		return this.userEntityMapper.toModel(this.userRepository.save(entity));
+	}
+
+	@Override
+	@Transactional
+	public User changePassword(Long id, String rawPassword) {
+		final UserEntity entity = this.userRepository.findById(id)
+				.orElseThrow(() -> new UserNotFoundException(id));
+		entity.setHashedPassword(this.passwordHasher.hash(rawPassword));
+		final User updated = this.userEntityMapper.toModel(this.userRepository.save(entity));
+		this.refreshTokenService.revokeAllForUser(id);
+		return updated;
+	}
+
+	@Override
+	@Transactional
+	public User stageEmailChange(Long id, String newEmail) {
+		final UserEntity entity = this.userRepository.findById(id)
+				.orElseThrow(() -> new UserNotFoundException(id));
+		entity.setPendingEmail(newEmail);
+		return this.userEntityMapper.toModel(this.userRepository.save(entity));
+	}
+
+	@Override
+	@Transactional
+	public User confirmEmailChange(Long id, String newEmail) {
+		final UserEntity entity = this.userRepository.findById(id)
+				.orElseThrow(() -> new UserNotFoundException(id));
+		if (newEmail == null || !newEmail.equals(entity.getPendingEmail())) {
+			throw new InvalidAccountActionTokenException();
+		}
+		if (this.userRepository.existsByEmailAndIdNot(newEmail, id)) {
+			throw new DuplicateUserException("email", newEmail);
+		}
+		entity.setEmail(newEmail);
+		entity.setPendingEmail(null);
+		entity.setEmailVerifiedAt(LocalDateTime.now());
+		consumeActionTokens(id);
+		final User updated = this.userEntityMapper.toModel(this.userRepository.save(entity));
+		this.refreshTokenService.revokeAllForUser(id);
+		return updated;
+	}
+
+	private void consumeActionTokens(Long id) {
+		final LocalDateTime now = LocalDateTime.now();
+		for (AccountActionPurpose purpose : AccountActionPurpose.values()) {
+			this.accountActionTokenRepository.consumeActive(id, purpose, now);
+		}
 	}
 
 	@Override

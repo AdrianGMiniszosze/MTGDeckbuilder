@@ -53,7 +53,7 @@ public class SecurityConfig {
 						.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 						.requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login", "/auth/refresh",
 								"/auth/logout", "/auth/verify-email", "/auth/verify-email/resend",
-								"/auth/password-reset/request", "/auth/password-reset")
+								"/auth/password-reset/request", "/auth/password-reset", "/auth/email/confirm")
 						.permitAll()
 						.requestMatchers(HttpMethod.GET, "/cards/**", "/sets/**", "/formats/**", "/tags/**")
 						.permitAll().requestMatchers(HttpMethod.GET, "/decks", "/decks/*", "/decks/*/validation")

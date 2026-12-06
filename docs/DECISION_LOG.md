@@ -1528,3 +1528,48 @@ ni del historial de chat.
   respuestas de `/collection` llevan `Cache-Control: no-store`. No hay wishlist todavia.
 - **Revisar si:** se anade wishlist, importacion/exportacion de colecciones, precios por
   acabado, o se decide que el idioma deba limitarse a una lista cerrada.
+
+### D-058 - Cambio de credenciales con contrasena actual y doble opt-in de correo
+
+- **Fecha:** 2026-12-06
+- **Estado:** Aceptada e implementada (backend)
+- **Decision:** El autoservicio de credenciales deja de pasar por `PUT /users/{id}`.
+  `POST /auth/password` exige `current_password` y `new_password`; `POST /auth/email`
+  exige `current_password` y `new_email`; `POST /auth/email/confirm` consume un token
+  de un solo uso. El cambio de correo es doble opt-in: `V11` anade `users.pending_email`
+  y `account_action_tokens.context`. Mientras no se confirme, `users.email` y su
+  verificacion no cambian; el token lleva como contexto la direccion nueva, se envia a
+  esa direccion y la antigua recibe un aviso. La confirmacion compara el contexto con
+  `pending_email`, aplica el correo, lo marca verificado y limpia el pendiente.
+- **Contexto:** `PUT /users/{id}` permitia cambiar contrasena o correo sin pedir la
+  contrasena actual. Un access token robado durante sus 15 minutos de vida bastaba para
+  apropiarse de la cuenta, y el cambio de correo se aplicaba antes de demostrar control
+  del buzon nuevo, dejando la cuenta bloqueada si el usuario se equivocaba al escribirlo.
+- **Por que:** Pedir la contrasena actual convierte el access token en insuficiente para
+  una toma de cuenta persistente. El doble opt-in demuestra control del buzon nuevo antes
+  de convertirlo en identidad de login y conserva una direccion verificada como recuperacion
+  si el cambio no se completa. Guardar el contexto en el token impide que un enlace antiguo
+  confirme una solicitud mas reciente. Revocar todos los refresh y borrar la cookie cierra
+  las sesiones persistentes; el access token residual dura como maximo 15 minutos.
+- **Alternativas descartadas:** Mantener los cambios en `PUT /users/{id}` (mezcla
+  autoservicio con administracion y no prueba la contrasena); aplicar el correo al pedirlo
+  y pedir verificacion despues (deja la cuenta inutilizable y permite bloquear a otro
+  usuario); enviar el token solo al correo antiguo (no demuestra control del nuevo);
+  invalidar tambien el access token actual mediante una lista de revocacion (fase P1, no
+  necesaria para el riesgo residual de 15 minutos); normalizar o cambiar la capitalizacion
+  del correo en este cambio (fuera de alcance).
+- **Consecuencias:** Respuestas nuevas: `400 INVALID_CURRENT_PASSWORD` si la contrasena
+  actual no coincide, `400 INVALID_ACTION_TOKEN` si el token es invalido, expirado, ya
+  consumido o no coincide con `pending_email`, y `409 USER_ALREADY_EXISTS` si el correo
+  nuevo ya pertenece a otra cuenta. `POST /auth/password` y `/auth/email/confirm`
+  responden `204` y limpian la cookie; `/auth/email` responde `202` y no toca la sesion.
+  `PUT /users/{id}` sigue existiendo para administradores: un autoservicio que intente
+  cambiar contrasena o correo recibe `400 INVALID_USER_DATA` con la ruta correcta en el
+  mensaje. Un cambio administrativo de correo aplica de inmediato, limpia verificacion,
+  invalida tokens de accion, revoca refresh y envia una verificacion a la direccion nueva.
+  Los limites nuevos son 10/h para contrasena, 5/h para solicitar correo y 20/h para
+  confirmarlo. Los correos de cambio se envian despues del commit y los fallos SMTP se
+  cuentan con la etiqueta `purpose=email_change` sin revelar direcciones.
+- **Revisar si:** se anade una lista de revocacion de access tokens, login con passkeys,
+  cambio de correo sin contrasena para cuentas OAuth, o se decide normalizar correos
+  (minusculas, Unicode) y unificar la unicidad en la base de datos.

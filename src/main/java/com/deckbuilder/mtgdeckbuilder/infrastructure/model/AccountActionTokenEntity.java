@@ -34,6 +34,9 @@ public class AccountActionTokenEntity {
 	@Column(name = "token_hash", nullable = false, unique = true, length = 64)
 	private String tokenHash;
 
+	@Column(name = "context")
+	private String context;
+
 	@Column(name = "created_at", nullable = false)
 	private LocalDateTime createdAt;
 

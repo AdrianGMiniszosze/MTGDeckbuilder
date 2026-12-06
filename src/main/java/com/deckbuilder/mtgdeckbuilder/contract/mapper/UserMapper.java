@@ -22,6 +22,8 @@ public interface UserMapper {
 	@Mapping(target = "isActive", ignore = true)
 	@Mapping(target = "lastLogin", ignore = true)
 	@Mapping(target = "emailVerifiedAt", ignore = true)
+	@Mapping(target = "role", ignore = true)
+	@Mapping(target = "pendingEmail", ignore = true)
 	User toUser(UserDTO userDTO);
 
 	@Mapping(source = "hashed_password", target = "hashedPassword")
@@ -29,5 +31,7 @@ public interface UserMapper {
 	@Mapping(target = "isActive", ignore = true)
 	@Mapping(target = "lastLogin", ignore = true)
 	@Mapping(target = "emailVerifiedAt", ignore = true)
+	@Mapping(target = "role", ignore = true)
+	@Mapping(target = "pendingEmail", ignore = true)
 	void updateUser(@MappingTarget User user, UserDTO userDTO);
 }

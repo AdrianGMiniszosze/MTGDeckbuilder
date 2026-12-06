@@ -19,6 +19,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.mail.SimpleMailMessage;
 import org.mockito.ArgumentCaptor;
 
@@ -37,6 +38,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @DisplayName("Authentication API Integration Tests")
 @AutoConfigureMockMvc
+@TestPropertySource(properties = {
+		"app.security.rate-limit.login-limit=1000",
+		"app.security.rate-limit.login-window=PT1H",
+		"app.security.rate-limit.password-change-limit=1000",
+		"app.security.rate-limit.password-change-window=PT1H",
+		"app.security.rate-limit.email-change-limit=1000",
+		"app.security.rate-limit.email-change-window=PT1H",
+		"app.security.rate-limit.email-change-confirm-limit=1000",
+		"app.security.rate-limit.email-change-confirm-window=PT1H"
+})
 class AuthIntegrationTest extends PostgresIntegrationTest {
 
 	private static final String REFRESH_COOKIE = "mtg_refresh_token";
@@ -373,6 +384,110 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 			.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"username\":\"johndoe\",\"password\":\"new-secret-456\"}"))
 			.andExpect(status().isOk());
+	}
+
+	@Test
+	@DisplayName("Should change the password after proving the current one and revoke every session")
+	void shouldChangePassword() throws Exception {
+		final MvcResult loginResult = loginResult();
+		final String access = this.objectMapper.readTree(loginResult.getResponse().getContentAsString())
+			.get("access_token").asText();
+		final String oldRefresh = cookieValue(loginResult.getResponse().getHeader(HttpHeaders.SET_COOKIE));
+
+		this.mockMvc
+			.perform(post("/auth/password").header(HttpHeaders.AUTHORIZATION, "Bearer " + access)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"current_password\":\"secret-password\",\"new_password\":\"new-secret-456\"}"))
+			.andExpect(status().isNoContent())
+			.andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=0")));
+
+		this.mockMvc
+			.perform(post("/auth/refresh").cookie(new Cookie(REFRESH_COOKIE, oldRefresh)))
+			.andExpect(status().isUnauthorized());
+		this.mockMvc
+			.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"username\":\"johndoe\",\"password\":\"secret-password\"}"))
+			.andExpect(status().isUnauthorized());
+		this.mockMvc
+			.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"username\":\"johndoe\",\"password\":\"new-secret-456\"}"))
+			.andExpect(status().isOk());
+	}
+
+	@Test
+	@DisplayName("Should reject a credential change with the wrong current password")
+	void shouldRejectWrongCurrentPassword() throws Exception {
+		final String access = login().get("access_token").asText();
+
+		this.mockMvc
+			.perform(post("/auth/password").header(HttpHeaders.AUTHORIZATION, "Bearer " + access)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"current_password\":\"wrong-password\",\"new_password\":\"new-secret-456\"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("INVALID_CURRENT_PASSWORD"));
+		this.mockMvc
+			.perform(post("/auth/email").header(HttpHeaders.AUTHORIZATION, "Bearer " + access)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"current_password\":\"wrong-password\",\"new_email\":\"new@example.com\"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("INVALID_CURRENT_PASSWORD"));
+	}
+
+	@Test
+	@DisplayName("Should change the email only after the new address confirms the token")
+	void shouldChangeEmailWithDoubleOptIn() throws Exception {
+		final MvcResult loginResult = loginResult();
+		final String access = this.objectMapper.readTree(loginResult.getResponse().getContentAsString())
+			.get("access_token").asText();
+		final String oldRefresh = cookieValue(loginResult.getResponse().getHeader(HttpHeaders.SET_COOKIE));
+
+		this.mockMvc
+			.perform(post("/auth/email").header(HttpHeaders.AUTHORIZATION, "Bearer " + access)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"current_password\":\"secret-password\",\"new_email\":\"new@example.com\"}"))
+			.andExpect(status().isAccepted());
+
+		final UserEntity pending = this.userRepository.findById(this.user.getId()).orElseThrow();
+		assertThat(pending.getEmail()).isEqualTo("john@example.com");
+		assertThat(pending.getPendingEmail()).isEqualTo("new@example.com");
+		assertThat(pending.getEmailVerifiedAt()).isNotNull();
+
+		final ArgumentCaptor<SimpleMailMessage> mail = ArgumentCaptor.forClass(SimpleMailMessage.class);
+		org.mockito.Mockito.verify(this.mailSender, org.mockito.Mockito.times(2)).send(mail.capture());
+		final SimpleMailMessage changeMail = mail.getAllValues().stream()
+			.filter(message -> java.util.Arrays.asList(message.getTo()).contains("new@example.com"))
+			.findFirst().orElseThrow();
+		final String changeToken = tokenFromEmail(changeMail);
+
+		this.mockMvc
+			.perform(post("/auth/email/confirm").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"change_token\":\"" + changeToken + "\"}"))
+			.andExpect(status().isNoContent())
+			.andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=0")));
+
+		final UserEntity changed = this.userRepository.findById(this.user.getId()).orElseThrow();
+		assertThat(changed.getEmail()).isEqualTo("new@example.com");
+		assertThat(changed.getPendingEmail()).isNull();
+		assertThat(changed.getEmailVerifiedAt()).isNotNull();
+
+		this.mockMvc
+			.perform(post("/auth/refresh").cookie(new Cookie(REFRESH_COOKIE, oldRefresh)))
+			.andExpect(status().isUnauthorized());
+		this.mockMvc
+			.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"username\":\"john@example.com\",\"password\":\"secret-password\"}"))
+			.andExpect(status().isUnauthorized());
+		this.mockMvc
+			.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"username\":\"new@example.com\",\"password\":\"secret-password\"}"))
+			.andExpect(status().isOk());
+
+		// A consumed token cannot be replayed.
+		this.mockMvc
+			.perform(post("/auth/email/confirm").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"change_token\":\"" + changeToken + "\"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("INVALID_ACTION_TOKEN"));
 	}
 
 	@Test

@@ -22,6 +22,7 @@ class AuthEmailPropertiesTest {
 		assertThat(properties.getFrontendBaseUrl()).isEqualTo("http://localhost:3000");
 		assertThat(properties.getVerificationTokenTtl()).isEqualTo(Duration.ofHours(24));
 		assertThat(properties.getPasswordResetTokenTtl()).isEqualTo(Duration.ofHours(1));
+		assertThat(properties.getEmailChangeTokenTtl()).isEqualTo(Duration.ofHours(1));
 	}
 
 	@Test
@@ -61,6 +62,11 @@ class AuthEmailPropertiesTest {
 				.isInstanceOf(IllegalArgumentException.class);
 
 		properties.setPasswordResetTokenTtl(Duration.ZERO);
+		assertThatThrownBy(properties::validate)
+				.isInstanceOf(IllegalArgumentException.class);
+
+		properties.setPasswordResetTokenTtl(Duration.ofHours(1));
+		properties.setEmailChangeTokenTtl(Duration.ZERO);
 		assertThatThrownBy(properties::validate)
 				.isInstanceOf(IllegalArgumentException.class);
 	}

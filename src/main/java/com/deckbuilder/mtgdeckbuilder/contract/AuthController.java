@@ -2,7 +2,10 @@ package com.deckbuilder.mtgdeckbuilder.contract;
 
 import com.deckbuilder.apigenerator.openapi.api.AuthApi;
 import com.deckbuilder.apigenerator.openapi.api.model.LoginRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.EmailChangeConfirmRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.EmailChangeRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.EmailRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.PasswordChangeRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.PasswordResetConfirmRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.RegisterRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.TokenResponseDTO;
@@ -11,6 +14,7 @@ import com.deckbuilder.apigenerator.openapi.api.model.VerifyEmailRequestDTO;
 import com.deckbuilder.mtgdeckbuilder.application.AuthService;
 import com.deckbuilder.mtgdeckbuilder.application.UserService;
 import com.deckbuilder.mtgdeckbuilder.application.implement.AccountLifecycleService;
+import com.deckbuilder.mtgdeckbuilder.application.implement.AccountSecurityService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.UserMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidRefreshTokenException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UserNotFoundException;
@@ -33,6 +37,7 @@ public class AuthController implements AuthApi {
 	private final AuthService authService;
 	private final UserService userService;
 	private final AccountLifecycleService accountLifecycleService;
+	private final AccountSecurityService accountSecurityService;
 	private final UserMapper userMapper;
 	private final CurrentActorProvider currentActorProvider;
 	private final RefreshCookieService refreshCookieService;
@@ -95,6 +100,32 @@ public class AuthController implements AuthApi {
 	public ResponseEntity<Void> resetPassword(@Valid PasswordResetConfirmRequestDTO passwordResetConfirmRequestDTO) {
 		this.accountLifecycleService.resetPassword(passwordResetConfirmRequestDTO.getReset_token(),
 				passwordResetConfirmRequestDTO.getNew_password());
+		return ResponseEntity.noContent()
+			.headers(cookieHeaders(this.refreshCookieService.clear()))
+			.build();
+	}
+
+	@Override
+	public ResponseEntity<Void> changePassword(@Valid PasswordChangeRequestDTO passwordChangeRequestDTO) {
+		final var actor = this.currentActorProvider.requireActor();
+		this.accountSecurityService.changePassword(actor, passwordChangeRequestDTO.getCurrent_password(),
+				passwordChangeRequestDTO.getNew_password());
+		return ResponseEntity.noContent()
+			.headers(cookieHeaders(this.refreshCookieService.clear()))
+			.build();
+	}
+
+	@Override
+	public ResponseEntity<Void> requestEmailChange(@Valid EmailChangeRequestDTO emailChangeRequestDTO) {
+		final var actor = this.currentActorProvider.requireActor();
+		this.accountSecurityService.requestEmailChange(actor, emailChangeRequestDTO.getCurrent_password(),
+				emailChangeRequestDTO.getNew_email());
+		return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).build();
+	}
+
+	@Override
+	public ResponseEntity<Void> confirmEmailChange(@Valid EmailChangeConfirmRequestDTO emailChangeConfirmRequestDTO) {
+		this.accountSecurityService.confirmEmailChange(emailChangeConfirmRequestDTO.getChange_token());
 		return ResponseEntity.noContent()
 			.headers(cookieHeaders(this.refreshCookieService.clear()))
 			.build();

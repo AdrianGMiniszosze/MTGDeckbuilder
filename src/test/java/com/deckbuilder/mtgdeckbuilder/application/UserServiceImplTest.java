@@ -1,10 +1,12 @@
 package com.deckbuilder.mtgdeckbuilder.application;
 
 import com.deckbuilder.mtgdeckbuilder.application.implement.PasswordHasher;
+import com.deckbuilder.mtgdeckbuilder.application.implement.RefreshTokenService;
 import com.deckbuilder.mtgdeckbuilder.application.implement.UserServiceImpl;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.AccountActionTokenRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DuplicateUserException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidAccountActionTokenException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidUserDataException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UserNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.UserEntityMapper;
@@ -53,6 +55,9 @@ class UserServiceImplTest {
 
 	@Mock
 	private PasswordHasher passwordHasher;
+
+	@Mock
+	private RefreshTokenService refreshTokenService;
 
 	@InjectMocks
 	private UserServiceImpl userService;
@@ -314,6 +319,7 @@ class UserServiceImplTest {
 				eq(AccountActionPurpose.EMAIL_VERIFICATION), any(LocalDateTime.class));
 		verify(this.accountActionTokenRepository).consumeActive(eq(1L),
 				eq(AccountActionPurpose.PASSWORD_RESET), any(LocalDateTime.class));
+		verify(this.refreshTokenService).revokeAllForUser(1L);
 	}
 
 	@Test
@@ -337,6 +343,7 @@ class UserServiceImplTest {
 		// Then
 		assertThat(incoming.getHashedPassword()).isEqualTo("$2a$10$new-hash");
 		verify(this.passwordHasher).hash("new-secret-123");
+		verify(this.refreshTokenService).revokeAllForUser(1L);
 	}
 
 	@Test
@@ -362,6 +369,7 @@ class UserServiceImplTest {
 		assertThat(incoming.getIsActive()).isEqualTo(this.testUserEntity.getIsActive());
 		assertThat(incoming.getCreatedAt()).isEqualTo(this.testUserEntity.getCreatedAt());
 		verify(this.passwordHasher, never()).hash(any());
+		verify(this.refreshTokenService, never()).revokeAllForUser(any());
 	}
 
 	@Test
@@ -490,6 +498,79 @@ class UserServiceImplTest {
 		this.userService.resetPassword(1L, "new-password-123");
 
 		assertThat(this.testUserEntity.getEmailVerifiedAt()).isEqualTo(verifiedAt);
+	}
+
+	@Test
+	@DisplayName("Should change the password and revoke refresh sessions")
+	void shouldChangePasswordAndRevokeSessions() {
+		when(this.userRepository.findById(1L)).thenReturn(Optional.of(this.testUserEntity));
+		when(this.passwordHasher.hash("new-password-123")).thenReturn("$2a$10$new-password-hash");
+		when(this.userRepository.save(this.testUserEntity)).thenReturn(this.testUserEntity);
+		when(this.userEntityMapper.toModel(this.testUserEntity)).thenReturn(this.testUser);
+
+		this.userService.changePassword(1L, "new-password-123");
+
+		assertThat(this.testUserEntity.getHashedPassword()).isEqualTo("$2a$10$new-password-hash");
+		assertThat(this.testUserEntity.getEmailVerifiedAt()).isNotNull();
+		verify(this.refreshTokenService).revokeAllForUser(1L);
+	}
+
+	@Test
+	@DisplayName("Should stage an email without touching the verified identity")
+	void shouldStageEmailChange() {
+		when(this.userRepository.findById(1L)).thenReturn(Optional.of(this.testUserEntity));
+		when(this.userRepository.save(this.testUserEntity)).thenReturn(this.testUserEntity);
+		when(this.userEntityMapper.toModel(this.testUserEntity)).thenReturn(this.testUser);
+
+		this.userService.stageEmailChange(1L, "new@example.com");
+
+		assertThat(this.testUserEntity.getPendingEmail()).isEqualTo("new@example.com");
+		assertThat(this.testUserEntity.getEmail()).isEqualTo("john@example.com");
+		assertThat(this.testUserEntity.getEmailVerifiedAt()).isNotNull();
+	}
+
+	@Test
+	@DisplayName("Should confirm an email change, consume tokens and revoke sessions")
+	void shouldConfirmEmailChange() {
+		this.testUserEntity.setPendingEmail("new@example.com");
+		when(this.userRepository.findById(1L)).thenReturn(Optional.of(this.testUserEntity));
+		when(this.userRepository.existsByEmailAndIdNot("new@example.com", 1L)).thenReturn(false);
+		when(this.userRepository.save(this.testUserEntity)).thenReturn(this.testUserEntity);
+		when(this.userEntityMapper.toModel(this.testUserEntity)).thenReturn(this.testUser);
+
+		this.userService.confirmEmailChange(1L, "new@example.com");
+
+		assertThat(this.testUserEntity.getEmail()).isEqualTo("new@example.com");
+		assertThat(this.testUserEntity.getPendingEmail()).isNull();
+		assertThat(this.testUserEntity.getEmailVerifiedAt()).isNotNull();
+		verify(this.accountActionTokenRepository).consumeActive(eq(1L),
+				eq(AccountActionPurpose.EMAIL_CHANGE), any(LocalDateTime.class));
+		verify(this.refreshTokenService).revokeAllForUser(1L);
+	}
+
+	@Test
+	@DisplayName("Should reject a confirmation that does not match the pending email")
+	void shouldRejectMismatchedEmailConfirmation() {
+		this.testUserEntity.setPendingEmail("new@example.com");
+		when(this.userRepository.findById(1L)).thenReturn(Optional.of(this.testUserEntity));
+
+		assertThatThrownBy(() -> this.userService.confirmEmailChange(1L, "other@example.com"))
+				.isInstanceOf(InvalidAccountActionTokenException.class);
+		assertThatThrownBy(() -> this.userService.confirmEmailChange(1L, null))
+				.isInstanceOf(InvalidAccountActionTokenException.class);
+		verify(this.userRepository, never()).save(any(UserEntity.class));
+	}
+
+	@Test
+	@DisplayName("Should reject a confirmation when another account took the email")
+	void shouldRejectEmailConfirmationWhenTaken() {
+		this.testUserEntity.setPendingEmail("new@example.com");
+		when(this.userRepository.findById(1L)).thenReturn(Optional.of(this.testUserEntity));
+		when(this.userRepository.existsByEmailAndIdNot("new@example.com", 1L)).thenReturn(true);
+
+		assertThatThrownBy(() -> this.userService.confirmEmailChange(1L, "new@example.com"))
+				.isInstanceOf(DuplicateUserException.class);
+		verify(this.userRepository, never()).save(any(UserEntity.class));
 	}
 
 	@Test

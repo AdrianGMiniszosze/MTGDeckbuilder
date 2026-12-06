@@ -89,6 +89,40 @@ class AccountActionTokenServiceTest {
 	}
 
 	@Test
+	@DisplayName("Should issue an email-change token bound to the pending address")
+	void shouldIssueEmailChangeToken() {
+		when(this.repository.save(any(AccountActionTokenEntity.class)))
+				.thenAnswer(invocation -> invocation.getArgument(0));
+
+		this.service.issue(9L, AccountActionPurpose.EMAIL_CHANGE, "new@example.com");
+
+		final ArgumentCaptor<AccountActionTokenEntity> entity = ArgumentCaptor.forClass(AccountActionTokenEntity.class);
+		verify(this.repository).save(entity.capture());
+		assertThat(entity.getValue().getPurpose()).isEqualTo(AccountActionPurpose.EMAIL_CHANGE);
+		assertThat(entity.getValue().getContext()).isEqualTo("new@example.com");
+		assertThat(entity.getValue().getExpiresAt()).isEqualTo(NOW.plusHours(1));
+		verify(this.repository).consumeActive(9L, AccountActionPurpose.EMAIL_CHANGE, NOW);
+	}
+
+	@Test
+	@DisplayName("Should return the bound context when consuming")
+	void shouldConsumeWithContext() {
+		final String rawToken = "change-token";
+		final AccountActionTokenEntity entity = entity(7L, rawToken, AccountActionPurpose.EMAIL_CHANGE,
+				NOW.plusHours(1), null);
+		entity.setContext("new@example.com");
+		when(this.repository.findByTokenHash(sha256(rawToken))).thenReturn(Optional.of(entity));
+		when(this.repository.save(entity)).thenReturn(entity);
+
+		final AccountActionTokenService.ConsumedToken consumed = this.service.consumeWithContext(rawToken,
+				AccountActionPurpose.EMAIL_CHANGE);
+
+		assertThat(consumed.userId()).isEqualTo(7L);
+		assertThat(consumed.context()).isEqualTo("new@example.com");
+		assertThat(entity.getConsumedAt()).isEqualTo(NOW);
+	}
+
+	@Test
 	@DisplayName("Should consume a valid token exactly once")
 	void shouldConsumeValidToken() {
 		final String rawToken = "email-token";

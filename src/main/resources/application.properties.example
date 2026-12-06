@@ -51,6 +51,12 @@ app.security.rate-limit.password-reset-request-limit=5
 app.security.rate-limit.password-reset-request-window=PT1H
 app.security.rate-limit.password-reset-limit=10
 app.security.rate-limit.password-reset-window=PT1H
+app.security.rate-limit.password-change-limit=10
+app.security.rate-limit.password-change-window=PT1H
+app.security.rate-limit.email-change-limit=5
+app.security.rate-limit.email-change-window=PT1H
+app.security.rate-limit.email-change-confirm-limit=20
+app.security.rate-limit.email-change-confirm-window=PT1H
 app.security.rate-limit.bucket-retention=PT24H
 app.security.rate-limit.cleanup-delay=PT1H
 
@@ -65,8 +71,10 @@ app.security.email.from=${MAIL_FROM:no-reply@mtgdeckbuilder.local}
 app.security.email.frontend-base-url=${APP_PUBLIC_URL:http://localhost:3000}
 app.security.email.verification-path=/verify-email
 app.security.email.password-reset-path=/reset-password
+app.security.email.email-change-path=/confirm-email
 app.security.email.verification-token-ttl=P1D
 app.security.email.password-reset-token-ttl=PT1H
+app.security.email.email-change-token-ttl=PT1H
 app.security.email.token-cleanup-delay=PT1H
 
 # Metrics contain endpoint-only counters; actuator access is admin-only.

@@ -18,12 +18,15 @@ class AuthEmailDeliveryMetricsTest {
 
 		metrics.deliveryFailed(AccountActionPurpose.EMAIL_VERIFICATION);
 		metrics.deliveryFailed(AccountActionPurpose.PASSWORD_RESET);
+		metrics.deliveryFailed(AccountActionPurpose.EMAIL_CHANGE);
 
 		assertThat(registry.get("auth.email.delivery.failure").tag("purpose", "email_verification").counter()
 				.count()).isEqualTo(1);
 		assertThat(registry.get("auth.email.delivery.failure").tag("purpose", "password_reset").counter()
 				.count()).isEqualTo(1);
-		assertThat(registry.getMeters()).hasSize(2);
+		assertThat(registry.get("auth.email.delivery.failure").tag("purpose", "email_change").counter()
+				.count()).isEqualTo(1);
+		assertThat(registry.getMeters()).hasSize(3);
 		registry.close();
 	}
 }
