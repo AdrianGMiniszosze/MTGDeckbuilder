@@ -679,11 +679,11 @@ class CardControllerTest {
 				printing(4, "mythic", false),
 				printing(5, "bonus", false),
 				printing(6, "special", false));
-		when(this.cardService.getCardPrintings(1L, 10, 0))
+		when(this.cardService.getCardPrintings(1L, 10, 0, null))
 				.thenReturn(CardPrintingsResult.of(printings, 6));
 
 		// When
-		final ResponseEntity<CardPrintingsResponseDTO> response = this.cardController.getCardPrintings(1, 10, 0);
+		final ResponseEntity<CardPrintingsResponseDTO> response = this.cardController.getCardPrintings(1, 10, 0, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -701,23 +701,38 @@ class CardControllerTest {
 		assertThat(response.getBody().getItems().get(3).getRarity()).isEqualTo(CardPrintingDTO.Rarity.MYTHIC);
 		assertThat(response.getBody().getItems().get(4).getRarity()).isEqualTo(CardPrintingDTO.Rarity.BONUS);
 		assertThat(response.getBody().getItems().get(5).getRarity()).isEqualTo(CardPrintingDTO.Rarity.SPECIAL);
-		verify(this.cardService).getCardPrintings(1L, 10, 0);
+		verify(this.cardService).getCardPrintings(1L, 10, 0, null);
+	}
+
+	@Test
+	@DisplayName("Should forward the printing filter")
+	void shouldForwardPrintingFilter() {
+		// Given
+		when(this.cardService.getCardPrintings(1L, 10, 0, "mh3"))
+				.thenReturn(CardPrintingsResult.of(List.of(printing(1, "rare", true)), 1));
+
+		// When
+		final ResponseEntity<CardPrintingsResponseDTO> response = this.cardController.getCardPrintings(1, 10, 0, "mh3");
+
+		// Then
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		verify(this.cardService).getCardPrintings(1L, 10, 0, "mh3");
 	}
 
 	@Test
 	@DisplayName("Should default printing pagination")
 	void shouldDefaultPrintingPagination() {
 		// Given
-		when(this.cardService.getCardPrintings(1L, 20, 0))
+		when(this.cardService.getCardPrintings(1L, 20, 0, null))
 				.thenReturn(CardPrintingsResult.of(List.of(printing(1, "rare", true)), 1));
 
 		// When
-		final ResponseEntity<CardPrintingsResponseDTO> response = this.cardController.getCardPrintings(1, null, null);
+		final ResponseEntity<CardPrintingsResponseDTO> response = this.cardController.getCardPrintings(1, null, null, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		assertThat(response.getBody().getItems()).hasSize(1);
-		verify(this.cardService).getCardPrintings(1L, 20, 0);
+		verify(this.cardService).getCardPrintings(1L, 20, 0, null);
 	}
 
 	private static CardPrinting printing(int id, String rarity, boolean current) {

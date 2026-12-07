@@ -710,6 +710,15 @@ paths:
             type: integer
             minimum: 0
             default: 0
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          description: Filter by set name, set code or collector number (case-insensitive)
+          example: "mh3"
       responses:
         '200':
           description: Paginated printings

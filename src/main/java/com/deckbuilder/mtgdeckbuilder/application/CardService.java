@@ -44,7 +44,7 @@ public interface CardService {
 	// Card detail
 	List<CardLegality> getCardLegalities(Long cardId);
 	List<CardRuling> getCardRulings(Long cardId);
-	CardPrintingsResult getCardPrintings(Long cardId, int pageSize, int pageNumber);
+	CardPrintingsResult getCardPrintings(Long cardId, int pageSize, int pageNumber, String query);
 
 	// Alias methods for test compatibility
 	default Optional<Card> findById(Long id) {

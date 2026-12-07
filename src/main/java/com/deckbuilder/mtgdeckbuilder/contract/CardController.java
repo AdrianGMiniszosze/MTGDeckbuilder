@@ -85,10 +85,11 @@ public class CardController implements CardsApi {
 	@Override
 	public ResponseEntity<CardPrintingsResponseDTO> getCardPrintings(Integer id,
 			@RequestParam(name = "pagesize", required = false) Integer pagesize,
-			@RequestParam(name = "pagenumber", required = false) Integer pagenumber) {
+			@RequestParam(name = "pagenumber", required = false) Integer pagenumber,
+			@RequestParam(name = "q", required = false) String q) {
 		final int size = pagesize != null ? pagesize : 20;
 		final int pageNumber = pagenumber != null ? pagenumber : 0;
-		final CardPrintingsResult result = this.cardService.getCardPrintings(id.longValue(), size, pageNumber);
+		final CardPrintingsResult result = this.cardService.getCardPrintings(id.longValue(), size, pageNumber, q);
 		final List<CardPrintingDTO> items = result.getItems().stream().map(this::toDto).toList();
 		return ResponseEntity.ok(CardPrintingsResponseDTO.builder()
 			.items(items)

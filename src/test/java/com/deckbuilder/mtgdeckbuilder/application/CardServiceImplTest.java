@@ -944,7 +944,7 @@ class CardServiceImplTest {
 		when(this.paginationConfig.validatePageNumber(0)).thenReturn(0);
 
 		// When
-		final CardPrintingsResult result = this.cardService.getCardPrintings(1L, 10, 0);
+		final CardPrintingsResult result = this.cardService.getCardPrintings(1L, 10, 0, null);
 
 		// Then
 		assertThat(result.getTotalCount()).isEqualTo(3);
@@ -961,6 +961,57 @@ class CardServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should filter printings by set name, set code or collector number")
+	void shouldFilterCardPrintings() {
+		// Given
+		final UUID oracleId = UUID.randomUUID();
+		this.testCardEntity.setOracleId(oracleId);
+		this.testCardEntity.setCardSetId(10L);
+		this.testCardEntity.setCollectorNumber("001");
+
+		final CardEntity reprint = new CardEntity();
+		reprint.setId(2L);
+		reprint.setOracleId(oracleId);
+		reprint.setCardSetId(11L);
+		reprint.setCollectorNumber("002");
+
+		final CardEntity printingWithoutSet = new CardEntity();
+		printingWithoutSet.setId(3L);
+		printingWithoutSet.setOracleId(oracleId);
+		printingWithoutSet.setCollectorNumber("003");
+
+		final SetEntity oldSet = new SetEntity();
+		oldSet.setId(10L);
+		oldSet.setName("Old Set");
+		oldSet.setCode("OLD");
+		oldSet.setReleasedAt(LocalDate.of(2020, 1, 1));
+
+		final SetEntity newSet = new SetEntity();
+		newSet.setId(11L);
+		newSet.setName("New Set");
+		newSet.setCode("NEW");
+		newSet.setReleasedAt(LocalDate.of(2023, 5, 5));
+
+		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(this.testCardEntity));
+		when(this.cardRepository.findPrintingsByOracleId(oracleId, 1L))
+				.thenReturn(List.of(this.testCardEntity, reprint, printingWithoutSet));
+		when(this.setRepository.findAllById(Set.of(10L, 11L))).thenReturn(List.of(oldSet, newSet));
+		when(this.paginationConfig.validatePageSize(10)).thenReturn(10);
+		when(this.paginationConfig.validatePageNumber(0)).thenReturn(0);
+
+		// When / Then
+		assertThat(this.cardService.getCardPrintings(1L, 10, 0, "NEW").getItems())
+				.extracting(CardPrinting::getId)
+				.containsExactly(2L);
+		assertThat(this.cardService.getCardPrintings(1L, 10, 0, "old").getItems())
+				.extracting(CardPrinting::getId)
+				.containsExactly(1L);
+		assertThat(this.cardService.getCardPrintings(1L, 10, 0, "003").getTotalCount())
+				.isEqualTo(1);
+		assertThat(this.cardService.getCardPrintings(1L, 10, 0, "zzz").getItems()).isEmpty();
+	}
+
+	@Test
 	@DisplayName("Should return the current printing when the card has no oracle identity or set")
 	void shouldGetCardPrintingsWithoutOracleId() {
 		// Given
@@ -972,7 +1023,7 @@ class CardServiceImplTest {
 		when(this.paginationConfig.validatePageNumber(0)).thenReturn(0);
 
 		// When
-		final CardPrintingsResult result = this.cardService.getCardPrintings(1L, 20, 0);
+		final CardPrintingsResult result = this.cardService.getCardPrintings(1L, 20, 0, null);
 
 		// Then
 		assertThat(result.getTotalCount()).isEqualTo(1);
@@ -999,7 +1050,7 @@ class CardServiceImplTest {
 		when(this.paginationConfig.validatePageNumber(5)).thenReturn(5);
 
 		// When
-		final CardPrintingsResult result = this.cardService.getCardPrintings(1L, 1, 5);
+		final CardPrintingsResult result = this.cardService.getCardPrintings(1L, 1, 5, null);
 
 		// Then
 		assertThat(result.getTotalCount()).isEqualTo(1);

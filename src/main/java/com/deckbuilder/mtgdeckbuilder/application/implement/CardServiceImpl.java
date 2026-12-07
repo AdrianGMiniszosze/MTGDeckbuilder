@@ -34,6 +34,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -320,7 +321,7 @@ public class CardServiceImpl implements CardService {
 	}
 
 	@Override
-	public CardPrintingsResult getCardPrintings(Long cardId, int pageSize, int pageNumber) {
+	public CardPrintingsResult getCardPrintings(Long cardId, int pageSize, int pageNumber, String query) {
 		final CardEntity current = requireCard(cardId);
 		final List<CardEntity> printings = current.getOracleId() == null
 			? List.of(current)
@@ -334,14 +335,37 @@ public class CardServiceImpl implements CardService {
 			.thenComparing(card -> card.getCollectorNumber() == null ? "" : card.getCollectorNumber())
 			.thenComparing(CardEntity::getId));
 
+		final String filter = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+		final List<CardEntity> filtered = filter.isEmpty()
+			? ordered
+			: ordered.stream()
+				.filter(card -> matchesPrinting(card, setsById, filter))
+				.toList();
+
 		final int validatedPageSize = this.paginationConfig.validatePageSize(pageSize);
 		final int validatedPageNumber = this.paginationConfig.validatePageNumber(pageNumber);
-		final int from = Math.min(validatedPageNumber * validatedPageSize, ordered.size());
-		final int to = Math.min(from + validatedPageSize, ordered.size());
-		final List<CardPrinting> items = ordered.subList(from, to).stream()
+		final int from = Math.min(validatedPageNumber * validatedPageSize, filtered.size());
+		final int to = Math.min(from + validatedPageSize, filtered.size());
+		final List<CardPrinting> items = filtered.subList(from, to).stream()
 			.map(card -> toCardPrinting(card, setsById, cardId))
 			.toList();
-		return CardPrintingsResult.of(items, ordered.size());
+		return CardPrintingsResult.of(items, filtered.size());
+	}
+
+	/** Set name, set code or collector number, case-insensitively. */
+	private boolean matchesPrinting(CardEntity card, Map<Long, SetEntity> setsById, String filter) {
+		final String collectorNumber = card.getCollectorNumber();
+		if (collectorNumber != null && collectorNumber.toLowerCase(Locale.ROOT).contains(filter)) {
+			return true;
+		}
+		final SetEntity set = card.getCardSetId() == null ? null : setsById.get(card.getCardSetId());
+		if (set == null) {
+			return false;
+		}
+		final String setName = set.getName();
+		final String setCode = set.getCode();
+		return (setName != null && setName.toLowerCase(Locale.ROOT).contains(filter))
+			|| (setCode != null && setCode.toLowerCase(Locale.ROOT).contains(filter));
 	}
 
 	private CardEntity requireCard(Long cardId) {
