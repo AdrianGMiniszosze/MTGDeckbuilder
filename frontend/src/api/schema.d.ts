@@ -248,7 +248,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all sets */
+        /** List and search sets */
         get: operations["listSets"];
         put?: never;
         post?: never;
@@ -871,6 +871,11 @@ export interface components {
              * @example 2022-09-09
              */
             released_at?: string | null;
+        };
+        SetListResponse: {
+            sets: components["schemas"]["Set"][];
+            total_count: number;
+            page_info: components["schemas"]["PageInfo"];
         };
         Card: {
             readonly id?: number;
@@ -2192,6 +2197,8 @@ export interface operations {
     listSets: {
         parameters: {
             query?: {
+                /** @description Case-insensitive substring on set name or set code. */
+                q?: string;
                 /** @description Number of items per page */
                 pageSize?: number;
                 /** @description Page number to retrieve (0-indexed) */
@@ -2203,13 +2210,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description List of sets */
+            /** @description Paginated sets matching the query */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Set"][];
+                    "application/json": components["schemas"]["SetListResponse"];
                 };
             };
         };

@@ -6,6 +6,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.SetNotFoundExcept
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.SetEntityMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.SetEntity;
 import com.deckbuilder.mtgdeckbuilder.model.Set;
+import com.deckbuilder.mtgdeckbuilder.model.SetListResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -55,7 +56,7 @@ class SetServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should find all sets with pagination")
+	@DisplayName("Should find all sets with pagination and total")
 	void shouldFindAllSets() {
 		// Given
 		final SetEntity set2 = new SetEntity();
@@ -67,18 +68,91 @@ class SetServiceImplTest {
 		setModel2.setName("Zendikar Rising");
 
 		final Pageable pageable = PageRequest.of(0, 10);
-		final Page<SetEntity> entityPage = new PageImpl<>(Arrays.asList(this.testSetEntity, set2));
+		final Page<SetEntity> entityPage = new PageImpl<>(Arrays.asList(this.testSetEntity, set2), pageable, 2);
 		when(this.setRepository.findAllOrdered(pageable)).thenReturn(entityPage);
 		when(this.setEntityMapper.toModelList(anyList())).thenReturn(Arrays.asList(this.testSet, setModel2));
 
 		// When
-		final List<Set> result = this.setService.findAll(10, 0);
+		final SetListResult result = this.setService.findAll(10, 0, null);
 
 		// Then
-		assertThat(result).hasSize(2);
-		assertThat(result.get(0).getName()).isEqualTo("Core Set 2021");
-		assertThat(result.get(1).getName()).isEqualTo("Zendikar Rising");
+		assertThat(result.getSets()).hasSize(2);
+		assertThat(result.getSets().get(0).getName()).isEqualTo("Core Set 2021");
+		assertThat(result.getSets().get(1).getName()).isEqualTo("Zendikar Rising");
+		assertThat(result.getTotalCount()).isEqualTo(2);
 		verify(this.setRepository).findAllOrdered(any(Pageable.class));
+		verify(this.setRepository, never()).searchOrdered(anyString(), any(Pageable.class));
+	}
+
+	@Test
+	@DisplayName("Should trim and lowercase the query and escape LIKE wildcards")
+	void shouldNormalizeAndEscapeQuery() {
+		// Given
+		final Pageable pageable = PageRequest.of(0, 20);
+		when(this.setRepository.searchOrdered("%modern\\%\\_%", pageable))
+			.thenReturn(new PageImpl<>(List.of(this.testSetEntity), pageable, 1));
+		when(this.setEntityMapper.toModelList(anyList())).thenReturn(List.of(this.testSet));
+
+		// When
+		final SetListResult result = this.setService.findAll(20, 0, "  Modern%_  ");
+
+		// Then
+		assertThat(result.getSets()).hasSize(1);
+		assertThat(result.getTotalCount()).isEqualTo(1);
+		verify(this.setRepository).searchOrdered("%modern\\%\\_%", pageable);
+		verify(this.setRepository, never()).findAllOrdered(any(Pageable.class));
+	}
+
+	@Test
+	@DisplayName("Should escape a literal backslash")
+	void shouldEscapeBackslash() {
+		// Given
+		final Pageable pageable = PageRequest.of(0, 20);
+		when(this.setRepository.searchOrdered("%a\\\\b%", pageable))
+			.thenReturn(new PageImpl<>(List.of(), pageable, 0));
+		when(this.setEntityMapper.toModelList(anyList())).thenReturn(List.of());
+
+		// When
+		final SetListResult result = this.setService.findAll(20, 0, "a\\b");
+
+		// Then
+		assertThat(result.getSets()).isEmpty();
+		verify(this.setRepository).searchOrdered("%a\\\\b%", pageable);
+	}
+
+	@Test
+	@DisplayName("Should treat a blank query as no search")
+	void shouldTreatBlankQueryAsNoSearch() {
+		// Given
+		final Pageable pageable = PageRequest.of(0, 20);
+		when(this.setRepository.findAllOrdered(pageable))
+			.thenReturn(new PageImpl<>(List.of(this.testSetEntity), pageable, 1));
+		when(this.setEntityMapper.toModelList(anyList())).thenReturn(List.of(this.testSet));
+
+		// When
+		final SetListResult result = this.setService.findAll(20, 0, "   ");
+
+		// Then
+		assertThat(result.getSets()).hasSize(1);
+		verify(this.setRepository).findAllOrdered(pageable);
+		verify(this.setRepository, never()).searchOrdered(anyString(), any(Pageable.class));
+	}
+
+	@Test
+	@DisplayName("Should return an empty page when nothing matches")
+	void shouldReturnEmptyPage() {
+		// Given
+		final Pageable pageable = PageRequest.of(0, 20);
+		when(this.setRepository.searchOrdered("%zzz%", pageable))
+			.thenReturn(new PageImpl<>(List.of(), pageable, 0));
+		when(this.setEntityMapper.toModelList(anyList())).thenReturn(List.of());
+
+		// When
+		final SetListResult result = this.setService.findAll(20, 0, "zzz");
+
+		// Then
+		assertThat(result.getSets()).isEmpty();
+		assertThat(result.getTotalCount()).isZero();
 	}
 
 	@Test

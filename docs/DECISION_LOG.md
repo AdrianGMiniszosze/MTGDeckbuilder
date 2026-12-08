@@ -92,6 +92,7 @@ ni del historial de chat.
 | D-063 | 2026-12-08 | Comandante al borrar la última copia | Aceptada e implementada |
 | D-064 | 2026-12-08 | Carpetas privadas de dos niveles | Aceptada e implementada |
 | D-065 | 2026-12-08 | Portada derivada y orden por `added_at` | Aceptada e implementada |
+| D-066 | 2026-12-08 | Catálogo de sets paginado y buscable | Aceptada e implementada |
 
 ## 4. Entradas
 
@@ -1846,3 +1847,28 @@ ni del historial de chat.
 - **Revisar si:** se anade eleccion manual de portada, orden editable por
   arrastre, o un modelo de imagenes distinto.
 
+### D-066 - Catalogo de sets paginado y buscable
+
+- **Fecha:** 2026-12-08
+- **Estado:** Aceptada e implementada
+- **Decision:** `GET /sets` deja de devolver un array y pasa a devolver
+  `SetListResponse` (`sets`, `total_count`, `page_info`). Acepta `q` como
+  subcadena literal, case-insensitive, sobre `name` o `code`; `%` y `_` se
+  escapan y no actuan como comodines. El orden es `released_at DESC NULLS LAST`,
+  `name ASC`, `id ASC`. Se mantiene el casing `pageSize`/`pageNumber` y
+  `GET /sets/{id}` no cambia.
+- **Contexto:** El explorador necesita elegir un set sin descargar los 845 sets
+  ni pintar un `<select>` gigante; el array sin total tampoco permitia paginar.
+- **Por que:** Un envoltorio paginado con count real y busqueda por nombre/codigo
+  resuelve la seleccion sin traer el catalogo completo. El orden con desempate
+  por `id` es determinista incluso con fechas nulas o empatadas.
+- **Alternativas descartadas:** Mantener el array y anadir otro endpoint
+  (duplica contrato y cliente); buscar solo por nombre (el codigo es el atajo
+  natural del explorador); usar `LIKE` sin escapar (los comodines cambian el
+  resultado); ordenar por nombre solamente (pierde la nocion de "recientes").
+- **Consecuencias:** Cambio de contrato incompatible: el frontend debe consumir
+  `sets`, `total_count` y `page_info`, y `frontend/src/api/sets.ts` deja de
+  compilar hasta el cambio coordinado. Codegen debe regenerar `schema.d.ts`.
+  Sin migraciones ni cambios de entidad.
+- **Revisar si:** se anaden facetas (tipo de set, rango de fechas, digital) o el
+  volumen hace necesario un indice especifico para la busqueda.

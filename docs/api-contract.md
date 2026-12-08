@@ -44,7 +44,8 @@
 | GET | `/cards/{id}/rulings` | publico | `CardRuling[]` |
 | GET | `/cards/{id}/printings` | publico | `CardPrintingsResponse` |
 | GET | `/cards/{id}/tags` | publico | `CardTag[]` |
-| GET | `/sets`, `/sets/{id}` | publico | `Set` |
+| GET | `/sets?q=&pageSize=&pageNumber=` | publico | `SetListResponse` |
+| GET | `/sets/{id}` | publico | `Set` |
 | GET | `/formats`, `/formats/{id}` | publico | `Format` |
 | GET | `/formats/{id}/cards` | publico | `CardSearchResponse` |
 | GET | `/decks` | publico | `DeckListResponse` |
@@ -83,6 +84,12 @@
 `{ cards: Card[], total_count, page_info }`.
 `page_info = { current_page, page_size, total_pages, has_next_page, has_previous_page }`.
 `/cards/search` acepta `unique=true` para una impresion por `oracle_id`.
+
+### `SetListResponse`
+`{ sets: Set[], total_count, page_info }`.
+`GET /sets` acepta `q` (subcadena literal, case-insensitive, sobre nombre o
+codigo; `%` y `_` son literales), `pageSize` (1..100, default 20) y `pageNumber`
+(default 0). Orden: `released_at DESC NULLS LAST`, `name ASC`, `id ASC`.
 
 ### `CardDeck`
 `id`, `card_id`, `deck_id`, `quantity`, `section` (`main|sideboard|maybeboard`),

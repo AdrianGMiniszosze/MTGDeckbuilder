@@ -502,12 +502,20 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /sets:
     get:
-      summary: List all sets
+      summary: List and search sets
       operationId: listSets
       tags:
         - Sets
       security: []
       parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          description: Case-insensitive substring on set name or set code.
         - name: pageSize
           in: query
           required: false
@@ -527,13 +535,11 @@ paths:
           description: Page number to retrieve (0-indexed)
       responses:
         '200':
-          description: List of sets
+          description: Paginated sets matching the query
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Set'
+                $ref: '#/components/schemas/SetListResponse'
   /sets/{id}:
     get:
       summary: Get a set by ID
@@ -2258,6 +2264,23 @@ components:
           format: date
           nullable: true
           example: "2022-09-09"
+
+    SetListResponse:
+      type: object
+      required:
+        - sets
+        - total_count
+        - page_info
+      properties:
+        sets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Set'
+        total_count:
+          type: integer
+          minimum: 0
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
 
     Card:
       type: object
