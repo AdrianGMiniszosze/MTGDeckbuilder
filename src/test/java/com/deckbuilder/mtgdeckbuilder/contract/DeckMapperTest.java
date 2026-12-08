@@ -4,6 +4,7 @@ import com.deckbuilder.apigenerator.openapi.api.model.CardDeckDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.CompleteDeckDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckIssueDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckSummaryDTO;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckValidationMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
@@ -12,6 +13,7 @@ import com.deckbuilder.mtgdeckbuilder.model.Deck.CardInDeck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckIssue;
 import com.deckbuilder.mtgdeckbuilder.model.DeckIssueCode;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
+import com.deckbuilder.mtgdeckbuilder.model.DeckSummary;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
 import com.deckbuilder.mtgdeckbuilder.model.IssueSeverity;
 import com.deckbuilder.mtgdeckbuilder.model.ValidationStatus;
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -176,6 +179,31 @@ class DeckMapperTest {
 		assertThat(dto.getValidation_status()).isNull();
 		assertThat(dto.getIssue_count()).isNull();
 		assertThat(dto.getIssues()).isNull();
+	}
+
+	@Test
+	@DisplayName("Should map a deck summary")
+	void mapsDeckSummary() {
+		final LocalDateTime created = LocalDateTime.of(2026, 11, 2, 18, 21, 4);
+		final LocalDateTime modified = LocalDateTime.of(2026, 12, 7, 10, 2, 44);
+		final DeckSummary summary = DeckSummary.builder()
+			.id(12L).userId(3L).deckName("Dragones de demo").formatId(1L)
+			.status(DeckStatus.DRAFT).isPrivate(true).created(created).modified(modified)
+			.mainCount(60).sideboardCount(15).maybeboardCount(0).build();
+
+		final DeckSummaryDTO dto = this.mapper.toDeckSummaryDTO(summary);
+
+		assertThat(dto.getId()).isEqualTo(12);
+		assertThat(dto.getUser_id()).isEqualTo(3);
+		assertThat(dto.getDeck_name()).isEqualTo("Dragones de demo");
+		assertThat(dto.getFormat()).isEqualTo(1);
+		assertThat(dto.getStatus()).isEqualTo(DeckSummaryDTO.Status.DRAFT);
+		assertThat(dto.getIs_private()).isTrue();
+		assertThat(dto.getCreation_date()).isEqualTo(created);
+		assertThat(dto.getLast_modification()).isEqualTo(modified);
+		assertThat(dto.getMain_count()).isEqualTo(60);
+		assertThat(dto.getSideboard_count()).isEqualTo(15);
+		assertThat(dto.getMaybeboard_count()).isZero();
 	}
 
 	private static DeckValidationResult illegalResult() {

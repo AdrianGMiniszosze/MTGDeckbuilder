@@ -1060,6 +1060,61 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Deck'
+  /decks/summaries:
+    get:
+      summary: List deck summaries
+      description: >
+        Lightweight deck list without card rows. Counts are the sum of
+        card_deck.quantity per section. Visibility, filters and pagination match
+        GET /decks.
+      operationId: listDeckSummaries
+      tags:
+        - Decks
+      security: []
+      parameters:
+        - name: pagesize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: pagenumber
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: user_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+          description: Only return decks owned by this user
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+          description: Only return decks for this format
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [draft, published]
+          description: Only return decks in this lifecycle state
+      responses:
+        '200':
+          description: Lightweight deck summaries for the page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeckSummaryListResponse'
   /decks/{id}:
     get:
       summary: Get a deck by ID
@@ -2691,6 +2746,75 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CardPrinting'
+        total_count:
+          type: integer
+          minimum: 0
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
+
+    DeckSummary:
+      type: object
+      required:
+        - id
+        - user_id
+        - deck_name
+        - main_count
+        - sideboard_count
+        - maybeboard_count
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        user_id:
+          type: integer
+          minimum: 1
+        deck_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: "My Summary Deck"
+        format:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [draft, published]
+          readOnly: true
+        is_private:
+          type: boolean
+          default: true
+        creation_date:
+          type: string
+          format: date-time
+          readOnly: true
+        last_modification:
+          type: string
+          format: date-time
+          readOnly: true
+        main_count:
+          type: integer
+          minimum: 0
+          description: Sum of quantities in the main section, commanders included.
+        sideboard_count:
+          type: integer
+          minimum: 0
+          description: Sum of quantities in the sideboard section.
+        maybeboard_count:
+          type: integer
+          minimum: 0
+          description: Sum of quantities in the maybeboard section.
+
+    DeckSummaryListResponse:
+      type: object
+      required:
+        - decks
+        - total_count
+        - page_info
+      properties:
+        decks:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeckSummary'
         total_count:
           type: integer
           minimum: 0

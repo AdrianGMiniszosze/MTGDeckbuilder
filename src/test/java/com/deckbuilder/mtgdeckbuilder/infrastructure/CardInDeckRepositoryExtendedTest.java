@@ -12,6 +12,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -91,13 +94,59 @@ class CardInDeckRepositoryExtendedTest extends PostgresDataJpaTest {
     }
 
     private void addCardToDeck(CardEntity card, String section, int quantity) {
+        addCardToDeck(testDeck, card, section, quantity);
+    }
+
+    private void addCardToDeck(DeckEntity deck, CardEntity card, String section, int quantity) {
         CardInDeckEntity cardInDeck = CardInDeckEntity.builder()
             .cardId(card.getId())
-            .deckId(testDeck.getId())
+            .deckId(deck.getId())
             .quantity(quantity)
             .section(section)
             .build();
         entityManager.persist(cardInDeck);
+    }
+
+    private DeckEntity createDeck(String name) {
+        DeckEntity deck = new DeckEntity();
+        deck.setName(name);
+        deck.setUserId(testDeck.getUserId());
+        deck.setFormatId(testDeck.getFormatId());
+        deck.setCreated(LocalDateTime.now());
+        deck.setModified(LocalDateTime.now());
+        deck.setIsPrivate(false);
+        entityManager.persist(deck);
+        return deck;
+    }
+
+    @Test
+    @DisplayName("Should aggregate section totals for the requested decks only")
+    void shouldAggregateSectionTotalsForRequestedDecks() {
+        // Given
+        DeckEntity second = createDeck("Second Deck");
+        DeckEntity third = createDeck("Third Deck");
+        addCardToDeck(testDeck, card1, "main", 4);
+        addCardToDeck(testDeck, card2, "sideboard", 2);
+        addCardToDeck(second, card3, "main", 3);
+        addCardToDeck(second, card1, "maybeboard", 1);
+        addCardToDeck(third, card2, "main", 9);
+        entityManager.flush();
+
+        // When
+        final List<CardInDeckRepository.SectionCount> counts = cardInDeckRepository
+            .sumQuantitiesByDeckIds(List.of(testDeck.getId(), second.getId()));
+
+        // Then
+        final Map<String, Long> totals = counts.stream().collect(Collectors.toMap(
+            row -> row.getDeckId() + ":" + row.getSection(),
+            CardInDeckRepository.SectionCount::getQuantity));
+        assertThat(totals)
+            .containsEntry(testDeck.getId() + ":main", 4L)
+            .containsEntry(testDeck.getId() + ":sideboard", 2L)
+            .containsEntry(second.getId() + ":main", 3L)
+            .containsEntry(second.getId() + ":maybeboard", 1L)
+            .hasSize(4)
+            .doesNotContainKey(third.getId() + ":main");
     }
 
     @Test

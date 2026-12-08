@@ -3,10 +3,12 @@ package com.deckbuilder.mtgdeckbuilder.contract.mapper;
 import com.deckbuilder.apigenerator.openapi.api.model.CardDeckDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.CompleteDeckDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckSummaryDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.IssueCountDTO;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.Deck.CardInDeck;
+import com.deckbuilder.mtgdeckbuilder.model.DeckSummary;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -116,6 +118,19 @@ public interface DeckMapper {
 	}
 
 	List<CompleteDeckDTO> toCompleteDecksDTO(List<Deck> decks);
+
+	@Mapping(source = "userId", target = "user_id")
+	@Mapping(source = "deckName", target = "deck_name")
+	@Mapping(source = "formatId", target = "format")
+	@Mapping(source = "isPrivate", target = "is_private")
+	@Mapping(source = "created", target = "creation_date")
+	@Mapping(source = "modified", target = "last_modification")
+	@Mapping(source = "mainCount", target = "main_count")
+	@Mapping(source = "sideboardCount", target = "sideboard_count")
+	@Mapping(source = "maybeboardCount", target = "maybeboard_count")
+	DeckSummaryDTO toDeckSummaryDTO(DeckSummary summary);
+
+	List<DeckSummaryDTO> toDeckSummaryDTOs(List<DeckSummary> summaries);
 
 	@Mapping(source = "cardId", target = "card_id")
 	@Mapping(source = "deckId", target = "deck_id")

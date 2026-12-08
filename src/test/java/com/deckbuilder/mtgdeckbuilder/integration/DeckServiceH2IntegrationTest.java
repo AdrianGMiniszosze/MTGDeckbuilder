@@ -14,10 +14,16 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckCommanderEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
+import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckIssueCode;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
+import com.deckbuilder.mtgdeckbuilder.model.DeckSummary;
+import com.deckbuilder.mtgdeckbuilder.model.DeckSummaryListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -58,6 +64,9 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private DeckCommanderRepository deckCommanderRepository;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     private UserEntity testUser;
     private FormatEntity standardFormat;
@@ -158,6 +167,74 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         // Then
         assertThat(createdDeck.getIsPrivate()).isTrue();
         assertThat(deckRepository.findById(createdDeck.getId()).orElseThrow().getIsPrivate()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Should apply visibility and filters to deck summaries")
+    void shouldApplyVisibilityToDeckSummaries() {
+        // Given
+        final UserEntity other = createUser("otheruser", "other@example.com");
+        final DeckEntity publicPublished = createDeckEntity(testUser, "Public published", "published", false);
+        final DeckEntity ownDraft = createDeckEntity(testUser, "Own draft", "draft", true);
+        final DeckEntity otherPublicPublished = createDeckEntity(other, "Other public published", "published", false);
+        final DeckEntity otherPrivatePublished = createDeckEntity(other, "Other private published", "published", true);
+        addCards(publicPublished, 4, 2);
+        addCards(ownDraft, 1, 0);
+        addCards(otherPublicPublished, 3, 0);
+        addCards(otherPrivatePublished, 2, 0);
+
+        // When
+        final DeckSummaryListResult anonymous = this.deckService.getSummaryPage(20, 0, null, null, null, null);
+        final DeckSummaryListResult owner = this.deckService.getSummaryPage(20, 0, null, null, null,
+                new Actor(testUser.getId(), "testuser", false));
+        final DeckSummaryListResult admin = this.deckService.getSummaryPage(20, 0, null, null, null,
+                new Actor(999L, "admin", true));
+        final DeckSummaryListResult otherFiltered = this.deckService.getSummaryPage(20, 0, other.getId(), null, null,
+                null);
+
+        // Then
+        assertThat(anonymous.getTotalCount()).isEqualTo(2);
+        assertThat(anonymous.getDecks()).extracting(DeckSummary::getDeckName)
+            .containsExactlyInAnyOrder("Public published", "Other public published");
+        assertThat(owner.getTotalCount()).isEqualTo(3);
+        assertThat(owner.getDecks()).extracting(DeckSummary::getDeckName)
+            .containsExactlyInAnyOrder("Public published", "Own draft", "Other public published");
+        assertThat(admin.getTotalCount()).isEqualTo(4);
+        assertThat(admin.getDecks()).extracting(DeckSummary::getDeckName)
+            .containsExactlyInAnyOrder("Public published", "Own draft", "Other public published",
+                "Other private published");
+        assertThat(otherFiltered.getTotalCount()).isEqualTo(1);
+        assertThat(otherFiltered.getDecks()).extracting(DeckSummary::getDeckName)
+            .containsExactly("Other public published");
+
+        final DeckSummary publicSummary = anonymous.getDecks().stream()
+            .filter(deck -> deck.getDeckName().equals("Public published"))
+            .findFirst().orElseThrow();
+        assertThat(publicSummary.getMainCount()).isEqualTo(4);
+        assertThat(publicSummary.getSideboardCount()).isEqualTo(2);
+        assertThat(publicSummary.getMaybeboardCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("Should use at most three queries for a summary page")
+    void shouldUseAtMostThreeQueriesForSummaryPage() {
+        // Given - a full page so Spring Data must run the count query too.
+        final DeckEntity deck = createDeckEntity(testUser, "Query Deck 0", "published", false);
+        for (int i = 1; i < 20; i++) {
+            createDeckEntity(testUser, "Query Deck " + i, "published", false);
+        }
+        addCards(deck, 4, 2);
+        cardInDeckRepository.flush();
+
+        final Statistics statistics = this.entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+
+        // When
+        this.deckService.getSummaryPage(20, 0, null, null, null, null);
+
+        // Then: page select + page count + section aggregate.
+        assertThat(statistics.getPrepareStatementCount()).as("summary page queries").isEqualTo(3);
     }
 
     @Test
@@ -400,6 +477,46 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         // Then - the column is NOT NULL and the stored value survives
         assertThat(updated.getIsPrivate()).isFalse();
         assertThat(deckRepository.findById(deck.getId()).orElseThrow().getIsPrivate()).isFalse();
+    }
+
+    private UserEntity createUser(String username, String email) {
+        UserEntity user = new UserEntity();
+        user.setUsername(username);
+        user.setEmail(email);
+        user.setName("Other User");
+        user.setHashedPassword("hashedpassword123");
+        user.setCountry("US");
+        user.setCreatedAt(LocalDateTime.now());
+        return userRepository.save(user);
+    }
+
+    private DeckEntity createDeckEntity(UserEntity owner, String name, String status, boolean isPrivate) {
+        DeckEntity deck = new DeckEntity();
+        deck.setName(name);
+        deck.setUserId(owner.getId());
+        deck.setFormatId(standardFormat.getId());
+        deck.setStatus(status);
+        deck.setIsPrivate(isPrivate);
+        deck.setCreated(LocalDateTime.now());
+        deck.setModified(LocalDateTime.now());
+        return deckRepository.save(deck);
+    }
+
+    private void addCards(DeckEntity deck, int main, int sideboard) {
+        cardInDeckRepository.save(CardInDeckEntity.builder()
+            .deckId(deck.getId())
+            .cardId(testCard.getId())
+            .quantity(main)
+            .section("main")
+            .build());
+        if (sideboard > 0) {
+            cardInDeckRepository.save(CardInDeckEntity.builder()
+                .deckId(deck.getId())
+                .cardId(testCard.getId())
+                .quantity(sideboard)
+                .section("sideboard")
+                .build());
+        }
     }
 
     private CardEntity createCard(String name, String typeLine, String cardType) {

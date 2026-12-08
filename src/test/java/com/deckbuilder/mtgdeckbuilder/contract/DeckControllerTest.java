@@ -3,6 +3,8 @@ package com.deckbuilder.mtgdeckbuilder.contract;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.CompleteDeckDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckListResponseDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckSummaryDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckSummaryListResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCardRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckValidationDTO;
 import com.deckbuilder.mtgdeckbuilder.application.DeckService;
@@ -16,6 +18,8 @@ import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
+import com.deckbuilder.mtgdeckbuilder.model.DeckSummary;
+import com.deckbuilder.mtgdeckbuilder.model.DeckSummaryListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
 import com.deckbuilder.mtgdeckbuilder.model.ValidationStatus;
 import org.junit.jupiter.api.BeforeEach;
@@ -165,6 +169,68 @@ class DeckControllerTest {
 			.hasMessageContaining("Invalid status");
 
 		verify(this.deckService, never()).getAll(anyInt(), anyInt(), any(), any(), any(), any());
+	}
+
+	@Test
+	@DisplayName("Should list deck summaries with default pagination")
+	void shouldListDeckSummariesWithDefaults() {
+		// Given
+		final LocalDateTime created = LocalDateTime.of(2026, 11, 2, 18, 21, 4);
+		final LocalDateTime modified = LocalDateTime.of(2026, 12, 7, 10, 2, 44);
+		final DeckSummary summary = DeckSummary.builder()
+			.id(12L).userId(3L).deckName("Dragones de demo").formatId(1L)
+			.status(DeckStatus.DRAFT).isPrivate(true).created(created).modified(modified)
+			.mainCount(60).sideboardCount(15).maybeboardCount(0).build();
+		final DeckSummaryDTO dto = DeckSummaryDTO.builder()
+			.id(12).user_id(3).deck_name("Dragones de demo").format(1)
+			.status(DeckSummaryDTO.Status.DRAFT).is_private(true)
+			.creation_date(created).last_modification(modified)
+			.main_count(60).sideboard_count(15).maybeboard_count(0).build();
+		when(this.deckService.getSummaryPage(20, 0, null, null, null, ACTOR))
+			.thenReturn(DeckSummaryListResult.of(List.of(summary), 1));
+		when(this.deckMapper.toDeckSummaryDTOs(List.of(summary))).thenReturn(List.of(dto));
+
+		// When
+		final ResponseEntity<DeckSummaryListResponseDTO> response =
+			this.deckController.listDeckSummaries(null, null, null, null, null);
+
+		// Then
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(response.getBody()).isNotNull();
+		assertThat(response.getBody().getTotal_count()).isEqualTo(1);
+		assertThat(response.getBody().getDecks()).hasSize(1);
+		assertThat(response.getBody().getDecks().getFirst().getDeck_name()).isEqualTo("Dragones de demo");
+		assertThat(response.getBody().getDecks().getFirst().getMain_count()).isEqualTo(60);
+		assertThat(response.getBody().getPage_info().getCurrent_page()).isZero();
+		assertThat(response.getBody().getPage_info().getPage_size()).isEqualTo(20);
+		verify(this.deckService).getSummaryPage(20, 0, null, null, null, ACTOR);
+	}
+
+	@Test
+	@DisplayName("Should forward summary filters")
+	void shouldForwardSummaryFilters() {
+		// Given
+		when(this.deckService.getSummaryPage(20, 0, 5L, 2L, DeckStatus.DRAFT, ACTOR))
+			.thenReturn(DeckSummaryListResult.of(List.of(), 0));
+		when(this.deckMapper.toDeckSummaryDTOs(List.of())).thenReturn(List.of());
+
+		// When
+		final ResponseEntity<DeckSummaryListResponseDTO> response =
+			this.deckController.listDeckSummaries(null, null, 5, 2, "DRAFT");
+
+		// Then
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		verify(this.deckService).getSummaryPage(20, 0, 5L, 2L, DeckStatus.DRAFT, ACTOR);
+	}
+
+	@Test
+	@DisplayName("Should reject an unknown status on summaries")
+	void shouldRejectUnknownSummaryStatus() {
+		assertThatThrownBy(() -> this.deckController.listDeckSummaries(null, null, null, null, "archived"))
+			.isInstanceOf(InvalidDeckCompositionException.class)
+			.hasMessageContaining("Invalid status");
+
+		verify(this.deckService, never()).getSummaryPage(anyInt(), anyInt(), any(), any(), any(), any());
 	}
 
 	@Test

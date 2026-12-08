@@ -50,4 +50,24 @@ public interface CardInDeckRepository extends JpaRepository<CardInDeckEntity, Lo
 	@Query("SELECT COALESCE(SUM(cid.quantity), 0) " + "FROM CardInDeckEntity cid "
 			+ "WHERE cid.deckId = :deckId AND cid.section = :section")
 	Integer sumQuantityByDeckIdAndSection(@Param("deckId") Long deckId, @Param("section") String section);
+
+	/**
+	 * Section totals for several decks in one query. Used by the lightweight
+	 * deck list; it returns projections instead of hydrating deck rows.
+	 */
+	@Query("""
+			SELECT cid.deckId AS deckId, cid.section AS section, SUM(cid.quantity) AS quantity
+			FROM CardInDeckEntity cid
+			WHERE cid.deckId IN :deckIds
+			GROUP BY cid.deckId, cid.section
+			""")
+	List<SectionCount> sumQuantitiesByDeckIds(@Param("deckIds") Collection<Long> deckIds);
+
+	interface SectionCount {
+		Long getDeckId();
+
+		String getSection();
+
+		Long getQuantity();
+	}
 }

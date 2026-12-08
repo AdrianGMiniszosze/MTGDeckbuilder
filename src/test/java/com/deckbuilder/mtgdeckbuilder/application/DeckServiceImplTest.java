@@ -22,6 +22,8 @@ import com.deckbuilder.mtgdeckbuilder.model.DeckIssue;
 import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckIssueCode;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
+import com.deckbuilder.mtgdeckbuilder.model.DeckSummary;
+import com.deckbuilder.mtgdeckbuilder.model.DeckSummaryListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
 import com.deckbuilder.mtgdeckbuilder.model.IssueSeverity;
 import com.deckbuilder.mtgdeckbuilder.model.ValidationStatus;
@@ -35,6 +37,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDateTime;
@@ -100,6 +103,102 @@ class DeckServiceImplTest {
 
 		this.testCardInDeck = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L).quantity(2).section("main")
 				.build();
+	}
+
+	@Test
+	@DisplayName("Should build a summary page with section counts")
+	void shouldBuildSummaryPageWithSectionCounts() {
+		// Given
+		this.testDeckEntity.setStatus("published");
+		final LocalDateTime created = LocalDateTime.of(2026, 11, 2, 18, 21, 4);
+		final LocalDateTime modified = LocalDateTime.of(2026, 12, 7, 10, 2, 44);
+		this.testDeckEntity.setCreated(created);
+		this.testDeckEntity.setModified(modified);
+
+		final DeckEntity second = new DeckEntity();
+		second.setId(2L);
+		second.setName("Draft Deck");
+		second.setUserId(2L);
+		second.setFormatId(2L);
+		second.setStatus("draft");
+		second.setIsPrivate(true);
+		second.setCreated(created);
+		second.setModified(modified);
+
+		final Page<DeckEntity> page = new PageImpl<>(List.of(this.testDeckEntity, second),
+				PageRequest.of(0, 10), 2);
+		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
+				any(Pageable.class))).thenReturn(page);
+
+		final CardInDeckRepository.SectionCount main = sectionCount(1L, "main", 60);
+		final CardInDeckRepository.SectionCount sideboard = sectionCount(1L, "sideboard", 15);
+		final CardInDeckRepository.SectionCount secondMain = sectionCount(2L, "main", 3);
+		when(this.cardInDeckRepository.sumQuantitiesByDeckIds(List.of(1L, 2L)))
+			.thenReturn(List.of(main, sideboard, secondMain));
+
+		// When
+		final DeckSummaryListResult result = this.deckService.getSummaryPage(10, 0, null, null, null, ADMIN);
+
+		// Then
+		assertThat(result.getTotalCount()).isEqualTo(2);
+		assertThat(result.getDecks()).hasSize(2);
+		final DeckSummary first = result.getDecks().getFirst();
+		assertThat(first.getId()).isEqualTo(1L);
+		assertThat(first.getUserId()).isEqualTo(1L);
+		assertThat(first.getDeckName()).isEqualTo("Test Deck");
+		assertThat(first.getFormatId()).isEqualTo(1L);
+		assertThat(first.getStatus()).isEqualTo(DeckStatus.PUBLISHED);
+		assertThat(first.getIsPrivate()).isFalse();
+		assertThat(first.getCreated()).isEqualTo(created);
+		assertThat(first.getModified()).isEqualTo(modified);
+		assertThat(first.getMainCount()).isEqualTo(60);
+		assertThat(first.getSideboardCount()).isEqualTo(15);
+		assertThat(first.getMaybeboardCount()).isZero();
+		assertThat(result.getDecks().get(1).getMainCount()).isEqualTo(3);
+		assertThat(result.getDecks().get(1).getSideboardCount()).isZero();
+		verify(this.cardInDeckRepository).sumQuantitiesByDeckIds(List.of(1L, 2L));
+		verify(this.cardInDeckRepository, never()).findByDeckIdIn(anyCollection());
+		verifyNoInteractions(this.cardRepository, this.setRepository);
+	}
+
+	@Test
+	@DisplayName("Should skip the aggregate query for an empty summary page")
+	void shouldSkipSummaryAggregateForEmptyPage() {
+		// Given
+		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
+				any(Pageable.class))).thenReturn(Page.empty(PageRequest.of(0, 10)));
+
+		// When
+		final DeckSummaryListResult result = this.deckService.getSummaryPage(10, 0, null, null, null, ADMIN);
+
+		// Then
+		assertThat(result.getDecks()).isEmpty();
+		assertThat(result.getTotalCount()).isZero();
+		verify(this.cardInDeckRepository, never()).sumQuantitiesByDeckIds(anyCollection());
+	}
+
+	@Test
+	@DisplayName("Should forward the viewer and filters to summary visibility")
+	void shouldForwardSummaryFilters() {
+		// Given
+		when(this.deckRepository.searchVisible(eq(4L), isNull(), eq("draft"), isNull(), eq(false),
+				any(Pageable.class))).thenReturn(Page.empty(PageRequest.of(0, 10)));
+
+		// When
+		final DeckSummaryListResult result = this.deckService.getSummaryPage(10, 0, 4L, null, DeckStatus.DRAFT, null);
+
+		// Then
+		assertThat(result.getDecks()).isEmpty();
+		verify(this.deckRepository).searchVisible(4L, null, "draft", null, false, Pageable.ofSize(10));
+		verify(this.cardInDeckRepository, never()).sumQuantitiesByDeckIds(anyCollection());
+	}
+
+	private static CardInDeckRepository.SectionCount sectionCount(Long deckId, String section, long quantity) {
+		final CardInDeckRepository.SectionCount row = mock(CardInDeckRepository.SectionCount.class);
+		when(row.getDeckId()).thenReturn(deckId);
+		when(row.getSection()).thenReturn(section);
+		when(row.getQuantity()).thenReturn(quantity);
+		return row;
 	}
 
 	@Test

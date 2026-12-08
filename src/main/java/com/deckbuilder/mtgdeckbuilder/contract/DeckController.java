@@ -4,6 +4,7 @@ import com.deckbuilder.apigenerator.openapi.api.DecksApi;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.CompleteDeckDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckListResponseDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckSummaryListResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckValidationDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCardRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.PageInfoDTO;
@@ -52,6 +53,26 @@ public class DeckController implements DecksApi {
 				parseStatus(status), this.currentActorProvider.currentActorOrNull());
 		return ResponseEntity.ok(DeckListResponseDTO.builder()
 			.decks(this.deckMapper.toCompleteDecksDTO(result.getDecks()))
+			.total_count(result.getTotalCount())
+			.page_info(pageInfo(pageNumber, size, result.getTotalCount()))
+			.build());
+	}
+
+	@Override
+	public ResponseEntity<DeckSummaryListResponseDTO> listDeckSummaries(
+			@RequestParam(name = "pagesize", required = false) Integer pagesize,
+			@RequestParam(name = "pagenumber", required = false) Integer pagenumber,
+			@RequestParam(name = "user_id", required = false) Integer userId,
+			@RequestParam(name = "format", required = false) Integer format,
+			@RequestParam(name = "status", required = false) String status) {
+		final int size = pagesize != null ? pagesize : 20;
+		final int pageNumber = pagenumber != null ? pagenumber : 0;
+		final var result = this.deckService.getSummaryPage(size, pageNumber,
+				userId != null ? userId.longValue() : null,
+				format != null ? format.longValue() : null,
+				parseStatus(status), this.currentActorProvider.currentActorOrNull());
+		return ResponseEntity.ok(DeckSummaryListResponseDTO.builder()
+			.decks(this.deckMapper.toDeckSummaryDTOs(result.getDecks()))
 			.total_count(result.getTotalCount())
 			.page_info(pageInfo(pageNumber, size, result.getTotalCount()))
 			.build());

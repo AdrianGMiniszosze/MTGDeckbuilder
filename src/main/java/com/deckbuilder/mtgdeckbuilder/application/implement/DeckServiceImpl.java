@@ -21,6 +21,8 @@ import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
+import com.deckbuilder.mtgdeckbuilder.model.DeckSummary;
+import com.deckbuilder.mtgdeckbuilder.model.DeckSummaryListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -69,6 +72,55 @@ public class DeckServiceImpl implements DeckService {
 		final Page<DeckEntity> page = this.deckRepository.searchVisible(userId, formatId, statusValue, viewerId, admin,
 				pageable);
 		return DeckListResult.of(this.withCards(page.getContent()), (int) page.getTotalElements());
+	}
+
+	@Override
+	public DeckSummaryListResult getSummaryPage(int pageSize, int pageNumber, Long userId, Long formatId,
+			DeckStatus status, Actor viewer) {
+		final Pageable pageable = PageRequest.of(pageNumber, pageSize);
+		final String statusValue = status != null ? status.getValue() : null;
+		final Long viewerId = viewer != null ? viewer.userId() : null;
+		final boolean admin = viewer != null && viewer.admin();
+		final Page<DeckEntity> page = this.deckRepository.searchVisible(userId, formatId, statusValue, viewerId, admin,
+				pageable);
+		final List<DeckEntity> entities = page.getContent();
+		final int totalCount = (int) page.getTotalElements();
+		if (entities.isEmpty()) {
+			return DeckSummaryListResult.of(List.of(), totalCount);
+		}
+
+		final List<Long> deckIds = entities.stream().map(DeckEntity::getId).toList();
+		final Map<Long, Map<String, Integer>> countsByDeck = new HashMap<>();
+		for (final CardInDeckRepository.SectionCount row : this.cardInDeckRepository
+			.sumQuantitiesByDeckIds(deckIds)) {
+			if (row.getDeckId() == null || row.getSection() == null) {
+				continue;
+			}
+			final int quantity = row.getQuantity() == null ? 0 : row.getQuantity().intValue();
+			countsByDeck.computeIfAbsent(row.getDeckId(), key -> new HashMap<>())
+				.merge(row.getSection(), quantity, Integer::sum);
+		}
+
+		final List<DeckSummary> summaries = entities.stream()
+			.map(entity -> toDeckSummary(entity, countsByDeck.getOrDefault(entity.getId(), Map.of())))
+			.toList();
+		return DeckSummaryListResult.of(summaries, totalCount);
+	}
+
+	private static DeckSummary toDeckSummary(DeckEntity entity, Map<String, Integer> counts) {
+		return DeckSummary.builder()
+			.id(entity.getId())
+			.userId(entity.getUserId())
+			.deckName(entity.getName())
+			.formatId(entity.getFormatId())
+			.status(DeckStatus.fromValue(entity.getStatus()))
+			.isPrivate(entity.getIsPrivate())
+			.created(entity.getCreated())
+			.modified(entity.getModified())
+			.mainCount(counts.getOrDefault("main", 0))
+			.sideboardCount(counts.getOrDefault("sideboard", 0))
+			.maybeboardCount(counts.getOrDefault("maybeboard", 0))
+			.build();
 	}
 
 	@Override
