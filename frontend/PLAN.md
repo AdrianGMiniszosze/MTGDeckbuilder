@@ -31,9 +31,9 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 | # | Pantalla | Ruta | Backend | Estado |
 |---|----------|------|---------|--------|
 | 1 | Portada | `/` | Listo | Hecho |
-| 2 | Explorador | `/explore` | Listo (1 mejora opcional) | Pendiente |
+| 2 | Explorador | `/explore` | Listo (color «contiene» y relevancia opcionales) | Pendiente |
 | 3 | Ficha de carta | `/cards/:id` | Listo | Hecho |
-| 4 | Mis mazos | `/decks` | Parcial | Pendiente |
+| 4 | Mis mazos | `/decks` | Listo (avisos/validación en resumen pendientes) | Pendiente |
 | 5 | Editor de mazo | `/decks/:id` | Parcial | Pendiente |
 | 6 | Colección | `/collection` | Listo (pulido) | Pendiente |
 | 7 | Cuenta y acceso | `/account`, `/login`… | Listo | Hecho |
@@ -225,37 +225,39 @@ cara visible marcada) y un `reversible_card`.
 «Nuevo mazo», rejilla de tarjetas con cubierta, estado, avisos y colores.
 
 **Estética**
-- Cubierta automática: comandante → primera carta → glifo del formato. No hay campo de
-  portada, así que no se inventa un selector.
+- Cubierta derivada por el backend (`cover_art_crop_url`); si falta, glifo del formato. No
+  hay selector manual de portada.
 - Estado con icono + texto (`◆ Borrador`, `✓ Publicado`), no solo color.
-- Avisos con contador y palabra («2 avisos»), no un punto rojo.
+- Avisos con contador y palabra («2 avisos»), no un punto rojo, cuando el resumen exponga
+  validación.
 - Fecha relativa («hace 2 h») con la absoluta en `title`.
 
 **Funcionalidad / UX**
 - «Nuevo mazo» real: nombre, formato (`/formats`), descripción; privado y borrador por
   defecto.
-- Duplicar en cliente con `POST /decks` copiando contents (no hay endpoint de duplicado).
+- Duplicar con `POST /decks/{id}/duplicate`; el servidor copia cartas y comandantes.
 - Renombrar y eliminar con confirmación que dice el nombre del mazo.
 - Buscador y filtros: como `/decks` pagina en servidor, se traen todas las páginas del
-  usuario (100 por página) y se filtran en cliente. Así la búsqueda y «con avisos» son
-  correctas sobre todos sus mazos, no solo sobre la página visible. Si algún día hay
-  cientos de mazos, esto pasa a backend.
-- Sin carpetas: no hay tabla ni endpoint. No se finge una jerarquía que no persiste.
+  usuario (100 por página) y se filtran en cliente. Así la búsqueda es correcta sobre
+  todos sus mazos, no solo sobre la página visible. Si algún día hay cientos de mazos,
+  esto pasa a backend.
+- Carpetas privadas de dos niveles con `/folders`; mover con
+  `PUT /decks/{id}/folder` (`null` = raíz). Borrar una carpeta no vacía devuelve
+  `409 FOLDER_NOT_EMPTY` y nunca borra mazos.
 - Sin enlace para compartir: no hay endpoint que lo genere.
 - Cada tarjeta enlaza al editor; si el mazo no es tuyo (listado público), abre en modo
   lectura.
 
 **Backend que falta para paridad total**
-- Carpetas: tabla `deck_folders` (id, user_id, name, parent_id), `decks.folder_id`,
-  CRUD `/folders` y filtro `folder_id` en `/decks`.
 - `name` y `has_issues`/`validation_status` como filtros de `/decks` (hoy se resuelve en
   cliente).
-- Resumen ligero sin tableros para el listado (hoy llega el mazo completo).
-- Duplicado en servidor y portada elegible (opcionales).
+- Validación agregada en `/decks/summaries` para el filtro «Con avisos».
+- Portada manual (la portada derivada ya existe; D-065).
+- Enlaces para compartir.
 
-**Aceptación:** crear, renombrar, duplicar y eliminar funcionan y se reflejan sin
-recargar; un mazo recién creado aparece como borrador vacío; el estado vacío ofrece
-crear el primero.
+**Aceptación:** crear, renombrar, duplicar, mover y eliminar funcionan y se reflejan sin
+recargar; un mazo recién creado aparece como borrador vacío; una carpeta no vacía no se
+puede borrar y el error se explica; el estado vacío ofrece crear el primero.
 
 ---
 
@@ -303,7 +305,6 @@ y curva, vista previa.
 **Backend que falta para paridad total**
 - Mover carta entre secciones en una sola operación (`POST /decks/{id}/cards/move`).
 - Actualizar cantidad absoluta en una llamada (hoy es suma/resta).
-- Duplicar mazo y portada elegible.
 - Versión/ETag para no pisar cambios de otra pestaña (hoy gana el último PUT).
 - Enlaces para compartir.
 
@@ -373,22 +374,22 @@ Se aplica en cada pantalla, no como fase final:
 | Pantalla | Necesita backend nuevo | Prioridad |
 |----------|------------------------|-----------|
 | Portada | No | — |
-| Explorador | Opcional: color «contiene», relevancia y dedupe en `/cards/search` | Baja |
+| Explorador | Opcional: color «contiene» y relevancia; el dedupe ya existe con `unique=true` | Baja |
 | Ficha | No | — |
-| Mis mazos | Carpetas, filtros de servidor, resumen ligero | Media |
-| Editor | Mover atómico, cantidad absoluta, versión, duplicar | Media |
+| Mis mazos | Validación agregada en el resumen y enlaces para compartir; carpetas, duplicado y portada derivada ya existen | Baja |
+| Editor | Mover atómico, cantidad absoluta, versión | Media |
 | Colección | Escapado de `search`, validación de filtros, zona horaria | Baja |
 | Cuenta | No | — |
 
 ## Deudas declaradas
 
-- Carpetas, enlaces para compartir y portada elegible no existen: no se simulan.
+- Enlaces para compartir y portada manual no existen: no se simulan.
+- El filtro «Con avisos» espera validación agregada en `/decks/summaries`.
 - El editor mueve cartas con dos llamadas; si la segunda falla, se revierte en cliente.
 - El listado de mazos se agrega en cliente; correcto hoy, a revisar con muchos mazos.
 - El filtro de color es exacto porque el backend lo es.
-- Las sugerencias del buscador agrupan impresiones en cliente y simulan la búsqueda por
-  palabra con un espacio final; el orden por relevancia y el dedupe definitivos son de
-  backend.
+- El buscador puede pedir cartas únicas con `unique=true`; las sugerencias de la portada
+  aún agrupan impresiones en cliente.
 - El porcentaje de calidad del mock no se reproduce: no hay fórmula detrás.
 
 ## Decisiones aparcadas
