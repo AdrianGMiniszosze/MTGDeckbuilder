@@ -58,11 +58,11 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(7);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(9);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
-                            "15");
+                            "15", "16", "17");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -71,6 +71,8 @@ class FlywayMigrationSmokeIntegrationTest {
                 assertCoreTablesExist(connection);
                 assertCanonicalColumns(connection);
                 assertLegacyColumnsAreGone(connection);
+                assertThat(hasIndex(connection, "uq_users_email_lower")).isTrue();
+                assertThat(hasIndex(connection, "uq_users_username_lower")).isTrue();
                 assertSeedFormats(connection);
                 assertImportSupport(connection);
                 assertThat(readNullableTimestamp(connection,
@@ -220,6 +222,7 @@ class FlywayMigrationSmokeIntegrationTest {
         assertThat(readBoolean(connection, "SELECT is_obsolete FROM cards WHERE id = " + cardId)).isTrue();
 
         assertThat(hasIndex(connection, "idx_cards_obsolete")).isTrue();
+        assertThat(hasIndex(connection, "idx_cards_name_trgm")).isTrue();
 
         // import_seen is UNLOGGED and keyed by run plus printing.
         assertThat(tablePersistence(connection, "import_seen")).isEqualTo("u");
