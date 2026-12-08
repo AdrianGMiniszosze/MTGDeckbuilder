@@ -152,13 +152,14 @@ class DeckMapperTest {
 	@DisplayName("Should map card rarity, unknown rarities and nulls")
 	void mapsCardRarity() {
 		final CardInDeck mythic = CardInDeck.builder().id(1L).cardId(10L).deckId(2L).quantity(1)
-			.section("main").rarity("MYTHIC").build();
+			.section("main").rarity("MYTHIC").layout("split").build();
 		final CardInDeck unknown = CardInDeck.builder().id(2L).cardId(11L).deckId(2L).quantity(1)
 			.section("main").rarity("foil-only").build();
 		final CardInDeck noRarity = CardInDeck.builder().id(3L).cardId(12L).deckId(2L).quantity(1)
 			.section("main").build();
 
 		assertThat(this.mapper.toCardDeckDTO(mythic).getRarity()).isEqualTo(CardDeckDTO.Rarity.MYTHIC);
+		assertThat(this.mapper.toCardDeckDTO(mythic).getLayout()).isEqualTo("split");
 		assertThat(this.mapper.toCardDeckDTO(unknown).getRarity()).isEqualTo(CardDeckDTO.Rarity.SPECIAL);
 		assertThat(this.mapper.toCardDeckDTO(noRarity).getRarity()).isNull();
 	}

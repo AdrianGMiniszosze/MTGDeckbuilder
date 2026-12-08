@@ -20,5 +20,6 @@ public class CardPrinting {
 	private LocalDate releasedAt;
 	private String rarity;
 	private String imageUrl;
+	private String layout;
 	private boolean current;
 }

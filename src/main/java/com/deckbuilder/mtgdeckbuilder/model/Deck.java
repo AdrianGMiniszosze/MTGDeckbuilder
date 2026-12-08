@@ -50,6 +50,7 @@ public class Deck {
 		private String power;
 		private String toughness;
 		private String imageUrl;
+		private String layout;
 		private String cardSetCode;
 		private String collectorNumber;
 		private Integer copiesLimit;

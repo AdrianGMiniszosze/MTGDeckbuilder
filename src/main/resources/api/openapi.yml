@@ -2115,6 +2115,12 @@ components:
           type: string
           maxLength: 10
           pattern: '^[0-9*+\\-X]+$'
+        loyalty:
+          type: string
+          nullable: true
+          maxLength: 10
+          description: "Starting loyalty for planeswalkers; null when absent"
+          example: "3"
         copies_limit:
           type: integer
           minimum: 0
@@ -2127,6 +2133,12 @@ components:
           format: uri
           maxLength: 500
           example: "https://example.com/cards/lightning_bolt.jpg"
+        layout:
+          type: string
+          nullable: true
+          maxLength: 30
+          description: "Scryfall card layout (split, flip, transform, ...); null when absent"
+          example: "split"
         foil:
           type: boolean
           default: false
@@ -2212,6 +2224,16 @@ components:
         toughness:
           type: string
           nullable: true
+        loyalty:
+          type: string
+          nullable: true
+          maxLength: 10
+          description: "Starting loyalty for this face; null when absent"
+        defense:
+          type: string
+          nullable: true
+          maxLength: 10
+          description: "Defense for this battle face; null when absent"
         image_url:
           type: string
           format: uri
@@ -2563,6 +2585,12 @@ components:
         image_url:
           type: string
           readOnly: true
+        layout:
+          type: string
+          nullable: true
+          maxLength: 30
+          readOnly: true
+          description: "Scryfall layout of this printing; used to orient split/Room and flip images"
         set_code:
           type: string
           nullable: true
@@ -2646,6 +2674,11 @@ components:
           type: string
         is_current:
           type: boolean
+        layout:
+          type: string
+          nullable: true
+          maxLength: 30
+          description: "Scryfall layout of the printing; used to orient split/Room and flip images"
 
     CardPrintingsResponse:
       type: object

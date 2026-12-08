@@ -79,7 +79,7 @@ class CardControllerTest {
 		this.testCardDTO = CardDTO.builder().id(1).card_name("Lightning Bolt").mana_cost("{R}").cmc(1)
 				.color_identity("R").type_line("Instant").card_type("Instant").rarity(CardDTO.Rarity.COMMON)
 				.card_text("Lightning Bolt deals 3 damage to any target.").image_url("https://example.com/card.jpg")
-				.language("en").build();
+				.language("en").loyalty("3").build();
 
 		// Additional test data for search endpoint tests
 		this.testCard2 = Card.builder()
@@ -184,6 +184,7 @@ class CardControllerTest {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		assertThat(response.getBody()).isNotNull();
 		assertThat(response.getBody().getCard_name()).isEqualTo("Lightning Bolt");
+		assertThat(response.getBody().getLoyalty()).isEqualTo("3");
 		verify(this.cardService, times(1)).getCardById(1L);
 		verify(this.cardMapper, times(1)).toDto(this.testCard);
 	}
@@ -695,6 +696,7 @@ class CardControllerTest {
 		assertThat(response.getBody().getPage_info().getHas_next_page()).isFalse();
 		assertThat(response.getBody().getItems().get(0).getIs_current()).isTrue();
 		assertThat(response.getBody().getItems().get(0).getSet_code()).isEqualTo("TST");
+		assertThat(response.getBody().getItems().get(0).getLayout()).isEqualTo("split");
 		assertThat(response.getBody().getItems().get(0).getRarity()).isEqualTo(CardPrintingDTO.Rarity.COMMON);
 		assertThat(response.getBody().getItems().get(1).getRarity()).isEqualTo(CardPrintingDTO.Rarity.UNCOMMON);
 		assertThat(response.getBody().getItems().get(2).getRarity()).isEqualTo(CardPrintingDTO.Rarity.RARE);
@@ -745,6 +747,7 @@ class CardControllerTest {
 				.releasedAt(LocalDate.of(2022, 9, 9))
 				.rarity(rarity)
 				.imageUrl("https://example.com/" + id + ".jpg")
+				.layout("split")
 				.current(current)
 				.build();
 	}

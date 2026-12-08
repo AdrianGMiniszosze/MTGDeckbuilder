@@ -36,6 +36,7 @@ class CardImportIntegrationTest {
 
 	private static final String FIXTURE = "importer/default-cards-sample.jsonl";
 	private static final String FIXTURE_V2 = "importer/default-cards-sample-v2.jsonl";
+	private static final String FIXTURE_V3 = "importer/default-cards-sample-v3.jsonl";
 
 	private static final UUID KRAV_ID = UUID.fromString("11111111-1111-4111-8111-111111111111");
 	private static final UUID KRAV_ORACLE = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
@@ -43,6 +44,11 @@ class CardImportIntegrationTest {
 	private static final UUID DWARVES_ID = UUID.fromString("44444444-4444-4444-8444-444444444444");
 	private static final UUID MOUNTAIN_ID = UUID.fromString("55555555-5555-4555-8555-555555555555");
 	private static final UUID DELVER_ID = UUID.fromString("66666666-6666-4666-8666-666666666666");
+	private static final UUID JACE_ID = UUID.fromString("77777777-7777-4777-8777-777777777777");
+	private static final UUID ARLINN_ID = UUID.fromString("88888888-8888-4888-8888-888888888888");
+	private static final UUID BATTLE_ID = UUID.fromString("99999999-9999-4999-8999-999999999999");
+	private static final UUID BEARS_ID = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+	private static final UUID ROOM_ID = UUID.fromString("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
 
 	private static PostgreSQLContainer<?> postgres;
 	private static JdbcTemplate jdbc;
@@ -106,6 +112,7 @@ class CardImportIntegrationTest {
 		assertThat(krav.get("flavor_text")).isNull();
 		assertThat(krav.get("power")).isNull();
 		assertThat(krav.get("toughness")).isNull();
+		assertThat(krav.get("loyalty")).isNull();
 		assertThat(krav.get("copies_limit")).isNull();
 		assertThat(krav.get("is_basic_land")).isEqualTo(false);
 		assertThat(krav.get("image_url")).isEqualTo("https://img.example/krav.jpg");
@@ -178,6 +185,46 @@ class CardImportIntegrationTest {
 		assertThat(count("SELECT COUNT(*) FROM card_legality")).isEqualTo(10);
 		assertThat(count("SELECT COUNT(*) FROM card_faces")).isEqualTo(2);
 		assertThat(count("SELECT COUNT(*) FROM sets")).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("Should import top-level loyalty and face loyalty/defense")
+	void shouldImportLoyaltyAndFaceValues() throws Exception {
+		final List<ImportCard> cards = readFixture(FIXTURE_V3);
+		assertThat(cards).hasSize(5);
+
+		assertThat(upsertAll(cards, UUID.randomUUID())).isEqualTo(5);
+
+		assertThat(value(JACE_ID, "loyalty")).isEqualTo("3");
+		assertThat(value(JACE_ID, "power")).isNull();
+		assertThat(value(JACE_ID, "layout")).isEqualTo("normal");
+		assertThat(count("SELECT COUNT(*) FROM card_faces WHERE card_id = ?", id(JACE_ID))).isZero();
+
+		assertThat(value(ARLINN_ID, "loyalty")).isNull();
+		assertThat(value(ARLINN_ID, "layout")).isEqualTo("transform");
+		assertThat(faceValue(ARLINN_ID, 0, "loyalty")).isEqualTo("3");
+		assertThat(faceValue(ARLINN_ID, 1, "loyalty")).isNull();
+
+		assertThat(value(BATTLE_ID, "loyalty")).isNull();
+		assertThat(value(BATTLE_ID, "layout")).isEqualTo("transform");
+		assertThat(faceValue(BATTLE_ID, 0, "defense")).isEqualTo("5");
+		assertThat(faceValue(BATTLE_ID, 1, "defense")).isNull();
+
+		assertThat(value(BEARS_ID, "loyalty")).isNull();
+		assertThat(value(BEARS_ID, "layout")).isEqualTo("normal");
+		assertThat(value(BEARS_ID, "power")).isEqualTo("2");
+		assertThat(value(BEARS_ID, "toughness")).isEqualTo("2");
+		assertThat(count("SELECT COUNT(*) FROM card_faces WHERE card_id = ?", id(BEARS_ID))).isZero();
+
+		assertThat(value(ROOM_ID, "layout")).isEqualTo("split");
+		assertThat(count("SELECT COUNT(*) FROM card_faces WHERE card_id = ?", id(ROOM_ID))).isEqualTo(2);
+		assertThat(faceValue(ROOM_ID, 0, "image_uris")).isNull();
+		assertThat(faceValue(ROOM_ID, 1, "image_uris")).isNull();
+
+		// Reimporting updates the same rows without duplicating them.
+		assertThat(upsertAll(readFixture(FIXTURE_V3), UUID.randomUUID())).isZero();
+		assertThat(count("SELECT COUNT(*) FROM cards")).isEqualTo(5);
+		assertThat(count("SELECT COUNT(*) FROM card_faces")).isEqualTo(6);
 	}
 
 	@Test

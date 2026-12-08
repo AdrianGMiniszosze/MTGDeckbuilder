@@ -57,6 +57,8 @@ public class CardEntity {
 
 	private String toughness;
 
+	private String loyalty;
+
 	@Column(name = "copies_limit")
 	private Integer copiesLimit;
 
@@ -68,6 +70,9 @@ public class CardEntity {
 
 	@Column(name = "image_url", nullable = false)
 	private String imageUrl;
+
+	@Column(name = "layout")
+	private String layout;
 
 	@Column(nullable = false)
 	private Boolean foil = false;

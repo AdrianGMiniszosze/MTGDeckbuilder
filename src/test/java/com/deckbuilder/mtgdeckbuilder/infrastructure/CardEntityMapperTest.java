@@ -24,6 +24,8 @@ class CardEntityMapperTest {
         CardEntity entity = new CardEntity();
         entity.setScryfallId(scryfallId);
         entity.setOracleId(oracleId);
+        entity.setLoyalty("3");
+        entity.setLayout("split");
         entity.setImportedAt(importedAt);
         entity.setUpdatedAt(updatedAt);
 
@@ -31,6 +33,8 @@ class CardEntityMapperTest {
 
         assertThat(model.getScryfallId()).isEqualTo(scryfallId);
         assertThat(model.getOracleId()).isEqualTo(oracleId);
+        assertThat(model.getLoyalty()).isEqualTo("3");
+        assertThat(model.getLayout()).isEqualTo("split");
         assertThat(model.getImportedAt()).isEqualTo(importedAt);
         assertThat(model.getUpdatedAt()).isEqualTo(updatedAt);
     }
@@ -44,6 +48,8 @@ class CardEntityMapperTest {
         Card model = Card.builder()
                 .scryfallId(scryfallId)
                 .oracleId(oracleId)
+                .loyalty("3")
+                .layout("split")
                 .importedAt(importedAt)
                 .updatedAt(updatedAt)
                 .build();
@@ -52,6 +58,8 @@ class CardEntityMapperTest {
 
         assertThat(entity.getScryfallId()).isEqualTo(scryfallId);
         assertThat(entity.getOracleId()).isEqualTo(oracleId);
+        assertThat(entity.getLoyalty()).isEqualTo("3");
+        assertThat(entity.getLayout()).isEqualTo("split");
         assertThat(entity.getImportedAt()).isEqualTo(importedAt);
         assertThat(entity.getUpdatedAt()).isEqualTo(updatedAt);
     }

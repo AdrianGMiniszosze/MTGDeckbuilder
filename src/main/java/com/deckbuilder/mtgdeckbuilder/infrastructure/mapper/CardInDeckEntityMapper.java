@@ -21,6 +21,7 @@ public interface CardInDeckEntityMapper {
 	@Mapping(target = "power", ignore = true)
 	@Mapping(target = "toughness", ignore = true)
 	@Mapping(target = "imageUrl", ignore = true)
+	@Mapping(target = "layout", ignore = true)
 	@Mapping(target = "cardSetCode", ignore = true)
 	@Mapping(target = "collectorNumber", ignore = true)
 	@Mapping(target = "copiesLimit", ignore = true)

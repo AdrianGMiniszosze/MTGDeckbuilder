@@ -114,7 +114,9 @@ class ScryfallCardMapperTest {
 					  "flavor_text":"Flavor",
 					  "power":"2",
 					  "toughness":"3",
+					  "loyalty":"4",
 					  "image_uris":{"normal":"https://img.example/test.jpg"},
+					  "layout":"split",
 					  "lang":"es",
 					  "collector_number":"7",
 					  "set_name":"Test Set",
@@ -124,8 +126,7 @@ class ScryfallCardMapperTest {
 					  "foil":true,
 					  "game_changer":true,
 					  "promo":true,
-					  "variation":true,
-					  "layout":"normal"
+					  "variation":true
 					}
 					""");
 
@@ -143,9 +144,11 @@ class ScryfallCardMapperTest {
 			assertThat(card.flavorText()).isEqualTo("Flavor");
 			assertThat(card.power()).isEqualTo("2");
 			assertThat(card.toughness()).isEqualTo("3");
+			assertThat(card.loyalty()).isEqualTo("4");
 			assertThat(card.copiesLimit()).isEqualTo(7);
 			assertThat(card.basicLand()).isFalse();
 			assertThat(card.imageUrl()).isEqualTo("https://img.example/test.jpg");
+			assertThat(card.layout()).isEqualTo("split");
 			assertThat(card.foil()).isTrue();
 			assertThat(card.gameChanger()).isTrue();
 			assertThat(card.language()).isEqualTo("es");
@@ -177,9 +180,11 @@ class ScryfallCardMapperTest {
 			assertThat(card.flavorText()).isNull();
 			assertThat(card.power()).isNull();
 			assertThat(card.toughness()).isNull();
+			assertThat(card.loyalty()).isNull();
 			assertThat(card.copiesLimit()).isNull();
 			assertThat(card.basicLand()).isFalse();
 			assertThat(card.imageUrl()).isEqualTo(CardShapeRules.MISSING_IMAGE_URL);
+			assertThat(card.layout()).isEqualTo("normal");
 			assertThat(card.foil()).isFalse();
 			assertThat(card.gameChanger()).isFalse();
 			assertThat(card.language()).isEqualTo("en");
@@ -206,7 +211,7 @@ class ScryfallCardMapperTest {
 		void shouldTreatBlankFieldsAsAbsent() {
 			final ImportCard card = map("""
 					{"id":"11111111-1111-4111-8111-111111111111","name":"Blanks","mana_cost":" ",
-					 "type_line":" ","rarity":" ","flavor_text":" ","power":" ","toughness":" ",
+					 "type_line":" ","rarity":" ","flavor_text":" ","power":" ","toughness":" ","loyalty":" ",
 					 "collector_number":" ","lang":" ","language":"","set_name":" ","set":" ",
 					 "released_at":" ","set_type":" ","layout":"normal"}
 					""");
@@ -217,6 +222,7 @@ class ScryfallCardMapperTest {
 			assertThat(card.flavorText()).isNull();
 			assertThat(card.power()).isNull();
 			assertThat(card.toughness()).isNull();
+			assertThat(card.loyalty()).isNull();
 			assertThat(card.collectorNumber()).isEqualTo("unknown");
 			assertThat(card.language()).isEqualTo("en");
 			assertThat(card.setName()).isNull();
@@ -232,7 +238,7 @@ class ScryfallCardMapperTest {
 					{"id":"11111111-1111-4111-8111-111111111111","name":"Nulls","oracle_id":null,
 					 "mana_cost":null,"cmc":null,"color_identity":null,"type_line":null,
 					 "oracle_text":null,"rarity":null,"flavor_text":null,"power":null,
-					 "toughness":null,"image_uris":null,"lang":null,"collector_number":null,
+					 "toughness":null,"loyalty":null,"image_uris":null,"lang":null,"collector_number":null,
 					 "layout":"normal"}
 					""");
 
@@ -244,6 +250,7 @@ class ScryfallCardMapperTest {
 			assertThat(card.cardType()).isEqualTo(CardShapeRules.UNKNOWN_CARD_TYPE);
 			assertThat(card.rarity()).isEqualTo("common");
 			assertThat(card.cardText()).isEmpty();
+			assertThat(card.loyalty()).isNull();
 			assertThat(card.copiesLimit()).isNull();
 			assertThat(card.imageUrl()).isEqualTo(CardShapeRules.MISSING_IMAGE_URL);
 			assertThat(card.language()).isEqualTo("en");
@@ -328,6 +335,20 @@ class ScryfallCardMapperTest {
 					{"id":"11111111-1111-4111-8111-111111111111","name":"Image",
 					 "image_uris":{},"layout":"normal"}
 					""").imageUrl()).isEqualTo(CardShapeRules.MISSING_IMAGE_URL);
+		}
+
+		@Test
+		@DisplayName("Should keep non-numeric loyalty values")
+		void shouldKeepNonNumericLoyalty() {
+			assertThat(map("""
+					{"id":"11111111-1111-4111-8111-111111111111","name":"Star","loyalty":"*","layout":"normal"}
+					""").loyalty()).isEqualTo("*");
+			assertThat(map("""
+					{"id":"11111111-1111-4111-8111-111111111111","name":"X","loyalty":"X","layout":"normal"}
+					""").loyalty()).isEqualTo("X");
+			assertThat(map("""
+					{"id":"11111111-1111-4111-8111-111111111111","name":"Dice","loyalty":"1d4+1","layout":"normal"}
+					""").loyalty()).isEqualTo("1d4+1");
 		}
 
 		@Test

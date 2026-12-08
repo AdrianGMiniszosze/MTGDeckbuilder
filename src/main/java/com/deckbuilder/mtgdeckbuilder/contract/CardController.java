@@ -134,6 +134,7 @@ public class CardController implements CardsApi {
 			.released_at(printing.getReleasedAt())
 			.rarity(toRarity(printing.getRarity()))
 			.image_url(printing.getImageUrl())
+			.layout(printing.getLayout())
 			.is_current(printing.isCurrent())
 			.build();
 	}

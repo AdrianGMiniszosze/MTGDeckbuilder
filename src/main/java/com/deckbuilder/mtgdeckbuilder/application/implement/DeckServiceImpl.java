@@ -429,6 +429,7 @@ public class DeckServiceImpl implements DeckService {
 			.power(card != null ? card.getPower() : null)
 			.toughness(card != null ? card.getToughness() : null)
 			.imageUrl(card != null ? card.getImageUrl() : null)
+			.layout(card != null ? card.getLayout() : null)
 			.cardSetCode(set != null ? set.getCode() : null)
 			.collectorNumber(card != null ? card.getCollectorNumber() : null)
 			.copiesLimit(card != null ? card.getCopiesLimit() : null)

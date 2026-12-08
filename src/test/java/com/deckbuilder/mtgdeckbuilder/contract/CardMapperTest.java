@@ -88,6 +88,8 @@ class CardMapperTest {
 			.oracleText("Deals 3 damage.")
 			.power("1")
 			.toughness("1")
+			.loyalty("3")
+			.defense("4")
 			.imageUris(imageUris)
 			.build();
 		final Card card = card("rare").toBuilder()
@@ -95,6 +97,8 @@ class CardMapperTest {
 			.cardSetName("Dominaria United")
 			.cardSetCode("DMU")
 			.releasedAt(LocalDate.of(2022, 9, 9))
+			.loyalty("5")
+			.layout("split")
 			.faces(List.of(face))
 			.build();
 
@@ -103,9 +107,22 @@ class CardMapperTest {
 		assertThat(dto.getSet_name()).isEqualTo("Dominaria United");
 		assertThat(dto.getSet_code()).isEqualTo("DMU");
 		assertThat(dto.getReleased_at()).isEqualTo(LocalDate.of(2022, 9, 9));
+		assertThat(dto.getLoyalty()).isEqualTo("5");
+		assertThat(dto.getLayout()).isEqualTo("split");
 		assertThat(dto.getCard_faces()).hasSize(1);
 		assertThat(dto.getCard_faces().getFirst().getName()).isEqualTo("Front");
+		assertThat(dto.getCard_faces().getFirst().getLoyalty()).isEqualTo("3");
+		assertThat(dto.getCard_faces().getFirst().getDefense()).isEqualTo("4");
 		assertThat(dto.getCard_faces().getFirst().getImage_url()).isEqualTo("https://example.com/front.png");
+	}
+
+	@Test
+	@DisplayName("Should leave loyalty and defense null when the model has none")
+	void shouldLeaveLoyaltyAndDefenseNull() {
+		final CardDTO dto = this.mapper.toDto(card("common"));
+
+		assertThat(dto.getLoyalty()).isNull();
+		assertThat(dto.getLayout()).isNull();
 	}
 
 	@Test

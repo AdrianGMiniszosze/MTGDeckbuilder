@@ -44,10 +44,10 @@ public class CardImportDao {
 			INSERT INTO cards (
 			    scryfall_id, oracle_id, card_name, mana_cost, cmc, color_identity,
 			    type_line, card_type, card_supertype, rarity, card_text, flavor_text,
-			    power, toughness, copies_limit, is_basic_land, image_url, foil,
+			    power, toughness, loyalty, copies_limit, is_basic_land, image_url, layout, foil,
 			    game_changer, language, collector_number, promo, variation, set_id,
 			    usd, usd_foil, usd_etched, eur, eur_foil, eur_etched, tix, price_observed_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (scryfall_id) DO UPDATE SET
 			    oracle_id = EXCLUDED.oracle_id,
 			    card_name = EXCLUDED.card_name,
@@ -62,9 +62,11 @@ public class CardImportDao {
 			    flavor_text = EXCLUDED.flavor_text,
 			    power = EXCLUDED.power,
 			    toughness = EXCLUDED.toughness,
+			    loyalty = EXCLUDED.loyalty,
 			    copies_limit = EXCLUDED.copies_limit,
 			    is_basic_land = EXCLUDED.is_basic_land,
 			    image_url = EXCLUDED.image_url,
+			    layout = EXCLUDED.layout,
 			    foil = EXCLUDED.foil,
 			    game_changer = EXCLUDED.game_changer,
 			    language = EXCLUDED.language,
@@ -209,9 +211,11 @@ public class CardImportDao {
 				card.flavorText(),
 				card.power(),
 				card.toughness(),
+				card.loyalty(),
 				card.copiesLimit(),
 				card.basicLand(),
 				card.imageUrl(),
+				card.layout(),
 				card.foil(),
 				card.gameChanger(),
 				card.language(),

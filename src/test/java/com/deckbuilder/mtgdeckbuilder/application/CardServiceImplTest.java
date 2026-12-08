@@ -916,6 +916,7 @@ class CardServiceImplTest {
 		reprint.setCollectorNumber(null);
 		reprint.setRarity("mythic");
 		reprint.setImageUrl("img-2");
+		reprint.setLayout("split");
 
 		final CardEntity printingWithoutSet = new CardEntity();
 		printingWithoutSet.setId(3L);
@@ -954,6 +955,7 @@ class CardServiceImplTest {
 		assertThat(newest.getCollectorNumber()).isNull();
 		assertThat(newest.getSetName()).isEqualTo("New Set");
 		assertThat(newest.getSetCode()).isEqualTo("NEW");
+		assertThat(newest.getLayout()).isEqualTo("split");
 		assertThat(newest.isCurrent()).isFalse();
 		assertThat(result.getItems().get(1).isCurrent()).isTrue();
 		assertThat(result.getItems().get(2).getId()).isEqualTo(3L);

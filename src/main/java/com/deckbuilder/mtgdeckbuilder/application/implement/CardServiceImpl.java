@@ -389,6 +389,7 @@ public class CardServiceImpl implements CardService {
 			.releasedAt(set != null ? set.getReleasedAt() : null)
 			.rarity(card.getRarity())
 			.imageUrl(card.getImageUrl())
+			.layout(card.getLayout())
 			.current(card.getId().equals(currentId))
 			.build();
 	}

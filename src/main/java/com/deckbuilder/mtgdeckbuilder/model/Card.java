@@ -29,9 +29,11 @@ public class Card {
 	private String flavorText;
 	private String power;
 	private String toughness;
+	private String loyalty;
 	private Integer copiesLimit;
 	private Boolean isBasicLand;
 	private String imageUrl;
+	private String layout;
 	private Boolean foil;
 	private Boolean gameChanger;
 	private Long relatedCardId;

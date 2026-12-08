@@ -1226,6 +1226,7 @@ class DeckServiceImplTest {
 		card.setCardType("Instant");
 		card.setRarity("common");
 		card.setImageUrl("https://example.com/bolt.jpg");
+		card.setLayout("split");
 		card.setCardSetId(7L);
 		card.setCollectorNumber("001");
 		card.setCopiesLimit(4);
@@ -1259,6 +1260,7 @@ class DeckServiceImplTest {
 		assertThat(cardInDeck.getCardType()).isEqualTo("Instant");
 		assertThat(cardInDeck.getRarity()).isEqualTo("common");
 		assertThat(cardInDeck.getImageUrl()).isEqualTo("https://example.com/bolt.jpg");
+		assertThat(cardInDeck.getLayout()).isEqualTo("split");
 		assertThat(cardInDeck.getCardSetCode()).isEqualTo("DMU");
 		assertThat(cardInDeck.getCollectorNumber()).isEqualTo("001");
 		assertThat(cardInDeck.getCopiesLimit()).isEqualTo(4);

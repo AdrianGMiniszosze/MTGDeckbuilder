@@ -21,8 +21,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * (V1 baseline + V2 format seed + V3 deck validation model + V4 commander +
  * V5 import support + V6 ruling staging + V7 refresh tokens + V8 auth
  * rate-limit buckets + V9 account-action tokens + V10 collection entries +
- * V11 email-change confirmation) and that the resulting schema keeps data
- * shape while format policy lives in Java.
+ * V11 email-change confirmation + V12 card loyalty + V13 card layout) and that
+ * the resulting schema keeps data shape while format policy lives in Java.
  */
 class FlywayMigrationSmokeIntegrationTest {
 
@@ -57,10 +57,10 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(3);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(5);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
-                    .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+                    .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -103,6 +103,8 @@ class FlywayMigrationSmokeIntegrationTest {
         assertThat(hasColumn(connection, "cards", "scryfall_id")).isTrue();
         assertThat(hasColumn(connection, "cards", "oracle_id")).isTrue();
         assertThat(hasColumn(connection, "cards", "copies_limit")).isTrue();
+        assertThat(hasColumn(connection, "cards", "loyalty")).isTrue();
+        assertThat(hasColumn(connection, "cards", "layout")).isTrue();
         assertThat(hasColumn(connection, "cards", "is_obsolete")).isTrue();
 
         assertThat(hasColumn(connection, "decks", "format_id")).isTrue();

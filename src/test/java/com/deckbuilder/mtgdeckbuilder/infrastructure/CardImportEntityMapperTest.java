@@ -30,6 +30,8 @@ class CardImportEntityMapperTest {
 		var colorIndicator = objectMapper.readTree("[\"U\"]");
 		var imageUris = objectMapper.readTree("{\"normal\":\"https://example.test/card.jpg\"}");
 		Card model = Card.builder()
+				.loyalty("6")
+				.layout("transform")
 				.usd(new BigDecimal("1.2500"))
 				.usdFoil(new BigDecimal("2.2500"))
 				.usdEtched(new BigDecimal("3.2500"))
@@ -66,6 +68,8 @@ class CardImportEntityMapperTest {
 		assertThat(entity.getEurFoil()).isEqualByComparingTo("2.1500");
 		assertThat(entity.getEurEtched()).isEqualByComparingTo("3.1500");
 		assertThat(entity.getTix()).isEqualByComparingTo("0.5000");
+		assertThat(entity.getLoyalty()).isEqualTo("6");
+		assertThat(entity.getLayout()).isEqualTo("transform");
 		assertThat(entity.getPriceObservedAt()).isEqualTo(model.getPriceObservedAt());
 		assertThat(faceEntities).singleElement().satisfies(face -> {
 			assertThat(face.getFaceIndex()).isZero();
@@ -85,9 +89,13 @@ class CardImportEntityMapperTest {
 		Card mappedBack = mapper.toImportModel(entity, faceEntities);
 		assertThat(mappedBack.getUsd()).isEqualByComparingTo("1.2500");
 		assertThat(mappedBack.getTix()).isEqualByComparingTo("0.5000");
+		assertThat(mappedBack.getLoyalty()).isEqualTo("6");
+		assertThat(mappedBack.getLayout()).isEqualTo("transform");
 		assertThat(mappedBack.getFaces()).singleElement().satisfies(face -> {
 			assertThat(face.getName()).isEqualTo("Front");
 			assertThat(face.getColors()).isEqualTo(colors);
+			assertThat(face.getLoyalty()).isEqualTo("3");
+			assertThat(face.getDefense()).isEqualTo("4");
 			assertThat(face.getImageUris()).isEqualTo(imageUris);
 		});
 	}
