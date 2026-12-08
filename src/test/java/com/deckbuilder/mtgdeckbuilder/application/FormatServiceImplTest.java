@@ -92,24 +92,20 @@ class FormatServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should map a format found by id or name")
+	@DisplayName("Should map a format found by id")
 	void shouldFindFormatByIdentity() {
 		// Given
 		when(this.formatRepository.findById(1L)).thenReturn(Optional.of(this.testFormatEntity));
-		when(this.formatRepository.findByName("Standard")).thenReturn(Optional.of(this.testFormatEntity));
 		when(this.formatEntityMapper.toModel(this.testFormatEntity)).thenReturn(this.testFormat);
 
 		// When / Then
 		assertThat(this.formatService.findById(1L)).contains(this.testFormat);
-		assertThat(this.formatService.findByName("Standard")).contains(this.testFormat);
 
 		// Given
 		when(this.formatRepository.findById(999L)).thenReturn(Optional.empty());
-		when(this.formatRepository.findByName("NonExistent")).thenReturn(Optional.empty());
 
 		// When / Then
 		assertThat(this.formatService.findById(999L)).isEmpty();
-		assertThat(this.formatService.findByName("NonExistent")).isEmpty();
 	}
 
 	@Test
@@ -196,223 +192,28 @@ class FormatServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should return true when card is legal in format")
-	void shouldReturnTrue_WhenCardIsLegal() {
+	@DisplayName("Should search cards for an existing format through the card service")
+	void shouldSearchCardsByFormat() {
 		// Given
-		final Long cardId = 100L;
-		final CardLegalityEntity legal = new CardLegalityEntity(cardId, 1L, "legal", null, null);
+		final CardSearchResult result = CardSearchResult.of(List.of(), 0);
 		when(this.formatRepository.existsById(1L)).thenReturn(true);
-		when(this.cardLegalityRepository.findByCardIdAndFormatId(cardId, 1L)).thenReturn(Optional.of(legal));
-
-		// When
-		final boolean result = this.formatService.isCardLegal(cardId, 1L);
-
-		// Then
-		assertThat(result).isTrue();
-		verify(this.formatRepository).existsById(1L);
-		verify(this.cardLegalityRepository).findByCardIdAndFormatId(cardId, 1L);
-	}
-
-	@Test
-	@DisplayName("Should return false when card is banned in format")
-	void shouldReturnFalse_WhenCardIsBanned() {
-		// Given
-		final Long cardId = 123L;
-		final CardLegalityEntity banned = new CardLegalityEntity(cardId, 1L, "banned", null, null);
-		when(this.formatRepository.existsById(1L)).thenReturn(true);
-		when(this.cardLegalityRepository.findByCardIdAndFormatId(cardId, 1L)).thenReturn(Optional.of(banned));
-
-		// When
-		final boolean result = this.formatService.isCardLegal(cardId, 1L);
-
-		// Then
-		assertThat(result).isFalse();
-	}
-
-	@Test
-	@DisplayName("Should return false when card is not legal in format")
-	void shouldReturnFalse_WhenCardIsNotLegal() {
-		// Given
-		final Long cardId = 124L;
-		final CardLegalityEntity notLegal = new CardLegalityEntity(cardId, 1L, "not_legal", null, null);
-		when(this.formatRepository.existsById(1L)).thenReturn(true);
-		when(this.cardLegalityRepository.findByCardIdAndFormatId(cardId, 1L)).thenReturn(Optional.of(notLegal));
-
-		// When
-		final boolean result = this.formatService.isCardLegal(cardId, 1L);
-
-		// Then
-		assertThat(result).isFalse();
-		verify(this.cardLegalityRepository).findByCardIdAndFormatId(cardId, 1L);
-	}
-
-	@Test
-	@DisplayName("Should return false when format not found for card legality check")
-	void shouldReturnFalse_WhenFormatNotFoundForCardLegality() {
-		// Given
-		when(this.formatRepository.existsById(999L)).thenReturn(false);
-
-		// When
-		final boolean result = this.formatService.isCardLegal(100L, 999L);
-
-		// Then
-		assertThat(result).isFalse();
-		verify(this.formatRepository).existsById(999L);
-		verifyNoInteractions(this.cardLegalityRepository);
-	}
-
-	@Test
-	@DisplayName("Should return false when card is not restricted")
-	void shouldReturnTrue_WhenCardIsNotRestricted() {
-		// Given
-		final Long cardId = 100L;
-		when(this.formatRepository.existsById(1L)).thenReturn(true);
-		when(this.cardLegalityRepository.isCardRestricted(cardId, 1L)).thenReturn(false);
-
-		// When
-		final boolean result = this.formatService.isCardRestricted(cardId, 1L);
-
-		// Then
-		assertThat(result).isFalse();
-		verify(this.cardLegalityRepository).isCardRestricted(cardId, 1L);
-	}
-
-	@Test
-	@DisplayName("Should return true when card is restricted")
-	void shouldReturnTrue_WhenCardIsRestricted() {
-		// Given
-		final Long cardId = 789L;
-		when(this.formatRepository.existsById(1L)).thenReturn(true);
-		when(this.cardLegalityRepository.isCardRestricted(cardId, 1L)).thenReturn(true);
-
-		// When
-		final boolean result = this.formatService.isCardRestricted(cardId, 1L);
-
-		// Then
-		assertThat(result).isTrue();
-		verify(this.cardLegalityRepository).isCardRestricted(cardId, 1L);
-	}
-
-	@Test
-	@DisplayName("Should return false when format not found for card restricted check")
-	void shouldReturnFalse_WhenFormatNotFoundForCardRestricted() {
-		// Given
-		when(this.formatRepository.existsById(999L)).thenReturn(false);
-
-		// When
-		final boolean result = this.formatService.isCardRestricted(100L, 999L);
-
-		// Then
-		assertThat(result).isFalse();
-		verify(this.formatRepository).existsById(999L);
-		verifyNoInteractions(this.cardLegalityRepository);
-	}
-
-	@Test
-	@DisplayName("Should return restricted cards list for format")
-	void shouldReturnRestrictedCardsList() {
-		// Given
-		when(this.formatRepository.existsById(1L)).thenReturn(true);
-		when(this.cardLegalityRepository.findRestrictedCardNamesByFormatId(1L)).thenReturn(List.of("789"));
-
-		// When
-		final List<String> result = this.formatService.getRestrictedCards(1L);
-
-		// Then
-		assertThat(result).hasSize(1);
-		assertThat(result).contains("789");
-		verify(this.cardLegalityRepository).findRestrictedCardNamesByFormatId(1L);
-	}
-
-	@Test
-	@DisplayName("Should return empty list when format has no restricted cards")
-	void shouldReturnEmptyList_WhenFormatHasNoRestrictedCards() {
-		// Given
-		when(this.formatRepository.existsById(2L)).thenReturn(true);
-		when(this.cardLegalityRepository.findRestrictedCardNamesByFormatId(2L)).thenReturn(List.of());
-
-		// When
-		final List<String> result = this.formatService.getRestrictedCards(2L);
-
-		// Then
-		assertThat(result).isEmpty();
-		verify(this.cardLegalityRepository).findRestrictedCardNamesByFormatId(2L);
-	}
-
-	@Test
-	@DisplayName("Should throw exception when getting restricted cards for non-existent format")
-	void shouldThrowException_WhenGettingRestrictedCardsForNonExistentFormat() {
-		// Given
-		when(this.formatRepository.existsById(999L)).thenReturn(false);
-
-		// When/Then
-		assertThatThrownBy(() -> this.formatService.getRestrictedCards(999L))
-				.isInstanceOf(FormatNotFoundException.class)
-				.hasMessageContaining("Format not found with id: 999");
-
-		verify(this.formatRepository).existsById(999L);
-		verifyNoInteractions(this.cardLegalityRepository);
-	}
-
-	@Test
-	@DisplayName("Should return cards for valid format ID with pagination")
-	void shouldReturnCards_WhenFormatExists() {
-		// Given
-		final Long formatId = 1L;
-		final int pageSize = 10;
-		final int pageNumber = 0;
-
-		final Card card1 = Card.builder().id(1L).name("Card One").build();
-		final Card card2 = Card.builder().id(2L).name("Card Two").build();
-		final List<Card> expectedCards = Arrays.asList(card1, card2);
-
-		when(this.formatRepository.existsById(formatId)).thenReturn(true);
-		when(this.cardService.searchCardsWithCriteria(any(CardSearchCriteria.class), eq(pageSize), eq(pageNumber)))
-				.thenReturn(CardSearchResult.of(expectedCards, 2));
-
-		// When
-		final List<Card> result = this.formatService.findCardsByFormatId(formatId, pageSize, pageNumber);
-
-		// Then
-		assertThat(result).isNotNull();
-		assertThat(result).hasSize(2);
-		assertThat(result.get(0).getId()).isEqualTo(1L);
-		assertThat(result.get(1).getId()).isEqualTo(2L);
-		verify(this.formatRepository).existsById(formatId);
-		verify(this.cardService).searchCardsWithCriteria(any(CardSearchCriteria.class), eq(pageSize), eq(pageNumber));
-	}
-
-	@Test
-	@DisplayName("Should return empty list when no cards are legal in format")
-	void shouldReturnEmptyList_WhenNoCardsAreLegal() {
-		// Given
-		final Long formatId = 1L;
-
-		when(this.formatRepository.existsById(formatId)).thenReturn(true);
 		when(this.cardService.searchCardsWithCriteria(any(CardSearchCriteria.class), eq(10), eq(0)))
-				.thenReturn(CardSearchResult.of(Collections.emptyList(), 0));
+			.thenReturn(result);
 
 		// When
-		final List<Card> result = this.formatService.findCardsByFormatId(formatId, 10, 0);
+		final CardSearchResult found = this.formatService.searchCardsByFormatId(1L, 10, 0);
 
 		// Then
-		assertThat(result).isNotNull();
-		assertThat(result).isEmpty();
-		verify(this.formatRepository).existsById(formatId);
-		verify(this.cardService).searchCardsWithCriteria(any(CardSearchCriteria.class), eq(10), eq(0));
+		assertThat(found).isSameAs(result);
 	}
 
 	@Test
-	@DisplayName("Should throw exception when finding cards for non-existent format")
-	void shouldThrowException_WhenFindingCardsForNonExistentFormat() {
-		// Given
+	@DisplayName("Should reject an unknown format when searching cards")
+	void shouldRejectUnknownFormatWhenSearchingCards() {
 		when(this.formatRepository.existsById(999L)).thenReturn(false);
 
-		// When/Then
-		assertThatThrownBy(() -> this.formatService.findCardsByFormatId(999L, 10, 0))
-				.isInstanceOf(FormatNotFoundException.class).hasMessageContaining("Format not found with id: 999");
-
-		verify(this.formatRepository).existsById(999L);
-		verifyNoInteractions(this.cardService);
+		assertThatThrownBy(() -> this.formatService.searchCardsByFormatId(999L, 10, 0))
+			.isInstanceOf(FormatNotFoundException.class);
 	}
+
 }

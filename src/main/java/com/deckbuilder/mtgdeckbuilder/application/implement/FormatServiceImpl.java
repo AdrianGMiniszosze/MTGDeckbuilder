@@ -2,12 +2,10 @@ package com.deckbuilder.mtgdeckbuilder.application.implement;
 
 import com.deckbuilder.mtgdeckbuilder.application.CardService;
 import com.deckbuilder.mtgdeckbuilder.application.FormatService;
-import com.deckbuilder.mtgdeckbuilder.infrastructure.CardLegalityRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.FormatRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.FormatNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.FormatEntityMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
-import com.deckbuilder.mtgdeckbuilder.model.Card;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchResult;
 import com.deckbuilder.mtgdeckbuilder.model.Format;
@@ -25,7 +23,6 @@ public class FormatServiceImpl implements FormatService {
 	private final FormatRepository formatRepository;
 	private final FormatEntityMapper formatEntityMapper;
 	private final CardService cardService;
-	private final CardLegalityRepository cardLegalityRepository;
 
 	@Override
 	public List<Format> getAll() {
@@ -35,11 +32,6 @@ public class FormatServiceImpl implements FormatService {
 	@Override
 	public Optional<Format> findById(Long id) {
 		return this.formatRepository.findById(id).map(this.formatEntityMapper::toModel);
-	}
-
-	@Override
-	public Optional<Format> findByName(String name) {
-		return this.formatRepository.findByName(name).map(this.formatEntityMapper::toModel);
 	}
 
 	@Override
@@ -71,46 +63,11 @@ public class FormatServiceImpl implements FormatService {
 	}
 
 	@Override
-	public List<Card> findCardsByFormatId(Long formatId, int pageSize, int pageNumber) {
-		return searchCardsByFormatId(formatId, pageSize, pageNumber).getCards();
-	}
-
-	@Override
 	public CardSearchResult searchCardsByFormatId(Long formatId, int pageSize, int pageNumber) {
 		if (!this.formatRepository.existsById(formatId)) {
 			throw new FormatNotFoundException(formatId);
 		}
 		return this.cardService.searchCardsWithCriteria(CardSearchCriteria.builder().formatId(formatId).build(),
 				pageSize, pageNumber);
-	}
-
-	@Override
-	public boolean isCardLegal(Long cardId, Long formatId) {
-		if (!this.formatRepository.existsById(formatId)) {
-			return false;
-		}
-
-		return this.cardLegalityRepository.findByCardIdAndFormatId(cardId, formatId)
-				.map(legality -> !"banned".equals(legality.getLegalityStatus())
-						&& !"not_legal".equals(legality.getLegalityStatus()))
-				.orElse(true);
-	}
-
-	@Override
-	public boolean isCardRestricted(Long cardId, Long formatId) {
-		if (!this.formatRepository.existsById(formatId)) {
-			return false;
-		}
-
-		return this.cardLegalityRepository.isCardRestricted(cardId, formatId);
-	}
-
-	@Override
-	public List<String> getRestrictedCards(Long formatId) {
-		if (!this.formatRepository.existsById(formatId)) {
-			throw new FormatNotFoundException(formatId);
-		}
-
-		return this.cardLegalityRepository.findRestrictedCardNamesByFormatId(formatId);
 	}
 }

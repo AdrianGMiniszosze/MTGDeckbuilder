@@ -1,11 +1,12 @@
 package com.deckbuilder.mtgdeckbuilder.infrastructure.config;
 
+import com.deckbuilder.apigenerator.openapi.api.model.PageInfoDTO;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Configuration properties for pagination across the application
+ * Configuration properties for pagination across the application.
  */
 @Configuration
 @ConfigurationProperties(prefix = "app.pagination")
@@ -58,5 +59,19 @@ public class PaginationConfig {
 			return this.defaultPageNumber;
 		}
 		return Math.max(pageNumber, 0);
+	}
+
+	/**
+	 * Builds the contract page descriptor shared by every paginated endpoint.
+	 */
+	public static PageInfoDTO pageInfo(int pageNumber, int pageSize, int totalCount) {
+		final int totalPages = pageSize <= 0 ? 0 : (int) Math.ceil((double) totalCount / pageSize);
+		return PageInfoDTO.builder()
+			.current_page(pageNumber)
+			.page_size(pageSize)
+			.total_pages(totalPages)
+			.has_next_page((pageNumber + 1) * pageSize < totalCount)
+			.has_previous_page(pageNumber > 0)
+			.build();
 	}
 }

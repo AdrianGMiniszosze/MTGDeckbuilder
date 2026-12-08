@@ -64,7 +64,7 @@ public class CollectionController implements CollectionApi {
 		final CollectionListResult result = this.collectionService.getCollection(criteria, size, page);
 		final CollectionListResponseDTO body = CollectionListResponseDTO.builder()
 			.collection(this.collectionMapper.toDtoList(result.getEntries()))
-			.page_info(pageInfo(page, size, result.getTotalEntries()))
+			.page_info(PaginationConfig.pageInfo(page, size, result.getTotalEntries()))
 			.total_entries(result.getTotalEntries())
 			.total_cards(result.getTotalCards())
 			.build();
@@ -99,16 +99,5 @@ public class CollectionController implements CollectionApi {
 		final Actor actor = this.currentActorProvider.requireActor();
 		this.collectionService.deleteEntry(actor.userId(), id.longValue());
 		return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-	}
-
-	private static PageInfoDTO pageInfo(int pageNumber, int pageSize, int totalCount) {
-		final int totalPages = pageSize <= 0 ? 0 : (int) Math.ceil((double) totalCount / pageSize);
-		return PageInfoDTO.builder()
-			.current_page(pageNumber)
-			.page_size(pageSize)
-			.total_pages(totalPages)
-			.has_next_page((pageNumber + 1) * pageSize < totalCount)
-			.has_previous_page(pageNumber > 0)
-			.build();
 	}
 }

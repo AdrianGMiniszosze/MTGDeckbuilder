@@ -30,6 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -56,7 +57,6 @@ import java.util.stream.Collectors;
 @Slf4j
 public class DeckValidationServiceImpl implements DeckValidationService {
 
-	private static final int UNLIMITED_QUANTITY = 9999;
 	private static final String MAIN = "main";
 	private static final String SIDEBOARD = "sideboard";
 	private static final String MAYBEBOARD = "maybeboard";
@@ -76,7 +76,15 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 
 		final DeckEntity deck = this.deckRepository.findById(deckId)
 			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		final List<CardInDeckEntity> entries = this.cardInDeckRepository.findByDeckId(deckId);
+		final Map<Long, CardEntity> cardsById = this.cardsById(entries);
+		return this.evaluate(deck, entries, cardsById, null);
+	}
 
+	@Override
+	@Transactional(readOnly = true)
+	public DeckValidationResult evaluate(DeckEntity deck, List<CardInDeckEntity> entries,
+			Map<Long, CardEntity> cardsById, List<Long> commanderCardIds) {
 		final Long formatId = deck.getFormatId();
 		if (formatId == null) {
 			throw new InvalidDeckCompositionException("Deck format is not specified");
@@ -84,18 +92,20 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 		final FormatEntity format = this.formatRepository.findById(formatId)
 			.orElseThrow(() -> new FormatNotFoundException(formatId));
 
-		final List<CardInDeckEntity> entries = this.cardInDeckRepository.findByDeckId(deckId);
-		final Map<Long, CardEntity> cardsById = this.cardsById(entries);
+		final List<Long> commanders = commanderCardIds != null ? commanderCardIds
+				: (format.isRequiresCommander() ? this.commanderCardIds(deck.getId()) : List.of());
+		final Map<Long, String> legality = format.isTracksLegality()
+				? this.legalityByCardId(format.getId(), cardsById.keySet())
+				: Map.of();
 		final List<DeckIssue> issues = new ArrayList<>();
-		final List<Long> commanderCardIds = format.isRequiresCommander() ? this.commanderCardIds(deckId) : List.of();
 
-		this.checkCopyLimits(entries, cardsById, format, issues);
+		this.checkCopyLimits(entries, cardsById, format, legality, issues);
 		if (format.isTracksLegality()) {
-			this.checkLegality(entries, cardsById, format, Set.copyOf(commanderCardIds), issues);
+			this.checkLegality(entries, cardsById, format, Set.copyOf(commanders), legality, issues);
 		}
 		this.checkSectionSizes(entries, format, issues);
 		if (format.isRequiresCommander()) {
-			this.checkCommanderRules(entries, cardsById, commanderCardIds, issues);
+			this.checkCommanderRules(entries, cardsById, commanders, issues);
 		}
 		if (deck.getCompanionCardId() != null) {
 			this.checkCompanionRules(deck, entries, cardsById, format, issues);
@@ -109,7 +119,7 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 	// ---------------------------------------------------------------------
 
 	private void checkCopyLimits(List<CardInDeckEntity> entries, Map<Long, CardEntity> cardsById,
-			FormatEntity format, List<DeckIssue> issues) {
+			FormatEntity format, Map<Long, String> legality, List<DeckIssue> issues) {
 		final Map<String, List<CardInDeckEntity>> byCardIdentity = new LinkedHashMap<>();
 		for (final CardInDeckEntity entry : entries) {
 			if (!COUNTED_SECTIONS.contains(entry.getSection())) {
@@ -125,12 +135,8 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 			return;
 		}
 
-		final Map<Long, String> legality = format.isTracksLegality()
-				? this.legalityByCardId(format.getId(), cardsById.keySet())
-				: Map.of();
-
 		for (final List<CardInDeckEntity> group : byCardIdentity.values()) {
-			final int total = group.stream().mapToInt(CardInDeckEntity::getQuantity).sum();
+			final long total = group.stream().mapToLong(CardInDeckEntity::getQuantity).sum();
 			final CopyLimit limit = this.resolveCopyLimit(group, cardsById, format, legality);
 			if (limit.unlimited() || total <= limit.max()) {
 				continue;
@@ -202,9 +208,7 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 	// ---------------------------------------------------------------------
 
 	private void checkLegality(List<CardInDeckEntity> entries, Map<Long, CardEntity> cardsById, FormatEntity format,
-			Set<Long> commanderIds, List<DeckIssue> issues) {
-		final Map<Long, String> legality = this.legalityByCardId(format.getId(), cardsById.keySet());
-
+			Set<Long> commanderIds, Map<Long, String> legality, List<DeckIssue> issues) {
 		for (final CardInDeckEntity entry : entries) {
 			if (MAYBEBOARD.equals(entry.getSection())) {
 				continue;
@@ -248,7 +252,7 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 	// ---------------------------------------------------------------------
 
 	private void checkSectionSizes(List<CardInDeckEntity> entries, FormatEntity format, List<DeckIssue> issues) {
-		final int mainSize = this.sectionSize(entries, MAIN);
+		final long mainSize = this.sectionSize(entries, MAIN);
 		final Integer maxDeckSize = format.getMaxDeckSize();
 		if (maxDeckSize != null && mainSize > maxDeckSize) {
 			issues.add(DeckIssue.builder()
@@ -268,7 +272,7 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 				.build());
 		}
 
-		final int sideboardSize = this.sectionSize(entries, SIDEBOARD);
+		final long sideboardSize = this.sectionSize(entries, SIDEBOARD);
 		final Integer maxSideboardSize = format.getMaxSideboardSize();
 		if (maxSideboardSize != null && sideboardSize > maxSideboardSize) {
 			issues.add(DeckIssue.builder()
@@ -281,10 +285,10 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 		}
 	}
 
-	private int sectionSize(List<CardInDeckEntity> entries, String section) {
+	private long sectionSize(List<CardInDeckEntity> entries, String section) {
 		return entries.stream()
 			.filter(entry -> section.equals(entry.getSection()))
-			.mapToInt(CardInDeckEntity::getQuantity)
+			.mapToLong(CardInDeckEntity::getQuantity)
 			.sum();
 	}
 
@@ -331,28 +335,55 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 
 	private void checkUmori(List<CardInDeckEntity> mainEntries, Map<Long, CardEntity> cardsById,
 			List<DeckIssue> issues) {
-		final Set<String> nonlandTypes = new HashSet<>();
+		final List<Set<String>> typeSets = new ArrayList<>();
+		final Set<String> found = new TreeSet<>();
 		for (final CardInDeckEntity entry : mainEntries) {
 			final CardEntity card = cardsById.get(entry.getCardId());
-			if (card == null || card.getCardType() == null || card.getCardType().contains("Land")) {
+			if (card == null) {
 				continue;
 			}
-			nonlandTypes.add(card.getCardType());
+			final Set<String> types = cardTypes(card);
+			if (types.isEmpty() || types.contains("Land")) {
+				continue;
+			}
+			typeSets.add(types);
+			found.addAll(types);
 		}
-		if (nonlandTypes.size() > 1) {
-			issues.add(DeckIssue.builder()
-				.severity(IssueSeverity.ERROR)
-				.code(DeckIssueCode.COMPANION_RULE_VIOLATION)
-				.message(String.format(
-						"Companion Umori: all nonland cards must share the same card type, found %s.", nonlandTypes))
-				.section(MAIN)
-				.build());
+		if (typeSets.size() < 2) {
+			return;
 		}
+
+		final Set<String> shared = new HashSet<>(typeSets.getFirst());
+		for (int index = 1; index < typeSets.size() && !shared.isEmpty(); index++) {
+			shared.retainAll(typeSets.get(index));
+		}
+		if (!shared.isEmpty()) {
+			return;
+		}
+
+		issues.add(DeckIssue.builder()
+			.severity(IssueSeverity.ERROR)
+			.code(DeckIssueCode.COMPANION_RULE_VIOLATION)
+			.message(String.format(
+					"Companion Umori: all nonland cards must share a card type, found %s.", found))
+			.section(MAIN)
+			.build());
+	}
+
+	/** Individual card types; {@code card_type} is the space-joined type line. */
+	private static Set<String> cardTypes(CardEntity card) {
+		final String cardType = card.getCardType();
+		if (cardType == null || cardType.isBlank() || "Unknown".equalsIgnoreCase(cardType)) {
+			return Set.of();
+		}
+		return Arrays.stream(cardType.trim().split("\\s+"))
+			.filter(token -> !token.isBlank())
+			.collect(Collectors.toSet());
 	}
 
 	private void checkYorion(List<CardInDeckEntity> entries, FormatEntity format, List<DeckIssue> issues) {
 		final int required = format.getMinDeckSize() + 20;
-		final int mainSize = this.sectionSize(entries, MAIN);
+		final long mainSize = this.sectionSize(entries, MAIN);
 		if (mainSize < required) {
 			issues.add(DeckIssue.builder()
 				.severity(IssueSeverity.ERROR)
@@ -544,73 +575,6 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 	// ---------------------------------------------------------------------
 	// Helpers kept for callers that only need a single answer
 	// ---------------------------------------------------------------------
-
-	@Override
-	public void validateCardRemoval(Long deckId, Long cardId, Integer quantity, String section) {
-		log.debug("Validating card removal: deckId={}, cardId={}, quantity={}, section={}", deckId, cardId, quantity,
-				section);
-
-		if (quantity == null || quantity <= 0) {
-			throw new InvalidDeckCompositionException("Quantity must be greater than 0");
-		}
-
-		final Optional<CardInDeckEntity> existingCard = this.cardInDeckRepository
-			.findByDeckIdAndCardIdAndSection(deckId, cardId, section);
-
-		if (existingCard.isEmpty()) {
-			throw new InvalidDeckCompositionException("Card not found in deck section");
-		}
-
-		final int currentQuantity = existingCard.get().getQuantity();
-		if (quantity > currentQuantity) {
-			throw new InvalidDeckCompositionException(
-					String.format("Cannot remove %d cards, only %d available", quantity, currentQuantity));
-		}
-	}
-
-	@Override
-	public int getMaxAllowedQuantity(Long cardId, Long formatId) {
-		final CardEntity card = this.cardRepository.findById(cardId)
-			.orElseThrow(() -> new InvalidDeckCompositionException("Card not found with id: " + cardId));
-
-		final Optional<CardLegalityEntity> cardLegality = this.cardLegalityRepository
-			.findByCardIdAndFormatId(cardId, formatId);
-
-		return this.getMaxAllowedQuantity(card, cardLegality.orElse(null), formatId);
-	}
-
-	private int getMaxAllowedQuantity(CardEntity card, CardLegalityEntity cardLegality, Long formatId) {
-		final Integer copiesLimit = card.getCopiesLimit();
-		if (copiesLimit != null) {
-			return copiesLimit == 0 ? UNLIMITED_QUANTITY : copiesLimit;
-		}
-
-		if (Boolean.TRUE.equals(card.getIsBasicLand())) {
-			return UNLIMITED_QUANTITY;
-		}
-
-		if (cardLegality != null && "restricted".equals(cardLegality.getLegalityStatus())) {
-			return 1;
-		}
-
-		final FormatEntity format = this.formatRepository.findById(formatId)
-			.orElseThrow(() -> new InvalidDeckCompositionException("Format not found with id: " + formatId));
-
-		if (format.isSingleton()) {
-			return 1;
-		}
-
-		return format.getMaxCopies();
-	}
-
-	@Override
-	public int getMaxDeckSize(Long formatId, String section) {
-		final FormatEntity format = this.formatRepository.findById(formatId)
-			.orElseThrow(() -> new InvalidDeckCompositionException("Format not found with id: " + formatId));
-
-		final Integer limit = SIDEBOARD.equals(section) ? format.getMaxSideboardSize() : format.getMaxDeckSize();
-		return limit != null ? limit : Integer.MAX_VALUE;
-	}
 
 	private Map<Long, CardEntity> cardsById(List<CardInDeckEntity> entries) {
 		final Set<Long> cardIds = entries.stream().map(CardInDeckEntity::getCardId).collect(Collectors.toSet());

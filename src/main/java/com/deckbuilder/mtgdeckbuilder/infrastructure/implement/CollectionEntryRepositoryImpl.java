@@ -1,6 +1,7 @@
 package com.deckbuilder.mtgdeckbuilder.infrastructure.implement;
 
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CollectionEntryRepositoryCustom;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.SqlLikePattern;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CollectionEntryEntity;
 import com.deckbuilder.mtgdeckbuilder.model.CollectionSearchCriteria;
 import jakarta.persistence.EntityManager;
@@ -103,9 +104,8 @@ public class CollectionEntryRepositoryImpl implements CollectionEntryRepositoryC
 	private static void appendFilters(StringBuilder where, List<QueryParameter> parameters,
 			CollectionSearchCriteria criteria) {
 		if (hasText(criteria.getSearch())) {
-			where.append(" AND LOWER(c.card_name) LIKE :search");
-			parameters.add(new QueryParameter("search",
-					"%" + criteria.getSearch().trim().toLowerCase(Locale.ROOT) + "%"));
+			where.append(" AND LOWER(c.card_name) LIKE :search ESCAPE '\\'");
+			parameters.add(new QueryParameter("search", SqlLikePattern.contains(criteria.getSearch())));
 		}
 		if (hasText(criteria.getSet())) {
 			where.append(" AND LOWER(s.code) = :setCode");

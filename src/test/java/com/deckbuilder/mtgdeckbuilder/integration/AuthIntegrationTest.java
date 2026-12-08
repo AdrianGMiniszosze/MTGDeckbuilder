@@ -74,7 +74,7 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 
 	@AfterEach
 	void cleanUp() {
-		this.userRepository.findByUsername("janedoe").ifPresent(this.userRepository::delete);
+		this.userRepository.findByUsernameIgnoreCase("janedoe").ifPresent(this.userRepository::delete);
 		if (this.user != null) {
 			this.userRepository.deleteById(this.user.getId());
 		}
@@ -108,7 +108,7 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 			.andExpect(jsonPath("$.email_verified").value(false))
 			.andExpect(jsonPath("$.hashed_password").doesNotExist());
 
-		final UserEntity created = this.userRepository.findByUsername("janedoe").orElseThrow();
+		final UserEntity created = this.userRepository.findByUsernameIgnoreCase("janedoe").orElseThrow();
 		assertThat(created.getRole()).isEqualTo("USER");
 		assertThat(created.getIsActive()).isTrue();
 		assertThat(created.getHashedPassword()).isNotEqualTo("another-secret");
@@ -122,7 +122,7 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 			.perform(post("/auth/verify-email").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"verification_token\":\"" + token + "\"}"))
 			.andExpect(status().isNoContent());
-		assertThat(this.userRepository.findByUsername("janedoe").orElseThrow().getEmailVerifiedAt()).isNotNull();
+		assertThat(this.userRepository.findByUsernameIgnoreCase("janedoe").orElseThrow().getEmailVerifiedAt()).isNotNull();
 		this.mockMvc
 			.perform(post("/auth/verify-email").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"verification_token\":\"" + token + "\"}"))
@@ -177,6 +177,19 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 		this.mockMvc
 			.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"username\":\"john@example.com\",\"password\":\"secret-password\"}"))
+			.andExpect(status().isOk());
+	}
+
+	@Test
+	@DisplayName("Should resolve a login identifier ignoring case")
+	void shouldLoginIgnoringIdentifierCase() throws Exception {
+		this.mockMvc
+			.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"username\":\"JOHNDOE\",\"password\":\"secret-password\"}"))
+			.andExpect(status().isOk());
+		this.mockMvc
+			.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"username\":\"JOHN@EXAMPLE.COM\",\"password\":\"secret-password\"}"))
 			.andExpect(status().isOk());
 	}
 

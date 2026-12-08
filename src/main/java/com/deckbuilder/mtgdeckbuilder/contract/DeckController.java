@@ -14,6 +14,7 @@ import com.deckbuilder.mtgdeckbuilder.application.DeckService;
 import com.deckbuilder.mtgdeckbuilder.application.implement.DeckAccessPolicy;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckValidationMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
@@ -39,6 +40,7 @@ public class DeckController implements DecksApi {
 	private final DeckValidationMapper deckValidationMapper;
 	private final CurrentActorProvider currentActorProvider;
 	private final DeckAccessPolicy deckAccessPolicy;
+	private final PaginationConfig paginationConfig;
 
 	@Override
 	public ResponseEntity<DeckListResponseDTO> listDecks(
@@ -47,8 +49,8 @@ public class DeckController implements DecksApi {
 			@RequestParam(name = "user_id", required = false) Integer userId,
 			@RequestParam(name = "format", required = false) Integer format,
 			@RequestParam(name = "status", required = false) String status) {
-		final int size = pagesize != null ? pagesize : 20;
-		final int pageNumber = pagenumber != null ? pagenumber : 0;
+		final int size = this.paginationConfig.validatePageSize(pagesize);
+		final int pageNumber = this.paginationConfig.validatePageNumber(pagenumber);
 		final DeckListResult result = this.deckService.getAllPage(size, pageNumber,
 				userId != null ? userId.longValue() : null,
 				format != null ? format.longValue() : null,
@@ -56,7 +58,7 @@ public class DeckController implements DecksApi {
 		return ResponseEntity.ok(DeckListResponseDTO.builder()
 			.decks(this.deckMapper.toCompleteDecksDTO(result.getDecks()))
 			.total_count(result.getTotalCount())
-			.page_info(pageInfo(pageNumber, size, result.getTotalCount()))
+			.page_info(PaginationConfig.pageInfo(pageNumber, size, result.getTotalCount()))
 			.build());
 	}
 
@@ -67,8 +69,8 @@ public class DeckController implements DecksApi {
 			@RequestParam(name = "user_id", required = false) Integer userId,
 			@RequestParam(name = "format", required = false) Integer format,
 			@RequestParam(name = "status", required = false) String status) {
-		final int size = pagesize != null ? pagesize : 20;
-		final int pageNumber = pagenumber != null ? pagenumber : 0;
+		final int size = this.paginationConfig.validatePageSize(pagesize);
+		final int pageNumber = this.paginationConfig.validatePageNumber(pagenumber);
 		final var result = this.deckService.getSummaryPage(size, pageNumber,
 				userId != null ? userId.longValue() : null,
 				format != null ? format.longValue() : null,
@@ -76,19 +78,8 @@ public class DeckController implements DecksApi {
 		return ResponseEntity.ok(DeckSummaryListResponseDTO.builder()
 			.decks(this.deckMapper.toDeckSummaryDTOs(result.getDecks()))
 			.total_count(result.getTotalCount())
-			.page_info(pageInfo(pageNumber, size, result.getTotalCount()))
+			.page_info(PaginationConfig.pageInfo(pageNumber, size, result.getTotalCount()))
 			.build());
-	}
-
-	private static PageInfoDTO pageInfo(int pageNumber, int pageSize, int totalCount) {
-		final int totalPages = pageSize <= 0 ? 0 : (int) Math.ceil((double) totalCount / pageSize);
-		return PageInfoDTO.builder()
-			.current_page(pageNumber)
-			.page_size(pageSize)
-			.total_pages(totalPages)
-			.has_next_page((pageNumber + 1) * pageSize < totalCount)
-			.has_previous_page(pageNumber > 0)
-			.build();
 	}
 
 	private static DeckStatus parseStatus(String status) {
@@ -106,11 +97,10 @@ public class DeckController implements DecksApi {
 	@Override
 	public ResponseEntity<CompleteDeckDTO> getDeckById(Integer id) {
 		final Actor actor = this.currentActorProvider.currentActorOrNull();
-		final var deck = this.deckService.findById(id.longValue())
+		final var result = this.deckService.findWithValidation(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
-		this.deckAccessPolicy.requireRead(deck, actor);
-		final var validation = this.deckService.validate(id.longValue());
-		return ResponseEntity.ok(this.deckMapper.toCompleteDeckDTO(deck, validation));
+		this.deckAccessPolicy.requireRead(result.deck(), actor);
+		return ResponseEntity.ok(this.deckMapper.toCompleteDeckDTO(result.deck(), result.validation()));
 	}
 
 	@Override
@@ -159,11 +149,10 @@ public class DeckController implements DecksApi {
 	@Override
 	public ResponseEntity<DeckValidationDTO> getDeckValidation(Integer id) {
 		final Actor actor = this.currentActorProvider.currentActorOrNull();
-		final var deck = this.deckService.findById(id.longValue())
+		final var result = this.deckService.findWithValidation(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
-		this.deckAccessPolicy.requireRead(deck, actor);
-		final var validation = this.deckService.validate(id.longValue());
-		return ResponseEntity.ok(this.deckValidationMapper.toDto(validation));
+		this.deckAccessPolicy.requireRead(result.deck(), actor);
+		return ResponseEntity.ok(this.deckValidationMapper.toDto(result.validation()));
 	}
 
 	@Override

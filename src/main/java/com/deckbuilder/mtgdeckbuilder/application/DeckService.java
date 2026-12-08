@@ -16,6 +16,11 @@ public interface DeckService {
 	DeckSummaryListResult getSummaryPage(int pageSize, int pageNumber, Long userId, Long formatId,
 			DeckStatus status, Actor viewer);
 	Optional<Deck> findById(Long id);
+	/**
+	 * Deck and diagnosis built from one set of row/card reads. Read endpoints use
+	 * it so the validation does not reload the deck it just mapped.
+	 */
+	Optional<DeckWithValidation> findWithValidation(Long id);
 	List<Deck> findByUserId(Long userId, int pageSize, int pageNumber);
 	DeckListResult findByUserIdPage(Long userId, int pageSize, int pageNumber);
 	List<Deck> findByFormat(Long formatId);
@@ -33,4 +38,7 @@ public interface DeckService {
 	Deck addCard(Long deckId, Long cardId, int quantity, String section);
 	Deck removeCard(Long deckId, Long cardId, int quantity, String section);
 	Deck moveToFolder(Long deckId, Long folderId);
+
+	record DeckWithValidation(Deck deck, DeckValidationResult validation) {
+	}
 }

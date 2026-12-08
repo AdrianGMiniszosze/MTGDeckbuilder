@@ -12,6 +12,7 @@ import com.deckbuilder.mtgdeckbuilder.application.DeckService;
 import com.deckbuilder.mtgdeckbuilder.application.implement.DeckAccessPolicy;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckValidationMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -64,6 +66,9 @@ class DeckControllerTest {
 
 	@Mock
 	private DeckAccessPolicy deckAccessPolicy;
+
+	@Spy
+	private PaginationConfig paginationConfig = new PaginationConfig();
 
 	@InjectMocks
 	private DeckController deckController;
@@ -239,8 +244,8 @@ class DeckControllerTest {
 	void shouldGetDeckById_WhenExists() {
 		// Given
 		final DeckValidationResult validation = validation();
-		when(this.deckService.findById(1L)).thenReturn(Optional.of(this.testDeck));
-		when(this.deckService.validate(1L)).thenReturn(validation);
+		when(this.deckService.findWithValidation(1L))
+				.thenReturn(Optional.of(new DeckService.DeckWithValidation(this.testDeck, validation)));
 		when(this.deckMapper.toCompleteDeckDTO(this.testDeck, validation)).thenReturn(this.testCompleteDeckDTO);
 
 		// When
@@ -251,8 +256,7 @@ class DeckControllerTest {
 		assertThat(response.getBody()).isNotNull();
 		assertThat(response.getBody().getId()).isEqualTo(1);
 		assertThat(response.getBody().getDeck_name()).isEqualTo("Test Deck");
-		verify(this.deckService).findById(1L);
-		verify(this.deckService).validate(1L);
+		verify(this.deckService).findWithValidation(1L);
 	}
 
 	@Test
@@ -261,7 +265,7 @@ class DeckControllerTest {
 		// When/Then
 		assertThatThrownBy(() -> this.deckController.getDeckById(999)).isInstanceOf(DeckNotFoundException.class);
 
-		verify(this.deckService).findById(999L);
+		verify(this.deckService).findWithValidation(999L);
 	}
 
 	@Test
@@ -399,7 +403,8 @@ class DeckControllerTest {
 				.issues(List.of())
 				.build();
 
-		when(this.deckService.validate(1L)).thenReturn(validation);
+		when(this.deckService.findWithValidation(1L))
+				.thenReturn(Optional.of(new DeckService.DeckWithValidation(this.testDeck, validation)));
 		when(this.deckValidationMapper.toDto(validation)).thenReturn(dto);
 
 		// When
@@ -410,7 +415,7 @@ class DeckControllerTest {
 		assertThat(response.getBody()).isNotNull();
 		assertThat(response.getBody().getDeck_id()).isEqualTo(1);
 		assertThat(response.getBody().getValidation_status()).isEqualTo(DeckValidationDTO.Validation_status.LEGAL);
-		verify(this.deckService).validate(1L);
+		verify(this.deckService).findWithValidation(1L);
 	}
 
 	@Test

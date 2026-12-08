@@ -4,6 +4,7 @@ import com.deckbuilder.apigenerator.openapi.api.TagsApi;
 import com.deckbuilder.apigenerator.openapi.api.model.TagDTO;
 import com.deckbuilder.mtgdeckbuilder.application.TagService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.TagMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.TagNotFoundException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -19,10 +20,13 @@ import java.util.List;
 public class TagController implements TagsApi {
 	private final TagService tagService;
 	private final TagMapper tagMapper;
+	private final PaginationConfig paginationConfig;
 
 	@Override
 	public ResponseEntity<List<TagDTO>> listTags(Integer pagesize, Integer pagenumber) {
-		final var tags = this.tagService.findAll(pagesize != null ? pagesize : 10, pagenumber != null ? pagenumber : 0);
+		final int size = pagesize != null ? this.paginationConfig.validatePageSize(pagesize) : 10;
+		final int page = this.paginationConfig.validatePageNumber(pagenumber);
+		final var tags = this.tagService.findAll(size, page);
 		return ResponseEntity.ok(this.tagMapper.toTagDTOs(tags));
 	}
 

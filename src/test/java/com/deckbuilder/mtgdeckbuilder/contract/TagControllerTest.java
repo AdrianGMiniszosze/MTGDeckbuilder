@@ -3,6 +3,7 @@ package com.deckbuilder.mtgdeckbuilder.contract;
 import com.deckbuilder.apigenerator.openapi.api.model.TagDTO;
 import com.deckbuilder.mtgdeckbuilder.application.TagService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.TagMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.TagNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.model.Tag;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -35,6 +37,9 @@ class TagControllerTest {
 
 	@Mock
 	private TagMapper tagMapper;
+
+	@Spy
+	private PaginationConfig paginationConfig = new PaginationConfig();
 
 	@InjectMocks
 	private TagController tagController;

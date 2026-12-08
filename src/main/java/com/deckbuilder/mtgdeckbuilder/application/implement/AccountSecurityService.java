@@ -55,17 +55,18 @@ public class AccountSecurityService {
 	public void requestEmailChange(Actor actor, String currentPassword, String newEmail) {
 		final User user = requireActiveUser(actor);
 		requireCurrentPassword(user, currentPassword);
-		validateNewEmail(user, newEmail);
-		if (this.userService.existsByEmail(newEmail)) {
-			throw new DuplicateUserException("email", newEmail);
+		final String email = normalizeEmail(newEmail);
+		validateNewEmail(user, email);
+		if (this.userService.existsByEmail(email)) {
+			throw new DuplicateUserException("email", email);
 		}
 
-		this.userService.stageEmailChange(user.getId(), newEmail);
+		this.userService.stageEmailChange(user.getId(), email);
 		final String token = this.actionTokenService.issue(user.getId(), AccountActionPurpose.EMAIL_CHANGE,
-				newEmail);
+				email);
 		final String previousEmail = user.getEmail();
 		afterCommit(() -> {
-			sendSafely(() -> this.emailSender.sendEmailChange(newEmail, token));
+			sendSafely(() -> this.emailSender.sendEmailChange(email, token));
 			sendSafely(() -> this.emailSender.sendEmailChangeNotice(previousEmail));
 		});
 	}
@@ -110,6 +111,10 @@ public class AccountSecurityService {
 		if (newEmail.equals(user.getEmail())) {
 			throw new InvalidUserDataException("new_email must differ from the current email");
 		}
+	}
+
+	private static String normalizeEmail(String email) {
+		return email == null ? null : email.trim().toLowerCase(java.util.Locale.ROOT);
 	}
 
 	private void sendSafely(Runnable delivery) {

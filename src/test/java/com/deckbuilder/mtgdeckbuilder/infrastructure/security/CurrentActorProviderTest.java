@@ -95,7 +95,7 @@ class CurrentActorProviderTest {
 	@DisplayName("Should fall back to the database when the JWT has no uid")
 	void shouldFallBackWithoutUid() {
 		final UserEntity entity = user(3L, "janedoe", "ADMIN");
-		when(this.userRepository.findByUsername("janedoe")).thenReturn(Optional.of(entity));
+		when(this.userRepository.findByUsernameIgnoreCase("janedoe")).thenReturn(Optional.of(entity));
 		SecurityContextHolder.getContext().setAuthentication(jwt("janedoe", null, null));
 
 		assertThat(this.provider.currentActorOrNull()).isEqualTo(new Actor(3L, "janedoe", true));
@@ -104,7 +104,7 @@ class CurrentActorProviderTest {
 	@Test
 	@DisplayName("Should ignore a uid claim that is not a number or string")
 	void shouldIgnoreInvalidUidClaim() {
-		when(this.userRepository.findByUsername("johndoe")).thenReturn(Optional.empty());
+		when(this.userRepository.findByUsernameIgnoreCase("johndoe")).thenReturn(Optional.empty());
 		SecurityContextHolder.getContext().setAuthentication(jwt("johndoe", true, null));
 
 		assertThat(this.provider.currentActorOrNull()).isNull();
@@ -113,7 +113,7 @@ class CurrentActorProviderTest {
 	@Test
 	@DisplayName("Should ignore a blank string uid")
 	void shouldIgnoreBlankUidClaim() {
-		when(this.userRepository.findByUsername("johndoe")).thenReturn(Optional.empty());
+		when(this.userRepository.findByUsernameIgnoreCase("johndoe")).thenReturn(Optional.empty());
 		SecurityContextHolder.getContext().setAuthentication(jwt("johndoe", "  ", null));
 
 		assertThat(this.provider.currentActorOrNull()).isNull();
@@ -123,7 +123,7 @@ class CurrentActorProviderTest {
 	@DisplayName("Should resolve a non-JWT authentication through the repository")
 	void shouldResolveNonJwtAuthentication() {
 		final UserEntity entity = user(4L, "janedoe", "USER");
-		when(this.userRepository.findByUsername("janedoe")).thenReturn(Optional.of(entity));
+		when(this.userRepository.findByUsernameIgnoreCase("janedoe")).thenReturn(Optional.of(entity));
 		SecurityContextHolder.getContext()
 			.setAuthentication(new UsernamePasswordAuthenticationToken("janedoe", "n/a",
 					AuthorityUtils.createAuthorityList("ROLE_USER")));
@@ -134,7 +134,7 @@ class CurrentActorProviderTest {
 	@Test
 	@DisplayName("Should return null when a non-JWT user does not exist")
 	void shouldReturnNullForUnknownNonJwtUser() {
-		when(this.userRepository.findByUsername("ghost")).thenReturn(Optional.empty());
+		when(this.userRepository.findByUsernameIgnoreCase("ghost")).thenReturn(Optional.empty());
 		SecurityContextHolder.getContext()
 			.setAuthentication(new UsernamePasswordAuthenticationToken("ghost", "n/a",
 					AuthorityUtils.createAuthorityList("ROLE_USER")));

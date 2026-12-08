@@ -34,7 +34,7 @@ public class CurrentActorProvider {
 				return new Actor(userId, jwtAuthentication.getToken().getSubject(), "ADMIN".equals(role));
 			}
 		}
-		return this.userRepository.findByUsername(authentication.getName())
+		return this.userRepository.findByUsernameIgnoreCase(authentication.getName())
 				.map(user -> new Actor(user.getId(), user.getUsername(), "ADMIN".equals(user.getRole()))).orElse(null);
 	}
 

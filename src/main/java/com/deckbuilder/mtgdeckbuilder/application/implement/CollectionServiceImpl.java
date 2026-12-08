@@ -49,6 +49,7 @@ public class CollectionServiceImpl implements CollectionService {
 			"heavily_played", "damaged");
 	private static final Set<String> SORTS = Set.of("name", "set", "rarity", "quantity", "updated_at");
 	private static final Set<String> DIRECTIONS = Set.of("asc", "desc");
+	private static final Set<String> RARITIES = Set.of("common", "uncommon", "rare", "mythic", "special", "bonus");
 	private static final Pattern LANGUAGE = Pattern.compile("^[a-z]{2,3}$");
 
 	private final CollectionEntryRepository collectionEntryRepository;
@@ -143,6 +144,12 @@ public class CollectionServiceImpl implements CollectionService {
 		}
 		if (hasText(criteria.getLanguage())) {
 			validateLanguage(normalize(criteria.getLanguage(), null));
+		}
+		if (hasText(criteria.getRarity()) && !RARITIES.contains(normalize(criteria.getRarity(), null))) {
+			throw new InvalidCollectionDataException("rarity must be one of " + RARITIES);
+		}
+		if (hasText(criteria.getSet()) && !this.setRepository.existsByCodeIgnoreCase(criteria.getSet().trim())) {
+			throw new InvalidCollectionDataException("set must be an existing set code");
 		}
 		criteria.setSort(sort);
 		criteria.setDirection(direction);

@@ -1,6 +1,12 @@
 package com.deckbuilder.mtgdeckbuilder.application;
 
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardInDeckEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckEntity;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
+
+import java.util.List;
+import java.util.Map;
 
 /**
  * Evaluates deck composition against the rules of its format.
@@ -25,33 +31,12 @@ public interface DeckValidationService {
 	DeckValidationResult evaluate(Long deckId);
 
 	/**
-	 * Validates whether a card removal is possible. This is data integrity (the
-	 * row and quantity must exist), not a format rule.
+	 * Evaluates an already-loaded deck. Callers that just read the deck rows can
+	 * reuse them instead of issuing the same queries twice.
 	 *
-	 * @param deckId the deck ID
-	 * @param cardId the card ID
-	 * @param quantity the quantity to remove
-	 * @param section the section (main, sideboard, maybeboard)
-	 * @throws com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException
-	 *             if the removal is invalid
+	 * @param commanderCardIds loaded commanders, or null to load them only when
+	 *            the format requires a commander
 	 */
-	void validateCardRemoval(Long deckId, Long cardId, Integer quantity, String section);
-
-	/**
-	 * Gets the maximum allowed quantity for a specific card in a format.
-	 *
-	 * @param cardId the card ID
-	 * @param formatId the format ID
-	 * @return maximum allowed quantity
-	 */
-	int getMaxAllowedQuantity(Long cardId, Long formatId);
-
-	/**
-	 * Gets the maximum deck size for a specific section and format.
-	 *
-	 * @param formatId the format ID
-	 * @param section the section (main, sideboard, maybeboard)
-	 * @return maximum deck size for that section
-	 */
-	int getMaxDeckSize(Long formatId, String section);
+	DeckValidationResult evaluate(DeckEntity deck, List<CardInDeckEntity> entries,
+			Map<Long, CardEntity> cardsById, List<Long> commanderCardIds);
 }

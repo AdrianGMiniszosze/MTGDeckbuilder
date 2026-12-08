@@ -205,6 +205,14 @@ class CollectionServiceImplTest {
 				CollectionSearchCriteria.builder().userId(1L).language("english").build(), 20, 0))
 			.isInstanceOf(InvalidCollectionDataException.class);
 
+		assertThatThrownBy(() -> this.service.getCollection(
+				CollectionSearchCriteria.builder().userId(1L).rarity("shiny").build(), 20, 0))
+			.isInstanceOf(InvalidCollectionDataException.class);
+
+		assertThatThrownBy(() -> this.service.getCollection(
+				CollectionSearchCriteria.builder().userId(1L).set("nope").build(), 20, 0))
+			.isInstanceOf(InvalidCollectionDataException.class);
+
 		verify(this.collectionEntryRepository, never()).search(any(), anyInt(), anyInt());
 	}
 

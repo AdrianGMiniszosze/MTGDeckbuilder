@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -265,18 +266,27 @@ public class CardImportDao {
 
 	private void replace(long cardId, String deleteSql, String insertSql, List<String> values) {
 		jdbcTemplate.update(deleteSql, cardId);
-		for (final String value : values) {
-			jdbcTemplate.update(insertSql, cardId, value);
+		if (values.isEmpty()) {
+			return;
 		}
+		final List<Object[]> rows = new ArrayList<>(values.size());
+		for (final String value : values) {
+			rows.add(new Object[] { cardId, value });
+		}
+		jdbcTemplate.batchUpdate(insertSql, rows);
 	}
 
 	private void replaceLegalities(long cardId, Map<String, String> legalities) {
 		jdbcTemplate.update(DELETE_LEGALITIES, cardId);
+		final List<Object[]> rows = new ArrayList<>(legalities.size());
 		for (final Map.Entry<String, String> legality : legalities.entrySet()) {
 			final Long formatId = formats().get(legality.getKey());
 			if (formatId != null) {
-				jdbcTemplate.update(INSERT_LEGALITY, cardId, formatId, legality.getValue());
+				rows.add(new Object[] { cardId, formatId, legality.getValue() });
 			}
+		}
+		if (!rows.isEmpty()) {
+			jdbcTemplate.batchUpdate(INSERT_LEGALITY, rows);
 		}
 	}
 
@@ -294,9 +304,13 @@ public class CardImportDao {
 
 	private void replaceFaces(long cardId, List<ImportFace> faces) {
 		jdbcTemplate.update(DELETE_FACES, cardId);
+		if (faces.isEmpty()) {
+			return;
+		}
+		final List<Object[]> rows = new ArrayList<>(faces.size());
 		for (int index = 0; index < faces.size(); index++) {
 			final ImportFace face = faces.get(index);
-			jdbcTemplate.update(INSERT_FACE,
+			rows.add(new Object[] {
 					cardId,
 					index,
 					face.name(),
@@ -310,8 +324,9 @@ public class CardImportDao {
 					face.loyalty(),
 					face.defense(),
 					json(face.imageUris()),
-					json(face.faceData()));
+					json(face.faceData()) });
 		}
+		jdbcTemplate.batchUpdate(INSERT_FACE, rows);
 	}
 
 	private String json(Object value) {

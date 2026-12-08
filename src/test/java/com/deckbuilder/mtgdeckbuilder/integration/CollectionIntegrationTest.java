@@ -308,6 +308,28 @@ class CollectionIntegrationTest extends PostgresIntegrationTest {
 				.contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":0}"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.error").value("INVALID_COLLECTION_DATA"));
+
+		this.mockMvc.perform(get("/collection").param("rarity", "shiny").header("Authorization", this.ownerToken))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("INVALID_COLLECTION_DATA"));
+
+		this.mockMvc.perform(get("/collection").param("set", "nope").header("Authorization", this.ownerToken))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("INVALID_COLLECTION_DATA"));
+	}
+
+	@Test
+	@DisplayName("Should treat LIKE wildcards literally")
+	void shouldEscapeWildcards() throws Exception {
+		add(this.ownerToken, this.bolt.getId(), 1, null, null, null).andExpect(status().isCreated());
+
+		this.mockMvc.perform(get("/collection").param("search", "%").header("Authorization", this.ownerToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.total_entries").value(0));
+
+		this.mockMvc.perform(get("/collection").param("search", "_").header("Authorization", this.ownerToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.total_entries").value(0));
 	}
 
 	private ResultActions add(String token, long cardId, int quantity, String finish, String condition,

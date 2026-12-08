@@ -15,7 +15,9 @@ import com.deckbuilder.mtgdeckbuilder.application.CardService;
 import com.deckbuilder.mtgdeckbuilder.application.CardTagService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CardMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CardTagMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidQueryParameterException;
 import com.deckbuilder.mtgdeckbuilder.model.Card;
 import com.deckbuilder.mtgdeckbuilder.model.CardLegality;
 import com.deckbuilder.mtgdeckbuilder.model.CardPrinting;
@@ -41,21 +43,22 @@ public class CardController implements CardsApi {
 	private final CardTagService cardTagService;
 	private final CardMapper cardMapper;
 	private final CardTagMapper cardTagMapper;
+	private final PaginationConfig paginationConfig;
 
 	@Override
 	public ResponseEntity<CardSearchResponseDTO> listCards(
 			@RequestParam(name = "pagesize", required = false) Integer pagesize,
 			@RequestParam(name = "pagenumber", required = false) Integer pagenumber,
 			@RequestParam(name = "include_obsolete", required = false) Boolean includeObsolete) {
-		final int size = pagesize != null ? pagesize : 20;
-		final int pageNumber = pagenumber != null ? pagenumber : 0;
+		final int size = this.paginationConfig.validatePageSize(pagesize);
+		final int pageNumber = this.paginationConfig.validatePageNumber(pagenumber);
 		final CardSearchResult result = this.cardService.getAllCardsPage(size, pageNumber,
 				Boolean.TRUE.equals(includeObsolete));
 		final List<CardDTO> cardDtos = result.getCards().stream().map(this.cardMapper::toDto).toList();
 		return ResponseEntity.ok(CardSearchResponseDTO.builder()
 			.cards(cardDtos)
 			.total_count(result.getTotalCount())
-			.page_info(pageInfo(pageNumber, size, result.getTotalCount()))
+			.page_info(PaginationConfig.pageInfo(pageNumber, size, result.getTotalCount()))
 			.build());
 	}
 
@@ -87,14 +90,14 @@ public class CardController implements CardsApi {
 			@RequestParam(name = "pagesize", required = false) Integer pagesize,
 			@RequestParam(name = "pagenumber", required = false) Integer pagenumber,
 			@RequestParam(name = "q", required = false) String q) {
-		final int size = pagesize != null ? pagesize : 20;
-		final int pageNumber = pagenumber != null ? pagenumber : 0;
+		final int size = this.paginationConfig.validatePageSize(pagesize);
+		final int pageNumber = this.paginationConfig.validatePageNumber(pagenumber);
 		final CardPrintingsResult result = this.cardService.getCardPrintings(id.longValue(), size, pageNumber, q);
 		final List<CardPrintingDTO> items = result.getItems().stream().map(this::toDto).toList();
 		return ResponseEntity.ok(CardPrintingsResponseDTO.builder()
 			.items(items)
 			.total_count(result.getTotalCount())
-			.page_info(pageInfo(pageNumber, size, result.getTotalCount()))
+			.page_info(PaginationConfig.pageInfo(pageNumber, size, result.getTotalCount()))
 			.build());
 	}
 
@@ -150,16 +153,6 @@ public class CardController implements CardsApi {
 		};
 	}
 
-	private static PageInfoDTO pageInfo(int pageNumber, int pageSize, int totalCount) {
-		final int totalPages = pageSize <= 0 ? 0 : (int) Math.ceil((double) totalCount / pageSize);
-		return PageInfoDTO.builder()
-			.current_page(pageNumber)
-			.page_size(pageSize)
-			.total_pages(totalPages)
-			.has_next_page((pageNumber + 1) * pageSize < totalCount)
-			.has_previous_page(pageNumber > 0)
-			.build();
-	}
 	@Override
 	public ResponseEntity<List<CardTagDTO>> listTagsForCard(Integer id) {
 		final var cardTags = this.cardTagService.findByCardId(id.longValue());
@@ -227,8 +220,8 @@ public class CardController implements CardsApi {
 			@RequestParam(name = "unique", required = false) Boolean unique) {
 
 		// Set default values
-		pagesize = pagesize != null ? pagesize : 20;
-		pagenumber = pagenumber != null ? pagenumber : 0;
+		pagesize = this.paginationConfig.validatePageSize(pagesize);
+		pagenumber = this.paginationConfig.validatePageNumber(pagenumber);
 		sortBy = sortBy != null ? sortBy : "name";
 		sortOrder = sortOrder != null ? sortOrder : "asc";
 		language = language != null ? language : "en";
@@ -266,14 +259,8 @@ public class CardController implements CardsApi {
 			.map(this.cardMapper::toDto)
 			.toList();
 
-		// Create page info using builder pattern
-		final PageInfoDTO pageInfo = PageInfoDTO.builder()
-			.page_size(pagesize)
-			.has_next_page((pagenumber + 1) * pagesize < result.getTotalCount())
-			.total_pages((int) Math.ceil((double) result.getTotalCount() / pagesize))
-			.current_page(pagenumber)
-			.has_previous_page(pagenumber > 0)
-			.build();
+		// Create page info using the shared helper
+		final PageInfoDTO pageInfo = PaginationConfig.pageInfo(pagenumber, pagesize, result.getTotalCount());
 
 		// Create response
 		final CardSearchResponseDTO response = CardSearchResponseDTO.builder()
@@ -293,6 +280,9 @@ public class CardController implements CardsApi {
 			@RequestParam(name = "format_id", required = false) Integer formatId) {
 
 		count = count != null ? count : 1;
+		if (count < 1 || count > 50) {
+			throw new InvalidQueryParameterException("count must be between 1 and 50");
+		}
 
 		final List<Card> randomCards = this.cardService.getRandomCards(count, type, rarity,
 			formatId != null ? formatId.longValue() : null);

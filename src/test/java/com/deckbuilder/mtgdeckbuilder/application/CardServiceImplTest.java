@@ -128,12 +128,13 @@ class CardServiceImplTest {
 		when(this.cardEntityMapper.toModel(entity2)).thenReturn(card2);
 
 		// When
-		final List<Card> result = this.cardService.getAllCards(10, 0, false);
+		final CardSearchResult result = this.cardService.getAllCardsPage(10, 0, false);
 
 		// Then
-		assertThat(result).hasSize(2);
-		assertThat(result.get(0).getName()).isEqualTo("Lightning Bolt");
-		assertThat(result.get(1).getName()).isEqualTo("Counterspell");
+		assertThat(result.getCards()).hasSize(2);
+		assertThat(result.getCards().get(0).getName()).isEqualTo("Lightning Bolt");
+		assertThat(result.getCards().get(1).getName()).isEqualTo("Counterspell");
+		assertThat(result.getTotalCount()).isEqualTo(2);
 		verify(this.cardRepository, times(1)).findByIsObsoleteFalse(any(Pageable.class));
 	}
 
@@ -149,10 +150,10 @@ class CardServiceImplTest {
 		when(this.cardEntityMapper.toModel(this.testCardEntity)).thenReturn(this.testCard);
 
 		// When
-		final List<Card> result = this.cardService.getAllCards(10, 0, true);
+		final CardSearchResult result = this.cardService.getAllCardsPage(10, 0, true);
 
 		// Then
-		assertThat(result).hasSize(1);
+		assertThat(result.getCards()).hasSize(1);
 		verify(this.cardRepository, times(1)).findAll(any(Pageable.class));
 		verify(this.cardRepository, never()).findByIsObsoleteFalse(any(Pageable.class));
 	}
@@ -188,207 +189,6 @@ class CardServiceImplTest {
 		assertThat(result).isEmpty();
 		verify(this.cardRepository, times(1)).findById(999L);
 		verify(this.cardEntityMapper, never()).toModel(any(CardEntity.class));
-	}
-
-	@Test
-	@DisplayName("Should create card")
-	void shouldCreateCard() {
-		// Given
-		final Card newCard = Card.builder().name("New Card").manaCost("{1}{G}").typeLine("Creature").build();
-		final CardEntity newEntity = new CardEntity();
-		newEntity.setName("New Card");
-		newEntity.setManaCost("{1}{G}");
-		newEntity.setTypeLine("Creature");
-
-		final CardEntity savedEntity = new CardEntity();
-		savedEntity.setId(3L);
-		savedEntity.setName("New Card");
-		savedEntity.setManaCost("{1}{G}");
-		savedEntity.setTypeLine("Creature");
-
-		final Card savedCard = Card.builder().id(3L).name("New Card").manaCost("{1}{G}").typeLine("Creature").build();
-
-		when(this.cardEntityMapper.toEntity(newCard)).thenReturn(newEntity);
-		when(this.cardRepository.saveAndFlush(newEntity)).thenReturn(savedEntity);
-		when(this.cardEntityMapper.toModel(savedEntity)).thenReturn(savedCard);
-
-		// When
-		final Card result = this.cardService.createCard(newCard);
-
-		// Then
-		assertThat(result).isNotNull();
-		assertThat(result.getId()).isEqualTo(3L);
-		assertThat(result.getName()).isEqualTo("New Card");
-		verify(this.cardEntityMapper, times(1)).toEntity(newCard);
-		verify(this.cardRepository, times(1)).saveAndFlush(newEntity);
-		verify(this.cardEntityMapper, times(1)).toModel(savedEntity);
-	}
-
-	@Test
-	@DisplayName("Should update existing card")
-	void shouldUpdateExistingCard() {
-		// Given
-		final Card updatedCard = Card.builder().name("Lightning Bolt Updated").manaCost("{R}").typeLine("Instant")
-				.build();
-		final CardEntity updatedEntity = new CardEntity();
-		updatedEntity.setName("Lightning Bolt Updated");
-		updatedEntity.setManaCost("{R}");
-		updatedEntity.setTypeLine("Instant");
-
-		final CardEntity savedEntity = new CardEntity();
-		savedEntity.setId(1L);
-		savedEntity.setName("Lightning Bolt Updated");
-		savedEntity.setManaCost("{R}");
-		savedEntity.setTypeLine("Instant");
-
-		final Card savedCard = Card.builder().id(1L).name("Lightning Bolt Updated").manaCost("{R}").typeLine("Instant")
-				.build();
-
-		final UUID scryfallId = UUID.randomUUID();
-		final UUID oracleId = UUID.randomUUID();
-		final OffsetDateTime importedAt = OffsetDateTime.parse("2026-09-27T10:00:00Z");
-		final OffsetDateTime updatedAt = OffsetDateTime.parse("2026-09-28T10:00:00Z");
-		this.testCardEntity.setScryfallId(scryfallId);
-		this.testCardEntity.setOracleId(oracleId);
-		this.testCardEntity.setImportedAt(importedAt);
-		this.testCardEntity.setUpdatedAt(updatedAt);
-		this.testCardEntity.setUsd(new BigDecimal("1.2500"));
-		this.testCardEntity.setUsdFoil(new BigDecimal("2.2500"));
-		this.testCardEntity.setPriceObservedAt(OffsetDateTime.parse("2026-09-29T10:00:00Z"));
-		this.testCardEntity.setIsObsolete(true);
-
-		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(this.testCardEntity));
-		when(this.cardEntityMapper.toEntity(updatedCard)).thenReturn(updatedEntity);
-		when(this.cardRepository.saveAndFlush(any(CardEntity.class))).thenReturn(savedEntity);
-		when(this.cardEntityMapper.toModel(savedEntity)).thenReturn(savedCard);
-
-		// When
-		final Optional<Card> result = this.cardService.updateCard(1L, updatedCard);
-
-		// Then
-		assertThat(result).isPresent();
-		assertThat(result.get().getId()).isEqualTo(1L);
-		assertThat(result.get().getName()).isEqualTo("Lightning Bolt Updated");
-		final ArgumentCaptor<CardEntity> savedEntityCaptor = ArgumentCaptor.forClass(CardEntity.class);
-		verify(this.cardRepository).findById(1L);
-		verify(this.cardRepository).saveAndFlush(savedEntityCaptor.capture());
-		assertThat(savedEntityCaptor.getValue().getScryfallId()).isEqualTo(scryfallId);
-		assertThat(savedEntityCaptor.getValue().getOracleId()).isEqualTo(oracleId);
-		assertThat(savedEntityCaptor.getValue().getImportedAt()).isEqualTo(importedAt);
-		assertThat(savedEntityCaptor.getValue().getUpdatedAt()).isEqualTo(updatedAt);
-		assertThat(savedEntityCaptor.getValue().getUsd()).isEqualByComparingTo("1.2500");
-		assertThat(savedEntityCaptor.getValue().getUsdFoil()).isEqualByComparingTo("2.2500");
-		assertThat(savedEntityCaptor.getValue().getPriceObservedAt())
-				.isEqualTo(OffsetDateTime.parse("2026-09-29T10:00:00Z"));
-		assertThat(savedEntityCaptor.getValue().getIsObsolete()).isTrue();
-	}
-
-	@Test
-	@DisplayName("Should return empty when updating non-existent card")
-	void shouldReturnEmptyWhenUpdatingNonExistentCard() {
-		// Given
-		final Card updatedCard = Card.builder().name("Non-existent Card").build();
-		when(this.cardRepository.findById(999L)).thenReturn(Optional.empty());
-
-		// When
-		final Optional<Card> result = this.cardService.updateCard(999L, updatedCard);
-
-		// Then
-		assertThat(result).isEmpty();
-		verify(this.cardRepository, times(1)).findById(999L);
-		verify(this.cardRepository, never()).saveAndFlush(any(CardEntity.class));
-	}
-
-	@Test
-	@DisplayName("Should delete card")
-	void shouldDeleteCard() {
-		// Given
-		final Long cardId = 1L;
-		doNothing().when(this.cardRepository).deleteById(cardId);
-
-		// When
-		this.cardService.deleteCard(cardId);
-
-		// Then
-		verify(this.cardRepository, times(1)).deleteById(cardId);
-	}
-
-	@Test
-	@DisplayName("Should search cards by name")
-	void shouldSearchCardsByName() {
-		// Given
-		final Page<CardEntity> entityPage = new PageImpl<>(List.of(this.testCardEntity));
-
-		// Mock pagination config
-		when(this.paginationConfig.validatePageSize(10)).thenReturn(10);
-		when(this.paginationConfig.validatePageNumber(0)).thenReturn(0);
-
-		when(this.cardRepository.searchCardsWithDetailedCriteria(any(), any(Pageable.class))).thenReturn(entityPage);
-		when(this.cardEntityMapper.toModel(this.testCardEntity)).thenReturn(this.testCard);
-
-		// When
-		final List<Card> result = this.cardService.searchCards("Lightning", 10, 0);
-
-		// Then
-		assertThat(result).hasSize(1);
-		assertThat(result.get(0).getName()).contains("Lightning");
-		verify(this.cardRepository, times(1)).searchCardsWithDetailedCriteria(any(), any(Pageable.class));
-	}
-
-	@Test
-	@DisplayName("Should get cards by format")
-	void shouldGetCardsByFormat() {
-		// Given
-		final Page<CardEntity> entityPage = new PageImpl<>(List.of(this.testCardEntity));
-		when(this.cardRepository.searchCardsWithDetailedCriteria(any(), any(Pageable.class))).thenReturn(entityPage);
-		when(this.cardEntityMapper.toModel(this.testCardEntity)).thenReturn(this.testCard);
-
-		// When
-		final List<Card> result = this.cardService.getCardsByFormat(1L);
-
-		// Then
-		assertThat(result).hasSize(1);
-		assertThat(result.get(0).getName()).isEqualTo("Lightning Bolt");
-		verify(this.cardRepository, times(1)).searchCardsWithDetailedCriteria(any(), any(Pageable.class));
-	}
-
-	// ========================================
-	// Tests for New Card Features
-	// ========================================
-
-	@Test
-	@DisplayName("Should find cards by collector number")
-	void shouldFindCardsByCollectorNumber() {
-		// Given
-		final String collectorNumber = "001";
-		when(this.cardRepository.findByCollectorNumber(collectorNumber)).thenReturn(List.of(this.testCardEntity));
-		when(this.cardEntityMapper.toModel(this.testCardEntity)).thenReturn(this.testCard);
-
-		// When
-		final List<Card> result = this.cardService.findByCollectorNumber(collectorNumber);
-
-		// Then
-		assertThat(result).hasSize(1);
-		assertThat(result.get(0).getName()).isEqualTo("Lightning Bolt");
-		verify(this.cardRepository, times(1)).findByCollectorNumber(collectorNumber);
-	}
-
-	@Test
-	@DisplayName("Should find cards by name and set")
-	void shouldFindCardsByNameAndSet() {
-		// Given
-		final String cardName = "Lightning Bolt";
-		final Long setId = 1L;
-		when(this.cardRepository.findByNameAndCardSetId(cardName, setId)).thenReturn(List.of(this.testCardEntity));
-		when(this.cardEntityMapper.toModel(this.testCardEntity)).thenReturn(this.testCard);
-
-		// When
-		final List<Card> result = this.cardService.findByNameAndSet(cardName, setId);
-
-		// Then
-		assertThat(result).hasSize(1);
-		assertThat(result.get(0).getName()).isEqualTo("Lightning Bolt");
-		verify(this.cardRepository, times(1)).findByNameAndCardSetId(cardName, setId);
 	}
 
 	@Test
@@ -474,106 +274,6 @@ class CardServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should get card by ID required and throw exception when not found")
-	void shouldGetCardByIdRequiredAndThrowWhenNotFound() {
-		// Given
-		when(this.cardRepository.findById(999L)).thenReturn(Optional.empty());
-
-		// When & Then
-		assertThatThrownBy(() -> this.cardService.getCardByIdRequired(999L))
-			.isInstanceOf(RuntimeException.class)
-			.hasMessageContaining("Card not found");
-
-		verify(this.cardRepository, times(1)).findById(999L);
-	}
-
-	@Test
-	@DisplayName("Should get card by ID required and return card when found")
-	void shouldGetCardByIdRequiredAndReturnWhenFound() {
-		// Given
-		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(this.testCardEntity));
-		when(this.cardEntityMapper.toModel(this.testCardEntity)).thenReturn(this.testCard);
-
-		// When
-		final Card result = this.cardService.getCardByIdRequired(1L);
-
-		// Then
-		assertThat(result).isNotNull();
-		assertThat(result.getId()).isEqualTo(1L);
-		assertThat(result.getName()).isEqualTo("Lightning Bolt");
-		verify(this.cardRepository, times(1)).findById(1L);
-		verify(this.cardEntityMapper, times(1)).toModel(this.testCardEntity);
-	}
-
-	@Test
-	@DisplayName("Should search cards by type")
-	void shouldSearchCardsByType() {
-		// Given
-		final String cardType = "Instant";
-		final Page<CardEntity> entityPage = new PageImpl<>(List.of(this.testCardEntity));
-
-		when(this.paginationConfig.validatePageSize(10)).thenReturn(10);
-		when(this.paginationConfig.validatePageNumber(0)).thenReturn(0);
-		when(this.cardRepository.searchCardsWithDetailedCriteria(any(), any(Pageable.class))).thenReturn(entityPage);
-		when(this.cardEntityMapper.toModel(this.testCardEntity)).thenReturn(this.testCard);
-
-		// When
-		final List<Card> result = this.cardService.searchCardsByType(cardType, 10, 0);
-
-		// Then
-		assertThat(result).hasSize(1);
-		assertThat(result.get(0).getCardType()).contains(cardType);
-		verify(this.cardRepository, times(1)).searchCardsWithDetailedCriteria(any(), any(Pageable.class));
-	}
-
-	@Test
-	@DisplayName("Should search cards by name with pagination")
-	void shouldSearchCardsByNameWithPagination() {
-		// Given
-		final String cardName = "Lightning";
-		final Page<CardEntity> entityPage = new PageImpl<>(List.of(this.testCardEntity));
-
-		when(this.paginationConfig.validatePageSize(5)).thenReturn(5);
-		when(this.paginationConfig.validatePageNumber(1)).thenReturn(1);
-		when(this.cardRepository.searchCardsWithDetailedCriteria(any(), any(Pageable.class))).thenReturn(entityPage);
-		when(this.cardEntityMapper.toModel(this.testCardEntity)).thenReturn(this.testCard);
-
-		// When
-		final List<Card> result = this.cardService.searchCardsByName(cardName, 5, 1);
-
-		// Then
-		assertThat(result).hasSize(1);
-		assertThat(result.get(0).getName()).contains(cardName);
-		verify(this.cardRepository, times(1)).searchCardsWithDetailedCriteria(any(), any(Pageable.class));
-	}
-
-	@Test
-	@DisplayName("Should search cards with advanced criteria")
-	void shouldSearchCardsWithAdvancedCriteria() {
-		// Given
-		final String name = "Lightning";
-		final String cardType = "Instant";
-		final String rarity = "Common";
-		final Page<CardEntity> entityPage = new PageImpl<>(List.of(this.testCardEntity));
-
-		when(this.paginationConfig.validatePageSize(10)).thenReturn(10);
-		when(this.paginationConfig.validatePageNumber(0)).thenReturn(0);
-		when(this.cardRepository.searchCardsWithDetailedCriteria(any(), any(Pageable.class)))
-			.thenReturn(entityPage);
-		when(this.cardEntityMapper.toModel(this.testCardEntity)).thenReturn(this.testCard);
-
-		// When
-		final List<Card> result = this.cardService.searchCardsAdvanced(name, cardType, rarity, 10, 0);
-
-		// Then
-		assertThat(result).hasSize(1);
-		assertThat(result.get(0).getName()).contains(name);
-		assertThat(result.get(0).getCardType()).isEqualTo(cardType);
-		assertThat(result.get(0).getRarity()).isEqualTo(rarity);
-		verify(this.cardRepository, times(1)).searchCardsWithDetailedCriteria(any(), any(Pageable.class));
-	}
-
-	@Test
 	@DisplayName("Should remove duplicates when searching with parent cards")
 	void shouldRemoveDuplicatesWhenSearchingWithParentCards() {
 		// Given - Two face cards pointing to same parent
@@ -605,7 +305,8 @@ class CardServiceImplTest {
 		when(this.cardEntityMapper.toModel(parentCard)).thenReturn(parentCardModel);
 
 		// When
-		final List<Card> result = this.cardService.searchCardsByName("Bean", 10, 0);
+		final List<Card> result = this.cardService.searchCardsWithCriteria(
+				CardSearchCriteria.builder().name("Bean").build(), 10, 0).getCards();
 
 		// Then - Should return only one parent card, not two duplicates
 		assertThat(result).hasSize(1);
@@ -1102,53 +803,6 @@ class CardServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should not overwrite import fields supplied by an update")
-	void shouldKeepIncomingImportFieldsOnUpdate() {
-		// Given
-		final Card incoming = Card.builder().name("Updated").build();
-		final CardEntity existing = new CardEntity();
-		existing.setId(1L);
-		existing.setScryfallId(UUID.randomUUID());
-		existing.setOracleId(UUID.randomUUID());
-		existing.setUsd(BigDecimal.ONE);
-		existing.setUsdFoil(BigDecimal.ONE);
-		existing.setUsdEtched(BigDecimal.ONE);
-		existing.setEur(BigDecimal.ONE);
-		existing.setEurFoil(BigDecimal.ONE);
-		existing.setEurEtched(BigDecimal.ONE);
-		existing.setTix(BigDecimal.ONE);
-		existing.setPriceObservedAt(OffsetDateTime.now());
-
-		final CardEntity incomingEntity = new CardEntity();
-		incomingEntity.setId(1L);
-		incomingEntity.setName("Updated");
-		incomingEntity.setScryfallId(UUID.randomUUID());
-		incomingEntity.setOracleId(UUID.randomUUID());
-		incomingEntity.setUsd(BigDecimal.TEN);
-		incomingEntity.setUsdFoil(BigDecimal.TEN);
-		incomingEntity.setUsdEtched(BigDecimal.TEN);
-		incomingEntity.setEur(BigDecimal.TEN);
-		incomingEntity.setEurFoil(BigDecimal.TEN);
-		incomingEntity.setEurEtched(BigDecimal.TEN);
-		incomingEntity.setTix(BigDecimal.TEN);
-		incomingEntity.setPriceObservedAt(OffsetDateTime.now());
-
-		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(existing));
-		when(this.cardEntityMapper.toEntity(incoming)).thenReturn(incomingEntity);
-		when(this.cardRepository.saveAndFlush(incomingEntity)).thenReturn(incomingEntity);
-		when(this.cardEntityMapper.toModel(incomingEntity))
-				.thenReturn(Card.builder().id(1L).name("Updated").build());
-
-		// When
-		final Optional<Card> result = this.cardService.updateCard(1L, incoming);
-
-		// Then
-		assertThat(result).isPresent();
-		assertThat(incomingEntity.getUsd()).isEqualTo(BigDecimal.TEN);
-		verify(this.cardRepository).saveAndFlush(incomingEntity);
-	}
-
-	@Test
 	@DisplayName("Should skip the parent lookup when the page already contains it")
 	void shouldSkipParentLookupWhenParentIsInThePage() {
 		// Given
@@ -1168,7 +822,8 @@ class CardServiceImplTest {
 		when(this.cardEntityMapper.toModel(parent)).thenReturn(parentModel);
 
 		// When
-		final List<Card> result = this.cardService.searchCardsByName("Bean", 10, 0);
+		final List<Card> result = this.cardService.searchCardsWithCriteria(
+				CardSearchCriteria.builder().name("Bean").build(), 10, 0).getCards();
 
 		// Then
 		assertThat(result).containsExactly(parentModel);

@@ -756,6 +756,21 @@ class DeckServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should reject a quantity above the per-row limit when creating a deck")
+	void shouldRejectQuantityAboveLimit_WhenCreatingDeck() {
+		// Given
+		final Deck newDeck = this.testDeck.toBuilder().id(null).created(null).modified(null)
+				.cards(List.of(new Deck.CardInDeck(null, 10L, null, 10_000, "main"))).build();
+		when(this.deckEntityMapper.toEntity(any(Deck.class))).thenReturn(this.testDeckEntity);
+		when(this.deckRepository.save(any(DeckEntity.class))).thenReturn(this.testDeckEntity);
+
+		// When / Then
+		assertThatThrownBy(() -> this.deckService.create(newDeck))
+				.isInstanceOf(InvalidDeckCompositionException.class)
+				.hasMessageContaining("at most 9999");
+	}
+
+	@Test
 	@DisplayName("Should keep existing deck contents when the payload omits them")
 	void shouldKeepDeckContents_WhenUpdateOmitsThem() {
 		// Given
@@ -1085,6 +1100,39 @@ class DeckServiceImplTest {
 		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, -5, "main"))
 				.isInstanceOf(InvalidDeckCompositionException.class)
 				.hasMessageContaining("Quantity must be greater than 0");
+
+		verify(this.cardInDeckRepository, never()).save(any());
+	}
+
+	@Test
+	@DisplayName("Should reject adding more copies than the per-row limit")
+	void shouldRejectQuantityAboveLimit() {
+		// Given
+		when(this.deckRepository.existsById(1L)).thenReturn(true);
+
+		// When / Then
+		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 10_000, "main"))
+				.isInstanceOf(InvalidDeckCompositionException.class)
+				.hasMessageContaining("at most 9999");
+
+		verify(this.cardInDeckRepository, never()).save(any());
+	}
+
+	@Test
+	@DisplayName("Should reject a merge that exceeds the per-row limit")
+	void shouldRejectMergedQuantityAboveLimit() {
+		// Given
+		when(this.deckRepository.existsById(1L)).thenReturn(true);
+		when(this.cardRepository.existsById(100L)).thenReturn(true);
+		final CardInDeckEntity existing = CardInDeckEntity.builder().id(5L).deckId(1L).cardId(100L)
+				.quantity(9999).section("main").build();
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(1L, 100L, "main"))
+				.thenReturn(Optional.of(existing));
+
+		// When / Then
+		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 1, "main"))
+				.isInstanceOf(InvalidDeckCompositionException.class)
+				.hasMessageContaining("at most 9999");
 
 		verify(this.cardInDeckRepository, never()).save(any());
 	}

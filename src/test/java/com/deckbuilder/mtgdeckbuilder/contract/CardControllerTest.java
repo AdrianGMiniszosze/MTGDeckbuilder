@@ -13,8 +13,10 @@ import com.deckbuilder.mtgdeckbuilder.application.CardService;
 import com.deckbuilder.mtgdeckbuilder.application.CardTagService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CardMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CardTagMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardTagNotFoundException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidQueryParameterException;
 import com.deckbuilder.mtgdeckbuilder.model.Card;
 import com.deckbuilder.mtgdeckbuilder.model.CardLegality;
 import com.deckbuilder.mtgdeckbuilder.model.CardPrinting;
@@ -29,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -60,6 +63,9 @@ class CardControllerTest {
 
 	@Mock
 	private CardTagMapper cardTagMapper;
+
+	@Spy
+	private PaginationConfig paginationConfig = new PaginationConfig();
 
 	@InjectMocks
 	private CardController cardController;
@@ -540,6 +546,18 @@ class CardControllerTest {
 		assertThat(response.getBody().get(0).getCard_type()).isEqualTo("Instant");
 
 		verify(cardService).getRandomCards(1, "Instant", "common", 1L);
+	}
+
+	@Test
+	@DisplayName("Should reject a random card count outside 1-50")
+	void shouldRejectRandomCountOutsideRange() {
+		// When / Then
+		assertThatThrownBy(() -> this.cardController.getRandomCards(0, null, null, null))
+				.isInstanceOf(InvalidQueryParameterException.class)
+				.hasMessageContaining("between 1 and 50");
+		assertThatThrownBy(() -> this.cardController.getRandomCards(51, null, null, null))
+				.isInstanceOf(InvalidQueryParameterException.class)
+				.hasMessageContaining("between 1 and 50");
 	}
 
 	@Test

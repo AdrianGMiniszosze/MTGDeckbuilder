@@ -247,6 +247,32 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
         }
 
         @Test
+        @DisplayName("Should apply the keyword filter and game rarity order to the native query")
+        void shouldApplyKeywordsAndRarityOrder() {
+            // Given
+            final CardEntity common = printing("Rarity Order Common", UUID.randomUUID(), null, "common", 1, "R", false);
+            common.setKeywords(List.of("Flash"));
+            final CardEntity rare = printing("Rarity Order Rare", UUID.randomUUID(), null, "rare", 1, "R", false);
+            final CardEntity mythic = printing("Rarity Order Mythic", UUID.randomUUID(), null, "mythic", 1, "R", false);
+            cardRepository.saveAllAndFlush(List.of(common, rare, mythic));
+
+            // When
+            final List<CardEntity> keyword = uniqueSearch(CardSearchCriteria.builder()
+                .name("Rarity Order").keywords("flash").unique(true).build()).getContent();
+            final List<CardEntity> ascending = uniqueSearch(CardSearchCriteria.builder()
+                .name("Rarity Order").unique(true).sortBy("rarity").sortOrder("asc").build()).getContent();
+            final List<CardEntity> descending = uniqueSearch(CardSearchCriteria.builder()
+                .name("Rarity Order").unique(true).sortBy("rarity").sortOrder("desc").build()).getContent();
+
+            // Then
+            assertThat(keyword).extracting(CardEntity::getId).containsExactly(common.getId());
+            assertThat(ascending).extracting(CardEntity::getId)
+                .containsExactly(common.getId(), rare.getId(), mythic.getId());
+            assertThat(descending).extracting(CardEntity::getId)
+                .containsExactly(mythic.getId(), rare.getId(), common.getId());
+        }
+
+        @Test
         @DisplayName("Should sort unique representatives deterministically")
         void shouldSortUniqueRepresentatives() {
             // Given
@@ -483,6 +509,50 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
         }
 
         @Test
+        @DisplayName("Should filter by every requested keyword")
+        void shouldFilterByKeywords() {
+            // Given
+            final CardEntity flying = card("Flying Serpent", "Creature", "rare", 4, "U", "", "3", "3", 1L,
+                    false, false, "en");
+            flying.setKeywords(List.of("Flying", "Vigilance"));
+            final CardEntity trample = card("Trampling Beast", "Creature", "rare", 4, "G", "", "5", "5", 1L,
+                    false, false, "en");
+            trample.setKeywords(List.of("Trample"));
+            cardRepository.saveAllAndFlush(List.of(flying, trample));
+
+            // When / Then
+            assertThat(names(search(CardSearchCriteria.builder().keywords("flying").build())))
+                    .containsExactly("Flying Serpent");
+            assertThat(names(search(CardSearchCriteria.builder().keywords("FLYING, vigilance").build())))
+                    .containsExactly("Flying Serpent");
+            assertThat(search(CardSearchCriteria.builder().keywords("flying,trample").build()).getContent())
+                    .isEmpty();
+        }
+
+        @Test
+        @DisplayName("Should sort stats numerically and keep non-numeric values last")
+        void shouldSortStatsNumerically() {
+            // Given
+            cardRepository.saveAllAndFlush(List.of(
+                    card("Power Two", "Creature", "common", 2, "G", "", "2", "2", 2L, false, false, "en"),
+                    card("Power Ten", "Creature", "common", 10, "G", "", "10", "10", 2L, false, false, "en"),
+                    card("Power Star", "Creature", "common", 3, "G", "", "*", "*", 2L, false, false, "en"),
+                    card("Power Plus", "Creature", "common", 4, "G", "", "1+*", "1+*", 2L, false, false, "en")));
+
+            // When
+            final List<String> ascending = names(search(CardSearchCriteria.builder()
+                    .name("Power ").sortBy("power").sortOrder("asc").build()));
+            final List<String> descending = names(search(CardSearchCriteria.builder()
+                    .name("Power ").sortBy("power").sortOrder("desc").build()));
+
+            // Then
+            assertThat(ascending.subList(0, 2)).containsExactly("Power Two", "Power Ten");
+            assertThat(ascending.subList(2, 4)).containsExactlyInAnyOrder("Power Plus", "Power Star");
+            assertThat(descending.subList(0, 2)).containsExactly("Power Ten", "Power Two");
+            assertThat(descending.subList(2, 4)).containsExactlyInAnyOrder("Power Plus", "Power Star");
+        }
+
+        @Test
         @DisplayName("Should filter by power and toughness")
         void shouldFilterByPowerAndToughness() {
             // When / Then
@@ -539,9 +609,10 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
             assertThat(names(search(CardSearchCriteria.builder().sortBy("type").sortOrder("asc").build()))
                     .subList(0, 2))
                     .containsExactlyInAnyOrder("Serra Angel", "Llanowar Elves");
-            // PostgreSQL puts NULLs first on DESC, so the non-null powers close it
-            assertThat(names(search(CardSearchCriteria.builder().sortBy("power").sortOrder("desc").build())))
-                    .endsWith("Serra Angel", "Llanowar Elves");
+            // Non-numeric stats are null and always land last.
+            assertThat(names(search(CardSearchCriteria.builder().sortBy("power").sortOrder("desc").build()))
+                    .subList(0, 2))
+                    .containsExactly("Serra Angel", "Llanowar Elves");
             assertThat(names(search(CardSearchCriteria.builder().sortBy("toughness").sortOrder("asc").build())).get(0))
                     .isEqualTo("Llanowar Elves");
             assertThat(names(search(CardSearchCriteria.builder().sortBy("set").sortOrder("desc").build()))
@@ -560,7 +631,7 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
             assertThat(names(search(CardSearchCriteria.builder().sortBy("cmc").sortOrder("asc").build())).get(0))
                     .isEqualTo("Mountain");
             assertThat(names(search(CardSearchCriteria.builder().sortBy("rarity").sortOrder("desc").build())).get(0))
-                    .isEqualTo("Serra Angel");
+                    .isEqualTo("Counterspell");
             assertThat(names(search(CardSearchCriteria.builder().sortBy("rarity").sortOrder("asc").build())).get(0))
                     .isIn("Lightning Bolt", "Mountain", "Llanowar Elves");
             assertThat(names(search(CardSearchCriteria.builder().sortBy("type").sortOrder("desc").build())).get(0))
@@ -569,8 +640,9 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
                     .isEqualTo("Llanowar Elves");
             assertThat(names(search(CardSearchCriteria.builder().sortBy("toughness").sortOrder("asc").build())).get(0))
                     .isEqualTo("Llanowar Elves");
-            assertThat(names(search(CardSearchCriteria.builder().sortBy("toughness").sortOrder("desc").build())))
-                    .endsWith("Serra Angel", "Llanowar Elves");
+            assertThat(names(search(CardSearchCriteria.builder().sortBy("toughness").sortOrder("desc").build()))
+                    .subList(0, 2))
+                    .containsExactly("Serra Angel", "Llanowar Elves");
             assertThat(names(search(CardSearchCriteria.builder().sortBy("set").sortOrder("asc").build())).subList(0, 3))
                     .containsExactlyInAnyOrder("Lightning Bolt", "Mountain", "Serra Angel");
         }

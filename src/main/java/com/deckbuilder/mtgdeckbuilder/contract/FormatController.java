@@ -8,6 +8,7 @@ import com.deckbuilder.apigenerator.openapi.api.model.PageInfoDTO;
 import com.deckbuilder.mtgdeckbuilder.application.FormatService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CardMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.FormatMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.FormatNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchResult;
 import jakarta.validation.Valid;
@@ -77,13 +78,7 @@ public class FormatController implements FormatsApi {
 		return ResponseEntity.ok(CardSearchResponseDTO.builder()
 			.cards(cardDtos)
 			.total_count(result.getTotalCount())
-			.page_info(PageInfoDTO.builder()
-				.current_page(pageNumber)
-				.page_size(size)
-				.total_pages(size <= 0 ? 0 : (int) Math.ceil((double) result.getTotalCount() / size))
-				.has_next_page((pageNumber + 1) * size < result.getTotalCount())
-				.has_previous_page(pageNumber > 0)
-				.build())
+			.page_info(PaginationConfig.pageInfo(pageNumber, size, result.getTotalCount()))
 			.build());
 	}
 }

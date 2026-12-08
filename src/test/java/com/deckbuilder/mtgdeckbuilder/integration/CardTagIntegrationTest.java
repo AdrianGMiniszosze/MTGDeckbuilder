@@ -146,7 +146,7 @@ class CardTagIntegrationTest extends PostgresIntegrationTest {
 			.perform(post("/cards/{id}/tags", this.card.getId()).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"tag_id\":" + this.removal.getId() + ",\"confidence\":1.5}"))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error").value("INVALID_CARD_TAG"));
+			.andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
 	}
 
 	@Test

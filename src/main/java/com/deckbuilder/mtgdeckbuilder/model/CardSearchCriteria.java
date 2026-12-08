@@ -30,16 +30,4 @@ public class CardSearchCriteria {
     private String sortOrder;
     private Boolean includeObsolete;
     private Boolean unique;
-
-    /**
-     * Check if the search has any filtering criteria
-     * @return true if at least one filter is set
-     */
-    public boolean hasFilters() {
-        return name != null || type != null || rarity != null || colors != null ||
-               cmcMin != null || cmcMax != null || powerMin != null || powerMax != null ||
-               toughnessMin != null || toughnessMax != null || setId != null || formatId != null ||
-               textContains != null || keywords != null || isFoil != null || isPromo != null ||
-               (language != null && !"en".equals(language));
-    }
 }

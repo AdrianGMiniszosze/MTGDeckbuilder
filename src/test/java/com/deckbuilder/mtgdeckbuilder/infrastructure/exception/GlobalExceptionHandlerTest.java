@@ -1,18 +1,18 @@
 package com.deckbuilder.mtgdeckbuilder.infrastructure.exception;
 
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.JwtProperties;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.RefreshCookieProperties;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.RefreshCookieService;
 import com.deckbuilder.mtgdeckbuilder.model.DeckIssue;
 import com.deckbuilder.mtgdeckbuilder.model.DeckIssueCode;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
 import com.deckbuilder.mtgdeckbuilder.model.IssueSeverity;
 import com.deckbuilder.mtgdeckbuilder.model.ValidationStatus;
-import com.deckbuilder.mtgdeckbuilder.infrastructure.security.JwtProperties;
-import com.deckbuilder.mtgdeckbuilder.infrastructure.security.RefreshCookieProperties;
-import com.deckbuilder.mtgdeckbuilder.infrastructure.security.RefreshCookieService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.constraints.NotNull;
-import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -33,7 +33,6 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import java.util.List;
 import java.util.Set;
-import java.util.function.BiFunction;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -79,66 +78,67 @@ class GlobalExceptionHandlerTest {
     }
 
     @ParameterizedTest(name = "{index}: {1} -> {2}")
-    @MethodSource("simpleMappings")
+    @MethodSource("domainErrors")
     @DisplayName("Should map each domain exception to its HTTP status and error code")
-    void shouldMapSimpleExceptions(BiFunction<GlobalExceptionHandler, HttpServletRequest,
-            ResponseEntity<ErrorResponse>> call, HttpStatus status, String error) {
-        assertMapped(call.apply(this.handler, request()), status, error);
+    void shouldMapDomainExceptions(DomainException ex, HttpStatus status, String error) {
+        assertMapped(this.handler.handleDomainException(ex, request()), status, error);
     }
 
-    static Stream<Arguments> simpleMappings() {
+    static Stream<Arguments> domainErrors() {
         return Stream.of(
-                mapping((h, r) -> h.handleCardNotFound(new CardNotFoundException(7L), r), HttpStatus.NOT_FOUND,
-                        "CARD_NOT_FOUND"),
-                mapping((h, r) -> h.handleDeckNotFound(new DeckNotFoundException(7L), r), HttpStatus.NOT_FOUND,
-                        "DECK_NOT_FOUND"),
-                mapping((h, r) -> h.handleInvalidUserData(new InvalidUserDataException("hashed_password is required"), r),
-                        HttpStatus.BAD_REQUEST, "INVALID_USER_DATA"),
-                mapping((h, r) -> h.handleInvalidCurrentPassword(new InvalidCurrentPasswordException(), r),
-                        HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD"),
-                mapping((h, r) -> h.handleInvalidDeckComposition(new InvalidDeckCompositionException("bad section"), r),
-                        HttpStatus.BAD_REQUEST, "INVALID_DECK_COMPOSITION"),
-                mapping((h, r) -> h.handleDuplicateCard(new DuplicateCardException("Lightning Bolt", 5, 4), r),
-                        HttpStatus.BAD_REQUEST, "DUPLICATE_CARD_LIMIT_EXCEEDED"),
-                mapping((h, r) -> h.handleFormatViolation(
-                        new FormatViolationException("Lightning Bolt", "Standard", "banned"), r),
+                Arguments.of(new AccountDisabledException(), HttpStatus.FORBIDDEN, "ACCOUNT_DISABLED"),
+                Arguments.of(new CardNotFoundException(7L), HttpStatus.NOT_FOUND, "CARD_NOT_FOUND"),
+                Arguments.of(new CardTagNotFoundException(7L, 9L), HttpStatus.NOT_FOUND, "CARD_TAG_NOT_FOUND"),
+                Arguments.of(new CollectionEntryNotFoundException(7L), HttpStatus.NOT_FOUND,
+                        "COLLECTION_ENTRY_NOT_FOUND"),
+                Arguments.of(new CollectionQuantityLimitException(9999), HttpStatus.BAD_REQUEST,
+                        "COLLECTION_QUANTITY_LIMIT"),
+                Arguments.of(new DeckNotFoundException(7L), HttpStatus.NOT_FOUND, "DECK_NOT_FOUND"),
+                Arguments.of(new DuplicateCardException("Lightning Bolt", 5, 4), HttpStatus.BAD_REQUEST,
+                        "DUPLICATE_CARD_LIMIT_EXCEEDED"),
+                Arguments.of(new DuplicateCardTagException(7L, 9L), HttpStatus.CONFLICT, "CARD_TAG_EXISTS"),
+                Arguments.of(new DuplicateUserException("username", "johndoe"), HttpStatus.CONFLICT,
+                        "USER_ALREADY_EXISTS"),
+                Arguments.of(new EmailNotVerifiedException(), HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED"),
+                Arguments.of(new FolderNameConflictException("Commander"), HttpStatus.CONFLICT,
+                        "FOLDER_NAME_CONFLICT"),
+                Arguments.of(new FolderNotEmptyException(7L), HttpStatus.CONFLICT, "FOLDER_NOT_EMPTY"),
+                Arguments.of(new FolderNotFoundException(7L), HttpStatus.NOT_FOUND, "FOLDER_NOT_FOUND"),
+                Arguments.of(new FormatNotFoundException(7L), HttpStatus.NOT_FOUND, "FORMAT_NOT_FOUND"),
+                Arguments.of(new FormatViolationException("Lightning Bolt", "Standard", "banned"),
                         HttpStatus.BAD_REQUEST, "FORMAT_VIOLATION"),
-                mapping((h, r) -> h.handleUserNotFound(new UserNotFoundException(7L), r), HttpStatus.NOT_FOUND,
-                        "USER_NOT_FOUND"),
-                mapping((h, r) -> h.handleTagNotFound(new TagNotFoundException(7L), r), HttpStatus.NOT_FOUND,
-                        "TAG_NOT_FOUND"),
-                mapping((h, r) -> h.handleCardTagNotFound(new CardTagNotFoundException(7L, 9L), r),
-                        HttpStatus.NOT_FOUND, "CARD_TAG_NOT_FOUND"),
-                mapping((h, r) -> h.handleDuplicateCardTag(new DuplicateCardTagException(7L, 9L), r),
-                        HttpStatus.CONFLICT, "CARD_TAG_EXISTS"),
-                mapping((h, r) -> h.handleInvalidCardTag(
-                        new InvalidCardTagException("confidence must be between 0 and 1"), r),
+                Arguments.of(new InvalidAccountActionTokenException(), HttpStatus.BAD_REQUEST,
+                        "INVALID_ACTION_TOKEN"),
+                Arguments.of(new InvalidCardTagException("confidence must be between 0 and 1"),
                         HttpStatus.BAD_REQUEST, "INVALID_CARD_TAG"),
-                mapping((h, r) -> h.handleSetNotFound(new SetNotFoundException(7L), r), HttpStatus.NOT_FOUND,
-                        "SET_NOT_FOUND"),
-                mapping((h, r) -> h.handleFormatNotFound(new FormatNotFoundException(7L), r), HttpStatus.NOT_FOUND,
-                        "FORMAT_NOT_FOUND"),
-                mapping((h, r) -> h.handleInvalidCredentials(new InvalidCredentialsException(), r),
-                        HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS"),
-                mapping((h, r) -> h.handleInvalidRefreshToken(new InvalidRefreshTokenException(), r),
-                        HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN"),
-                mapping((h, r) -> h.handleAccountDisabled(new AccountDisabledException(), r), HttpStatus.FORBIDDEN,
-                        "ACCOUNT_DISABLED"),
-                mapping((h, r) -> h.handleEmailNotVerified(new EmailNotVerifiedException(), r), HttpStatus.FORBIDDEN,
-                        "EMAIL_NOT_VERIFIED"),
-                mapping((h, r) -> h.handleDuplicateUser(new DuplicateUserException("username", "johndoe"), r),
-                        HttpStatus.CONFLICT, "USER_ALREADY_EXISTS"),
-                mapping((h, r) -> h.handleUnauthenticated(new UnauthenticatedException(), r), HttpStatus.UNAUTHORIZED,
-                        "UNAUTHORIZED"),
-                mapping((h, r) -> h.handleForbidden(new ForbiddenOperationException("not yours"), r),
-                        HttpStatus.FORBIDDEN, "FORBIDDEN"),
-                mapping((h, r) -> h.handleForbidden(new AccessDeniedException("nope"), r), HttpStatus.FORBIDDEN,
-                        "FORBIDDEN"));
+                Arguments.of(new InvalidCollectionDataException("bad filter"), HttpStatus.BAD_REQUEST,
+                        "INVALID_COLLECTION_DATA"),
+                Arguments.of(new InvalidCredentialsException(), HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS"),
+                Arguments.of(new InvalidCurrentPasswordException(), HttpStatus.BAD_REQUEST,
+                        "INVALID_CURRENT_PASSWORD"),
+                Arguments.of(new InvalidDeckCompositionException("bad section"), HttpStatus.BAD_REQUEST,
+                        "INVALID_DECK_COMPOSITION"),
+                Arguments.of(new InvalidFolderDataException("bad folder"), HttpStatus.BAD_REQUEST,
+                        "INVALID_FOLDER_DATA"),
+                Arguments.of(new InvalidQueryParameterException("count must be between 1 and 50"),
+                        HttpStatus.BAD_REQUEST, "INVALID_PARAMETER"),
+                Arguments.of(new InvalidRefreshTokenException(), HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN"),
+                Arguments.of(new InvalidUserDataException("hashed_password is required"), HttpStatus.BAD_REQUEST,
+                        "INVALID_USER_DATA"),
+                Arguments.of(new SetNotFoundException(7L), HttpStatus.NOT_FOUND, "SET_NOT_FOUND"),
+                Arguments.of(new TagNotFoundException(7L), HttpStatus.NOT_FOUND, "TAG_NOT_FOUND"),
+                Arguments.of(new UnauthenticatedException(), HttpStatus.UNAUTHORIZED, "UNAUTHORIZED"),
+                Arguments.of(new UserNotFoundException(7L), HttpStatus.NOT_FOUND, "USER_NOT_FOUND"));
     }
 
-    private static Arguments mapping(BiFunction<GlobalExceptionHandler, HttpServletRequest,
-            ResponseEntity<ErrorResponse>> call, HttpStatus status, String error) {
-        return Arguments.of(call, status, error);
+    @Test
+    @DisplayName("Should keep collection errors non-cacheable")
+    void shouldKeepCollectionErrorsNonCacheable() {
+        final ResponseEntity<ErrorResponse> response = this.handler.handleDomainException(
+                new InvalidCollectionDataException("bad filter"),
+                new MockHttpServletRequest("GET", "/collection"));
+
+        assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
     }
 
     @Test
@@ -222,7 +222,7 @@ class GlobalExceptionHandlerTest {
         };
 
         final ResponseEntity<ErrorResponse> response = this.handler
-                .handleInvalidRefreshToken(new InvalidRefreshTokenException(), request);
+                .handleDomainException(new InvalidRefreshTokenException(), request);
 
         assertError(response, HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN");
         assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).isNull();
@@ -301,28 +301,36 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("Should fail closed when a domain exception has no mapping")
+    void shouldFailClosedForUnmappedDomainException() {
+        final ResponseEntity<ErrorResponse> response = this.handler.handleDomainException(
+                new UnmappedDomainException(), request());
+
+        assertMapped(response, HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR");
+    }
+
+    @Test
+    @DisplayName("Should map forbidden operations with a generic message")
+    void shouldMapForbidden() {
+        assertMapped(this.handler.handleForbidden(new ForbiddenOperationException("not yours"), request()),
+                HttpStatus.FORBIDDEN, "FORBIDDEN");
+        assertMapped(this.handler.handleForbidden(new AccessDeniedException("nope"), request()),
+                HttpStatus.FORBIDDEN, "FORBIDDEN");
+    }
+
+    @Test
     @DisplayName("Should clear the cookie on a failed refresh but not on a failed login")
     void shouldClearCookieOnlyOnRefreshFailure() {
-        final ResponseEntity<ErrorResponse> refresh = this.handler.handleInvalidRefreshToken(
+        final ResponseEntity<ErrorResponse> refresh = this.handler.handleDomainException(
                 new InvalidRefreshTokenException(), new MockHttpServletRequest("POST", "/auth/refresh"));
 
         assertThat(refresh.getHeaders().getFirst(HttpHeaders.SET_COOKIE))
                 .contains("mtg_refresh_token=", "Max-Age=0", "HttpOnly");
         assertThat(refresh.getHeaders().getCacheControl()).isEqualTo("no-store");
 
-        final ResponseEntity<ErrorResponse> login = this.handler.handleInvalidCredentials(
+        final ResponseEntity<ErrorResponse> login = this.handler.handleDomainException(
                 new InvalidCredentialsException(), new MockHttpServletRequest("POST", "/auth/login"));
         assertThat(login.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).isNull();
-    }
-
-    @Test
-    @DisplayName("Should map invalid account action token to a generic 400")
-    void shouldMapInvalidAccountActionToken() {
-        final ResponseEntity<ErrorResponse> response = this.handler.handleInvalidAccountActionToken(
-                new InvalidAccountActionTokenException(), request());
-
-        assertMapped(response, HttpStatus.BAD_REQUEST, "INVALID_ACTION_TOKEN");
-        assertThat(body(response).getMessage()).doesNotContain("email", "password");
     }
 
     @Test
@@ -357,5 +365,11 @@ class GlobalExceptionHandlerTest {
     }
 
     private record Sample(@NotNull String name) {
+    }
+
+    private static final class UnmappedDomainException extends DomainException {
+        private UnmappedDomainException() {
+            super("unmapped domain error");
+        }
     }
 }

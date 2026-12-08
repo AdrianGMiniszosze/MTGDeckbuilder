@@ -50,6 +50,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 public class DeckServiceImpl implements DeckService {
+	private static final int MAX_QUANTITY = 9999;
+
 	private final DeckRepository deckRepository;
 	private final DeckEntityMapper deckEntityMapper;
 	private final CardInDeckRepository cardInDeckRepository;
@@ -132,6 +134,21 @@ public class DeckServiceImpl implements DeckService {
 	@Override
 	public Optional<Deck> findById(Long id) {
 		return this.deckRepository.findById(id).map(this::buildDeckWithCards);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Optional<DeckWithValidation> findWithValidation(Long id) {
+		return this.deckRepository.findById(id).map(entity -> {
+			final List<CardInDeckEntity> rows = this.cardInDeckRepository.findByDeckId(id);
+			final Map<Long, CardEntity> cardsById = loadCards(rows);
+			final Map<Long, SetEntity> setsById = loadSets(cardsById.values());
+			final List<Long> commanderCardIds = commanderCardIds(id);
+			final Deck deck = toDeckModel(entity, rows, cardsById, setsById, commanderCardIds);
+			final DeckValidationResult validation = this.deckValidationService.evaluate(entity, rows, cardsById,
+					commanderCardIds);
+			return new DeckWithValidation(deck, validation);
+		});
 	}
 
 	@Override
@@ -304,6 +321,9 @@ public class DeckServiceImpl implements DeckService {
 		if (quantity <= 0) {
 			throw new InvalidDeckCompositionException("Quantity must be greater than 0");
 		}
+		if (quantity > MAX_QUANTITY) {
+			throw new InvalidDeckCompositionException("Quantity must be at most " + MAX_QUANTITY);
+		}
 
 		// Validate section
 		if (!this.isValidSection(section)) {
@@ -321,7 +341,7 @@ public class DeckServiceImpl implements DeckService {
 		if (existingCard.isPresent()) {
 			// Add to existing quantity
 			final CardInDeckEntity cardInDeck = existingCard.get();
-			cardInDeck.setQuantity(cardInDeck.getQuantity() + quantity);
+			cardInDeck.setQuantity(mergeQuantity(cardInDeck.getQuantity(), quantity));
 			this.cardInDeckRepository.save(cardInDeck);
 		} else {
 			// Create new entry
@@ -450,12 +470,15 @@ public class DeckServiceImpl implements DeckService {
 			if (card.getQuantity() <= 0) {
 				throw new InvalidDeckCompositionException("Quantity must be greater than 0");
 			}
+			if (card.getQuantity() > MAX_QUANTITY) {
+				throw new InvalidDeckCompositionException("Quantity must be at most " + MAX_QUANTITY);
+			}
 
 			final Deck.CardInDeck normalized = new Deck.CardInDeck(card.getId(), card.getCardId(), deckId,
 					card.getQuantity(), section);
 			merged.merge(card.getCardId() + ":" + section, normalized,
 					(existing, duplicate) -> new Deck.CardInDeck(existing.getId(), existing.getCardId(),
-							existing.getDeckId(), existing.getQuantity() + duplicate.getQuantity(),
+							existing.getDeckId(), mergeQuantity(existing.getQuantity(), duplicate.getQuantity()),
 							existing.getSection()));
 		}
 		return List.copyOf(merged.values());
@@ -468,13 +491,21 @@ public class DeckServiceImpl implements DeckService {
 		final List<CardInDeckEntity> rows = this.cardInDeckRepository.findByDeckId(entity.getId());
 		final Map<Long, CardEntity> cardsById = loadCards(rows);
 		final Map<Long, SetEntity> setsById = loadSets(cardsById.values());
-		final List<Deck.CardInDeck> cards = rows.stream()
-			.map(row -> toCardInDeck(row, cardsById.get(row.getCardId()), setsById))
-			.toList();
-		final List<Long> commanderCardIds = this.deckCommanderRepository.findByDeckId(entity.getId())
+		return toDeckModel(entity, rows, cardsById, setsById, commanderCardIds(entity.getId()));
+	}
+
+	private List<Long> commanderCardIds(Long deckId) {
+		return this.deckCommanderRepository.findByDeckId(deckId)
 			.stream()
 			.map(DeckCommanderEntity::getCardId)
 			.sorted()
+			.toList();
+	}
+
+	private Deck toDeckModel(DeckEntity entity, List<CardInDeckEntity> rows, Map<Long, CardEntity> cardsById,
+			Map<Long, SetEntity> setsById, List<Long> commanderCardIds) {
+		final List<Deck.CardInDeck> cards = rows.stream()
+			.map(row -> toCardInDeck(row, cardsById.get(row.getCardId()), setsById))
 			.toList();
 		final CardEntity coverCard = entity.getCoverCardId() != null ? cardsById.get(entity.getCoverCardId()) : null;
 		return this.deckEntityMapper.toModel(entity)
@@ -561,6 +592,17 @@ public class DeckServiceImpl implements DeckService {
 			.copiesLimit(card != null ? card.getCopiesLimit() : null)
 			.oracleId(card != null ? card.getOracleId() : null)
 			.build();
+	}
+
+	/**
+	 * Merges quantities without ever overflowing the stored int column.
+	 */
+	private static int mergeQuantity(int current, int extra) {
+		final long merged = (long) current + extra;
+		if (merged > MAX_QUANTITY) {
+			throw new InvalidDeckCompositionException("Quantity must be at most " + MAX_QUANTITY);
+		}
+		return (int) merged;
 	}
 
 	/**

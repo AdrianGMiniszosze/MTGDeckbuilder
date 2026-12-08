@@ -1,0 +1,202 @@
+package com.deckbuilder.mtgdeckbuilder.integration;
+
+import com.deckbuilder.mtgdeckbuilder.infrastructure.CardInDeckRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.FormatRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardInDeckEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.JwtService;
+import com.deckbuilder.mtgdeckbuilder.model.User;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@DisplayName("Deck summaries HTTP integration tests")
+@Transactional
+@AutoConfigureMockMvc
+class DeckSummariesHttpIntegrationTest extends PostgresIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private DeckRepository deckRepository;
+
+    @Autowired
+    private CardRepository cardRepository;
+
+    @Autowired
+    private CardInDeckRepository cardInDeckRepository;
+
+    @Autowired
+    private FormatRepository formatRepository;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
+    private UserEntity owner;
+    private UserEntity other;
+    private FormatEntity format;
+    private DeckEntity ownerDraft;
+    private DeckEntity ownerPublished;
+    private CardEntity cover;
+
+    @BeforeEach
+    void setUp() {
+        this.owner = saveUser("owner", "owner@example.com");
+        this.other = saveUser("other", "other@example.com");
+        this.format = this.formatRepository.save(FormatEntity.builder()
+            .name("Summary Format").description("Fixture").minDeckSize(0).maxCopies(4).build());
+        this.cover = this.cardRepository.save(card("Cover Card", "https://example.test/cover-crop.jpg"));
+
+        this.ownerDraft = deck("Owner draft", this.owner, "draft", true);
+        addCards(this.ownerDraft, 4, 2, 1);
+        this.ownerPublished = deck("Owner published", this.owner, "published", false);
+        addCards(this.ownerPublished, 3, 0, 0);
+        final DeckEntity otherPrivate = deck("Other private", this.other, "published", true);
+        addCards(otherPrivate, 2, 0, 0);
+        this.entityManager.clear();
+    }
+
+    @Test
+    @DisplayName("Should list only public published decks for anonymous callers")
+    void shouldListVisibleDecksAnonymously() throws Exception {
+        this.mockMvc.perform(get("/decks/summaries"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.decks", hasSize(1)))
+            .andExpect(jsonPath("$.decks[0].deck_name").value("Owner published"))
+            .andExpect(jsonPath("$.decks[0].cover_art_crop_url").value("https://example.test/cover-crop.jpg"));
+    }
+
+    @Test
+    @DisplayName("Should filter the owner's drafts and return counts and page info")
+    void shouldFilterOwnerDraftsWithCounts() throws Exception {
+        this.mockMvc.perform(get("/decks/summaries")
+                .param("user_id", this.owner.getId().toString())
+                .param("status", "draft")
+                .param("pagesize", "1")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.decks[0].deck_name").value("Owner draft"))
+            .andExpect(jsonPath("$.decks[0].status").value("draft"))
+            .andExpect(jsonPath("$.decks[0].is_private").value(true))
+            .andExpect(jsonPath("$.decks[0].format").value(this.format.getId().intValue()))
+            .andExpect(jsonPath("$.decks[0].main_count").value(4))
+            .andExpect(jsonPath("$.decks[0].sideboard_count").value(2))
+            .andExpect(jsonPath("$.decks[0].maybeboard_count").value(1))
+            .andExpect(jsonPath("$.page_info.page_size").value(1))
+            .andExpect(jsonPath("$.page_info.total_pages").value(1));
+    }
+
+    @Test
+    @DisplayName("Should hide another user's drafts from a user_id query")
+    void shouldHideForeignDrafts() throws Exception {
+        this.mockMvc.perform(get("/decks/summaries")
+                .param("user_id", this.owner.getId().toString())
+                .header("Authorization", bearer(this.other)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.decks[0].deck_name").value("Owner published"));
+    }
+
+    private String bearer(UserEntity user) {
+        return "Bearer " + this.jwtService.issueAccessToken(User.builder()
+            .id(user.getId())
+            .username(user.getUsername())
+            .role(user.getRole())
+            .build());
+    }
+
+    private UserEntity saveUser(String username, String email) {
+        final UserEntity user = new UserEntity();
+        user.setName(username);
+        user.setUsername(username);
+        user.setEmail(email);
+        user.setCountry("USA");
+        user.setHashedPassword("hashed-password");
+        user.setRole("USER");
+        user.setIsActive(true);
+        user.setEmailVerifiedAt(LocalDateTime.now());
+        user.setCreatedAt(LocalDateTime.now());
+        return this.userRepository.save(user);
+    }
+
+    private DeckEntity deck(String name, UserEntity user, String status, boolean isPrivate) {
+        final DeckEntity deck = new DeckEntity();
+        deck.setName(name);
+        deck.setUserId(user.getId());
+        deck.setFormatId(this.format.getId());
+        deck.setStatus(status);
+        deck.setIsPrivate(isPrivate);
+        deck.setCoverCardId(this.cover.getId());
+        return this.deckRepository.save(deck);
+    }
+
+    private void addCards(DeckEntity deck, int main, int sideboard, int maybeboard) {
+        final java.util.List<CardInDeckEntity> rows = new java.util.ArrayList<>();
+        if (main > 0) {
+            rows.add(entry(deck, main, "main"));
+        }
+        if (sideboard > 0) {
+            rows.add(entry(deck, sideboard, "sideboard"));
+        }
+        if (maybeboard > 0) {
+            rows.add(entry(deck, maybeboard, "maybeboard"));
+        }
+        this.cardInDeckRepository.saveAllAndFlush(rows);
+    }
+
+    private CardInDeckEntity entry(DeckEntity deck, int quantity, String section) {
+        return CardInDeckEntity.builder()
+            .deckId(deck.getId())
+            .cardId(this.cover.getId())
+            .quantity(quantity)
+            .section(section)
+            .build();
+    }
+
+    private CardEntity card(String name, String artCropUrl) {
+        final CardEntity card = new CardEntity();
+        card.setName(name);
+        card.setOracleId(UUID.randomUUID());
+        card.setScryfallId(UUID.randomUUID());
+        card.setRarity("rare");
+        card.setCmc(1);
+        card.setCardType("Instant");
+        card.setTypeLine("Instant");
+        card.setCardText("");
+        card.setImageUrl("https://example.test/card.jpg");
+        card.setArtCropUrl(artCropUrl);
+        card.setLanguage("en");
+        card.setFoil(false);
+        card.setPromo(false);
+        card.setGameChanger(false);
+        return card;
+    }
+}

@@ -1,0 +1,238 @@
+package com.deckbuilder.mtgdeckbuilder.integration;
+
+import com.deckbuilder.mtgdeckbuilder.infrastructure.CardLegalityRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRulingRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.FormatRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.SetRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardLegalityEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardRulingEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.SetEntity;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@DisplayName("Card catalogue HTTP integration tests")
+@Transactional
+@AutoConfigureMockMvc
+class CardCatalogHttpIntegrationTest extends PostgresIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private CardRepository cardRepository;
+
+    @Autowired
+    private CardLegalityRepository cardLegalityRepository;
+
+    @Autowired
+    private CardRulingRepository cardRulingRepository;
+
+    @Autowired
+    private SetRepository setRepository;
+
+    @Autowired
+    private FormatRepository formatRepository;
+
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
+    private SetEntity set;
+    private SetEntity reprintSet;
+    private FormatEntity format;
+    private CardEntity bolt;
+    private CardEntity reprint;
+    private CardEntity serra;
+    private CardEntity obsolete;
+
+    @BeforeEach
+    void setUp() {
+        this.set = saveSet("Catalog Set", "CST", LocalDate.of(2024, 1, 1));
+        this.reprintSet = saveSet("Catalog Reprint", "CRP", LocalDate.of(2020, 6, 1));
+        this.format = this.formatRepository.save(FormatEntity.builder()
+            .name("Catalog Format").description("Fixture").minDeckSize(0).maxCopies(4).build());
+
+        final UUID boltOracle = UUID.randomUUID();
+        this.bolt = this.cardRepository.save(card("Lightning Bolt", boltOracle, this.set, "common", 1,
+            "Instant", null, null, "R", false));
+        this.reprint = this.cardRepository.save(card("Lightning Bolt", boltOracle, this.reprintSet, "common", 1,
+            "Instant", null, null, "R", false));
+        this.reprint.setCollectorNumber("42");
+        this.cardRepository.saveAndFlush(this.reprint);
+        this.serra = this.cardRepository.save(card("Serra Angel", UUID.randomUUID(), this.set, "rare", 5,
+            "Creature", "4", "4", "W", false));
+        this.serra.setKeywords(new java.util.ArrayList<>(List.of("Flying")));
+        this.cardRepository.saveAndFlush(this.serra);
+        this.obsolete = this.cardRepository.save(card("Obsolete Bolt", UUID.randomUUID(), this.set, "common", 2,
+            "Instant", null, null, "R", true));
+
+        this.cardLegalityRepository.saveAndFlush(legality(this.bolt.getId(), "legal"));
+        this.cardLegalityRepository.saveAndFlush(legality(this.serra.getId(), "legal"));
+        this.cardLegalityRepository.saveAndFlush(legality(this.obsolete.getId(), "banned"));
+
+        this.cardRulingRepository.saveAndFlush(new CardRulingEntity(boltOracle, LocalDate.of(2024, 2, 1),
+            "Bolt deals damage.", "wotc"));
+        this.entityManager.clear();
+    }
+
+    @Test
+    @DisplayName("Should return one card with its set metadata and a 404 for unknown ids")
+    void shouldGetCardDetail() throws Exception {
+        this.mockMvc.perform(get("/cards/{id}", this.bolt.getId()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(this.bolt.getId().intValue()))
+            .andExpect(jsonPath("$.card_name").value("Lightning Bolt"))
+            .andExpect(jsonPath("$.mana_cost").value("{R}"))
+            .andExpect(jsonPath("$.set_code").value("CST"))
+            .andExpect(jsonPath("$.set_name").value("Catalog Set"));
+
+        this.mockMvc.perform(get("/cards/{id}", 999_999))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.error").value("CARD_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("Should return legalities and rulings for the card detail")
+    void shouldGetLegalitiesAndRulings() throws Exception {
+        this.mockMvc.perform(get("/cards/{id}/legalities", this.bolt.getId()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].format_name").value("Catalog Format"))
+            .andExpect(jsonPath("$[0].status").value("legal"));
+
+        this.mockMvc.perform(get("/cards/{id}/rulings", this.bolt.getId()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].source").value("wotc"))
+            .andExpect(jsonPath("$[0].comment").value("Bolt deals damage."));
+    }
+
+    @Test
+    @DisplayName("Should paginate printings and filter them by set")
+    void shouldPaginateAndFilterPrintings() throws Exception {
+        this.mockMvc.perform(get("/cards/{id}/printings", this.bolt.getId())
+                .param("pagesize", "1").param("pagenumber", "0"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(2))
+            .andExpect(jsonPath("$.items", hasSize(1)))
+            .andExpect(jsonPath("$.page_info.total_pages").value(2));
+
+        this.mockMvc.perform(get("/cards/{id}/printings", this.bolt.getId()).param("q", "CRP"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.items[0].set_code").value("CRP"))
+            .andExpect(jsonPath("$.items[0].collector_number").value("42"));
+    }
+
+    @Test
+    @DisplayName("Should return random cards and reject a count outside the contract")
+    void shouldReturnRandomCards() throws Exception {
+        this.mockMvc.perform(get("/cards/random").param("count", "1").param("rarity", "rare"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(1)))
+            .andExpect(jsonPath("$[0].card_name").value("Serra Angel"));
+
+        this.mockMvc.perform(get("/cards/random").param("count", "0"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error").value("INVALID_PARAMETER"));
+    }
+
+    @Test
+    @DisplayName("Should bind the search filters by their OpenAPI names")
+    void shouldBindSearchFilters() throws Exception {
+        this.mockMvc.perform(get("/cards/search")
+                .param("cmc_min", "2")
+                .param("power_min", "4")
+                .param("set_id", this.set.getId().toString())
+                .param("format_id", this.format.getId().toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.cards[0].card_name").value("Serra Angel"));
+
+        this.mockMvc.perform(get("/cards/search").param("keywords", "flying"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.cards[0].card_name").value("Serra Angel"));
+
+        this.mockMvc.perform(get("/cards/search").param("keywords", "flying,trample"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(0));
+    }
+
+    @Test
+    @DisplayName("Should hide obsolete cards unless they are requested")
+    void shouldHideObsoleteCards() throws Exception {
+        this.mockMvc.perform(get("/cards/search").param("name", "Obsolete"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(0));
+
+        this.mockMvc.perform(get("/cards/search").param("name", "Obsolete").param("include_obsolete", "true"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.cards[0].card_name").value("Obsolete Bolt"));
+    }
+
+    @Test
+    @DisplayName("Should sort by power and keep non-numeric stats last")
+    void shouldSortByNumericStat() throws Exception {
+        this.mockMvc.perform(get("/cards/search").param("sort_by", "power").param("sort_order", "desc"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.cards[0].card_name").value("Serra Angel"));
+    }
+
+    private SetEntity saveSet(String name, String code, LocalDate releasedAt) {
+        final SetEntity entity = new SetEntity();
+        entity.setName(name);
+        entity.setCode(code);
+        entity.setReleasedAt(releasedAt);
+        return this.setRepository.save(entity);
+    }
+
+    private CardEntity card(String name, UUID oracleId, SetEntity cardSet, String rarity, int cmc, String cardType,
+            String power, String toughness, String colorIdentity, boolean obsolete) {
+        final CardEntity card = new CardEntity();
+        card.setName(name);
+        card.setOracleId(oracleId);
+        card.setScryfallId(UUID.randomUUID());
+        card.setCardSetId(cardSet.getId());
+        card.setRarity(rarity);
+        card.setCmc(cmc);
+        card.setCardType(cardType);
+        card.setTypeLine(cardType);
+        card.setManaCost("{R}");
+        card.setCardText("");
+        card.setImageUrl("https://example.test/" + name.replace(' ', '-') + ".jpg");
+        card.setLanguage("en");
+        card.setCollectorNumber("1");
+        card.setPower(power);
+        card.setToughness(toughness);
+        card.setColorIdentity(colorIdentity);
+        card.setFoil(false);
+        card.setPromo(false);
+        card.setGameChanger(false);
+        card.setIsObsolete(obsolete);
+        return card;
+    }
+
+    private CardLegalityEntity legality(Long cardId, String status) {
+        final CardLegalityEntity entity = new CardLegalityEntity();
+        entity.setCardId(cardId);
+        entity.setFormatId(this.format.getId());
+        entity.setLegalityStatus(status);
+        return entity;
+    }
+}

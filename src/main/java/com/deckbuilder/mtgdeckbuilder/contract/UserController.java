@@ -10,6 +10,7 @@ import com.deckbuilder.mtgdeckbuilder.application.implement.AccountLifecycleServ
 import com.deckbuilder.mtgdeckbuilder.application.implement.DeckAccessPolicy;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.UserMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidUserDataException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UserNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
@@ -35,12 +36,13 @@ public class UserController implements UsersApi {
 	private final CurrentActorProvider currentActorProvider;
 	private final DeckAccessPolicy deckAccessPolicy;
 	private final AccountLifecycleService accountLifecycleService;
+	private final PaginationConfig paginationConfig;
 
 	@Override
 	@PreAuthorize("hasRole('ADMIN')")
 	public ResponseEntity<List<UserDTO>> listUsers(Integer pagesize, Integer pagenumber) {
-		final var users = this.userService.findAll(pagesize != null ? pagesize : 20,
-				pagenumber != null ? pagenumber : 0);
+		final var users = this.userService.findAll(this.paginationConfig.validatePageSize(pagesize),
+				this.paginationConfig.validatePageNumber(pagenumber));
 		return ResponseEntity.ok(this.userMapper.toUserDTOs(users));
 	}
 
@@ -102,20 +104,13 @@ public class UserController implements UsersApi {
 			@RequestParam(name = "pagenumber", required = false) Integer pagenumber) {
 		final Actor actor = this.currentActorProvider.requireActor();
 		this.deckAccessPolicy.requireSelfOrAdmin(id.longValue(), actor);
-		final int size = pagesize != null ? pagesize : 20;
-		final int pageNumber = pagenumber != null ? pagenumber : 0;
+		final int size = this.paginationConfig.validatePageSize(pagesize);
+		final int pageNumber = this.paginationConfig.validatePageNumber(pagenumber);
 		final DeckListResult result = this.userService.getUserDecksPage(id.longValue(), size, pageNumber);
-		final int totalPages = size <= 0 ? 0 : (int) Math.ceil((double) result.getTotalCount() / size);
 		return ResponseEntity.ok(DeckListResponseDTO.builder()
 			.decks(this.deckMapper.toCompleteDecksDTO(result.getDecks()))
 			.total_count(result.getTotalCount())
-			.page_info(PageInfoDTO.builder()
-				.current_page(pageNumber)
-				.page_size(size)
-				.total_pages(totalPages)
-				.has_next_page((pageNumber + 1) * size < result.getTotalCount())
-				.has_previous_page(pageNumber > 0)
-				.build())
+			.page_info(PaginationConfig.pageInfo(pageNumber, size, result.getTotalCount()))
 			.build());
 	}
 }

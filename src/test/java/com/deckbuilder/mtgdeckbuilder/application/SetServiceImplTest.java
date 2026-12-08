@@ -156,88 +156,20 @@ class SetServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should map a set found by id or name")
+	@DisplayName("Should map a set found by id")
 	void shouldFindSetByIdentity() {
 		// Given
 		when(this.setRepository.findById(1L)).thenReturn(Optional.of(this.testSetEntity));
-		when(this.setRepository.findByName("Core Set 2021")).thenReturn(Optional.of(this.testSetEntity));
 		when(this.setEntityMapper.toModel(this.testSetEntity)).thenReturn(this.testSet);
 
 		// When / Then
 		assertThat(this.setService.findById(1L)).contains(this.testSet);
-		assertThat(this.setService.findByName("Core Set 2021")).contains(this.testSet);
 
 		// Given
 		when(this.setRepository.findById(999L)).thenReturn(Optional.empty());
-		when(this.setRepository.findByName("NonExistent")).thenReturn(Optional.empty());
 
 		// When / Then
 		assertThat(this.setService.findById(999L)).isEmpty();
-		assertThat(this.setService.findByName("NonExistent")).isEmpty();
 	}
 
-	@Test
-	@DisplayName("Should create new set")
-	void shouldCreateSet() {
-		// Given
-		when(this.setEntityMapper.toEntity(this.testSet)).thenReturn(this.testSetEntity);
-		when(this.setRepository.save(this.testSetEntity)).thenReturn(this.testSetEntity);
-		when(this.setEntityMapper.toModel(this.testSetEntity)).thenReturn(this.testSet);
-
-		// When
-		final Set result = this.setService.create(this.testSet);
-
-		// Then
-		assertThat(result).isNotNull();
-		assertThat(result.getId()).isEqualTo(1L);
-		assertThat(result.getName()).isEqualTo("Core Set 2021");
-		verify(this.setRepository).save(this.testSetEntity);
-	}
-
-	@Test
-	@DisplayName("Should update existing set")
-	void shouldUpdateSet_WhenExists() {
-		// Given
-		when(this.setRepository.existsById(1L)).thenReturn(true);
-		when(this.setEntityMapper.toEntity(this.testSet)).thenReturn(this.testSetEntity);
-		when(this.setRepository.save(any(SetEntity.class))).thenReturn(this.testSetEntity);
-		when(this.setEntityMapper.toModel(this.testSetEntity)).thenReturn(this.testSet);
-
-		// When
-		final Set result = this.setService.update(1L, this.testSet);
-
-		// Then
-		assertThat(result).isNotNull();
-		assertThat(result.getId()).isEqualTo(1L);
-		assertThat(result.getName()).isEqualTo("Core Set 2021");
-		verify(this.setRepository).existsById(1L);
-		verify(this.setRepository).save(any(SetEntity.class));
-	}
-
-	@Test
-	@DisplayName("Should throw exception when updating non-existent set")
-	void shouldThrowException_WhenUpdatingNonExistentSet() {
-		// Given
-		when(this.setRepository.existsById(999L)).thenReturn(false);
-
-		// When/Then
-		assertThatThrownBy(() -> this.setService.update(999L, this.testSet)).isInstanceOf(SetNotFoundException.class)
-				.hasMessageContaining("Set not found with id: 999");
-
-		verify(this.setRepository).existsById(999L);
-		verify(this.setRepository, never()).save(any(SetEntity.class));
-	}
-
-	@Test
-	@DisplayName("Should delete set by ID")
-	void shouldDeleteSetById() {
-		// Given
-		final Long setId = 1L;
-
-		// When
-		this.setService.deleteById(setId);
-
-		// Then
-		verify(this.setRepository).deleteById(setId);
-	}
 }

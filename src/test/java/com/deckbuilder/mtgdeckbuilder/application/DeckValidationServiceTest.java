@@ -352,15 +352,32 @@ class DeckValidationServiceTest {
 		this.deck.setCompanionCardId(99L);
 		final CardEntity umori = card(99L, "Umori, the Collector", "Creature");
 		final CardEntity instant = card(1L, "Instant", "Instant");
-		final CardEntity artifact = card(2L, "Artifact", "Artifact");
+		final CardEntity artifactCreature = card(2L, "Artifact Creature", "Artifact Creature");
 
 		given(baseFormat(), List.of(entry(10L, 1L, 1, "main"), entry(11L, 2L, 1, "main")),
-				List.of(umori, instant, artifact),
+				List.of(umori, instant, artifactCreature),
 				List.of(legality(1L, FORMAT_ID, "legal"), legality(2L, FORMAT_ID, "legal")));
 
 		final DeckIssue issue = singleIssue(this.deckValidationService.evaluate(DECK_ID));
 		assertThat(issue.getCode()).isEqualTo(DeckIssueCode.COMPANION_RULE_VIOLATION);
 		assertThat(issue.getMessage()).contains("Umori");
+	}
+
+	@Test
+	@DisplayName("Should accept Umori when nonland cards share a type")
+	void shouldAcceptUmoriSharedType() {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity umori = card(99L, "Umori, the Collector", "Creature");
+		final CardEntity artifactCreature = card(1L, "Artifact Creature", "Artifact Creature");
+		final CardEntity creature = card(2L, "Creature", "Creature");
+
+		given(baseFormat(), List.of(entry(10L, 1L, 1, "main"), entry(11L, 2L, 1, "main")),
+				List.of(umori, artifactCreature, creature),
+				List.of(legality(1L, FORMAT_ID, "legal"), legality(2L, FORMAT_ID, "legal")));
+
+		final DeckValidationResult result = this.deckValidationService.evaluate(DECK_ID);
+
+		assertThat(result.getIssues()).noneMatch(issue -> issue.getCode() == DeckIssueCode.COMPANION_RULE_VIOLATION);
 	}
 
 	@Test
@@ -413,80 +430,7 @@ class DeckValidationServiceTest {
 				.isInstanceOf(FormatNotFoundException.class);
 	}
 
-	@Test
-	@DisplayName("Should return unlimited for basic lands")
-	void shouldReturnUnlimitedForBasicLands() {
-		final CardEntity mountain = card(1L, "Mountain", "Land");
-		mountain.setIsBasicLand(true);
-		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(mountain));
-		when(this.cardLegalityRepository.findByCardIdAndFormatId(1L, FORMAT_ID)).thenReturn(Optional.empty());
-
-		assertThat(this.deckValidationService.getMaxAllowedQuantity(1L, FORMAT_ID)).isEqualTo(9999);
-	}
-
-	@Test
-	@DisplayName("Should return the card's own copies_limit")
-	void shouldReturnCardCopiesLimit() {
-		final CardEntity dwarves = card(1L, "Seven Dwarves", "Creature");
-		dwarves.setCopiesLimit(7);
-		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(dwarves));
-		when(this.cardLegalityRepository.findByCardIdAndFormatId(1L, FORMAT_ID)).thenReturn(Optional.empty());
-
-		assertThat(this.deckValidationService.getMaxAllowedQuantity(1L, FORMAT_ID)).isEqualTo(7);
-	}
-
-	@Test
-	@DisplayName("Should fall back to the format copy limit")
-	void shouldReturnFormatCopyLimit() {
-		final CardEntity bolt = card(1L, "Lightning Bolt", "Instant");
-		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(bolt));
-		when(this.cardLegalityRepository.findByCardIdAndFormatId(1L, FORMAT_ID)).thenReturn(Optional.empty());
-		when(this.formatRepository.findById(FORMAT_ID)).thenReturn(Optional.of(baseFormat()));
-
-		assertThat(this.deckValidationService.getMaxAllowedQuantity(1L, FORMAT_ID)).isEqualTo(4);
-	}
-
-	@Test
-	@DisplayName("Should return the format's section size")
-	void shouldReturnSectionSize() {
-		when(this.formatRepository.findById(FORMAT_ID)).thenReturn(Optional.of(format(FORMAT_ID, 60, 80, 15, 4,
-				false, true)));
-
-		assertThat(this.deckValidationService.getMaxDeckSize(FORMAT_ID, "main")).isEqualTo(80);
-		assertThat(this.deckValidationService.getMaxDeckSize(FORMAT_ID, "sideboard")).isEqualTo(15);
-	}
-
 	// ==================== REMOVAL INTEGRITY ====================
-
-	@Test
-	@DisplayName("Should reject a removal quantity of zero")
-	void shouldRejectZeroRemoval() {
-		assertThatThrownBy(() -> this.deckValidationService.validateCardRemoval(DECK_ID, 1L, 0, "main"))
-				.isInstanceOf(InvalidDeckCompositionException.class)
-				.hasMessageContaining("greater than 0");
-	}
-
-	@Test
-	@DisplayName("Should reject removing a card that is not in the section")
-	void shouldRejectRemovalOfMissingCard() {
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(DECK_ID, 1L, "main"))
-				.thenReturn(Optional.empty());
-
-		assertThatThrownBy(() -> this.deckValidationService.validateCardRemoval(DECK_ID, 1L, 1, "main"))
-				.isInstanceOf(InvalidDeckCompositionException.class)
-				.hasMessageContaining("Card not found in deck section");
-	}
-
-	@Test
-	@DisplayName("Should reject removing more copies than available")
-	void shouldRejectRemovalAboveAvailable() {
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(DECK_ID, 1L, "main"))
-				.thenReturn(Optional.of(entry(10L, 1L, 2, "main")));
-
-		assertThatThrownBy(() -> this.deckValidationService.validateCardRemoval(DECK_ID, 1L, 3, "main"))
-				.isInstanceOf(InvalidDeckCompositionException.class)
-				.hasMessageContaining("Cannot remove 3 cards, only 2 available");
-	}
 
 	// ==================== EDGE CASES ====================
 
@@ -674,112 +618,6 @@ class DeckValidationServiceTest {
 				List.of(legality(1L, FORMAT_ID, "legal")));
 
 		assertThat(this.deckValidationService.evaluate(DECK_ID).getIssues()).isEmpty();
-	}
-
-	@Test
-	@DisplayName("Should fall back to the format limit when the card is not restricted")
-	void shouldFallBackWhenLegalityIsNotRestricted() {
-		final CardEntity bolt = card(1L, "Lightning Bolt", "Instant");
-		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(bolt));
-		when(this.cardLegalityRepository.findByCardIdAndFormatId(1L, FORMAT_ID))
-				.thenReturn(Optional.of(legality(1L, FORMAT_ID, "legal")));
-		when(this.formatRepository.findById(FORMAT_ID)).thenReturn(Optional.of(baseFormat()));
-
-		assertThat(this.deckValidationService.getMaxAllowedQuantity(1L, FORMAT_ID)).isEqualTo(4);
-	}
-
-	@Test
-	@DisplayName("Should throw when the card of a copy-limit lookup does not exist")
-	void shouldThrowWhenCardMissing() {
-		when(this.cardRepository.findById(1L)).thenReturn(Optional.empty());
-
-		assertThatThrownBy(() -> this.deckValidationService.getMaxAllowedQuantity(1L, FORMAT_ID))
-				.isInstanceOf(InvalidDeckCompositionException.class)
-				.hasMessageContaining("Card not found with id: 1");
-	}
-
-	@Test
-	@DisplayName("Should return unlimited for a zero copies_limit")
-	void shouldReturnUnlimitedForZeroCopiesLimit() {
-		final CardEntity petitioners = card(1L, "Persistent Petitioners", "Creature");
-		petitioners.setCopiesLimit(0);
-		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(petitioners));
-		when(this.cardLegalityRepository.findByCardIdAndFormatId(1L, FORMAT_ID)).thenReturn(Optional.empty());
-
-		assertThat(this.deckValidationService.getMaxAllowedQuantity(1L, FORMAT_ID)).isEqualTo(9999);
-	}
-
-	@Test
-	@DisplayName("Should restrict a card with restricted legality to one copy")
-	void shouldReturnOneForRestrictedCard() {
-		final CardEntity recall = card(1L, "Ancestral Recall", "Instant");
-		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(recall));
-		when(this.cardLegalityRepository.findByCardIdAndFormatId(1L, FORMAT_ID))
-				.thenReturn(Optional.of(legality(1L, FORMAT_ID, "restricted")));
-
-		assertThat(this.deckValidationService.getMaxAllowedQuantity(1L, FORMAT_ID)).isEqualTo(1);
-	}
-
-	@Test
-	@DisplayName("Should restrict a singleton format to one copy")
-	void shouldReturnOneForSingletonFormat() {
-		final CardEntity bolt = card(1L, "Lightning Bolt", "Instant");
-		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(bolt));
-		when(this.cardLegalityRepository.findByCardIdAndFormatId(1L, FORMAT_ID)).thenReturn(Optional.empty());
-		when(this.formatRepository.findById(FORMAT_ID))
-				.thenReturn(Optional.of(format(FORMAT_ID, 0, null, null, 4, true, true)));
-
-		assertThat(this.deckValidationService.getMaxAllowedQuantity(1L, FORMAT_ID)).isEqualTo(1);
-	}
-
-	@Test
-	@DisplayName("Should throw when the format of a copy-limit lookup does not exist")
-	void shouldThrowWhenFormatMissingForCardLimit() {
-		final CardEntity bolt = card(1L, "Lightning Bolt", "Instant");
-		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(bolt));
-		when(this.cardLegalityRepository.findByCardIdAndFormatId(1L, FORMAT_ID)).thenReturn(Optional.empty());
-		when(this.formatRepository.findById(FORMAT_ID)).thenReturn(Optional.empty());
-
-		assertThatThrownBy(() -> this.deckValidationService.getMaxAllowedQuantity(1L, FORMAT_ID))
-				.isInstanceOf(InvalidDeckCompositionException.class)
-				.hasMessageContaining("Format not found with id: 1");
-	}
-
-	@Test
-	@DisplayName("Should return max value when the format sets no section limits")
-	void shouldReturnMaxValueForUnlimitedSections() {
-		when(this.formatRepository.findById(FORMAT_ID))
-				.thenReturn(Optional.of(format(FORMAT_ID, 0, null, null, 4, false, true)));
-
-		assertThat(this.deckValidationService.getMaxDeckSize(FORMAT_ID, "main")).isEqualTo(Integer.MAX_VALUE);
-		assertThat(this.deckValidationService.getMaxDeckSize(FORMAT_ID, "sideboard")).isEqualTo(Integer.MAX_VALUE);
-	}
-
-	@Test
-	@DisplayName("Should throw when asking the size of a missing format")
-	void shouldThrowWhenFormatMissingForSize() {
-		when(this.formatRepository.findById(FORMAT_ID)).thenReturn(Optional.empty());
-
-		assertThatThrownBy(() -> this.deckValidationService.getMaxDeckSize(FORMAT_ID, "main"))
-				.isInstanceOf(InvalidDeckCompositionException.class)
-				.hasMessageContaining("Format not found with id: 1");
-	}
-
-	@Test
-	@DisplayName("Should accept a removal within the available copies")
-	void shouldAcceptValidRemoval() {
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(DECK_ID, 1L, "main"))
-				.thenReturn(Optional.of(entry(10L, 1L, 2, "main")));
-
-		this.deckValidationService.validateCardRemoval(DECK_ID, 1L, 2, "main");
-	}
-
-	@Test
-	@DisplayName("Should reject a removal without a quantity")
-	void shouldRejectNullRemoval() {
-		assertThatThrownBy(() -> this.deckValidationService.validateCardRemoval(DECK_ID, 1L, null, "main"))
-				.isInstanceOf(InvalidDeckCompositionException.class)
-				.hasMessageContaining("greater than 0");
 	}
 
 	// ==================== COMMANDER ====================

@@ -1,7 +1,7 @@
 package com.deckbuilder.mtgdeckbuilder.integration;
 
-import com.deckbuilder.mtgdeckbuilder.application.CardService;
-import com.deckbuilder.mtgdeckbuilder.model.Card;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CardTimestampGenerationIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
-    private CardService cardService;
+    private CardRepository cardRepository;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -44,49 +44,41 @@ class CardTimestampGenerationIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void returnsDatabaseGeneratedTimestampsAfterCreateAndUpdate() {
-        UUID scryfallId = UUID.randomUUID();
-        UUID oracleId = UUID.randomUUID();
-        Card created = cardService.createCard(Card.builder()
-                .name("Generated Timestamp Test")
-                .manaCost("{1}{G}")
-                .cmc(2)
-                .typeLine("Creature — Test")
-                .cardType("Creature")
-                .rarity("common")
-                .cardText("Test text")
-                .imageUrl("https://example.test/card")
-                .language("en")
-                .foil(false)
-                .gameChanger(false)
-                .copiesLimit(null)
-                .scryfallId(scryfallId)
-                .oracleId(oracleId)
-                .build());
+        final UUID scryfallId = UUID.randomUUID();
+        final UUID oracleId = UUID.randomUUID();
+        CardEntity card = card("Generated Timestamp Test", scryfallId, oracleId, "Test text");
+        card = cardRepository.saveAndFlush(card);
 
-        assertThat(created.getImportedAt()).isNotNull();
-        assertThat(created.getUpdatedAt()).isNotNull();
+        assertThat(card.getImportedAt()).isNotNull();
+        assertThat(card.getUpdatedAt()).isNotNull();
 
-        Card updated = cardService.updateCard(created.getId(), Card.builder()
-                .name("Generated Timestamp Test Updated")
-                .manaCost("{1}{G}")
-                .cmc(2)
-                .typeLine("Creature — Test")
-                .cardType("Creature")
-                .rarity("common")
-                .cardText("Updated test text")
-                .imageUrl("https://example.test/card")
-                .language("en")
-                .foil(false)
-                .gameChanger(false)
-                .copiesLimit(null)
-                .build()).orElseThrow();
+        card.setName("Generated Timestamp Test Updated");
+        card.setCardText("Updated test text");
+        final CardEntity updated = cardRepository.saveAndFlush(card);
 
         assertThat(updated.getScryfallId()).isEqualTo(scryfallId);
         assertThat(updated.getOracleId()).isEqualTo(oracleId);
-        assertThat(updated.getImportedAt()).isEqualTo(created.getImportedAt());
-        assertThat(updated.getUpdatedAt()).isAfter(created.getUpdatedAt());
-        assertThat(updated.getUpdatedAt()).isEqualTo(readUpdatedAt(created.getId()));
-        assertThat(updated.getUpdatedAt()).isNotNull();
+        assertThat(updated.getImportedAt()).isEqualTo(card.getImportedAt());
+        assertThat(updated.getUpdatedAt()).isAfter(card.getUpdatedAt());
+        assertThat(updated.getUpdatedAt()).isEqualTo(readUpdatedAt(card.getId()));
+    }
+
+    private static CardEntity card(String name, UUID scryfallId, UUID oracleId, String text) {
+        final CardEntity card = new CardEntity();
+        card.setName(name);
+        card.setManaCost("{1}{G}");
+        card.setCmc(2);
+        card.setTypeLine("Creature — Test");
+        card.setCardType("Creature");
+        card.setRarity("common");
+        card.setCardText(text);
+        card.setImageUrl("https://example.test/card");
+        card.setLanguage("en");
+        card.setFoil(false);
+        card.setGameChanger(false);
+        card.setScryfallId(scryfallId);
+        card.setOracleId(oracleId);
+        return card;
     }
 
     private OffsetDateTime readUpdatedAt(Long cardId) {
@@ -96,7 +88,3 @@ class CardTimestampGenerationIntegrationTest extends PostgresIntegrationTest {
                 cardId);
     }
 }
-
-
-
-

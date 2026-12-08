@@ -10,12 +10,17 @@ import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 import jakarta.persistence.criteria.*;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.query.NullPrecedence;
+import org.hibernate.query.SortDirection;
+import org.hibernate.query.criteria.HibernateCriteriaBuilder;
+import org.hibernate.query.criteria.JpaExpression;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -196,6 +201,17 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
             conditions.add("LOWER(c.card_text) LIKE ?");
             params.add("%" + criteria.getTextContains().toLowerCase(Locale.ROOT) + "%");
         }
+        if (hasText(criteria.getKeywords())) {
+            for (final String keyword : normalizeKeywords(criteria.getKeywords())) {
+                conditions.add("""
+                        EXISTS (
+                            SELECT 1 FROM card_keywords k
+                            WHERE k.card_id = c.id AND LOWER(k.keyword) = ?
+                        )
+                        """.strip());
+                params.add(keyword);
+            }
+        }
         if (criteria.getIsFoil() != null) {
             conditions.add("c.foil = ?");
             params.add(criteria.getIsFoil());
@@ -243,21 +259,50 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
         }
     }
 
+    /**
+     * Lower-cased, de-duplicated keywords. The filter requires all of them.
+     */
+    private static List<String> normalizeKeywords(String raw) {
+        return Arrays.stream(raw.split(","))
+            .map(keyword -> keyword.trim().toLowerCase(Locale.ROOT))
+            .filter(keyword -> !keyword.isEmpty())
+            .distinct()
+            .toList();
+    }
+
     private static String uniqueSort(CardSearchCriteria criteria) {
         final String sortBy = criteria.getSortBy() != null
                 ? criteria.getSortBy().toLowerCase(Locale.ROOT)
                 : "name";
-        final String column = switch (sortBy) {
-            case "cmc" -> "cmc";
-            case "rarity" -> "rarity";
-            case "type" -> "card_type";
-            case "power" -> "power";
-            case "toughness" -> "toughness";
-            case "set" -> "set_id";
-            default -> "card_name";
+        final String expression = switch (sortBy) {
+            case "cmc" -> "rep.cmc";
+            case "rarity" -> """
+                    CASE LOWER(rep.rarity)
+                        WHEN 'common' THEN 0
+                        WHEN 'uncommon' THEN 1
+                        WHEN 'rare' THEN 2
+                        WHEN 'mythic' THEN 3
+                        WHEN 'special' THEN 4
+                        WHEN 'bonus' THEN 5
+                        ELSE 6
+                    END""";
+            case "type" -> "rep.card_type";
+            case "power" -> statSql("rep.power");
+            case "toughness" -> statSql("rep.toughness");
+            case "set" -> "rep.set_id";
+            default -> "rep.card_name";
         };
         final String direction = "desc".equalsIgnoreCase(criteria.getSortOrder()) ? "DESC" : "ASC";
-        return "rep." + column + " " + direction;
+        return expression + " " + direction + " NULLS LAST";
+    }
+
+    /**
+     * Numeric stats sort by their digits; values such as {@code *} or {@code 1+*}
+     * become null so they always land last.
+     */
+    private static String statSql(String column) {
+        return "CASE WHEN regexp_replace(" + column + ", '[0-9]', '', 'g') = '' AND " + column
+                + " <> '' THEN CAST(" + column + " AS INTEGER) END";
     }
 
     private record UniqueFilter(String where, List<Object> params) {
@@ -266,45 +311,74 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
     @Override
     public List<CardEntity> findRandomCards(int count, String type, String rarity, Long formatId) {
         log.debug("Finding {} random cards with type={}, rarity={}, formatId={}", count, type, rarity, formatId);
-
-        final StringBuilder sql = new StringBuilder("SELECT c.* FROM cards c ");
-        if (formatId != null) {
-            sql.append("JOIN card_legality cl ON c.id = cl.card_id ");
+        if (count <= 0) {
+            return List.of();
         }
-        sql.append("WHERE c.is_obsolete = false ");
 
+        final StringBuilder join = new StringBuilder();
+        final StringBuilder where = new StringBuilder(" WHERE c.is_obsolete = false");
+        final List<Object> params = new ArrayList<>();
+        if (formatId != null) {
+            join.append(" JOIN card_legality cl ON cl.card_id = c.id AND cl.format_id = ?");
+            params.add(formatId);
+        }
         if (hasText(type)) {
-            sql.append("AND LOWER(c.card_type) LIKE ? ");
+            where.append(" AND LOWER(c.card_type) LIKE ?");
+            params.add("%" + type.toLowerCase(Locale.ROOT) + "%");
         }
         if (hasText(rarity)) {
-            sql.append("AND LOWER(c.rarity) = ? ");
+            where.append(" AND LOWER(c.rarity) = ?");
+            params.add(rarity.toLowerCase(Locale.ROOT));
         }
-        if (formatId != null) {
-            sql.append("AND cl.format_id = ? ");
-        }
-        sql.append("ORDER BY RANDOM() LIMIT ?");
 
-        // Every value is bound as a parameter: type and rarity come from the
-        // request and must never be concatenated into the statement.
-        final Query query = entityManager.createNativeQuery(sql.toString(), CardEntity.class);
+        final long[] bounds = this.randomBounds(join.toString(), where.toString(), params);
+        if (bounds == null) {
+            return List.of();
+        }
+        final long start = bounds[0] + (long) (Math.random() * (bounds[1] - bounds[0] + 1));
 
-        int paramIndex = 1;
-        if (hasText(type)) {
-            query.setParameter(paramIndex++, "%" + type.toLowerCase() + "%");
+        final List<CardEntity> results = new ArrayList<>(
+                this.randomSlice(join.toString(), where.toString(), params, start, null, count));
+        if (results.size() < count && start > bounds[0]) {
+            results.addAll(this.randomSlice(join.toString(), where.toString(), params, bounds[0], start,
+                    count - results.size()));
         }
-        if (hasText(rarity)) {
-            query.setParameter(paramIndex++, rarity.toLowerCase());
-        }
-        if (formatId != null) {
-            query.setParameter(paramIndex++, formatId);
-        }
-        query.setParameter(paramIndex, count);
-
-        @SuppressWarnings("unchecked")
-        List<CardEntity> results = query.getResultList();
 
         log.debug("Found {} random cards", results.size());
         return results;
+    }
+
+    /** Min and max id of the matching rows, or null when there are none. */
+    private long[] randomBounds(String join, String where, List<Object> params) {
+        final Query query = this.entityManager.createNativeQuery(
+                "SELECT MIN(c.id), MAX(c.id) FROM cards c" + join + where);
+        bind(query, params);
+        final Object[] row = (Object[]) query.getSingleResult();
+        if (row == null || row[0] == null || row[1] == null) {
+            return null;
+        }
+        return new long[] { ((Number) row[0]).longValue(), ((Number) row[1]).longValue() };
+    }
+
+    /**
+     * Reads a contiguous id slice. Wrapping with an exclusive upper bound keeps
+     * the two slices disjoint and avoids duplicates.
+     */
+    private List<CardEntity> randomSlice(String join, String where, List<Object> params, long from,
+            Long toExclusive, int limit) {
+        final String sql = "SELECT c.* FROM cards c" + join + where + " AND c.id >= ?"
+                + (toExclusive != null ? " AND c.id < ?" : "") + " ORDER BY c.id LIMIT ?";
+        final Query query = this.entityManager.createNativeQuery(sql, CardEntity.class);
+        bind(query, params);
+        int index = params.size() + 1;
+        query.setParameter(index++, from);
+        if (toExclusive != null) {
+            query.setParameter(index++, toExclusive);
+        }
+        query.setParameter(index, limit);
+        @SuppressWarnings("unchecked")
+        final List<CardEntity> rows = query.getResultList();
+        return rows;
     }
 
     private static boolean hasText(String value) {
@@ -431,6 +505,14 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                 "%" + criteria.getTextContains().toLowerCase() + "%"));
         }
 
+        // Keywords are an AND filter: every requested keyword must be present.
+        if (criteria.getKeywords() != null && !criteria.getKeywords().trim().isEmpty()) {
+            for (final String keyword : normalizeKeywords(criteria.getKeywords())) {
+                final Join<CardEntity, String> keywordJoin = cardRoot.join("keywords");
+                predicates.add(cb.equal(cb.lower(keywordJoin), keyword));
+            }
+        }
+
         // Foil filter
         if (criteria.getIsFoil() != null) {
             predicates.add(cb.equal(cardRoot.get("foil"), criteria.getIsFoil()));
@@ -461,36 +543,50 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
     }
 
     private void applySorting(CriteriaBuilder cb, CriteriaQuery<CardEntity> query, Root<CardEntity> cardRoot, CardSearchCriteria criteria) {
-        String sortBy = criteria.getSortBy() != null ? criteria.getSortBy() : "name";
-        String sortOrder = criteria.getSortOrder() != null ? criteria.getSortOrder() : "asc";
+        final String sortBy = criteria.getSortBy() != null
+                ? criteria.getSortBy().toLowerCase(Locale.ROOT)
+                : "name";
+        final boolean descending = "desc".equalsIgnoreCase(criteria.getSortOrder());
 
-        Order order;
-        switch (sortBy.toLowerCase()) {
-            case "cmc":
-                order = "desc".equals(sortOrder) ? cb.desc(cardRoot.get("cmc")) : cb.asc(cardRoot.get("cmc"));
-                break;
-            case "rarity":
-                order = "desc".equals(sortOrder) ? cb.desc(cardRoot.get("rarity")) : cb.asc(cardRoot.get("rarity"));
-                break;
-            case "type":
-                order = "desc".equals(sortOrder) ? cb.desc(cardRoot.get("cardType")) : cb.asc(cardRoot.get("cardType"));
-                break;
-            case "power":
-                order = "desc".equals(sortOrder) ? cb.desc(cardRoot.get("power")) : cb.asc(cardRoot.get("power"));
-                break;
-            case "toughness":
-                order = "desc".equals(sortOrder) ? cb.desc(cardRoot.get("toughness")) : cb.asc(cardRoot.get("toughness"));
-                break;
-            case "set":
-                order = "desc".equals(sortOrder) ? cb.desc(cardRoot.get("cardSetId")) : cb.asc(cardRoot.get("cardSetId"));
-                break;
-            case "name":
-            default:
-                order = "desc".equals(sortOrder) ? cb.desc(cardRoot.get("name")) : cb.asc(cardRoot.get("name"));
-                break;
-        }
+        final Order order = switch (sortBy) {
+            case "cmc" -> descending ? cb.desc(cardRoot.get("cmc")) : cb.asc(cardRoot.get("cmc"));
+            case "rarity" -> rarityOrder(cb, cardRoot, descending);
+            case "type" -> descending ? cb.desc(cardRoot.get("cardType")) : cb.asc(cardRoot.get("cardType"));
+            case "power" -> statOrder(cb, cardRoot.get("power"), descending);
+            case "toughness" -> statOrder(cb, cardRoot.get("toughness"), descending);
+            case "set" -> descending ? cb.desc(cardRoot.get("cardSetId")) : cb.asc(cardRoot.get("cardSetId"));
+            default -> descending ? cb.desc(cardRoot.get("name")) : cb.asc(cardRoot.get("name"));
+        };
 
         query.orderBy(order);
+    }
+
+    /** Game order: common, uncommon, rare, mythic, special, bonus. */
+    private static Order rarityOrder(CriteriaBuilder cb, Root<CardEntity> cardRoot, boolean descending) {
+        final Expression<String> rarity = cb.lower(cardRoot.get("rarity"));
+        final Expression<Integer> rank = cb.<Integer>selectCase()
+                .when(cb.equal(rarity, "common"), 0)
+                .when(cb.equal(rarity, "uncommon"), 1)
+                .when(cb.equal(rarity, "rare"), 2)
+                .when(cb.equal(rarity, "mythic"), 3)
+                .when(cb.equal(rarity, "special"), 4)
+                .when(cb.equal(rarity, "bonus"), 5)
+                .otherwise(6);
+        return descending ? cb.desc(rank) : cb.asc(rank);
+    }
+
+    /** Numeric stats sort by their digits; anything else is null and lands last. */
+    private static Order statOrder(CriteriaBuilder cb, Expression<String> stat, boolean descending) {
+        final HibernateCriteriaBuilder hibernate = (HibernateCriteriaBuilder) cb;
+        final JpaExpression<String> nonDigits = hibernate.function("regexp_replace", String.class, stat,
+                cb.literal("[0-9]"), cb.literal(""), cb.literal("g"));
+        final Predicate numeric = cb.and(cb.equal(nonDigits, ""), cb.notEqual(stat, ""));
+        final JpaExpression<String> numericText = hibernate.function("nullif", String.class,
+                cb.<String>selectCase().when(numeric, stat).otherwise(cb.nullLiteral(String.class)),
+                cb.literal(""));
+        final JpaExpression<Integer> value = hibernate.cast(numericText, Integer.class);
+        return hibernate.sort(value, descending ? SortDirection.DESCENDING : SortDirection.ASCENDING,
+                NullPrecedence.LAST);
     }
 
     private long getTotalCount(CardSearchCriteria criteria) {

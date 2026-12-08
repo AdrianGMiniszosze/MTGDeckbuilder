@@ -201,18 +201,6 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
             assertThat(isBanned).isTrue();
             assertThat(isNotBanned).isFalse();
         }
-
-        @Test
-        @DisplayName("Should find restricted cards correctly")
-        void shouldFindRestrictedCardsCorrectly() {
-            // When
-            boolean isRestricted = cardLegalityRepository.isCardRestricted(restrictedCard.getId(), standardFormat.getId());
-            boolean isNotRestricted = cardLegalityRepository.isCardRestricted(lightningBolt.getId(), standardFormat.getId());
-
-            // Then
-            assertThat(isRestricted).isTrue();
-            assertThat(isNotRestricted).isFalse();
-        }
     }
 
     @Nested

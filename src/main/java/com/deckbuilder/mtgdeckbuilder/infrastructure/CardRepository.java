@@ -24,16 +24,6 @@ public interface CardRepository extends JpaRepository<CardEntity, Long>, CardRep
 	Page<CardEntity> findByIsObsoleteFalse(Pageable pageable);
 
 	/**
-	 * Find cards by collector number
-	 */
-	List<CardEntity> findByCollectorNumber(String collectorNumber);
-
-	/**
-	 * Find cards by name and set
-	 */
-	List<CardEntity> findByNameAndCardSetId(String name, Long cardSetId);
-
-	/**
 	 * Printings sharing an oracle identity. The current printing is kept even
 	 * when it is obsolete; every other obsolete printing is hidden.
 	 */

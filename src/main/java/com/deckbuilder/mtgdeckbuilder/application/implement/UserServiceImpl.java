@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -48,18 +49,28 @@ public class UserServiceImpl implements UserService {
 
 	@Override
 	public Optional<User> findByUsername(String username) {
-		return this.userRepository.findByUsername(username).map(this.userEntityMapper::toModel);
+		return this.userRepository.findByUsernameIgnoreCase(normalizeUsername(username))
+			.map(this.userEntityMapper::toModel);
 	}
 
 	@Override
 	public Optional<User> findByUsernameOrEmail(String identifier) {
-		return this.userRepository.findByUsername(identifier).or(() -> this.userRepository.findByEmail(identifier))
-				.map(this.userEntityMapper::toModel);
+		final String value = normalizeUsername(identifier);
+		if (value == null || value.isEmpty()) {
+			return Optional.empty();
+		}
+		return this.userRepository.findByUsernameIgnoreCase(value)
+			.or(() -> this.userRepository.findByEmailIgnoreCase(normalizeEmail(value)))
+			.map(this.userEntityMapper::toModel);
 	}
 
 	@Override
 	public Optional<User> findByEmail(String email) {
-		return this.userRepository.findByEmail(email).map(this.userEntityMapper::toModel);
+		final String normalized = normalizeEmail(email);
+		if (normalized == null || normalized.isEmpty()) {
+			return Optional.empty();
+		}
+		return this.userRepository.findByEmailIgnoreCase(normalized).map(this.userEntityMapper::toModel);
 	}
 
 	@Override
@@ -78,13 +89,17 @@ public class UserServiceImpl implements UserService {
 		if (user.getHashedPassword() == null || user.getHashedPassword().isBlank()) {
 			throw new InvalidUserDataException("hashed_password is required to create a user");
 		}
-		if (this.userRepository.existsByUsername(user.getUsername())) {
-			throw new DuplicateUserException("username", user.getUsername());
+		final String username = normalizeUsername(user.getUsername());
+		final String email = normalizeEmail(user.getEmail());
+		if (this.userRepository.existsByUsernameIgnoreCase(username)) {
+			throw new DuplicateUserException("username", username);
 		}
-		if (this.userRepository.existsByEmail(user.getEmail())) {
-			throw new DuplicateUserException("email", user.getEmail());
+		if (this.userRepository.existsByEmailIgnoreCase(email)) {
+			throw new DuplicateUserException("email", email);
 		}
 		UserEntity entity = this.userEntityMapper.toEntity(user);
+		entity.setUsername(username);
+		entity.setEmail(email);
 		entity.setHashedPassword(this.passwordHasher.hash(user.getHashedPassword()));
 		entity.setRole("USER");
 		entity.setIsActive(true);
@@ -98,14 +113,18 @@ public class UserServiceImpl implements UserService {
 	public User update(Long id, User user) {
 		final UserEntity existing = this.userRepository.findById(id)
 				.orElseThrow(() -> new UserNotFoundException(id));
-		if (this.userRepository.existsByUsernameAndIdNot(user.getUsername(), id)) {
-			throw new DuplicateUserException("username", user.getUsername());
+		final String username = normalizeUsername(user.getUsername());
+		final String email = normalizeEmail(user.getEmail());
+		if (this.userRepository.existsByUsernameIgnoreCaseAndIdNot(username, id)) {
+			throw new DuplicateUserException("username", username);
 		}
-		if (this.userRepository.existsByEmailAndIdNot(user.getEmail(), id)) {
-			throw new DuplicateUserException("email", user.getEmail());
+		if (this.userRepository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
+			throw new DuplicateUserException("email", email);
 		}
 		UserEntity entity = this.userEntityMapper.toEntity(user);
 		entity.setId(id);
+		entity.setUsername(username);
+		entity.setEmail(email);
 		final boolean passwordChanged = entity.getHashedPassword() != null
 				&& !entity.getHashedPassword().isBlank();
 		if (!passwordChanged) {
@@ -183,7 +202,7 @@ public class UserServiceImpl implements UserService {
 	public User stageEmailChange(Long id, String newEmail) {
 		final UserEntity entity = this.userRepository.findById(id)
 				.orElseThrow(() -> new UserNotFoundException(id));
-		entity.setPendingEmail(newEmail);
+		entity.setPendingEmail(normalizeEmail(newEmail));
 		return this.userEntityMapper.toModel(this.userRepository.save(entity));
 	}
 
@@ -192,13 +211,14 @@ public class UserServiceImpl implements UserService {
 	public User confirmEmailChange(Long id, String newEmail) {
 		final UserEntity entity = this.userRepository.findById(id)
 				.orElseThrow(() -> new UserNotFoundException(id));
-		if (newEmail == null || !newEmail.equals(entity.getPendingEmail())) {
+		final String email = normalizeEmail(newEmail);
+		if (email == null || !email.equals(entity.getPendingEmail())) {
 			throw new InvalidAccountActionTokenException();
 		}
-		if (this.userRepository.existsByEmailAndIdNot(newEmail, id)) {
-			throw new DuplicateUserException("email", newEmail);
+		if (this.userRepository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
+			throw new DuplicateUserException("email", email);
 		}
-		entity.setEmail(newEmail);
+		entity.setEmail(email);
 		entity.setPendingEmail(null);
 		entity.setEmailVerifiedAt(LocalDateTime.now());
 		consumeActionTokens(id);
@@ -221,11 +241,20 @@ public class UserServiceImpl implements UserService {
 	}
 
 	public boolean existsByUsername(String username) {
-		return this.userRepository.existsByUsername(username);
+		return this.userRepository.existsByUsernameIgnoreCase(normalizeUsername(username));
 	}
 
+	@Override
 	public boolean existsByEmail(String email) {
-		return this.userRepository.existsByEmail(email);
+		return this.userRepository.existsByEmailIgnoreCase(normalizeEmail(email));
+	}
+
+	private static String normalizeEmail(String email) {
+		return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+	}
+
+	private static String normalizeUsername(String username) {
+		return username == null ? null : username.trim();
 	}
 
 	@Override

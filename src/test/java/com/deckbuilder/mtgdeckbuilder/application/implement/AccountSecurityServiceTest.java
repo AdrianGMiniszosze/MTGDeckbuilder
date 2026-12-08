@@ -121,6 +121,21 @@ class AccountSecurityServiceTest {
 	}
 
 	@Test
+	@DisplayName("Should normalize the new email before staging and sending")
+	void shouldNormalizeNewEmail() {
+		when(this.userService.findById(7L)).thenReturn(Optional.of(this.user));
+		when(this.passwordHasher.matches("current-secret", "stored-hash")).thenReturn(true);
+		when(this.userService.existsByEmail("new@example.com")).thenReturn(false);
+		when(this.actionTokenService.issue(7L, AccountActionPurpose.EMAIL_CHANGE, "new@example.com"))
+			.thenReturn("change-token");
+
+		this.service.requestEmailChange(ACTOR, "current-secret", " New@Example.COM ");
+
+		verify(this.userService).stageEmailChange(7L, "new@example.com");
+		verify(this.emailSender).sendEmailChange("new@example.com", "change-token");
+	}
+
+	@Test
 	@DisplayName("Should reject invalid, unchanged and already registered emails")
 	void shouldRejectInvalidNewEmail() {
 		when(this.userService.findById(7L)).thenReturn(Optional.of(this.user));

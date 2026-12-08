@@ -71,39 +71,6 @@ class CardLegalityRepositoryTest extends PostgresDataJpaTest {
     }
 
     @Test
-    @DisplayName("Should find card legality by card ID and format ID")
-    void shouldFindCardLegalityByCardIdAndFormatId() {
-        // Given
-        CardLegalityEntity legality = new CardLegalityEntity();
-        legality.setCardId(testCard.getId());
-        legality.setFormatId(standardFormat.getId());
-        legality.setLegalityStatus("legal");
-        entityManager.persist(legality);
-        entityManager.flush();
-
-        // When
-        Optional<CardLegalityEntity> result = cardLegalityRepository
-            .findByCardIdAndFormatId(testCard.getId(), standardFormat.getId());
-
-        // Then
-        assertThat(result).isPresent();
-        assertThat(result.get().getLegalityStatus()).isEqualTo("legal");
-        assertThat(result.get().getCardId()).isEqualTo(testCard.getId());
-        assertThat(result.get().getFormatId()).isEqualTo(standardFormat.getId());
-    }
-
-    @Test
-    @DisplayName("Should return empty when card legality not found")
-    void shouldReturnEmptyWhenCardLegalityNotFound() {
-        // When
-        Optional<CardLegalityEntity> result = cardLegalityRepository
-            .findByCardIdAndFormatId(999L, 999L);
-
-        // Then
-        assertThat(result).isEmpty();
-    }
-
-    @Test
     @DisplayName("Should check if card is banned")
     void shouldCheckIfCardIsBanned() {
         // Given
@@ -140,51 +107,13 @@ class CardLegalityRepositoryTest extends PostgresDataJpaTest {
     }
 
     @Test
-    @DisplayName("Should check if card is restricted")
-    void shouldCheckIfCardIsRestricted() {
-        // Given
-        CardLegalityEntity restrictedLegality = new CardLegalityEntity();
-        restrictedLegality.setCardId(testCard.getId());
-        restrictedLegality.setFormatId(standardFormat.getId());
-        restrictedLegality.setLegalityStatus("restricted");
-        entityManager.persist(restrictedLegality);
-        entityManager.flush();
-
-        // When
-        boolean isRestricted = cardLegalityRepository.isCardRestricted(testCard.getId(), standardFormat.getId());
-
-        // Then
-        assertThat(isRestricted).isTrue();
-    }
-
-    @Test
-    @DisplayName("Should return false when card is not restricted")
-    void shouldReturnFalseWhenCardIsNotRestricted() {
-        // Given
-        CardLegalityEntity legalLegality = new CardLegalityEntity();
-        legalLegality.setCardId(testCard.getId());
-        legalLegality.setFormatId(standardFormat.getId());
-        legalLegality.setLegalityStatus("legal");
-        entityManager.persist(legalLegality);
-        entityManager.flush();
-
-        // When
-        boolean isRestricted = cardLegalityRepository.isCardRestricted(testCard.getId(), standardFormat.getId());
-
-        // Then
-        assertThat(isRestricted).isFalse();
-    }
-
-    @Test
     @DisplayName("Should return false for non-existent card legality")
     void shouldReturnFalseForNonExistentCardLegality() {
         // When
         boolean isBanned = cardLegalityRepository.isCardBanned(999L, 999L);
-        boolean isRestricted = cardLegalityRepository.isCardRestricted(999L, 999L);
 
         // Then
         assertThat(isBanned).isFalse();
-        assertThat(isRestricted).isFalse();
     }
 
     @Test

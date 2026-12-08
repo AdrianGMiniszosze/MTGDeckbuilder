@@ -35,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -118,8 +119,8 @@ class UserServiceImplTest {
 	@DisplayName("Should map the stored user for id, username and email lookups")
 	void shouldFindUserByIdentity() {
 		when(this.userRepository.findById(1L)).thenReturn(Optional.of(this.testUserEntity));
-		when(this.userRepository.findByUsername("johndoe")).thenReturn(Optional.of(this.testUserEntity));
-		when(this.userRepository.findByEmail("john@example.com")).thenReturn(Optional.of(this.testUserEntity));
+		when(this.userRepository.findByUsernameIgnoreCase("johndoe")).thenReturn(Optional.of(this.testUserEntity));
+		when(this.userRepository.findByEmailIgnoreCase("john@example.com")).thenReturn(Optional.of(this.testUserEntity));
 		when(this.userEntityMapper.toModel(this.testUserEntity)).thenReturn(this.testUser);
 
 		assertThat(this.userService.findById(1L)).contains(this.testUser);
@@ -128,13 +129,56 @@ class UserServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should normalize email and username lookups and login identifiers")
+	void shouldNormalizeLookups() {
+		when(this.userRepository.findByEmailIgnoreCase("john@example.com"))
+			.thenReturn(Optional.of(this.testUserEntity));
+		when(this.userRepository.findByUsernameIgnoreCase("John@Example.COM")).thenReturn(Optional.empty());
+		when(this.userEntityMapper.toModel(this.testUserEntity)).thenReturn(this.testUser);
+
+		assertThat(this.userService.findByEmail("  John@Example.COM ")).contains(this.testUser);
+		assertThat(this.userService.findByUsernameOrEmail(" John@Example.COM ")).contains(this.testUser);
+	}
+
+	@Test
+	@DisplayName("Should store a normalized email and a trimmed username")
+	void shouldStoreNormalizedIdentityOnCreate() {
+		final User submitted = User.builder().name("Jane").username(" Jane ").email("Jane@Example.COM")
+			.hashedPassword("secret-password").build();
+		when(this.userRepository.existsByUsernameIgnoreCase("Jane")).thenReturn(false);
+		when(this.userRepository.existsByEmailIgnoreCase("jane@example.com")).thenReturn(false);
+		when(this.userEntityMapper.toEntity(submitted)).thenReturn(new UserEntity());
+		when(this.passwordHasher.hash("secret-password")).thenReturn("stored-hash");
+		when(this.userRepository.save(any(UserEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		when(this.userEntityMapper.toModel(any(UserEntity.class))).thenReturn(submitted);
+
+		this.userService.create(submitted);
+
+		verify(this.userRepository)
+			.save(argThat(entity -> "Jane".equals(entity.getUsername())
+					&& "jane@example.com".equals(entity.getEmail())));
+	}
+
+	@Test
+	@DisplayName("Should reject a duplicate email ignoring case")
+	void shouldRejectDuplicateEmailIgnoringCase() {
+		final User submitted = User.builder().name("Jane").username("jane").email("Jane@Example.COM")
+			.hashedPassword("secret-password").build();
+		when(this.userRepository.existsByUsernameIgnoreCase("jane")).thenReturn(false);
+		when(this.userRepository.existsByEmailIgnoreCase("jane@example.com")).thenReturn(true);
+
+		assertThatThrownBy(() -> this.userService.create(submitted)).isInstanceOf(DuplicateUserException.class);
+		verify(this.userRepository, never()).save(any(UserEntity.class));
+	}
+
+	@Test
 	@DisplayName("Should return empty for missing users and delegate existence checks")
 	void shouldReturnEmptyWhenUserIsMissing() {
 		when(this.userRepository.findById(999L)).thenReturn(Optional.empty());
-		when(this.userRepository.findByUsername("nonexistent")).thenReturn(Optional.empty());
-		when(this.userRepository.findByEmail("nonexistent@example.com")).thenReturn(Optional.empty());
-		when(this.userRepository.existsByUsername("johndoe")).thenReturn(true);
-		when(this.userRepository.existsByEmail("nonexistent@example.com")).thenReturn(false);
+		when(this.userRepository.findByUsernameIgnoreCase("nonexistent")).thenReturn(Optional.empty());
+		when(this.userRepository.findByEmailIgnoreCase("nonexistent@example.com")).thenReturn(Optional.empty());
+		when(this.userRepository.existsByUsernameIgnoreCase("johndoe")).thenReturn(true);
+		when(this.userRepository.existsByEmailIgnoreCase("nonexistent@example.com")).thenReturn(false);
 
 		assertThat(this.userService.findById(999L)).isEmpty();
 		assertThat(this.userService.findByUsername("nonexistent")).isEmpty();
@@ -441,7 +485,7 @@ class UserServiceImplTest {
 	void shouldConfirmEmailChange() {
 		this.testUserEntity.setPendingEmail("new@example.com");
 		when(this.userRepository.findById(1L)).thenReturn(Optional.of(this.testUserEntity));
-		when(this.userRepository.existsByEmailAndIdNot("new@example.com", 1L)).thenReturn(false);
+		when(this.userRepository.existsByEmailIgnoreCaseAndIdNot("new@example.com", 1L)).thenReturn(false);
 		when(this.userRepository.save(this.testUserEntity)).thenReturn(this.testUserEntity);
 		when(this.userEntityMapper.toModel(this.testUserEntity)).thenReturn(this.testUser);
 
@@ -473,7 +517,7 @@ class UserServiceImplTest {
 	void shouldRejectEmailConfirmationWhenTaken() {
 		this.testUserEntity.setPendingEmail("new@example.com");
 		when(this.userRepository.findById(1L)).thenReturn(Optional.of(this.testUserEntity));
-		when(this.userRepository.existsByEmailAndIdNot("new@example.com", 1L)).thenReturn(true);
+		when(this.userRepository.existsByEmailIgnoreCaseAndIdNot("new@example.com", 1L)).thenReturn(true);
 
 		assertThatThrownBy(() -> this.userService.confirmEmailChange(1L, "new@example.com"))
 				.isInstanceOf(DuplicateUserException.class);
@@ -508,7 +552,7 @@ class UserServiceImplTest {
 	@DisplayName("Should resolve an identifier as username first")
 	void shouldResolveIdentifierAsUsername() {
 		// Given
-		when(this.userRepository.findByUsername("johndoe")).thenReturn(Optional.of(this.testUserEntity));
+		when(this.userRepository.findByUsernameIgnoreCase("johndoe")).thenReturn(Optional.of(this.testUserEntity));
 		when(this.userEntityMapper.toModel(this.testUserEntity)).thenReturn(this.testUser);
 
 		// When
@@ -522,8 +566,8 @@ class UserServiceImplTest {
 	@DisplayName("Should resolve an identifier as email when the username is unknown")
 	void shouldResolveIdentifierAsEmail() {
 		// Given
-		when(this.userRepository.findByUsername("john@example.com")).thenReturn(Optional.empty());
-		when(this.userRepository.findByEmail("john@example.com")).thenReturn(Optional.of(this.testUserEntity));
+		when(this.userRepository.findByUsernameIgnoreCase("john@example.com")).thenReturn(Optional.empty());
+		when(this.userRepository.findByEmailIgnoreCase("john@example.com")).thenReturn(Optional.of(this.testUserEntity));
 		when(this.userEntityMapper.toModel(this.testUserEntity)).thenReturn(this.testUser);
 
 		// When
@@ -537,7 +581,7 @@ class UserServiceImplTest {
 	@DisplayName("Should reject a duplicate username on creation")
 	void shouldRejectDuplicateUsernameOnCreate() {
 		// Given
-		when(this.userRepository.existsByUsername("johndoe")).thenReturn(true);
+		when(this.userRepository.existsByUsernameIgnoreCase("johndoe")).thenReturn(true);
 
 		// When/Then
 		assertThatThrownBy(() -> this.userService.create(this.testUser))
@@ -549,8 +593,8 @@ class UserServiceImplTest {
 	@DisplayName("Should reject a duplicate email on creation")
 	void shouldRejectDuplicateEmailOnCreate() {
 		// Given
-		when(this.userRepository.existsByUsername("johndoe")).thenReturn(false);
-		when(this.userRepository.existsByEmail("john@example.com")).thenReturn(true);
+		when(this.userRepository.existsByUsernameIgnoreCase("johndoe")).thenReturn(false);
+		when(this.userRepository.existsByEmailIgnoreCase("john@example.com")).thenReturn(true);
 
 		// When/Then
 		assertThatThrownBy(() -> this.userService.create(this.testUser))
@@ -563,7 +607,7 @@ class UserServiceImplTest {
 	void shouldRejectDuplicateUsernameOnUpdate() {
 		// Given
 		when(this.userRepository.findById(1L)).thenReturn(Optional.of(this.testUserEntity));
-		when(this.userRepository.existsByUsernameAndIdNot("johndoe", 1L)).thenReturn(true);
+		when(this.userRepository.existsByUsernameIgnoreCaseAndIdNot("johndoe", 1L)).thenReturn(true);
 
 		// When/Then
 		assertThatThrownBy(() -> this.userService.update(1L, this.testUser))
@@ -576,8 +620,8 @@ class UserServiceImplTest {
 	void shouldRejectDuplicateEmailOnUpdate() {
 		// Given
 		when(this.userRepository.findById(1L)).thenReturn(Optional.of(this.testUserEntity));
-		when(this.userRepository.existsByUsernameAndIdNot("johndoe", 1L)).thenReturn(false);
-		when(this.userRepository.existsByEmailAndIdNot("john@example.com", 1L)).thenReturn(true);
+		when(this.userRepository.existsByUsernameIgnoreCaseAndIdNot("johndoe", 1L)).thenReturn(false);
+		when(this.userRepository.existsByEmailIgnoreCaseAndIdNot("john@example.com", 1L)).thenReturn(true);
 
 		// When/Then
 		assertThatThrownBy(() -> this.userService.update(1L, this.testUser))

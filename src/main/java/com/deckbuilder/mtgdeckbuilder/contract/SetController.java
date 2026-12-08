@@ -6,6 +6,7 @@ import com.deckbuilder.apigenerator.openapi.api.model.SetDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.SetListResponseDTO;
 import com.deckbuilder.mtgdeckbuilder.application.SetService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.SetMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.SetNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -29,7 +30,7 @@ public class SetController implements SetsApi {
 		return ResponseEntity.ok(SetListResponseDTO.builder()
 			.sets(this.setMapper.toSetDTOs(result.getSets()))
 			.total_count(result.getTotalCount())
-			.page_info(pageInfo(page, size, result.getTotalCount()))
+			.page_info(PaginationConfig.pageInfo(page, size, result.getTotalCount()))
 			.build());
 	}
 
@@ -38,16 +39,5 @@ public class SetController implements SetsApi {
 		final var set = this.setService.findById(id.longValue())
 				.orElseThrow(() -> new SetNotFoundException(id.longValue()));
 		return ResponseEntity.ok(this.setMapper.toSetDTO(set));
-	}
-
-	private static PageInfoDTO pageInfo(int pageNumber, int pageSize, int totalCount) {
-		final int totalPages = (int) Math.ceil((double) totalCount / pageSize);
-		return PageInfoDTO.builder()
-			.current_page(pageNumber)
-			.page_size(pageSize)
-			.total_pages(totalPages)
-			.has_next_page((pageNumber + 1) * pageSize < totalCount)
-			.has_previous_page(pageNumber > 0)
-			.build();
 	}
 }

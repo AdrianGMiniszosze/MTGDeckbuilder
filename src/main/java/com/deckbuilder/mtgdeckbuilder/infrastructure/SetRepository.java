@@ -8,11 +8,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.Optional;
-
 @Repository
 public interface SetRepository extends JpaRepository<SetEntity, Long> {
-	Optional<SetEntity> findByName(String name);
+
+	boolean existsByCodeIgnoreCase(String code);
 
 	@Query("""
 			SELECT s FROM SetEntity s
