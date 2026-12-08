@@ -4,6 +4,7 @@ import type { components } from './schema';
 export type Card = components['schemas']['Card'];
 export type CardFace = components['schemas']['CardFace'];
 export type CardRarity = Card['rarity'];
+export type CardSortBy = 'name' | 'cmc' | 'rarity' | 'type' | 'power' | 'toughness' | 'set';
 export type CardSearchResponse = components['schemas']['CardSearchResponse'];
 export type CardPrintingsResponse = components['schemas']['CardPrintingsResponse'];
 export type CardPrinting = components['schemas']['CardPrinting'];
@@ -38,13 +39,33 @@ export function getRandomCards(options: RandomCardsOptions = {}): Promise<Card[]
 
 export interface SearchCardsOptions {
   name?: string;
+  type?: string;
+  rarity?: CardRarity;
+  colors?: string;
+  cmcMin?: number;
+  cmcMax?: number;
+  powerMin?: string;
+  powerMax?: string;
+  toughnessMin?: string;
+  toughnessMax?: string;
+  setId?: number;
+  formatId?: number;
+  textContains?: string;
+  keywords?: string;
+  isFoil?: boolean;
+  isPromo?: boolean;
+  language?: string;
+  includeObsolete?: boolean;
+  sortBy?: CardSortBy;
+  sortOrder?: 'asc' | 'desc';
+  unique?: boolean;
   pageSize?: number;
   pageNumber?: number;
 }
 
 /**
- * Name search. Results are printings (one row per set/printing), sorted by name,
- * so the caller must group by `oracle_id` when it wants unique cards.
+ * Card search. With `unique` the backend returns one newest printing per
+ * oracle identity; without it every printing is a row.
  */
 export function searchCards(
   options: SearchCardsOptions,
@@ -55,6 +76,26 @@ export function searchCards(
       params: {
         query: {
           name: options.name,
+          type: options.type,
+          rarity: options.rarity,
+          colors: options.colors,
+          cmc_min: options.cmcMin,
+          cmc_max: options.cmcMax,
+          power_min: options.powerMin,
+          power_max: options.powerMax,
+          toughness_min: options.toughnessMin,
+          toughness_max: options.toughnessMax,
+          set_id: options.setId,
+          format_id: options.formatId,
+          text_contains: options.textContains,
+          keywords: options.keywords,
+          is_foil: options.isFoil,
+          is_promo: options.isPromo,
+          language: options.language,
+          include_obsolete: options.includeObsolete,
+          sort_by: options.sortBy,
+          sort_order: options.sortOrder,
+          unique: options.unique,
           pagesize: options.pageSize,
           pagenumber: options.pageNumber,
         },

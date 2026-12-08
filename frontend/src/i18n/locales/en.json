@@ -180,40 +180,67 @@
     "printingEmpty": "No printings match.",
     "printingChanged": "Now showing {{set}} · {{code}} · #{{number}}"
   },
-  "pages": {
-    "explore": {
-      "title": "Explore cards",
-      "description": "Search, filters and pagination over the real catalogue arrive in delivery 15.3."
-    },
-    "decks": {
-      "title": "My decks",
-      "description": "The deck list and editor arrive after delivery 15.3."
-    },
-    "account": {
-      "title": "Your account",
-      "description": "Profile, language and sign-out arrive in delivery 15.2."
-    },
-    "login": {
-      "title": "Sign in",
-      "description": "The sign-in form arrives in delivery 15.2."
-    },
-    "register": {
-      "title": "Create account",
-      "description": "Registration with email verification arrives in delivery 15.2."
-    },
-    "verifyEmail": {
-      "title": "Verify email",
-      "description": "Token confirmation arrives in delivery 15.2."
-    },
-    "resetPassword": {
-      "title": "Reset password",
-      "description": "Request and token confirmation arrive in delivery 15.2."
-    }
+  "explore": {
+    "eyebrow": "Catalogue",
+    "title": "Explore cards",
+    "description": "Search the real catalogue and open any card.",
+    "name": "Name",
+    "namePlaceholder": "e.g. Lightning",
+    "keywords": "Keywords",
+    "keywordsPlaceholder": "flying, vigilance",
+    "rarity": "Rarity",
+    "anyRarity": "Any rarity",
+    "sort": "Sort by",
+    "sortName": "Name",
+    "sortCmc": "Mana value",
+    "sortRarity": "Rarity",
+    "sortType": "Type",
+    "sortPower": "Power",
+    "sortToughness": "Toughness",
+    "sortSet": "Set",
+    "order": "Order",
+    "ascending": "Ascending",
+    "descending": "Descending",
+    "apply": "Apply filters",
+    "clear": "Clear filters",
+    "setFilter": "Set #{{id}}",
+    "results": "{{total}} cards",
+    "loading": "Loading the catalogue…",
+    "error": "The catalogue could not be loaded.",
+    "emptyTitle": "No cards match",
+    "emptyText": "Adjust the filters or clear them to see the catalogue."
   },
-  "placeholder": {
-    "eyebrow": "Phase 15",
-    "pending": "Under construction",
-    "note": "This view connects in delivery {{phase}}."
+  "decks": {
+    "eyebrow": "Library",
+    "title": "My decks",
+    "description": "Your drafts and published decks.",
+    "newDeck": "New deck",
+    "name": "Deck name",
+    "namePlaceholder": "e.g. Mono-red aggro",
+    "format": "Format",
+    "create": "Create deck",
+    "creating": "Creating…",
+    "filter": "Status",
+    "all": "All",
+    "draft": "Draft",
+    "published": "Published",
+    "main": "Main",
+    "sideboard": "Sideboard",
+    "maybeboard": "Maybe",
+    "cards": "{{total}} cards",
+    "updated": "Updated {{date}}",
+    "private": "Private",
+    "showContents": "View contents",
+    "hideContents": "Hide contents",
+    "loading": "Loading your decks…",
+    "emptyTitle": "You have no decks yet",
+    "emptyText": "Create your first deck above.",
+    "error": "Your decks could not be loaded.",
+    "formatsError": "The formats could not be loaded.",
+    "signInTitle": "Sign in to see your decks",
+    "signInText": "Decks are private to their owner.",
+    "signIn": "Sign in",
+    "noCards": "This deck has no cards yet."
   },
   "notFound": {
     "eyebrow": "Error 404",

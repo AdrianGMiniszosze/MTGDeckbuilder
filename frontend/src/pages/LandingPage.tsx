@@ -127,7 +127,7 @@ export function LandingPage() {
     random.mutate();
   };
 
-  const recentSets = sets.data ?? [];
+  const recentSets = sets.data?.sets ?? [];
   const showcaseCards = showcase.data ?? [];
 
   return (

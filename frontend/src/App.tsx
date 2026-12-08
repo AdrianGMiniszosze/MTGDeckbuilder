@@ -3,11 +3,12 @@ import { AppShell } from './components/AppShell';
 import { AccountPage } from './pages/AccountPage';
 import { CardPage } from './pages/CardPage';
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage';
+import { DecksPage } from './pages/DecksPage';
 import { DesignSystemPage } from './pages/DesignSystemPage';
+import { ExplorePage } from './pages/ExplorePage';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
@@ -17,26 +18,8 @@ export default function App() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<LandingPage />} />
-        <Route
-          path="explore"
-          element={
-            <PlaceholderPage
-              titleKey="pages.explore.title"
-              descriptionKey="pages.explore.description"
-              phase="15.3"
-            />
-          }
-        />
-        <Route
-          path="decks"
-          element={
-            <PlaceholderPage
-              titleKey="pages.decks.title"
-              descriptionKey="pages.decks.description"
-              phase="16"
-            />
-          }
-        />
+        <Route path="explore" element={<ExplorePage />} />
+        <Route path="decks" element={<DecksPage />} />
         <Route path="account" element={<AccountPage />} />
         <Route path="cards/:id" element={<CardPage />} />
         <Route path="login" element={<LoginPage />} />

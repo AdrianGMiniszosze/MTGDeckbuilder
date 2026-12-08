@@ -52,16 +52,4 @@ void i18n.use(initReactI18next).init({
 syncDocument(i18n.language);
 i18n.on('languageChanged', syncDocument);
 
-/** Maps a backend error code to a translated message key, with a safe fallback. */
-export function errorMessageKey(code: string | null | undefined): string {
-  if (code && i18n.exists(`errors.${code}`)) return `errors.${code}`;
-  return 'errors.UNKNOWN';
-}
-
-/** Maps a deck validation issue code to a translated message key. */
-export function issueMessageKey(code: string | null | undefined): string {
-  if (code && i18n.exists(`issues.${code}`)) return `issues.${code}`;
-  return 'issues.LEGALITY_UNKNOWN';
-}
-
 export default i18n;

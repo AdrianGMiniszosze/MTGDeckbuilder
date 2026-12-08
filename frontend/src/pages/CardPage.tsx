@@ -16,6 +16,7 @@ import { CardArtwork } from '../components/CardArtwork';
 import { CardPrintings } from '../components/CardPrintings';
 import { FormAlert } from '../components/FormAlert';
 import { ManaCost, ManaText } from '../components/ManaCost';
+import { formatDate } from '../i18n/format';
 import { useErrorMessage } from '../i18n/useErrorMessage';
 import styles from './CardPage.module.css';
 
@@ -114,7 +115,7 @@ function CardPageSkeleton() {
 }
 
 export function CardPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const messageFor = useErrorMessage();
   const params = useParams();
   const navigate = useNavigate();
@@ -137,7 +138,7 @@ export function CardPage() {
 
   const identity = cardQuery.data?.oracle_id ?? cardId;
   const legalities = useQuery({
-    queryKey: ['card', identity, 'legalities'],
+    queryKey: ['card', cardId, 'legalities'],
     queryFn: () => getCardLegalities(cardId as number),
     enabled: cardId != null && cardQuery.data != null,
   });
@@ -266,11 +267,6 @@ export function CardPage() {
       selectTab('rulings');
     }
   };
-
-  const formatDate = (value: string) =>
-    new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(
-      new Date(`${value}T00:00:00`),
-    );
 
   const backButton = (
     <button className={`button ghost ${styles.back}`} type="button" onClick={goBack}>
@@ -418,7 +414,9 @@ export function CardPage() {
       {(rulings.data ?? []).map((ruling, index) => (
         <li key={`${ruling.published_at}-${index}`} className={styles.ruling}>
           <p className={styles.rulingMeta}>
-            <time dateTime={ruling.published_at}>{formatDate(ruling.published_at)}</time>
+            <time dateTime={ruling.published_at}>
+              {formatDate(ruling.published_at, { dateStyle: 'medium' })}
+            </time>
             <span aria-hidden="true"> · </span>
             <span className={styles.rulingSource}>{ruling.source}</span>
           </p>

@@ -1,0 +1,167 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function toRequest(input: RequestInfo | URL, init?: RequestInit): Request {
+  return input instanceof Request ? input : new Request(input, init);
+}
+
+async function loadApi() {
+  vi.resetModules();
+  vi.stubEnv('VITE_API_BASE_URL', 'http://localhost/api');
+  return {
+    cards: await import('./cards'),
+    decks: await import('./decks'),
+    sets: await import('./sets'),
+    auth: await import('./auth'),
+    formats: await import('./formats'),
+  };
+}
+
+function capture() {
+  const requests: Request[] = [];
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = toRequest(input, init);
+    requests.push(request);
+    return json({});
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return { requests, fetchMock };
+}
+
+describe('API contract query parameters', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('maps every cards search option to its OpenAPI name', async () => {
+    const { requests } = capture();
+    const { cards } = await loadApi();
+
+    await cards.searchCards({
+      name: 'bolt',
+      rarity: 'rare',
+      cmcMin: 1,
+      cmcMax: 5,
+      setId: 3,
+      formatId: 2,
+      keywords: 'flying',
+      sortBy: 'power',
+      sortOrder: 'desc',
+      unique: true,
+      pageSize: 20,
+      pageNumber: 1,
+    });
+
+    const url = new URL(requests[0].url);
+    expect(url.pathname).toBe('/api/cards/search');
+    expect(url.searchParams.get('name')).toBe('bolt');
+    expect(url.searchParams.get('rarity')).toBe('rare');
+    expect(url.searchParams.get('cmc_min')).toBe('1');
+    expect(url.searchParams.get('cmc_max')).toBe('5');
+    expect(url.searchParams.get('set_id')).toBe('3');
+    expect(url.searchParams.get('format_id')).toBe('2');
+    expect(url.searchParams.get('keywords')).toBe('flying');
+    expect(url.searchParams.get('sort_by')).toBe('power');
+    expect(url.searchParams.get('sort_order')).toBe('desc');
+    expect(url.searchParams.get('unique')).toBe('true');
+    expect(url.searchParams.get('pagesize')).toBe('20');
+    expect(url.searchParams.get('pagenumber')).toBe('1');
+  });
+
+  it('maps card detail, printings and random parameters', async () => {
+    const { requests } = capture();
+    const { cards } = await loadApi();
+
+    await cards.getCard(7);
+    await cards.getCardPrintings(7, { pageSize: 8, pageNumber: 2, q: 'CST' });
+    await cards.getRandomCards({ count: 5, rarity: 'mythic', type: 'Creature', formatId: 1 });
+
+    expect(new URL(requests[0].url).pathname).toBe('/api/cards/7');
+    const printings = new URL(requests[1].url);
+    expect(printings.pathname).toBe('/api/cards/7/printings');
+    expect(printings.searchParams.get('pagesize')).toBe('8');
+    expect(printings.searchParams.get('pagenumber')).toBe('2');
+    expect(printings.searchParams.get('q')).toBe('CST');
+    const random = new URL(requests[2].url);
+    expect(random.pathname).toBe('/api/cards/random');
+    expect(random.searchParams.get('count')).toBe('5');
+    expect(random.searchParams.get('rarity')).toBe('mythic');
+    expect(random.searchParams.get('type')).toBe('Creature');
+    expect(random.searchParams.get('format_id')).toBe('1');
+  });
+
+  it('maps deck summaries, creation and card addition', async () => {
+    const { requests } = capture();
+    const { decks } = await loadApi();
+
+    await decks.listDeckSummaries({
+      userId: 1,
+      formatId: 2,
+      status: 'draft',
+      pageSize: 100,
+      pageNumber: 0,
+    });
+    await decks.createDeck({ deck_name: 'My Deck', format: 1, is_private: true });
+    await decks.addCardToDeck(9, { card_id: 3, quantity: 2, section: 'sideboard' });
+
+    const summaries = new URL(requests[0].url);
+    expect(summaries.pathname).toBe('/api/decks/summaries');
+    expect(summaries.searchParams.get('user_id')).toBe('1');
+    expect(summaries.searchParams.get('format')).toBe('2');
+    expect(summaries.searchParams.get('status')).toBe('draft');
+    expect(summaries.searchParams.get('pagesize')).toBe('100');
+    expect(summaries.searchParams.get('pagenumber')).toBe('0');
+
+    expect(new URL(requests[1].url).pathname).toBe('/api/decks');
+    expect(requests[1].method).toBe('POST');
+    expect(await requests[1].json()).toEqual({ deck_name: 'My Deck', format: 1, is_private: true });
+
+    expect(new URL(requests[2].url).pathname).toBe('/api/decks/9/cards');
+    expect(requests[2].method).toBe('POST');
+    expect(await requests[2].json()).toEqual({ card_id: 3, quantity: 2, section: 'sideboard' });
+  });
+
+  it('maps the set and format queries', async () => {
+    const { requests } = capture();
+    const { sets, formats } = await loadApi();
+
+    await sets.listSets(6, 1);
+    await formats.listFormats();
+
+    const setsUrl = new URL(requests[0].url);
+    expect(setsUrl.pathname).toBe('/api/sets');
+    expect(setsUrl.searchParams.get('pageSize')).toBe('6');
+    expect(setsUrl.searchParams.get('pageNumber')).toBe('1');
+    expect(new URL(requests[1].url).pathname).toBe('/api/formats');
+  });
+
+  it('maps the auth endpoints and bodies', async () => {
+    const { requests } = capture();
+    const { auth } = await loadApi();
+
+    await auth.loginRequest({ username: 'demo', password: 'secret' });
+    await auth.fetchCurrentUser();
+    await auth.updateProfileRequest(5, {
+      name: 'Demo',
+      username: 'demo',
+      email: 'demo@example.com',
+      country: 'ES',
+    });
+    await auth.verifyEmailRequest('token-1');
+
+    expect(new URL(requests[0].url).pathname).toBe('/api/auth/login');
+    expect(await requests[0].json()).toEqual({ username: 'demo', password: 'secret' });
+    expect(new URL(requests[1].url).pathname).toBe('/api/auth/me');
+    expect(new URL(requests[2].url).pathname).toBe('/api/users/5');
+    expect(requests[2].method).toBe('PUT');
+    expect(new URL(requests[3].url).pathname).toBe('/api/auth/verify-email');
+    expect(await requests[3].json()).toEqual({ verification_token: 'token-1' });
+  });
+});

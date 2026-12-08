@@ -180,42 +180,70 @@
     "printingEmpty": "No hay impresiones que coincidan.",
     "printingChanged": "Mostrando {{set}} · {{code}} · #{{number}}"
   },
-  "pages": {
-    "explore": {
-      "title": "Explorar cartas",
-      "description": "Búsqueda, filtros y paginación sobre el catálogo real llegan en la entrega 15.3."
-    },
-    "decks": {
-      "title": "Mis mazos",
-      "description": "La lista de mazos y el editor llegan después de la entrega 15.3."
-    },
-    "account": {
-      "title": "Tu cuenta",
-      "description": "Perfil, idioma y cierre de sesión llegan en la entrega 15.2."
-    },
-    "login": {
-      "title": "Iniciar sesión",
-      "description": "El formulario de acceso llega en la entrega 15.2."
-    },
-    "register": {
-      "title": "Crear cuenta",
-      "description": "El registro con verificación de correo llega en la entrega 15.2."
-    },
-    "verifyEmail": {
-      "title": "Verificar correo",
-      "description": "La confirmación por token llega en la entrega 15.2."
-    },
-    "resetPassword": {
-      "title": "Restablecer contraseña",
-      "description": "La solicitud y confirmación por token llegan en la entrega 15.2."
-    }
+  "explore": {
+    "eyebrow": "Catálogo",
+    "title": "Explorar cartas",
+    "description": "Busca en el catálogo real y abre cualquier carta.",
+    "name": "Nombre",
+    "namePlaceholder": "p. ej. Lightning",
+    "keywords": "Palabras clave",
+    "keywordsPlaceholder": "flying, vigilance",
+    "rarity": "Rareza",
+    "anyRarity": "Cualquier rareza",
+    "sort": "Ordenar por",
+    "sortName": "Nombre",
+    "sortCmc": "Valor de maná",
+    "sortRarity": "Rareza",
+    "sortType": "Tipo",
+    "sortPower": "Fuerza",
+    "sortToughness": "Resistencia",
+    "sortSet": "Set",
+    "order": "Sentido",
+    "ascending": "Ascendente",
+    "descending": "Descendente",
+    "apply": "Aplicar filtros",
+    "clear": "Limpiar filtros",
+    "setFilter": "Set #{{id}}",
+    "results": "{{total}} cartas",
+    "loading": "Cargando el catálogo…",
+    "error": "No se pudo cargar el catálogo.",
+    "emptyTitle": "Ninguna carta coincide",
+    "emptyText": "Ajusta los filtros o límpialos para ver el catálogo."
   },
-  "placeholder": {
-    "eyebrow": "Fase 15",
-    "pending": "En construcción",
-    "note": "Esta vista se conecta en la entrega {{phase}}."
+  "decks": {
+    "eyebrow": "Biblioteca",
+    "title": "Mis mazos",
+    "description": "Tus borradores y mazos publicados.",
+    "newDeck": "Nuevo mazo",
+    "name": "Nombre del mazo",
+    "namePlaceholder": "p. ej. Mono-rojo agresivo",
+    "format": "Formato",
+    "create": "Crear mazo",
+    "creating": "Creando…",
+    "filter": "Estado",
+    "all": "Todos",
+    "draft": "Borrador",
+    "published": "Publicado",
+    "main": "Principal",
+    "sideboard": "Banquillo",
+    "maybeboard": "Quizá",
+    "cards": "{{total}} cartas",
+    "updated": "Actualizado {{date}}",
+    "private": "Privado",
+    "showContents": "Ver contenido",
+    "hideContents": "Ocultar contenido",
+    "loading": "Cargando tus mazos…",
+    "emptyTitle": "Todavía no tienes mazos",
+    "emptyText": "Crea tu primer mazo arriba.",
+    "error": "No se pudieron cargar tus mazos.",
+    "formatsError": "No se pudieron cargar los formatos.",
+    "signInTitle": "Inicia sesión para ver tus mazos",
+    "signInText": "Los mazos son privados de su dueño.",
+    "signIn": "Iniciar sesión",
+    "noCards": "Este mazo todavía no tiene cartas."
   },
   "notFound": {
+
     "eyebrow": "Error 404",
     "title": "Esta página no existe",
     "description": "Puede que el enlace esté mal escrito o que la página se haya movido."

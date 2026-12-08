@@ -9,7 +9,6 @@ import {
 } from 'react';
 import {
   bootstrapSession,
-  fetchCurrentUser,
   logoutRequest,
   restoreSession,
   signIn as signInRequest,
@@ -33,8 +32,6 @@ interface SessionContextValue extends SessionState {
    * already revoked the refresh cookie (password change, email confirmation).
    */
   endLocalSession: () => void;
-  /** Reloads the profile from the API and stores it (used after a profile update). */
-  refreshUser: () => Promise<User>;
   /** Replaces the cached profile with a server response. */
   setUser: (user: User) => void;
 }
@@ -100,19 +97,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setState({ status: 'anonymous', user: null });
   }, []);
 
-  const refreshUser = useCallback(async () => {
-    const user = await fetchCurrentUser();
-    setState({ status: 'authenticated', user });
-    return user;
-  }, []);
-
   const setUser = useCallback((user: User) => {
     setState({ status: 'authenticated', user });
   }, []);
 
   const value = useMemo<SessionContextValue>(
-    () => ({ ...state, signIn, signOut, endLocalSession, refreshUser, setUser }),
-    [state, signIn, signOut, endLocalSession, refreshUser, setUser],
+    () => ({ ...state, signIn, signOut, endLocalSession, setUser }),
+    [state, signIn, signOut, endLocalSession, setUser],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
