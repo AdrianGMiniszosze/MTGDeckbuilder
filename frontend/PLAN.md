@@ -31,7 +31,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 | # | Pantalla | Ruta | Backend | Estado |
 |---|----------|------|---------|--------|
 | 1 | Portada | `/` | Listo | Hecho |
-| 2 | Explorador | `/explore` | Listo (color «contiene» y relevancia opcionales) | Pendiente |
+| 2 | Explorador | `/explore` | Listo (`colors_match=within`; relevancia opcional) | Hecho |
 | 3 | Ficha de carta | `/cards/:id` | Listo | Hecho |
 | 4 | Mis mazos | `/decks` | Listo (avisos/validación en resumen pendientes) | Pendiente |
 | 5 | Editor de mazo | `/decks/:id` | Parcial | Pendiente |
@@ -90,48 +90,51 @@ fina queda como mejora de backend.
 
 ---
 
-## 2. Explorador — `/explore`
+## 2. Explorador — `/explore` — Hecho
 
 **Conserva del mock:** buscador en cabecera, cajón de filtros, píldoras de filtros
-activos, rejilla/lista, selector de orden, ficha al pulsar una carta.
+activos, rejilla/lista, selector de orden y ficha al pulsar una carta.
 
-**Estética**
-- Rejilla con proporción de carta fija (488×680) para que no salte al cargar imágenes.
-- Cada tarjeta muestra coste de maná, rareza con icono + texto y código de set; el mock
-  solo ponía tipo. La fuerza/resistencia se queda.
-- Esqueletos con la misma forma que la tarjeta, no un spinner central.
-- Píldoras de filtro con aspa y «Limpiar todo»; el número de filtros activos va en el
-  botón «Filtros».
+**Implementado**
+- La URL es la única fuente de verdad de filtros, orden, vista, tamaño y página.
+  Recargar, compartir y «atrás/adelante» reproducen la búsqueda. Los enlaces antiguos
+  con `?name=`, `?set_id=` y `?filters=open` siguen funcionando; `set` se acepta como
+  alias heredado.
+- Filtros: tipo, identidad de color, CMC mínimo/máximo, rareza, set, formato legal,
+  texto de carta y palabras clave. El formulario aplica con «Aplicar»; las píldoras,
+  el orden, la vista, el tamaño y la página escriben la URL al instante.
+- Color: se envía `colors_match=within` solo cuando hay colores y la ayuda dice
+  «Dentro de la identidad: WU incluye incoloras, W y U». No promete coincidencia exacta.
+- Set: combobox con búsqueda en servidor (`/sets?q=`, 20 por página) y debounce de
+  300 ms. Nunca descarga los 845 sets. La píldora resuelve el nombre con `/sets/{id}`.
+- Tipo: campo de texto con sugerencias de tipos reales; el backend compara con la
+  línea de tipo canónica en inglés, y la UI lo advierte.
+- Orden: nombre, coste, rareza, tipo, fuerza y resistencia; asc/desc. «Set» queda fuera
+  porque ordenaba por el id interno, no por nombre.
+- Paginación real de 20/40/60 con resultados anteriores visibles mientras llega la
+  página nueva (`keepPreviousData`), sin saltos de layout.
+- Rejilla y lista comparten datos y no recargan al cambiar de vista. Las cartas split
+  y Room usan una caja horizontal y la imagen completa, no un recorte.
+- Esqueletos con la forma de la tarjeta; vacío explicativo con «Limpiar filtros»;
+  error con reintento. La búsqueda cancela peticiones obsoletas con `AbortSignal`.
+- Al abrir una ficha se guarda la posición y, al volver a la misma URL, se restaura.
+- Cajón de filtros con `aria-expanded`, cierre con Escape, foco devuelto al disparador
+  y contador de filtros activos. En móvil pasa a hoja a pantalla completa con
+  «Aplicar» y «Limpiar», sin scroll anidado.
+- 75 tests de Vitest cubren URL, contrato de parámetros, color, vista, tamaño,
+  paginación, estado vacío/error/carga, teclado y restauración de scroll.
 
-**Funcionalidad / UX**
-- Filtros, orden, vista y página **en la URL**. Compartir el enlace reproduce la
-  búsqueda y «atrás» funciona. El mock los guardaba en memoria.
-- Búsqueda con retardo de 300 ms; los resultados anteriores siguen visibles mientras
-  llega la nueva página.
-- Color: el backend compara **identidad exacta**. La UI lo dice («Identidad exacta») y
-  explica el efecto: marcar W y U devuelve UW, no «contiene W o U». Sin ese aviso, el
-  filtro parece roto.
-- Tipo: el backend hace `LIKE` sobre `type_line`; el desplegable ofrece los tipos
-  reales (Criatura, Instantáneo, Conjuro…) como texto, no un enum inventado.
-- Orden: nombre, coste, rareza, tipo, set, fuerza, resistencia; asc/desc.
-- Paginación real (20/40/60) con vuelta a la misma posición al volver de una ficha.
-- Cada tarjeta enlaza a `/cards/:id`; al volver se restauran los filtros (URL) y el
-  scroll del listado.
-- Vacío: explica por qué no hay resultados y ofrece limpiar filtros. Error: reintentar.
-- El cajón de filtros usa un disclosure accesible (`aria-expanded`, Esc). El
-  `<details>` del mock se queda con el foco y no cierra con teclado.
-- En móvil el cajón pasa a hoja a pantalla completa con botón «Aplicar».
+**Desviaciones**
+- No hay campo de nombre dentro del explorador: la cabecera ya busca y navega a
+  `/explore?name=…`; el explorador hidrata y conserva ese parámetro. El debounce de
+  300 ms se aplica al buscador de sets y al combobox global.
+- El plan hablaba de `colors_match=exact|contains`; el contrato final usa
+  `exact|within`, y la UI consume `within`.
+- El tamaño de página y la página siempre viajan a la API (incluidos `20` y `0`);
+  la URL omite los valores por defecto para compartir enlaces cortos.
 
-**Backend:** listo con `/cards/search` y `/sets`, `/formats`. El buscador reutiliza el
-combobox de sugerencias de la portada.
-
-**Mejora opcional (no bloquea):** `colors_match=exact|contains` para poder filtrar
-«dentro de la identidad» como sugiere el mock. Hasta entonces se etiqueta como exacto.
-Y, si se quiere afinar el buscador: orden por relevancia (prefijo antes que subcadena) y
-dedupe por `oracle_id` en el servidor, con un `distinct`/`unique` opcional.
-
-**Aceptación:** recargar la página conserva la búsqueda; una URL con filtros
-incompatibles muestra estado vacío, no error; teclado completo.
+**Aceptación:** recargar conserva la búsqueda; una URL con filtros incompatibles
+muestra estado vacío, no error; teclado completo en el cajón y el combobox de sets.
 
 ---
 
@@ -374,7 +377,7 @@ Se aplica en cada pantalla, no como fase final:
 | Pantalla | Necesita backend nuevo | Prioridad |
 |----------|------------------------|-----------|
 | Portada | No | — |
-| Explorador | Opcional: color «contiene» y relevancia; el dedupe ya existe con `unique=true` | Baja |
+| Explorador | No: `colors_match=within` ya existe; la relevancia fina sigue siendo opcional | Baja |
 | Ficha | No | — |
 | Mis mazos | Validación agregada en el resumen y enlaces para compartir; carpetas, duplicado y portada derivada ya existen | Baja |
 | Editor | Mover atómico, cantidad absoluta, versión | Media |

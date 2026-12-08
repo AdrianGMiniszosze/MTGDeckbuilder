@@ -1,24 +1,73 @@
-.filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 0.85rem;
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
   margin-block: 1rem;
-  align-items: end;
 }
 
-.actions {
+.pillText {
+  max-inline-size: 15rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.removePill::after {
+  content: '×';
+  margin-inline-start: 0.3rem;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  align-items: start;
+  gap: 0.9rem;
+  margin-block: 0.25rem 1rem;
+}
+
+.panelHead {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block-end: 0.65rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.panelHead h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.rangeLabel {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.formActions {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  align-items: center;
+  padding-block-start: 0.4rem;
 }
 
-.resultsHead {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 1rem;
-  margin-block: 1rem 0.75rem;
+.compact {
+  display: inline-flex;
+  min-inline-size: 0;
+}
+
+.orderText {
+  font-size: 0.8rem;
 }
 
 .state {
@@ -33,4 +82,210 @@
   justify-items: start;
   gap: 0.6rem;
   margin-block: 1.25rem;
+}
+
+/* Skeletons mirror the card shape so the grid does not jump when data lands. */
+.skeletonGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 0.95rem 0.75rem;
+}
+
+.skeletonCard {
+  display: grid;
+  gap: 0.45rem;
+  padding-block-end: 0.7rem;
+  overflow: clip;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+
+.skeletonMedia {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 488 / 680;
+  border-block-end: 1px solid var(--line);
+}
+
+.skeletonLine,
+.skeletonLineShort {
+  display: block;
+  block-size: 0.7rem;
+  margin-inline: 0.7rem;
+  border-radius: var(--radius-pill);
+}
+
+.skeletonLine {
+  inline-size: calc(100% - 1.4rem);
+}
+
+.skeletonLineShort {
+  inline-size: 55%;
+}
+
+.skeleton {
+  background: linear-gradient(
+    100deg,
+    var(--panel-3) 20%,
+    color-mix(in srgb, var(--panel-3) 55%, var(--panel-2)) 40%,
+    var(--panel-3) 60%
+  );
+  background-size: 220% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
+/* Rarity always pairs the shape with its translated name. */
+.rarity {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.rarityIcon {
+  font-size: 0.52rem;
+  line-height: 1;
+}
+
+.rarityCommon .rarityIcon {
+  color: #c9c9c9;
+}
+
+.rarityUncommon .rarityIcon {
+  color: #cfe3ec;
+}
+
+.rarityRare .rarityIcon {
+  color: #d8b95f;
+}
+
+.rarityMythic .rarityIcon {
+  color: #e07b39;
+}
+
+.raritySpecial .rarityIcon {
+  color: #a78bfa;
+}
+
+.rarityBonus .rarityIcon {
+  color: #7aa8ff;
+}
+
+.cardSub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0 0.7rem 0.15rem;
+}
+
+/* Explorer-owned media box: global `.card-media img` rules would fight the
+ * split-card treatment that CardArtwork applies to its own image. */
+.media {
+  position: relative;
+  aspect-ratio: 488 / 680;
+  overflow: clip;
+  border-block-end: 1px solid var(--line);
+  background: linear-gradient(145deg, var(--panel-3), var(--bg-elevated));
+}
+
+/* The scan of a split/Room card is a horizontal composite: give it a landscape box. */
+.mediaSplit {
+  aspect-ratio: 680 / 488;
+}
+
+.cardType {
+  margin: 0;
+  padding: 0 0.7rem 0.6rem;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.7rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rowThumb img {
+  object-fit: contain;
+}
+
+.rowName {
+  display: grid;
+  gap: 0.15rem;
+  min-inline-size: 0;
+}
+
+.rowName strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rowType,
+.rowMeta {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rowMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+@media (max-width: 900px) {
+  .orderText {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .filters {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: grid;
+    grid-template-columns: 1fr;
+    align-content: start;
+    margin: 0;
+    overflow-y: auto;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .panelHead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    padding-block: 0.35rem;
+    background: var(--panel);
+  }
+
+  .formActions {
+    position: sticky;
+    inset-block-end: 0;
+    padding-block: 0.6rem;
+    background: var(--panel);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
 }

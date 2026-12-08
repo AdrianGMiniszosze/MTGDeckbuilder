@@ -42,6 +42,8 @@ export interface SearchCardsOptions {
   type?: string;
   rarity?: CardRarity;
   colors?: string;
+  /** `within` keeps cards whose identity is a subset of `colors`. */
+  colorsMatch?: 'exact' | 'within';
   cmcMin?: number;
   cmcMax?: number;
   powerMin?: string;
@@ -79,6 +81,7 @@ export function searchCards(
           type: options.type,
           rarity: options.rarity,
           colors: options.colors,
+          colors_match: options.colorsMatch,
           cmc_min: options.cmcMin,
           cmc_max: options.cmcMax,
           power_min: options.powerMin,

@@ -24,7 +24,7 @@
   inline-size: 71.76%;
   block-size: 139.34%;
   transform: translate(-50%, -50%) rotate(90deg);
-  object-fit: fill;
+  object-fit: contain;
 }
 
 /*

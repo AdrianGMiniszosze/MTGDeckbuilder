@@ -1,0 +1,114 @@
+.root {
+  position: relative;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.field {
+  min-inline-size: 0;
+}
+
+.selected {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  font-size: 0.8rem;
+}
+
+.clear {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.clear:active {
+  transform: scale(0.96);
+}
+
+.popover {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(100% + 0.35rem);
+  z-index: 30;
+  max-block-size: 17rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  box-shadow: var(--shadow-popover);
+}
+
+.list {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+}
+
+.option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.option[aria-selected='true'] {
+  background: var(--panel-2);
+  outline: 1px solid var(--gold-soft);
+}
+
+.name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code {
+  flex: none;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+}
+
+.message {
+  margin: 0;
+  padding: 0.7rem 0.75rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.inline {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+@media (max-width: 720px) {
+  .popover {
+    position: static;
+    max-block-size: none;
+    margin-block-start: 0.1rem;
+  }
+}

@@ -3502,6 +3502,11 @@ export interface operations {
                  */
                 colors?: string;
                 /**
+                 * @description How to match the colors filter. `exact` (default) requires the same color identity; `within` requires the card identity to be a subset of the requested colors. Colorless (null or empty identity) always matches `within`.
+                 * @example within
+                 */
+                colors_match?: "exact" | "within";
+                /**
                  * @description Minimum converted mana cost
                  * @example 1
                  */

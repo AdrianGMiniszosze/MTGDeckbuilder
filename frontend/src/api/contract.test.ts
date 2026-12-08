@@ -46,11 +46,15 @@ describe('API contract query parameters', () => {
 
     await cards.searchCards({
       name: 'bolt',
+      type: 'Instant',
       rarity: 'rare',
+      colors: 'WU',
+      colorsMatch: 'within',
       cmcMin: 1,
       cmcMax: 5,
       setId: 3,
       formatId: 2,
+      textContains: 'draw',
       keywords: 'flying',
       sortBy: 'power',
       sortOrder: 'desc',
@@ -62,11 +66,15 @@ describe('API contract query parameters', () => {
     const url = new URL(requests[0].url);
     expect(url.pathname).toBe('/api/cards/search');
     expect(url.searchParams.get('name')).toBe('bolt');
+    expect(url.searchParams.get('type')).toBe('Instant');
     expect(url.searchParams.get('rarity')).toBe('rare');
+    expect(url.searchParams.get('colors')).toBe('WU');
+    expect(url.searchParams.get('colors_match')).toBe('within');
     expect(url.searchParams.get('cmc_min')).toBe('1');
     expect(url.searchParams.get('cmc_max')).toBe('5');
     expect(url.searchParams.get('set_id')).toBe('3');
     expect(url.searchParams.get('format_id')).toBe('2');
+    expect(url.searchParams.get('text_contains')).toBe('draw');
     expect(url.searchParams.get('keywords')).toBe('flying');
     expect(url.searchParams.get('sort_by')).toBe('power');
     expect(url.searchParams.get('sort_order')).toBe('desc');
@@ -132,14 +140,17 @@ describe('API contract query parameters', () => {
     const { requests } = capture();
     const { sets, formats } = await loadApi();
 
-    await sets.listSets(6, 1);
+    await sets.listSets(6, 1, 'modern');
+    await sets.getSet(4);
     await formats.listFormats();
 
     const setsUrl = new URL(requests[0].url);
     expect(setsUrl.pathname).toBe('/api/sets');
     expect(setsUrl.searchParams.get('pageSize')).toBe('6');
     expect(setsUrl.searchParams.get('pageNumber')).toBe('1');
-    expect(new URL(requests[1].url).pathname).toBe('/api/formats');
+    expect(setsUrl.searchParams.get('q')).toBe('modern');
+    expect(new URL(requests[1].url).pathname).toBe('/api/sets/4');
+    expect(new URL(requests[2].url).pathname).toBe('/api/formats');
   });
 
   it('maps the auth endpoints and bodies', async () => {
