@@ -10,11 +10,17 @@ npm install
 npm run codegen     # ../src/main/resources/api/openapi.yml -> src/api/schema.d.ts
 npm run dev         # http://localhost:3000, proxies /api-proxy -> http://localhost:8080
 npm run typecheck
+npm run test        # Vitest: session/refresh, errors, i18n parity and pure utilities
+npm run test:watch
 npm run build
 ```
 
 Run `npm run codegen` after any change to `src/main/resources/api/openapi.yml`.
 `src/api/schema.d.ts` is generated; never edit it by hand.
+
+Tests are logic-only: no Testing Library, Playwright or real network. They cover the
+session refresh single-flight, the session hint, error normalisation, ES/EN key parity,
+formatting, mana symbols, image URLs and the debounce hook.
 
 ## API access
 

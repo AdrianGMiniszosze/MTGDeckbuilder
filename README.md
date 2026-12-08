@@ -111,7 +111,7 @@ On Windows use `mvnw.cmd`; keep the `-Dtest=` expression quoted.
 The contract is [`src/main/resources/api/openapi.yml`](src/main/resources/api/openapi.yml); controllers implement its generated interfaces, so the spec is the source of truth. Routes are root-level:
 
 - `/cards` (+ `/{id}`, `/search`, `/random`, `/{id}/legalities`, `/rulings`, `/printings`, `/tags`), `/sets` (+ `/{id}`)
-- `/decks` (+ `/{id}`, `/summaries`, `/{id}/validation`, `/publish`, `/unpublish`, `/cards`, `/cards/{card_id}`), `/collection` (+ `/{id}`)
+- `/decks` (+ `/{id}`, `/summaries`, `/{id}/validation`, `/publish`, `/unpublish`, `/cards`, `/cards/{card_id}`, `/{id}/duplicate`, `/{id}/folder`), `/folders` (+ `/{id}`), `/collection` (+ `/{id}`)
 - `/users` (+ `/{id}`, `/{id}/decks`), `/formats` (+ `/{id}`, `/{id}/cards`), `/tags` (+ `/{id}`)
 - `/auth` (`register`, `login`, `refresh`, `logout`, `verify-email`, `password-reset`, `password`, `email`, `me`)
 
@@ -175,7 +175,7 @@ Never edit `target/generated-sources/` or `frontend/src/api/schema.d.ts`: both a
 
 ## CI
 
-`ci.yml` runs on PRs to `master`/`develop` and pushes to `master`: tracked-path casing check, codegen, compile, unit tests, Flyway smoke test, integration tests and the JaCoCo gate. `build-check.yml` packages the JAR on PRs. The frontend has no CI job yet; run `npm run typecheck` and `npm run build` locally.
+`ci.yml` runs on PRs to `master`/`develop` and pushes to `master`: tracked-path casing check, codegen, compile, unit tests, Flyway smoke test, integration tests and the JaCoCo gate. `build-check.yml` packages the JAR on PRs. The `Frontend` job installs dependencies, regenerates the API types, checks the generated file is committed, runs the Vitest logic suite and typechecks/builds the app.
 
 ---
 

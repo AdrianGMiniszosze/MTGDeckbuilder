@@ -5,6 +5,11 @@ export type Deck = components['schemas']['Deck'];
 export type CompleteDeck = components['schemas']['CompleteDeck'];
 export type DeckSummary = components['schemas']['DeckSummary'];
 export type DeckSummaryListResponse = components['schemas']['DeckSummaryListResponse'];
+export type DeckCopyRequest = components['schemas']['DeckCopyRequest'];
+export type DeckFolderRequest = components['schemas']['DeckFolderRequest'];
+export type Folder = components['schemas']['Folder'];
+export type FolderRequest = components['schemas']['FolderRequest'];
+export type FolderRenameRequest = components['schemas']['FolderRenameRequest'];
 export type DeckCardRequest = components['schemas']['DeckCardRequest'];
 export type DeckSection = DeckCardRequest['section'];
 
