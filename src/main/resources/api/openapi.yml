@@ -1819,6 +1819,19 @@ paths:
             maxLength: 5
           description: Filter by color identity (combination of W, U, B, R, G)
           example: "UB"
+        - name: colors_match
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [exact, within]
+            default: exact
+          description: >
+            How to match the colors filter. `exact` (default) requires the same
+            color identity; `within` requires the card identity to be a subset
+            of the requested colors. Colorless (null or empty identity) always
+            matches `within`.
+          example: within
         - name: cmc_min
           in: query
           required: false

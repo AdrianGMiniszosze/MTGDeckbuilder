@@ -25,6 +25,7 @@ import com.deckbuilder.mtgdeckbuilder.model.CardRuling;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchResult;
 import com.deckbuilder.mtgdeckbuilder.model.CardTag;
+import com.deckbuilder.mtgdeckbuilder.model.ColorMatchMode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -400,7 +401,7 @@ class CardControllerTest {
 
 		// When
 		ResponseEntity<CardSearchResponseDTO> response = cardController.searchCards(
-			"Lightning", null, null, null,
+			"Lightning", null, null, null, null,
 			null, null, null, null,
 			null, null, null, null,
 			null, null, null, null,
@@ -429,7 +430,7 @@ class CardControllerTest {
 
 		// When
 		cardController.searchCards(
-			null, null, null, null,
+			null, null, null, null, null,
 			null, null, null, null,
 			null, null, null, null,
 			null, null, null, null,
@@ -441,6 +442,46 @@ class CardControllerTest {
 		final ArgumentCaptor<CardSearchCriteria> criteriaCaptor = ArgumentCaptor.forClass(CardSearchCriteria.class);
 		verify(cardService).searchCardsWithCriteria(criteriaCaptor.capture(), eq(20), eq(0));
 		assertThat(criteriaCaptor.getValue().getUnique()).isTrue();
+	}
+
+	@Test
+	@DisplayName("Should forward colors_match to the search criteria")
+	void shouldForwardColorsMatch() {
+		// Given
+		when(cardService.searchCardsWithCriteria(any(CardSearchCriteria.class), eq(20), eq(0)))
+			.thenReturn(CardSearchResult.of(List.of(testCard), 1));
+		when(cardMapper.toDto(testCard)).thenReturn(testCardDTO);
+
+		// When
+		cardController.searchCards(
+			null, null, null, "WU", "within",
+			null, null, null, null,
+			null, null, null, null,
+			null, null, null, null,
+			null, null, null, null,
+			null, null
+		, null);
+
+		// Then
+		final ArgumentCaptor<CardSearchCriteria> criteriaCaptor = ArgumentCaptor.forClass(CardSearchCriteria.class);
+		verify(cardService).searchCardsWithCriteria(criteriaCaptor.capture(), eq(20), eq(0));
+		assertThat(criteriaCaptor.getValue().getColors()).isEqualTo("WU");
+		assertThat(criteriaCaptor.getValue().getColorsMatch()).isEqualTo(ColorMatchMode.WITHIN);
+	}
+
+	@Test
+	@DisplayName("Should reject an unknown colors_match value")
+	void shouldRejectUnknownColorsMatch() {
+		assertThatThrownBy(() -> cardController.searchCards(
+			null, null, null, "WU", "subset",
+			null, null, null, null,
+			null, null, null, null,
+			null, null, null, null,
+			null, null, null, null,
+			null, null
+		, null))
+			.isInstanceOf(InvalidQueryParameterException.class)
+			.hasMessageContaining("colors_match");
 	}
 
 	@Test
@@ -456,7 +497,7 @@ class CardControllerTest {
 
 		// When
 		ResponseEntity<CardSearchResponseDTO> response = cardController.searchCards(
-			"Lightning", "Instant", "common", "R",
+			"Lightning", "Instant", "common", "R", null,
 			1, 3, null, null,
 			null, null, null, null,
 			"damage", null, null, null,
@@ -486,7 +527,7 @@ class CardControllerTest {
 
 		// When
 		ResponseEntity<CardSearchResponseDTO> response = cardController.searchCards(
-			"Lightning", null, null, null,
+			"Lightning", null, null, null, null,
 			null, null, null, null,
 			null, null, null, null,
 			null, null, null, null,
@@ -573,7 +614,7 @@ class CardControllerTest {
 
 		// When
 		ResponseEntity<CardSearchResponseDTO> response = cardController.searchCards(
-			null, null, null, null,
+			null, null, null, null, null,
 			null, null, null, null,
 			null, null, null, null,
 			null, null, null, null,
@@ -588,6 +629,7 @@ class CardControllerTest {
 		final ArgumentCaptor<CardSearchCriteria> criteriaCaptor = ArgumentCaptor.forClass(CardSearchCriteria.class);
 		verify(cardService).searchCardsWithCriteria(criteriaCaptor.capture(), eq(20), eq(0));
 		assertThat(criteriaCaptor.getValue().getUnique()).isFalse();
+		assertThat(criteriaCaptor.getValue().getColorsMatch()).isEqualTo(ColorMatchMode.EXACT);
 	}
 
 	@Test
@@ -600,7 +642,7 @@ class CardControllerTest {
 
 		// When
 		cardController.searchCards(
-			"Lightning", null, null, null,
+			"Lightning", null, null, null, null,
 			null, null, null, null,
 			null, null, 18, 2,
 			null, null, null, null,
@@ -641,7 +683,7 @@ class CardControllerTest {
 
 		// When
 		ResponseEntity<CardSearchResponseDTO> response = cardController.searchCards(
-			"NonexistentCard", null, null, null,
+			"NonexistentCard", null, null, null, null,
 			null, null, null, null,
 			null, null, null, null,
 			null, null, null, null,

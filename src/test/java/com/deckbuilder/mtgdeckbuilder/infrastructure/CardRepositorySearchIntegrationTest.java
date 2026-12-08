@@ -7,6 +7,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardRulingEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.SetEntity;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
+import com.deckbuilder.mtgdeckbuilder.model.ColorMatchMode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -247,6 +248,33 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
         }
 
         @Test
+        @DisplayName("Should apply within before unique dedupe and count representatives")
+        void shouldApplyWithinBeforeUniqueDedupe() {
+            // Given - one oracle with WU/W printings and another with two U printings
+            final UUID mixedOracle = UUID.randomUUID();
+            final UUID blueOracle = UUID.randomUUID();
+            cardRepository.saveAllAndFlush(List.of(
+                printing("Unique Color", mixedOracle, null, "common", 1, "WU", false),
+                printing("Unique Color", mixedOracle, null, "common", 2, "W", false),
+                printing("Unique Blue", blueOracle, null, "common", 1, "U", false),
+                printing("Unique Blue", blueOracle, null, "common", 2, "U", false)));
+
+            // When
+            final Page<CardEntity> withinWu = uniqueSearch(CardSearchCriteria.builder()
+                .name("Unique").colors("WU").colorsMatch(ColorMatchMode.WITHIN).unique(true).build());
+            final Page<CardEntity> withinW = uniqueSearch(CardSearchCriteria.builder()
+                .name("Unique").colors("W").colorsMatch(ColorMatchMode.WITHIN).unique(true).build());
+
+            // Then - the filter runs before dedupe and total_count matches the page
+            assertThat(withinWu.getTotalElements()).isEqualTo(2);
+            assertThat(withinWu.getContent()).extracting(CardEntity::getOracleId)
+                .containsExactlyInAnyOrder(mixedOracle, blueOracle);
+            assertThat(withinW.getTotalElements()).isEqualTo(1);
+            assertThat(withinW.getContent()).extracting(CardEntity::getOracleId)
+                .containsExactly(mixedOracle);
+        }
+
+        @Test
         @DisplayName("Should apply the keyword filter and game rarity order to the native query")
         void shouldApplyKeywordsAndRarityOrder() {
             // Given
@@ -476,6 +504,82 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
             assertThat(names(search(CardSearchCriteria.builder().colors("C").build())))
                     .containsExactly("Ornithopter");
             assertThat(names(search(CardSearchCriteria.builder().colors("  ").build()))).hasSize(6);
+        }
+
+        @Test
+        @DisplayName("Should match identities contained in the requested colors")
+        void shouldMatchWithinColorIdentity() {
+            // Given
+            cardRepository.save(card("Ornithopter", "Artifact", "uncommon", 0, "",
+                    "Flying.", "0", "2", 1L, false, false, "en"));
+            cardRepository.save(card("Absorb", "Instant", "rare", 3, "WU",
+                    "Counter target spell. Gain 3 life.", null, null, 2L, false, false, "en"));
+            cardRepository.flush();
+
+            // When
+            final Page<CardEntity> result = search(CardSearchCriteria.builder()
+                    .colors("WU").colorsMatch(ColorMatchMode.WITHIN).build());
+
+            // Then
+            assertThat(names(result))
+                    .containsExactly("Absorb", "Counterspell", "Ornithopter", "Serra Angel");
+        }
+
+        @Test
+        @DisplayName("Should not include a multicolor superset within a mono color")
+        void shouldNotIncludeSupersetWithinMonoColor() {
+            // Given
+            cardRepository.save(card("Ornithopter", "Artifact", "uncommon", 0, "",
+                    "Flying.", "0", "2", 1L, false, false, "en"));
+            cardRepository.save(card("Absorb", "Instant", "rare", 3, "WU",
+                    "Counter target spell. Gain 3 life.", null, null, 2L, false, false, "en"));
+            cardRepository.flush();
+
+            // When
+            final Page<CardEntity> result = search(CardSearchCriteria.builder()
+                    .colors("W").colorsMatch(ColorMatchMode.WITHIN).build());
+
+            // Then
+            assertThat(names(result)).containsExactly("Ornithopter", "Serra Angel");
+        }
+
+        @Test
+        @DisplayName("Should match the whole non-obsolete catalogue for all colors")
+        void shouldMatchAllColorsWithin() {
+            // Given
+            cardRepository.save(card("Ornithopter", "Artifact", "uncommon", 0, "",
+                    "Flying.", "0", "2", 1L, false, false, "en"));
+            cardRepository.flush();
+
+            // When
+            final Page<CardEntity> result = search(CardSearchCriteria.builder()
+                    .colors("WUBRG").colorsMatch(ColorMatchMode.WITHIN).build());
+
+            // Then
+            assertThat(names(result)).hasSize(6);
+        }
+
+        @Test
+        @DisplayName("Should keep exact as the default and as an explicit mode")
+        void shouldKeepExactMode() {
+            // Given
+            cardRepository.save(card("Absorb", "Instant", "rare", 3, "WU",
+                    "Counter target spell. Gain 3 life.", null, null, 2L, false, false, "en"));
+            cardRepository.flush();
+
+            // When / Then
+            assertThat(names(search(CardSearchCriteria.builder().colors("WU").build())))
+                    .containsExactly("Absorb");
+            assertThat(names(search(CardSearchCriteria.builder()
+                    .colors("WU").colorsMatch(ColorMatchMode.EXACT).build())))
+                    .containsExactly("Absorb");
+        }
+
+        @Test
+        @DisplayName("Should ignore a blank colors filter even with within")
+        void shouldIgnoreBlankColorsWithin() {
+            assertThat(names(search(CardSearchCriteria.builder()
+                    .colors("  ").colorsMatch(ColorMatchMode.WITHIN).build()))).hasSize(5);
         }
 
         @Test

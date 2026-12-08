@@ -84,6 +84,9 @@
 `{ cards: Card[], total_count, page_info }`.
 `page_info = { current_page, page_size, total_pages, has_next_page, has_previous_page }`.
 `/cards/search` acepta `unique=true` para una impresion por `oracle_id`.
+`/cards/search` acepta `colors_match=exact|within` (default `exact`): `within`
+exige que la identidad de la carta sea un subconjunto de `colors`; colorless
+siempre cumple. Un valor desconocido devuelve `400 INVALID_PARAMETER`.
 
 ### `SetListResponse`
 `{ sets: Set[], total_count, page_info }`.

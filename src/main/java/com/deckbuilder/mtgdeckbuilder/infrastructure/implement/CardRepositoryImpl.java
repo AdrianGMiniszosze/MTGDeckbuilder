@@ -4,6 +4,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepositoryCustom;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardLegalityEntity;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
+import com.deckbuilder.mtgdeckbuilder.model.ColorMatchMode;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
@@ -142,7 +143,12 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
         }
         if (hasText(criteria.getColors())) {
             final String normalized = normalizeColors(criteria.getColors());
-            if (normalized.isEmpty()) {
+            if (criteria.getColorsMatch() == ColorMatchMode.WITHIN) {
+                // Strip every allowed colour; anything left means the identity
+                // contains a colour outside the requested set.
+                conditions.add("(c.color_identity IS NULL OR LENGTH("
+                        + withinColorExpression(normalized) + ") = 0)");
+            } else if (normalized.isEmpty()) {
                 conditions.add("(c.color_identity IS NULL OR LENGTH(c.color_identity) = 0)");
             } else {
                 conditions.add("LENGTH(c.color_identity) = ?");
@@ -248,6 +254,18 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
             .distinct()
             .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
             .toString();
+    }
+
+    /**
+     * SQL expression that removes every requested colour from the stored
+     * identity. An empty result means the identity is a subset.
+     */
+    private static String withinColorExpression(String normalized) {
+        final StringBuilder expression = new StringBuilder("UPPER(c.color_identity)");
+        for (char color : normalized.toCharArray()) {
+            expression.insert(0, "REPLACE(").append(", '").append(color).append("', '')");
+        }
+        return expression.toString();
     }
 
     private static boolean isInteger(String value) {
@@ -424,7 +442,17 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                 .distinct()
                 .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
                 .toString();
-            if (normalized.isEmpty()) {
+            if (criteria.getColorsMatch() == ColorMatchMode.WITHIN) {
+                // Remove every allowed colour; an empty remainder means the
+                // stored identity is contained in the requested set.
+                Expression<String> stripped = cb.upper(cardRoot.get("colorIdentity"));
+                for (char color : normalized.toCharArray()) {
+                    stripped = cb.function("replace", String.class, stripped,
+                        cb.literal(String.valueOf(color)), cb.literal(""));
+                }
+                predicates.add(cb.or(cb.isNull(cardRoot.get("colorIdentity")),
+                    cb.equal(cb.length(stripped), 0)));
+            } else if (normalized.isEmpty()) {
                 predicates.add(cb.or(
                     cb.isNull(cardRoot.get("colorIdentity")),
                     cb.equal(cb.length(cardRoot.get("colorIdentity")), 0)));

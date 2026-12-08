@@ -13,6 +13,7 @@ public class CardSearchCriteria {
     private String type;
     private String rarity;
     private String colors;
+    private ColorMatchMode colorsMatch;
     private Integer cmcMin;
     private Integer cmcMax;
     private String powerMin;

@@ -93,6 +93,8 @@ ni del historial de chat.
 | D-064 | 2026-12-08 | Carpetas privadas de dos niveles | Aceptada e implementada |
 | D-065 | 2026-12-08 | Portada derivada y orden por `added_at` | Aceptada e implementada |
 | D-066 | 2026-12-08 | Catálogo de sets paginado y buscable | Aceptada e implementada |
+| D-067 | 2026-12-08 | Poda de tests tautológicos y recalibrado de cobertura | Aceptada e implementada |
+| D-068 | 2026-12-08 | Modo `within` en el filtro de colores | Aceptada e implementada |
 
 ## 4. Entradas
 
@@ -1901,3 +1903,31 @@ ni del historial de chat.
 - **Revisar si:** se anaden los cinco tests de alto valor de `docs/qa-audit.md` (catalogo HTTP,
   resumenes HTTP, contrato de query params, sesion UI y concurrencia de auth) y la cobertura sube;
   en ese caso, subir el suelo de nuevo.
+
+### D-068 - Modo `within` en el filtro de colores
+
+- **Fecha:** 2026-12-08
+- **Estado:** Aceptada e implementada
+- **Decision:** `GET /cards/search` acepta `colors_match=exact|within`, con
+  `exact` por defecto. `exact` conserva la igualdad de identidad actual;
+  `within` exige que la identidad almacenada sea un subconjunto de `colors`
+  (colorless siempre cumple). Un valor desconocido devuelve `400
+  INVALID_PARAMETER`. La misma condicion se aplica en la busqueda Criteria, en
+  la consulta nativa de `unique`, en el count y en la paginacion.
+- **Contexto:** El explorador necesita "dentro de la identidad": con `colors=WU`
+  solo aparecia exactamente WU, pero la UI tambien quiere colorless, W y U.
+- **Por que:** Es aditivo y opt-in; ningun consumidor actual cambia. Se expresa
+  como `replace(upper(color_identity), color, '')` por cada color pedido: si el
+  resto queda vacio, la identidad es un subconjunto. La ruta Criteria y la
+  nativa comparten la misma semantica y el count usa el mismo predicado.
+- **Alternativas descartadas:** Filtrar en el cliente (rompe paginacion y
+  count); usar `LIKE` por color (no expresa subconjunto y produce falsos
+  positivos); cambiar el default a `within` (rompe consumidores); un endpoint
+  nuevo (duplica contrato).
+- **Consecuencias:** `CardSearchResponse` no cambia y no hay migracion. El
+  coste es un `REPLACE` anidado por color pedido sobre las filas que ya pasan
+  los demas filtros; se reviso el plan con el catalogo real y no se anadio
+  indice. Los valores invalidos fallan de forma explicita.
+- **Revisar si:** se anaden facetas de color, se cambia el catalogo a identidades
+  normalizadas en otra forma, o el `EXPLAIN` real muestra que el `REPLACE`
+  anidado necesita un indice o una columna auxiliar.

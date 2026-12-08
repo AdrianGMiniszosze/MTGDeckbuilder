@@ -22,6 +22,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -171,6 +172,81 @@ class CardCatalogHttpIntegrationTest extends PostgresIntegrationTest {
         this.mockMvc.perform(get("/cards/search").param("keywords", "flying,trample"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.total_count").value(0));
+    }
+
+    @Test
+    @DisplayName("Should match color identities within the requested set")
+    void shouldMatchColorsWithin() throws Exception {
+        this.cardRepository.saveAndFlush(card("Absorb", UUID.randomUUID(), this.set, "rare", 3,
+            "Instant", null, null, "WU", false));
+        this.cardRepository.saveAndFlush(card("Ornithopter", UUID.randomUUID(), this.set, "uncommon", 0,
+            "Artifact", "0", "2", "", false));
+        this.cardRepository.saveAndFlush(card("Counterspell", UUID.randomUUID(), this.set, "common", 2,
+            "Instant", null, null, "U", false));
+
+        this.mockMvc.perform(get("/cards/search")
+                .param("colors", "WU").param("colors_match", "within"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(4))
+            .andExpect(jsonPath("$.cards[*].card_name",
+                hasItems("Absorb", "Counterspell", "Ornithopter", "Serra Angel")));
+
+        this.mockMvc.perform(get("/cards/search")
+                .param("colors", "W").param("colors_match", "within"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(2))
+            .andExpect(jsonPath("$.cards[*].card_name", hasItems("Ornithopter", "Serra Angel")));
+
+        this.mockMvc.perform(get("/cards/search")
+                .param("colors", "R").param("colors_match", "within")
+                .param("include_obsolete", "true"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(4))
+            .andExpect(jsonPath("$.cards[*].card_name",
+                hasItems("Obsolete Bolt", "Ornithopter")));
+    }
+
+    @Test
+    @DisplayName("Should keep exact color matching as the default and explicit mode")
+    void shouldKeepExactColorMatch() throws Exception {
+        this.cardRepository.saveAndFlush(card("Absorb", UUID.randomUUID(), this.set, "rare", 3,
+            "Instant", null, null, "WU", false));
+
+        this.mockMvc.perform(get("/cards/search").param("colors", "WU"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.cards[0].card_name").value("Absorb"));
+
+        this.mockMvc.perform(get("/cards/search")
+                .param("colors", "WU").param("colors_match", "exact"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.cards[0].card_name").value("Absorb"));
+
+        this.mockMvc.perform(get("/cards/search").param("colors", "W"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.cards[0].card_name").value("Serra Angel"));
+    }
+
+    @Test
+    @DisplayName("Should reject an unknown colors_match value")
+    void shouldRejectUnknownColorsMatch() throws Exception {
+        this.mockMvc.perform(get("/cards/search")
+                .param("colors", "WU").param("colors_match", "subset"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error").value("INVALID_PARAMETER"));
+    }
+
+    @Test
+    @DisplayName("Should count unique representatives that match within")
+    void shouldCountUniqueWithinMatches() throws Exception {
+        this.mockMvc.perform(get("/cards/search")
+                .param("colors", "R").param("colors_match", "within")
+                .param("unique", "true"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.cards.length()").value(1));
     }
 
     @Test

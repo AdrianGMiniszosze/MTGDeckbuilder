@@ -26,6 +26,7 @@ import com.deckbuilder.mtgdeckbuilder.model.CardRuling;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchResult;
 import com.deckbuilder.mtgdeckbuilder.model.CardTag;
+import com.deckbuilder.mtgdeckbuilder.model.ColorMatchMode;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -153,6 +154,22 @@ public class CardController implements CardsApi {
 		};
 	}
 
+	/**
+	 * {@code colors_match} is a contract enum; an unknown value is a bad request
+	 * rather than a silent fallback to {@code exact}.
+	 */
+	private static ColorMatchMode parseColorsMatch(String value) {
+		if (value == null) {
+			return ColorMatchMode.EXACT;
+		}
+		return switch (value.trim().toLowerCase(Locale.ROOT)) {
+			case "exact" -> ColorMatchMode.EXACT;
+			case "within" -> ColorMatchMode.WITHIN;
+			default -> throw new InvalidQueryParameterException(
+					"Invalid colors_match. Must be 'exact' or 'within'");
+		};
+	}
+
 	@Override
 	public ResponseEntity<List<CardTagDTO>> listTagsForCard(Integer id) {
 		final var cardTags = this.cardTagService.findByCardId(id.longValue());
@@ -199,6 +216,7 @@ public class CardController implements CardsApi {
 			@RequestParam(name = "type", required = false) String type,
 			@RequestParam(name = "rarity", required = false) String rarity,
 			@RequestParam(name = "colors", required = false) String colors,
+			@RequestParam(name = "colors_match", required = false) String colorsMatch,
 			@RequestParam(name = "cmc_min", required = false) Integer cmcMin,
 			@RequestParam(name = "cmc_max", required = false) Integer cmcMax,
 			@RequestParam(name = "power_min", required = false) String powerMin,
@@ -232,6 +250,7 @@ public class CardController implements CardsApi {
 			.type(type)
 			.rarity(rarity)
 			.colors(colors)
+			.colorsMatch(parseColorsMatch(colorsMatch))
 			.cmcMin(cmcMin)
 			.cmcMax(cmcMax)
 			.powerMin(powerMin)
