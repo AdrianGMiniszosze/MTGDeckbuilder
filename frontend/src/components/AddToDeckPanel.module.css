@@ -1,0 +1,264 @@
+.section {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.triggerRow {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.trigger {
+  gap: 0.4rem;
+}
+
+.chevron {
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+.body {
+  display: grid;
+  inline-size: 100%;
+  max-inline-size: 40rem;
+  justify-self: start;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.noteRow {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.summary {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.inDeck {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.inDeckParts {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-block-start: 0.15rem;
+  color: var(--text);
+}
+
+.toast {
+  position: fixed;
+  inset-inline-start: 50%;
+  inset-block-end: 1.5rem;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-inline-size: min(92vw, 34rem);
+  padding: 0.7rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--cyan) 45%, var(--line));
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-dialog);
+  font-size: 0.84rem;
+  line-height: 1.4;
+  transform: translateX(-50%);
+  animation: toastIn 220ms var(--ease-out);
+  transition:
+    opacity 260ms ease,
+    transform 260ms var(--ease-out);
+}
+
+.toastLeaving {
+  opacity: 0;
+  transform: translateX(-50%) translateY(6px);
+}
+
+.toastMessage {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.toastClose {
+  display: grid;
+  place-items: center;
+  inline-size: 1.6rem;
+  block-size: 1.6rem;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .toastClose:hover {
+    background: var(--panel-3);
+    color: var(--text);
+  }
+}
+
+.toastIcon {
+  color: var(--cyan);
+  font-weight: 800;
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+@media (max-width: 520px) {
+  .toast {
+    inset-block-end: 1rem;
+    max-inline-size: calc(100vw - 2rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+    transition: none;
+  }
+
+  .toastLeaving {
+    opacity: 0;
+  }
+}
+
+.inlineError {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 0.65rem;
+  align-items: end;
+}
+
+.fieldGroup {
+  display: grid;
+  gap: 0.3rem;
+  min-inline-size: 0;
+}
+
+.label {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.segmented {
+  display: flex;
+  inline-size: 100%;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--field-bg);
+}
+
+.segmented button {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  border: 0;
+  padding: 0.5rem;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--panel-3);
+  color: var(--text);
+}
+
+.quantity {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--field-bg);
+}
+
+.quantity button {
+  inline-size: 2.2rem;
+  block-size: 2.35rem;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+
+.quantity button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.quantity output {
+  min-inline-size: 2rem;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.addButton {
+  min-block-size: 2.65rem;
+  align-self: end;
+  justify-self: start;
+}
+
+@media (max-width: 520px) {
+  .controls {
+    grid-template-columns: 1fr;
+  }
+
+  .segmented button {
+    flex: 1;
+  }
+}

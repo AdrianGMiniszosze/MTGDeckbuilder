@@ -1,0 +1,404 @@
+# Plan de pantallas — frontend
+
+Fuente de verdad de la UI: `docs/mockups/frontend-v1.html` (solo lectura).
+Contrato: `src/main/resources/api/openapi.yml` (solo lectura desde aquí).
+Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
+
+## Protocolo de trabajo
+
+1. Una pantalla por paso. Nada de varias pantallas a medias.
+2. **Antes de tocar código**, cuando digas «avancemos a la siguiente pantalla», te presento
+   automáticamente:
+   - qué conservo del mock;
+   - cambios estéticos (con el motivo);
+   - cambios funcionales / de UX (con el motivo);
+   - qué endpoints uso y qué falta de backend;
+   - criterios de aceptación.
+3. Espero tu aprobación. Si algo del mock se cae, se dice antes, no después.
+4. Implemento, verifico en navegador real (estados vacío/error/carga incluidos),
+   `npm run typecheck` y `npm run build`.
+5. Nunca se inventan endpoints, campos ni datos. Si el backend no lo tiene, se declara
+   y se elige: esperar, ocultar la función o resolverlo en cliente de forma honesta.
+
+## Leyenda de backend
+
+- **Listo** — el contrato actual cubre la pantalla.
+- **Parcial** — se puede construir con lo que hay, con una limitación declarada.
+- **Falta** — sin backend no hay paridad con el mock; se pospone o se oculta.
+
+## Orden y estado
+
+| # | Pantalla | Ruta | Backend | Estado |
+|---|----------|------|---------|--------|
+| 1 | Portada | `/` | Listo | Hecho |
+| 2 | Explorador | `/explore` | Listo (1 mejora opcional) | Pendiente |
+| 3 | Ficha de carta | `/cards/:id` | Listo | Hecho |
+| 4 | Mis mazos | `/decks` | Parcial | Pendiente |
+| 5 | Editor de mazo | `/decks/:id` | Parcial | Pendiente |
+| 6 | Colección | `/collection` | Listo (pulido) | Pendiente |
+| 7 | Cuenta y acceso | `/account`, `/login`… | Listo | Hecho |
+| 8 | Transversal | — | — | Continuo |
+
+La ficha de carta es una página propia, `/cards/:id` (D-060): las listas enlazan a ella,
+la carga directa y la pestaña nueva funcionan, y «atrás» vuelve a la búsqueda con filtros
+y scroll. El diálogo `?card=` queda reemplazado; el preview ligero de listas, aparcado.
+
+---
+
+## 1. Portada — `/`
+
+**Conserva del mock:** marca centrada, buscador grande, acciones secundarias, sets
+recientes, abanico de cartas.
+
+**Estética**
+- Fondo con degradado y viñeta; el abanico con sombras y giro leve. Con
+  `prefers-reduced-motion` no hay animación de entrada.
+- Las cartas del abanico son reales: `/cards/random?count=7&rarity=mythic`. Si una no
+  tiene imagen, se cae a un degradado con el nombre; nunca un hueco roto.
+- El buscador mantiene el atajo `/` y el foco visible. En móvil no se autofocaliza
+  (abriría el teclado al entrar).
+
+**Funcionalidad / UX**
+- Enviar el buscador navega a `/explore?name=…`, no a un ancla.
+- Sets recientes desde `/sets?pageSize=6`: el backend ya los devuelve por `released_at`
+  descendente (los nulos al final), así que no hay que ordenar en cliente. Al pulsar
+  uno, `/explore?set_id=…`.
+- «Carta aleatoria» llama a `/cards/random` y lleva a `/cards/:id`; mientras la ficha no
+  exista, mantiene la vista provisional actual.
+- «Búsqueda avanzada» abre `/explore` con el panel de filtros desplegado.
+
+**Backend:** listo. `/sets` (paginación `pageSize`/`pageNumber`) y `/cards/random`.
+
+**Aceptación:** sin sesión se ve completa; los tres enlaces llevan a algún sitio real;
+con la base vacía se muestra un estado vacío honesto, no cartas de ejemplo.
+
+**Hecho.** El azar pide una carta a `/cards/random` y navega a su ficha; las
+sugerencias del buscador hacen lo mismo al pulsar una fila. El diálogo provisional se
+eliminó. El abanico es decorativo (`aria-hidden`), va con carga diferida y sin animación
+de entrada. El contador de sugerencias se etiqueta como impresiones, y el estado vacío
+avisa de que los nombres de carta están en inglés.
+
+El buscador muestra sugerencias mientras se escribe: mínimo 2 caracteres, 220 ms de
+retardo, agrupadas por `oracle_id` (una fila por carta, no por impresión) y con miniatura
+`small` de Scryfall. La lista es un combobox accesible (flechas, Enter, Escape,
+`aria-activedescendant`), se abre hacia abajo con la altura disponible y nunca tapa la
+cabecera; «Ver los N resultados» lleva a `/explore?name=…` y pulsar una fila abre la
+vista de carta. Para términos cortos como «sol» se consulta además la variante con espacio
+(«sol »), que devuelve la palabra completa (Sol Ring) y evita el ruido de «Soldier» o
+«Absolute». El backend sigue devolviendo impresiones y orden alfabético: la relevancia
+fina queda como mejora de backend.
+
+---
+
+## 2. Explorador — `/explore`
+
+**Conserva del mock:** buscador en cabecera, cajón de filtros, píldoras de filtros
+activos, rejilla/lista, selector de orden, ficha al pulsar una carta.
+
+**Estética**
+- Rejilla con proporción de carta fija (488×680) para que no salte al cargar imágenes.
+- Cada tarjeta muestra coste de maná, rareza con icono + texto y código de set; el mock
+  solo ponía tipo. La fuerza/resistencia se queda.
+- Esqueletos con la misma forma que la tarjeta, no un spinner central.
+- Píldoras de filtro con aspa y «Limpiar todo»; el número de filtros activos va en el
+  botón «Filtros».
+
+**Funcionalidad / UX**
+- Filtros, orden, vista y página **en la URL**. Compartir el enlace reproduce la
+  búsqueda y «atrás» funciona. El mock los guardaba en memoria.
+- Búsqueda con retardo de 300 ms; los resultados anteriores siguen visibles mientras
+  llega la nueva página.
+- Color: el backend compara **identidad exacta**. La UI lo dice («Identidad exacta») y
+  explica el efecto: marcar W y U devuelve UW, no «contiene W o U». Sin ese aviso, el
+  filtro parece roto.
+- Tipo: el backend hace `LIKE` sobre `type_line`; el desplegable ofrece los tipos
+  reales (Criatura, Instantáneo, Conjuro…) como texto, no un enum inventado.
+- Orden: nombre, coste, rareza, tipo, set, fuerza, resistencia; asc/desc.
+- Paginación real (20/40/60) con vuelta a la misma posición al volver de una ficha.
+- Cada tarjeta enlaza a `/cards/:id`; al volver se restauran los filtros (URL) y el
+  scroll del listado.
+- Vacío: explica por qué no hay resultados y ofrece limpiar filtros. Error: reintentar.
+- El cajón de filtros usa un disclosure accesible (`aria-expanded`, Esc). El
+  `<details>` del mock se queda con el foco y no cierra con teclado.
+- En móvil el cajón pasa a hoja a pantalla completa con botón «Aplicar».
+
+**Backend:** listo con `/cards/search` y `/sets`, `/formats`. El buscador reutiliza el
+combobox de sugerencias de la portada.
+
+**Mejora opcional (no bloquea):** `colors_match=exact|contains` para poder filtrar
+«dentro de la identidad» como sugiere el mock. Hasta entonces se etiqueta como exacto.
+Y, si se quiere afinar el buscador: orden por relevancia (prefijo antes que subcadena) y
+dedupe por `oracle_id` en el servidor, con un `distinct`/`unique` opcional.
+
+**Aceptación:** recargar la página conserva la búsqueda; una URL con filtros
+incompatibles muestra estado vacío, no error; teclado completo.
+
+---
+
+## 3. Ficha de carta — página `/cards/:id`
+
+**Conserva del mock:** imagen grande, pestañas Carta/Rulings, legalidades, impresiones
+en línea + selector completo con búsqueda, selector de sección y cantidad para añadir.
+
+**Estética**
+- Página con dos columnas en escritorio y una en móvil; la imagen no se estira ni se
+  recorta. La cabecera lleva nombre, coste y tipo.
+- Legalidad con icono + texto: `✓ Legal`, `⊘ No legal`, `! Baneada`, `◆ Restringida`.
+  Nunca solo color.
+- Rulings solo si existen, con contador en la pestaña.
+- Impresiones: la actual marcada con borde y texto «Actual», no solo con color.
+- Carga por bloques con esqueleto de la forma final; la imagen reserva su proporción.
+
+**Funcionalidad / UX**
+- Ruta propia y canónica: `/cards/:id`. Carga directa, recarga y pestaña nueva funcionan;
+  no hay `?card=` ni modal de detalle (D-060).
+- Datos reales por pestaña y bajo demanda: `/cards/{id}`, `/legalities`, `/rulings`,
+  `/printings`. Nada precargado de más.
+- Pestañas Carta y Rulings con estado interno; si no hay rulings, la pestaña no aparece.
+- Texto de reglas con símbolos de maná en línea, identidad de color junto al coste y set
+  enlazado al explorador.
+- Lealtad y defensa se muestran si existen, como texto tal cual (`3`, `*`, `X`, `1d4+1`):
+  en cartas de una cara bajo el texto y en cartas de varias caras dentro del bloque de
+  cada cara; la lealtad sale de la cara o de la carta y la defensa solo de la cara.
+- La imagen respeta `layout`: `split` y Room se ven **enteras** y en horizontal, sin
+  recortar ninguna mitad; `adventure`/`prepare` usan la compuesta; `flip` gira 180° la
+  segunda cara; `transform`/`modal_dfc`/`reversible_card` usan la imagen de cada cara. Las
+  miniaturas de impresiones usan `CardPrinting.layout`.
+- Dos caras en la misma carta física (`split`, `adventure`, `prepare`) y `modal_dfc`: no
+  hay selector; el texto muestra las dos caras separadas por una línea, cada una con su
+  nombre, coste, tipo, texto y stats. En `modal_dfc` la cara visible lleva la marca «En
+  imagen».
+- Caras en lados distintos (`transform`, `flip`, `reversible_card`): un botón de giro
+  dentro de la imagen (abajo a la derecha) muestra la otra cara; el nombre de la cara
+  visible queda bajo la imagen y el texto muestra solo esa cara.
+- Legalidades agrupadas por estado: legales, restringidas, baneadas y no legales.
+- Impresiones paginadas (máx. 100 por página) con búsqueda por nombre de set, código o
+  colector (`q`). Una tierra básica tiene ~950, así que no se cargan todas: el filtro se
+  resuelve en servidor y la paginación sigue siendo real. Elegir otra impresión navega
+  con `replace` a su `/cards/:id`, para que la URL siempre corresponda a la carta
+  mostrada sin llenar el historial. El cambio es **en sitio**: la imagen, el set y la
+  rareza se actualizan al instante, no se vuelve arriba y legalidades, rulings e
+  impresiones no se recargan (se cachean por `oracle_id`). Se anuncia el cambio con
+  `aria-live` y el foco vuelve al selector.
+- «Añadir al mazo» solo con sesión. Sin sesión se explica y se ofrece «Iniciar sesión»,
+  en vez de esconder el botón. Con sesión queda **plegado por defecto**: solo un botón
+  compacto. Al desplegar aparecen el destino, la sección y la cantidad, con «Se añadirán
+  N copias a “X” · Principal» antes de añadir, y las copias que ya tienes de esa
+  impresión en el mazo. La confirmación es un toast inferior con botón de cierre que se
+  desvanece a los ~4,5 s; el contador de copias se actualiza al añadir.
+- «Volver» usa el historial si existe; en carga directa cae a `/` mientras el explorador
+  no exista. Los filtros viven en la URL y el explorador restaurará el scroll al volver.
+- Carta inexistente: estado 404 con enlace a explorar, no página en blanco.
+- El editor no depende de esta página: añade cartas desde su propio panel (pantalla 5).
+- Preview ligero en listas: aparcado (D-060); solo si comparar sin salir resulta lento.
+
+**Backend:** listo (D-055). El filtro `q` de impresiones se añadió para no cargar todas
+las páginas en tierras básicas.
+
+**Aceptación:** `/cards/123` abre la ficha como página, también en pestaña nueva y tras
+recargar; «atrás» vuelve a la pantalla anterior y una carga directa cae a `/`; una carta
+sin rulings ni impresiones se ve completa; no queda ningún `?card=` ni diálogo de detalle.
+La vuelta al explorador con filtros y scroll se verificará al construirlo.
+
+**Hecho.** Probado en navegador con carta normal, de doble cara con rulings (32), 404,
+selector de impresiones con `q` y paginación, y «añadir a mazo» contra un borrador real
+(2 copias a Principal y 1 a Banquillo). También sin sesión y sin borradores. El diálogo
+provisional de la portada ya no existe: azar y sugerencias navegan a la ficha. Verificado
+con Jace (lealtad 3), Arlinn (lealtad por cara), Invasion of Tolvada (defensa 5),
+Underwater Tunnel (Room entera en horizontal y las dos habitaciones en el texto), un flip
+(rotación 180° con botón de giro), una aventura, un `prepare`, un `modal_dfc` (dos textos y
+cara visible marcada) y un `reversible_card`.
+
+**Deudas de esta pantalla**
+- `CardDeck.layout` está listo en el contrato, pero las listas y el editor de mazos aún no
+  existen; cuando se construyan, deben usar el mismo `CardArtwork` para orientar las
+  miniaturas.
+- El selector de borradores ya usa `GET /decks/summaries` y pide `GET /decks/{id}` solo
+  del mazo elegido; «Mis mazos» debe consumir el mismo resumen en lugar de `CompleteDeck`.
+- Sin borradores, el enlace lleva a `/decks`, que todavía es un placeholder.
+
+---
+
+## 4. Mis mazos — `/decks`
+
+**Conserva del mock:** cabecera con buscador, filtros Todos/Borradores/Publicados,
+«Nuevo mazo», rejilla de tarjetas con cubierta, estado, avisos y colores.
+
+**Estética**
+- Cubierta automática: comandante → primera carta → glifo del formato. No hay campo de
+  portada, así que no se inventa un selector.
+- Estado con icono + texto (`◆ Borrador`, `✓ Publicado`), no solo color.
+- Avisos con contador y palabra («2 avisos»), no un punto rojo.
+- Fecha relativa («hace 2 h») con la absoluta en `title`.
+
+**Funcionalidad / UX**
+- «Nuevo mazo» real: nombre, formato (`/formats`), descripción; privado y borrador por
+  defecto.
+- Duplicar en cliente con `POST /decks` copiando contents (no hay endpoint de duplicado).
+- Renombrar y eliminar con confirmación que dice el nombre del mazo.
+- Buscador y filtros: como `/decks` pagina en servidor, se traen todas las páginas del
+  usuario (100 por página) y se filtran en cliente. Así la búsqueda y «con avisos» son
+  correctas sobre todos sus mazos, no solo sobre la página visible. Si algún día hay
+  cientos de mazos, esto pasa a backend.
+- Sin carpetas: no hay tabla ni endpoint. No se finge una jerarquía que no persiste.
+- Sin enlace para compartir: no hay endpoint que lo genere.
+- Cada tarjeta enlaza al editor; si el mazo no es tuyo (listado público), abre en modo
+  lectura.
+
+**Backend que falta para paridad total**
+- Carpetas: tabla `deck_folders` (id, user_id, name, parent_id), `decks.folder_id`,
+  CRUD `/folders` y filtro `folder_id` en `/decks`.
+- `name` y `has_issues`/`validation_status` como filtros de `/decks` (hoy se resuelve en
+  cliente).
+- Resumen ligero sin tableros para el listado (hoy llega el mazo completo).
+- Duplicado en servidor y portada elegible (opcionales).
+
+**Aceptación:** crear, renombrar, duplicar y eliminar funcionan y se reflejan sin
+recargar; un mazo recién creado aparece como borrador vacío; el estado vacío ofrece
+crear el primero.
+
+---
+
+## 5. Editor de mazo — `/decks/:id`
+
+**Conserva del mock:** nombre editable, buscador para añadir, guardar, visibilidad,
+publicar, pestañas Main/Sideboard/Maybe, lista/mosaico, orden tipo/coste/nombre,
+cantidad por fila, menú de fila, arrastrar entre secciones, diagnóstico con composición
+y curva, vista previa.
+
+**Estética**
+- Cabecera compacta y pegajosa con nombre, estado y acciones; el contenido manda.
+- Lista agrupada por tipo con cabeceras y contador; el mosaico mantiene los grupos.
+- Filas con miniatura, coste, cantidad y menú; en móvil la fila se simplifica y el menú
+  sigue disponible.
+- Diagnóstico con icono + texto por severidad. Errores bloquean; avisos no.
+
+**Funcionalidad / UX**
+- Guardado: metadatos con `PUT /decks/{id}` **sin** `deck_contents` (omitirlo conserva
+  las filas). Las cartas se mueven con `/decks/{id}/cards`, no con el PUT.
+- Autoguardado del nombre con retardo + botón «Guardar» manual e indicador
+  («Guardando…» / «Guardado» / «Error, reintentar»). Se decide al llegar al paso.
+- Añadir cartas: búsqueda real, teclado, cantidad ya presente en el mazo, sección
+  activa y feedback del límite de copias.
+- Cantidad optimista con vuelta atrás si falla. Bajar a 0 ofrece «Deshacer».
+- Mover entre secciones = quitar + añadir en cliente, con rollback. Es la única forma
+  con el contrato actual; no es atómico y se declara.
+- Arrastrar entre secciones **con alternativa de teclado y menú**: el arrastre HTML5 no
+  existe en táctil. El menú de fila es el camino principal, no un extra.
+- Comandante elegible desde las cartas del mazo (máx. 2), en grupo fijo. Para quitarlo
+  hay que enviar `commander_card_ids: []`; omitirlo conserva el valor.
+- Editar un mazo publicado lo devuelve a borrador: se avisa antes de la primera edición.
+- Publicar con `POST /publish`; un 409 trae los issues y se muestran en el diagnóstico.
+- Visibilidad = `is_private`. Privacidad y publicación son cosas distintas y la UI lo
+  dice con todas las letras.
+- Vista previa de solo lectura con el mismo render que el modo lectura público.
+- Aviso al salir con cambios sin guardar.
+
+**Diagnóstico**
+- Datos reales de `/decks/{id}/validation`: paso/no paso, número de errores y avisos.
+- **Sin el 72 % inventado del mock.** Un porcentaje sin fórmula es mentira.
+- Composición (tierras, criaturas, hechizos, sideboard) y curva de maná calculadas de
+  los contents reales.
+
+**Backend que falta para paridad total**
+- Mover carta entre secciones en una sola operación (`POST /decks/{id}/cards/move`).
+- Actualizar cantidad absoluta en una llamada (hoy es suma/resta).
+- Duplicar mazo y portada elegible.
+- Versión/ETag para no pisar cambios de otra pestaña (hoy gana el último PUT).
+- Enlaces para compartir.
+
+**Aceptación:** dos pestañas abiertas no se pisan en silencio (o se avisa); publicar
+con errores muestra los issues y no cambia el estado; el diagnóstico coincide con
+`GET /validation`; nada se pierde al recargar.
+
+---
+
+## 6. Colección — `/collection`
+
+No está en los mocks: es inventario privado, no una lista de deseos.
+
+**Estética**
+- Tabla densa en escritorio, tarjetas en móvil.
+- Filtros como píldoras y un buscador; orden y dirección visibles.
+- Cada fila: miniatura, nombre, set, rareza, acabado, condición, idioma, cantidad.
+
+**Funcionalidad / UX**
+- Listar, añadir (con `POST /collection`, que fusiona), cambiar cantidad y eliminar.
+- Cantidad con el máximo 9999 y mensaje claro al superarlo.
+- `Cache-Control: no-store` ya viene del backend; no se cachea en cliente.
+- Estado vacío con «Añadir carta» y búsqueda de carta.
+- Los errores de filtro no se muestran como «vacío»: se distinguen.
+
+**Backend:** listo, con tres aristas conocidas que se piden al backend:
+- `search` no escapa `%` ni `_`;
+- `rarity`/`set` no se validan (un valor inválido devuelve 0 filas);
+- `updated_at` llega sin zona horaria.
+
+**Aceptación:** la colección de otro usuario no es accesible ni por URL; sin sesión se
+redirige a entrar; los filtros se reflejan en la URL.
+
+---
+
+## 7. Cuenta y acceso — Hecho
+
+Login, registro, verificación, reset, confirmación de correo nuevo, perfil, contraseña y
+correo. No se toca salvo que cambie el contrato.
+
+---
+
+## 8. Transversal
+
+Se aplica en cada pantalla, no como fase final:
+
+- **Color:** ninguna información depende solo del color. Icono + texto + forma.
+- **Carga:** esqueletos con la forma final; nunca saltos de layout.
+- **Error:** mensaje humano, código interno en `details`, botón de reintentar.
+- **Errores de render:** frontera de error de la aplicación con recarga y vuelta al inicio.
+- **URL:** filtros, orden y página en la URL; la ficha es una ruta propia `/cards/:id`.
+- **Teclado:** `/` busca, Esc cierra, foco atrapado en diálogos y devuelto al origen.
+- **Móvil:** objetivos de 44 px, hoja en vez de cajón, sin arrastre como única vía.
+- **Buscador global:** lupa en la cabecera (oculta en la portada, que ya tiene el hero) y
+  atajo `/` abren una capa con el combobox. Elegir una carta navega a `/cards/:id` con
+  historial (atrás vuelve a la carta anterior); Enter lleva a `/explore?name=…`. Escape y
+  el fondo cierran, y el foco vuelve a la lupa. En móvil la capa ocupa la pantalla.
+- **i18n:** ES/EN desde el primer texto; nada hardcodeado. Los datos de carta no se
+  traducen: el catálogo es inglés canónico (D-059).
+- **Movimiento:** respeta `prefers-reduced-motion`; animaciones cortas y con propósito.
+
+## Resumen de backend por pantalla
+
+| Pantalla | Necesita backend nuevo | Prioridad |
+|----------|------------------------|-----------|
+| Portada | No | — |
+| Explorador | Opcional: color «contiene», relevancia y dedupe en `/cards/search` | Baja |
+| Ficha | No | — |
+| Mis mazos | Carpetas, filtros de servidor, resumen ligero | Media |
+| Editor | Mover atómico, cantidad absoluta, versión, duplicar | Media |
+| Colección | Escapado de `search`, validación de filtros, zona horaria | Baja |
+| Cuenta | No | — |
+
+## Deudas declaradas
+
+- Carpetas, enlaces para compartir y portada elegible no existen: no se simulan.
+- El editor mueve cartas con dos llamadas; si la segunda falla, se revierte en cliente.
+- El listado de mazos se agrega en cliente; correcto hoy, a revisar con muchos mazos.
+- El filtro de color es exacto porque el backend lo es.
+- Las sugerencias del buscador agrupan impresiones en cliente y simulan la búsqueda por
+  palabra con un espacio final; el orden por relevancia y el dedupe definitivos son de
+  backend.
+- El porcentaje de calidad del mock no se reproduce: no hay fórmula detrás.
+
+## Decisiones aparcadas
+
+- **Localización de cartas (D-059).** El catálogo se trata como solo inglés: `card_name`,
+  `card_text` y `type_line` son el dato canónico y la UI no los traduce. No hay selector
+  de idioma de carta, ni búsqueda por nombre traducido, ni texto de reglas traducido.
+  `cards.language` es metadato de la impresión física, no el idioma de la carta. Se
+  retoma cuando la base de datos real y el hosting estén cerrados: spike de `all_cards`
+  filtrado a `es`+`en`, esquema de textos impresos, búsqueda bilingüe y preferencia de
+  idioma de carta separada de la de interfaz. Detalle, motivos y boceto en
+  `docs/DECISION_LOG.md` (D-059).
+- **Preview ligero de carta (D-060).** Tarjeta flotante con imagen, nombre, coste y tipo
+  al pasar el ratón o enfocar, sin acciones, para comparar en listas densas. No se
+  implementa ahora: la rejilla ya muestra la imagen y el clic abre la ficha. Se retoma
+  solo si al usar el explorador o el editor en lista compacta comparar resulta lento.

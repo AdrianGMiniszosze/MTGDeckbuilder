@@ -1,0 +1,80 @@
+import { NavLink, Outlet } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import { useSession } from '../session/SessionProvider';
+import { GlobalSearch } from './GlobalSearch';
+import { LanguageSwitcher } from './LanguageSwitcher';
+import { ThemeSwitcher } from './ThemeSwitcher';
+
+const NAV_ITEMS = [
+  { to: '/explore', label: 'nav.explore' },
+  { to: '/decks', label: 'nav.decks' },
+  { to: '/account', label: 'nav.account' },
+] as const;
+
+export function AppShell() {
+  const { t } = useTranslation();
+  const { status, user } = useSession();
+
+  return (
+    <div className="app-shell">
+      <a className="skip-link" href="#main-content">
+        {t('common.skipToContent')}
+      </a>
+
+      <header className="site-header">
+        <div className="header-inner">
+          <NavLink to="/" className="brand" aria-label={t('common.appName')}>
+            <span className="brand-mark" aria-hidden="true">
+              MTG
+            </span>
+            <span>{t('common.appName')}</span>
+          </NavLink>
+
+          <nav className="site-nav" aria-label={t('nav.label')}>
+            <GlobalSearch />
+            <ul className="site-menu">
+              {NAV_ITEMS.map((item) => (
+                <li key={item.to}>
+                  <NavLink to={item.to}>{t(item.label)}</NavLink>
+                </li>
+              ))}
+              {import.meta.env.DEV ? (
+                <li>
+                  <NavLink to="/_design">{t('nav.design')}</NavLink>
+                </li>
+              ) : null}
+            </ul>
+
+            <ThemeSwitcher />
+            <LanguageSwitcher />
+
+            {status === 'authenticated' && user ? (
+              <NavLink
+                to="/account"
+                className="profile-chip"
+                title={t('session.signedInAs', { name: user.username })}
+              >
+                <span className="avatar" aria-hidden="true">
+                  {user.username.slice(0, 2).toUpperCase()}
+                </span>
+                <span>{user.username}</span>
+              </NavLink>
+            ) : status === 'anonymous' ? (
+              <NavLink to="/login" className="button primary">
+                {t('nav.login')}
+              </NavLink>
+            ) : (
+              <span className="sr-only" role="status">
+                {t('session.loading')}
+              </span>
+            )}
+          </nav>
+        </div>
+      </header>
+
+      <main id="main-content" tabIndex={-1}>
+        <Outlet />
+      </main>
+    </div>
+  );
+}

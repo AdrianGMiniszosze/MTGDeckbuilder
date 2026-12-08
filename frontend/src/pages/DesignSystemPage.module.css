@@ -1,0 +1,94 @@
+.grid {
+  display: grid;
+  gap: 1rem;
+  margin-block-start: 1.5rem;
+}
+
+.sectionTitle {
+  margin: 0 0 0.8rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 0.6rem;
+}
+
+.swatch {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: clip;
+  background: var(--panel-2);
+}
+
+.swatchColor {
+  block-size: 3rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.swatchMeta {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.72rem;
+}
+
+.swatchMeta code {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.row + .row {
+  margin-block-start: 0.8rem;
+}
+
+.stack {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.catalogueTitle {
+  margin: 1rem 0 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.symbolGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 0.5rem;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.symbolGrid li {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.symbolGrid code {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+}

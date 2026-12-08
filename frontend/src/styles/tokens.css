@@ -1,0 +1,81 @@
+:root {
+  color-scheme: dark;
+
+  /* Surfaces — Obsidian & Gold (Default Colorblind-Safe Theme) */
+  --bg: #0e1116;
+  --bg-elevated: #090c10;
+  --panel: #161b22;
+  --panel-2: #1f2630;
+  --panel-3: #28313e;
+  --field-bg: #0d1218;
+  --line: #333e4d;
+  --line-hover: #58697f;
+
+  /* Text */
+  --text: #f5f2eb;
+  --muted: #a6b3c2;
+  --on-accent: #141109;
+
+  /* Brand & Semantic Axis (Red-Green Colorblind Safe: Cyan vs Bright Gold vs Crimson) */
+  --gold: #dda83f;
+  --gold-soft: #f2c96d;
+  --cyan: #38bdf8;
+  --cyan-soft: #7dd3fc;
+  --amber: #facc15;
+  --amber-soft: #fde047;
+  --crimson: #fb7185;
+  --crimson-strong: #f43f5e;
+
+  /* Aliases for compatibility with mockup rules */
+  --teal: var(--cyan);
+  --red: var(--crimson);
+  --green: var(--cyan);
+
+  /* MTG Mana Colors (Luminance-separated + always paired with icon/letter) */
+  --mana-w: #f8f6d8;
+  --mana-u: #7cc4fa;
+  --mana-b: #c7a6e8;
+  --mana-r: #fb8c78;
+  --mana-g: #4fd1a5;
+  --mana-c: #cbd5e1;
+
+  /* Typography */
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  /* Radii & Shadows */
+  --radius-lg: 16px;
+  --radius: 14px;
+  --radius-md: 10px;
+  --radius-sm: 9px;
+  --radius-pill: 999px;
+  --shadow: 0 18px 50px rgb(0 0 0 / 0.34);
+  --shadow-popover: 0 18px 44px rgb(0 0 0 / 0.58);
+  --shadow-dialog: 0 40px 120px rgb(0 0 0 / 0.72);
+
+  /* Motion (emil-design-eng custom curves) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Native browser controls */
+  accent-color: var(--gold-soft);
+  scrollbar-color: #4d5d70 #0d1218;
+  font-family: var(--font-sans);
+}
+
+/* Second Colorblind-Safe Theme: Arcane Slate & Cyan */
+html[data-theme="arcane"] {
+  --bg: #0b1017;
+  --bg-elevated: #070a0f;
+  --panel: #131b26;
+  --panel-2: #1b2636;
+  --panel-3: #243246;
+  --field-bg: #0a0f16;
+  --line: #2e3f57;
+  --line-hover: #537099;
+  --gold: #38bdf8;
+  --gold-soft: #7dd3fc;
+  --on-accent: #07131c;
+}

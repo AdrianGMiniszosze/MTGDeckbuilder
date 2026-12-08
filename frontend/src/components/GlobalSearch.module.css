@@ -1,0 +1,167 @@
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  block-size: 2.5rem;
+  padding: 0 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.icon {
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+  flex: 0 0 auto;
+}
+
+.label {
+  white-space: nowrap;
+}
+
+.kbd {
+  padding: 0.05rem 0.28rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+}
+
+.dialog {
+  inline-size: min(94vw, 42rem);
+  max-block-size: min(80dvh, 36rem);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-dialog);
+  overflow: visible;
+}
+
+.dialog::backdrop {
+  background: rgb(3 6 8 / 0.76);
+  backdrop-filter: blur(4px);
+}
+
+.dialog[open] {
+  display: grid;
+  grid-template-rows: auto auto;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  border-block-end: 1px solid var(--line);
+  background: var(--panel-2);
+}
+
+.title {
+  margin: 0;
+  color: var(--gold-soft);
+  font-size: 0.74rem;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.close:active {
+  transform: scale(0.94);
+}
+
+.body {
+  padding: 1rem;
+}
+
+.form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.form > :first-child {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.hint {
+  margin: 0.6rem 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .trigger:hover {
+    border-color: var(--line-hover);
+    background: var(--panel-2);
+    color: var(--text);
+  }
+
+  .close:hover {
+    background: var(--panel-3);
+    color: var(--text);
+  }
+}
+
+@media (max-width: 1100px) {
+  .label,
+  .kbd {
+    display: none;
+  }
+
+  .trigger {
+    inline-size: 2.5rem;
+    justify-content: center;
+    padding: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .dialog {
+    inline-size: 100vw;
+    max-inline-size: none;
+    block-size: 100dvh;
+    max-block-size: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .dialog[open] {
+    align-content: start;
+  }
+
+  .form {
+    flex-direction: column;
+  }
+
+  .form > button {
+    align-self: flex-start;
+    inline-size: auto;
+  }
+}

@@ -1,0 +1,21 @@
+.cost {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.symbol {
+  inline-size: 1.2rem;
+  block-size: 1.2rem;
+  display: block;
+  flex: 0 0 auto;
+}
+
+.inlineSymbol {
+  display: inline-block;
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+  margin-inline: 0.05rem;
+  vertical-align: -0.18em;
+}

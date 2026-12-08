@@ -1,0 +1,71 @@
+.root {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: hidden;
+}
+
+.image {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.flip {
+  transform: rotate(180deg);
+}
+
+.fullSplitImage {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: 71.76%;
+  block-size: 139.34%;
+  transform: translate(-50%, -50%) rotate(90deg);
+  object-fit: fill;
+}
+
+/*
+ * The composite split scan is a portrait canvas with a landscape card rotated
+ * 90°. Rotate a half back so the text is upright and crop the selected face.
+ * Percentages assume the face aspect (340/488); callers set that aspect.
+ */
+.splitCrop {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: 143.529%;
+  block-size: 69.7%;
+  transform: translate(-50%, -50%) rotate(90deg);
+  overflow: hidden;
+}
+
+.splitImage {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 0;
+  inline-size: 100%;
+  block-size: 200%;
+  object-fit: fill;
+}
+
+.splitBottom {
+  inset-block-start: auto;
+  inset-block-end: 0;
+}
+
+.fallback {
+  display: grid;
+  place-items: center;
+  padding: 0.5rem;
+  background:
+    radial-gradient(circle at 50% 28%, color-mix(in srgb, var(--gold) 20%, transparent), transparent 70%),
+    var(--panel-2);
+  color: var(--gold-soft);
+  font-family: var(--font-serif);
+  font-size: 0.8rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}

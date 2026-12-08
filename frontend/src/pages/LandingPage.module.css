@@ -1,0 +1,275 @@
+.landing {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-block-size: calc(100dvh - 4.5rem);
+  padding: clamp(2rem, 6vh, 4.5rem) clamp(1rem, 3vw, 2.5rem) clamp(1.5rem, 4vh, 3rem);
+  overflow: clip;
+}
+
+.landing::before {
+  content: "";
+  position: absolute;
+  inset: 6% 10%;
+  z-index: -1;
+  background: repeating-radial-gradient(
+    circle at 50% 46%,
+    transparent 0 42px,
+    color-mix(in srgb, var(--gold) 4%, transparent) 43px 44px
+  );
+  mask-image: linear-gradient(180deg, transparent, #000 25%, #000 65%, transparent);
+  pointer-events: none;
+}
+
+.content {
+  position: relative;
+  z-index: 1;
+  inline-size: min(100%, 900px);
+  display: grid;
+  justify-items: center;
+  gap: 1.15rem;
+  text-align: center;
+}
+
+/* Brand mark */
+.mark {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  margin-block-end: 0.25rem;
+}
+
+.markBadge {
+  inline-size: 3rem;
+  block-size: 3rem;
+  font-size: 0.72rem;
+}
+
+.markTitle {
+  margin: 0;
+  color: var(--gold-soft);
+  font-family: var(--font-serif);
+  font-size: clamp(1.4rem, 1.05rem + 0.8vw, 1.9rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.markTagline {
+  margin: 0;
+  max-inline-size: 46ch;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+/* Search */
+.searchForm {
+  inline-size: min(100%, 760px);
+  display: flex;
+  gap: 0.5rem;
+  text-align: start;
+}
+
+.searchButton {
+  min-block-size: 3.1rem;
+  border-radius: 10px;
+  padding-inline: 1.15rem;
+}
+
+/* Secondary actions */
+.actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.action {
+  padding: 0.4rem 0.7rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 140ms var(--ease-out);
+}
+
+.action:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .action:hover {
+    color: var(--text);
+    background: var(--panel-2);
+  }
+}
+
+/* Recent sets */
+.sets {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.45rem;
+  min-block-size: 1.6rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.sets strong {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.setItem {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+}
+
+.dot {
+  color: var(--line-hover);
+}
+
+.setLink {
+  color: var(--gold-soft);
+  text-decoration: none;
+  border-block-end: 1px solid color-mix(in srgb, var(--gold) 35%, transparent);
+  padding-block-end: 0.05rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .setLink:hover {
+    border-block-end-color: var(--gold-soft);
+  }
+}
+
+.inlineNote {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.inlineButton {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--gold-soft);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+/* Showcase fan */
+.fan {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  inline-size: 100%;
+  block-size: clamp(8rem, 23vh, 14rem);
+  margin-block-start: 0.7rem;
+  pointer-events: none;
+}
+
+.fanCard {
+  position: relative;
+  inline-size: clamp(3.6rem, 11vw, 8.2rem);
+  aspect-ratio: 5 / 7;
+  margin-inline: -0.55rem;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 8px;
+  background: linear-gradient(145deg, var(--panel-3), var(--bg-elevated));
+  box-shadow:
+    0 18px 32px rgb(0 0 0 / 0.45),
+    inset 0 0 0 1px rgb(0 0 0 / 0.2);
+  overflow: hidden;
+  opacity: 0.94;
+}
+
+.fanCard img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.artFallback {
+  display: grid;
+  place-items: center;
+  block-size: 100%;
+  padding: 0.5rem;
+  border-radius: inherit;
+  background:
+    radial-gradient(circle at 50% 26%, color-mix(in srgb, var(--gold) 18%, transparent), transparent 70%),
+    var(--panel-2);
+  color: var(--muted);
+  font-size: 0.62rem;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* Loading placeholders keep the final shape, so nothing jumps. */
+.skeleton {
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--panel) 25%, var(--panel-2) 37%, var(--panel) 63%);
+  background-size: 400% 100%;
+  animation: shimmer 1.4s ease infinite;
+}
+
+.fanCard.skeleton {
+  opacity: 0.55;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+.setSkeleton {
+  inline-size: 5.5rem;
+  block-size: 0.7rem;
+}
+
+.errorNote {
+  inline-size: min(100%, 760px);
+  text-align: start;
+}
+
+.action:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+@media (max-width: 560px) {
+  .searchForm {
+    flex-direction: column;
+  }
+
+  .searchButton {
+    inline-size: 100%;
+  }
+
+  .markTagline {
+    font-size: 0.86rem;
+  }
+}
