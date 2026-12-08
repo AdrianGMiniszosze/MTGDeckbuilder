@@ -5,6 +5,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardFaceEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardLegalityEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardRulingEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.SetEntity;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import jakarta.persistence.EntityManager;
@@ -38,6 +39,9 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
 
     @Autowired
     private FormatRepository formatRepository;
+
+    @Autowired
+    private SetRepository setRepository;
 
     @Autowired
     private CardFaceRepository cardFaceRepository;
@@ -107,6 +111,229 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
 
     private List<String> names(Page<CardEntity> page) {
         return page.getContent().stream().map(CardEntity::getName).toList();
+    }
+
+    private SetEntity set(String name, String code, LocalDate releasedAt) {
+        final SetEntity set = new SetEntity();
+        set.setName(name);
+        set.setCode(code);
+        set.setReleasedAt(releasedAt);
+        return setRepository.save(set);
+    }
+
+    private Page<CardEntity> uniqueSearch(CardSearchCriteria criteria) {
+        return cardRepository.searchUniqueCardsWithDetailedCriteria(criteria, PageRequest.of(0, 10));
+    }
+
+    @Nested
+    @DisplayName("Unique search")
+    class UniqueSearchTests {
+
+        @Test
+        @DisplayName("Should return the newest printing per oracle_id and keep ties deterministic")
+        void shouldReturnNewestRepresentative() {
+            // Given
+            final UUID oracle = UUID.randomUUID();
+            final SetEntity oldSet = set("Unique Old Set", "uos", LocalDate.of(2020, 1, 1));
+            final SetEntity newSet = set("Unique New Set", "uns", LocalDate.of(2024, 1, 1));
+            final CardEntity oldPrinting = printing("Unique Card", oracle, oldSet, "common", 1, "R", false);
+            final CardEntity newPrinting = printing("Unique Card", oracle, newSet, "common", 1, "R", false);
+            final CardEntity sameDateHigherId = printing("Unique Card", oracle, newSet, "common", 1, "R", false);
+            cardRepository.saveAllAndFlush(List.of(oldPrinting, newPrinting, sameDateHigherId));
+
+            // When
+            final Page<CardEntity> unique = uniqueSearch(CardSearchCriteria.builder()
+                .name("Unique Card").unique(true).build());
+            final Page<CardEntity> all = search(CardSearchCriteria.builder().name("Unique Card").build());
+
+            // Then
+            assertThat(unique.getContent()).extracting(CardEntity::getId)
+                .containsExactly(sameDateHigherId.getId());
+            assertThat(unique.getTotalElements()).isEqualTo(1);
+            assertThat(all.getTotalElements()).isEqualTo(3);
+        }
+
+        @Test
+        @DisplayName("Should paginate unique results without repeats or gaps")
+        void shouldPaginateUniqueResults() {
+            // Given
+            final SetEntity set = set("Unique Page Set", "ups", LocalDate.of(2024, 1, 1));
+            for (String name : List.of("Paged One", "Paged Two", "Paged Three")) {
+                final UUID oracle = UUID.randomUUID();
+                cardRepository.save(printing(name, oracle, set, "common", 1, "R", false));
+                cardRepository.save(printing(name, oracle, set, "common", 2, "U", false));
+            }
+            cardRepository.flush();
+
+            // When
+            final Page<CardEntity> first = cardRepository.searchUniqueCardsWithDetailedCriteria(
+                CardSearchCriteria.builder().name("Paged").unique(true).build(), PageRequest.of(0, 2));
+            final Page<CardEntity> second = cardRepository.searchUniqueCardsWithDetailedCriteria(
+                CardSearchCriteria.builder().name("Paged").unique(true).build(), PageRequest.of(1, 2));
+
+            // Then
+            assertThat(first.getTotalElements()).isEqualTo(3);
+            assertThat(second.getTotalElements()).isEqualTo(3);
+            assertThat(first.getContent()).hasSize(2);
+            assertThat(second.getContent()).hasSize(1);
+            assertThat(first.getContent()).extracting(CardEntity::getOracleId)
+                .doesNotContainAnyElementsOf(second.getContent().stream()
+                    .map(CardEntity::getOracleId).toList());
+        }
+
+        @Test
+        @DisplayName("Should return cards without oracle_id individually")
+        void shouldReturnNullOracleCardsIndividually() {
+            // Given
+            final CardEntity first = printing("Null Oracle One", null, null, "common", 1, "R", false);
+            final CardEntity second = printing("Null Oracle Two", null, null, "common", 2, "U", false);
+            cardRepository.saveAllAndFlush(List.of(first, second));
+
+            // When
+            final Page<CardEntity> result = uniqueSearch(CardSearchCriteria.builder()
+                .name("Null Oracle").unique(true).build());
+
+            // Then
+            assertThat(result.getTotalElements()).isEqualTo(2);
+            assertThat(result.getContent()).extracting(CardEntity::getId)
+                .containsExactlyInAnyOrder(first.getId(), second.getId());
+        }
+
+        @Test
+        @DisplayName("Should apply set, rarity, color and obsolete filters before dedupe")
+        void shouldApplyFiltersBeforeDedupe() {
+            // Given
+            final UUID oracle = UUID.randomUUID();
+            final SetEntity visibleSet = set("Unique Filter Visible", "ufv", LocalDate.of(2020, 1, 1));
+            final SetEntity obsoleteSet = set("Unique Filter Obsolete", "ufo", LocalDate.of(2024, 1, 1));
+            final CardEntity visible = printing("Unique Filter", oracle, visibleSet, "common", 1, "R", false);
+            final CardEntity obsolete = printing("Unique Filter", oracle, obsoleteSet, "rare", 5, "U", true);
+            cardRepository.saveAllAndFlush(List.of(visible, obsolete));
+
+            final FormatEntity uniqueFormat = formatRepository.save(FormatEntity.builder()
+                .name("Unique Filter Format").description("test").build());
+            final CardLegalityEntity legality = new CardLegalityEntity();
+            legality.setCardId(obsolete.getId());
+            legality.setFormatId(uniqueFormat.getId());
+            legality.setLegalityStatus("legal");
+            cardLegalityRepository.saveAndFlush(legality);
+
+            // When / Then
+            final Page<CardEntity> withoutObsolete = uniqueSearch(CardSearchCriteria.builder()
+                .name("Unique Filter").unique(true).build());
+            final Page<CardEntity> withObsolete = uniqueSearch(CardSearchCriteria.builder()
+                .name("Unique Filter").unique(true).includeObsolete(true).build());
+            final Page<CardEntity> rare = uniqueSearch(CardSearchCriteria.builder()
+                .name("Unique Filter").unique(true).includeObsolete(true).rarity("rare").build());
+            final Page<CardEntity> color = uniqueSearch(CardSearchCriteria.builder()
+                .name("Unique Filter").unique(true).includeObsolete(true).colors("U").build());
+            final Page<CardEntity> format = uniqueSearch(CardSearchCriteria.builder()
+                .name("Unique Filter").unique(true).includeObsolete(true).formatId(uniqueFormat.getId()).build());
+            final Page<CardEntity> set = uniqueSearch(CardSearchCriteria.builder()
+                .name("Unique Filter").unique(true).setId(visibleSet.getId()).build());
+
+            assertThat(withoutObsolete.getContent()).extracting(CardEntity::getId)
+                .containsExactly(visible.getId());
+            assertThat(withObsolete.getContent()).extracting(CardEntity::getId)
+                .containsExactly(obsolete.getId());
+            assertThat(rare.getContent()).extracting(CardEntity::getId)
+                .containsExactly(obsolete.getId());
+            assertThat(color.getContent()).extracting(CardEntity::getId)
+                .containsExactly(obsolete.getId());
+            assertThat(format.getContent()).extracting(CardEntity::getId)
+                .containsExactly(obsolete.getId());
+            assertThat(set.getContent()).extracting(CardEntity::getId)
+                .containsExactly(visible.getId());
+        }
+
+        @Test
+        @DisplayName("Should sort unique representatives deterministically")
+        void shouldSortUniqueRepresentatives() {
+            // Given
+            final SetEntity set = set("Unique Sort Set", "uss", LocalDate.of(2024, 1, 1));
+            final CardEntity high = printing("Sorted High", UUID.randomUUID(), set, "common", 5, "R", false);
+            final CardEntity low = printing("Sorted Low", UUID.randomUUID(), set, "common", 1, "U", false);
+            cardRepository.saveAllAndFlush(List.of(high, low));
+
+            // When
+            final Page<CardEntity> ascending = uniqueSearch(CardSearchCriteria.builder()
+                .name("Sorted").unique(true).sortBy("cmc").sortOrder("asc").build());
+            final Page<CardEntity> descending = uniqueSearch(CardSearchCriteria.builder()
+                .name("Sorted").unique(true).sortBy("cmc").sortOrder("desc").build());
+
+            // Then
+            assertThat(ascending.getContent()).extracting(CardEntity::getId)
+                .containsExactly(low.getId(), high.getId());
+            assertThat(descending.getContent()).extracting(CardEntity::getId)
+                .containsExactly(high.getId(), low.getId());
+        }
+
+        @Test
+        @DisplayName("Should apply every unique filter and sort option")
+        void shouldCoverUniqueFiltersAndSorts() {
+            // Given
+            final SetEntity set = set("Unique Matrix Set", "ums", LocalDate.of(2024, 1, 1));
+            final CardEntity rich = printing("Filter Matrix", UUID.randomUUID(), set, "rare", 3, "U", false);
+            rich.setCardType("Instant");
+            rich.setPower("2");
+            rich.setToughness("2");
+            rich.setCardText("matrix rules");
+            rich.setFoil(false);
+            rich.setPromo(false);
+            rich.setLanguage("en");
+            cardRepository.saveAndFlush(rich);
+
+            // When / Then
+            final List<CardSearchCriteria> matching = List.of(
+                CardSearchCriteria.builder().name("Filter Matrix").type("Instant").build(),
+                CardSearchCriteria.builder().name("Filter Matrix").rarity("rare").build(),
+                CardSearchCriteria.builder().name("Filter Matrix").colors("U").build(),
+                CardSearchCriteria.builder().name("Filter Matrix").cmcMin(1).cmcMax(5).build(),
+                CardSearchCriteria.builder().name("Filter Matrix").powerMin("1").powerMax("3").build(),
+                CardSearchCriteria.builder().name("Filter Matrix").toughnessMin("1").toughnessMax("3").build(),
+                CardSearchCriteria.builder().name("Filter Matrix").textContains("matrix").build(),
+                CardSearchCriteria.builder().name("Filter Matrix").isFoil(false).isPromo(false).build(),
+                CardSearchCriteria.builder().name("Filter Matrix").language("en").build(),
+                CardSearchCriteria.builder().name("Filter Matrix").setId(set.getId()).build());
+            for (CardSearchCriteria criteria : matching) {
+                final Page<CardEntity> page = uniqueSearch(withUnique(criteria));
+                assertThat(page.getContent()).extracting(CardEntity::getId).contains(rich.getId());
+            }
+
+            // Invalid numeric filters are ignored, and colourless matching is explicit.
+            assertThat(uniqueSearch(withUnique(CardSearchCriteria.builder()
+                .name("Filter Matrix").powerMin("bad").powerMax("bad")
+                .toughnessMin("bad").toughnessMax("bad").build())).getContent())
+                .extracting(CardEntity::getId).contains(rich.getId());
+            assertThat(uniqueSearch(withUnique(CardSearchCriteria.builder()
+                .name("Filter Matrix").colors("C").build())).getContent()).isEmpty();
+
+            // Every sort column executes and keeps the match.
+            for (String sortBy : List.of("name", "cmc", "rarity", "type", "power", "toughness", "set")) {
+                final Page<CardEntity> page = uniqueSearch(withUnique(CardSearchCriteria.builder()
+                    .name("Filter Matrix").sortBy(sortBy).sortOrder("desc").build()));
+                assertThat(page.getContent()).extracting(CardEntity::getId).contains(rich.getId());
+            }
+
+            // No filters also exercises the 1=1 branch.
+            final Page<CardEntity> all = cardRepository.searchUniqueCardsWithDetailedCriteria(
+                CardSearchCriteria.builder().unique(true).build(), PageRequest.of(0, 1));
+            assertThat(all.getContent()).hasSize(1);
+            assertThat(all.getTotalElements()).isPositive();
+        }
+
+        private static CardSearchCriteria withUnique(CardSearchCriteria criteria) {
+            return criteria.toBuilder().unique(true).build();
+        }
+
+        private CardEntity printing(String name, UUID oracle, SetEntity set, String rarity, int cmc,
+                String color, boolean obsolete) {
+            final CardEntity card = card(name, "Instant", rarity, cmc, color, "", null, null,
+                set != null ? set.getId() : null, false, false, "en");
+            card.setOracleId(oracle);
+            card.setIsObsolete(obsolete);
+            return card;
+        }
     }
 
     @Nested

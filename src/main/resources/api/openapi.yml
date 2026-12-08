@@ -1799,6 +1799,17 @@ paths:
             enum: [asc, desc]
             default: "asc"
           description: Sort order (ascending or descending)
+        - name: unique
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: >
+            Return one result per oracle_id. The representative is the most
+            recently released printing that matches the filters; cards without
+            an oracle_id are returned individually. total_count counts unique
+            results.
       responses:
         '200':
           description: List of cards matching the search criteria

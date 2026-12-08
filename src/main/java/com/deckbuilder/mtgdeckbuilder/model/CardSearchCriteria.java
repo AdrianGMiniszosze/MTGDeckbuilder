@@ -7,7 +7,7 @@ import lombok.Data;
  * Criteria object for advanced card search functionality
  */
 @Data
-@Builder
+@Builder(toBuilder = true)
 public class CardSearchCriteria {
     private String name;
     private String type;
@@ -29,6 +29,7 @@ public class CardSearchCriteria {
     private String sortBy;
     private String sortOrder;
     private Boolean includeObsolete;
+    private Boolean unique;
 
     /**
      * Check if the search has any filtering criteria

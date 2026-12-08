@@ -270,6 +270,23 @@ class FormatServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should return false when card is not legal in format")
+	void shouldReturnFalse_WhenCardIsNotLegal() {
+		// Given
+		final Long cardId = 124L;
+		final CardLegalityEntity notLegal = new CardLegalityEntity(cardId, 1L, "not_legal", null, null);
+		when(this.formatRepository.existsById(1L)).thenReturn(true);
+		when(this.cardLegalityRepository.findByCardIdAndFormatId(cardId, 1L)).thenReturn(Optional.of(notLegal));
+
+		// When
+		final boolean result = this.formatService.isCardLegal(cardId, 1L);
+
+		// Then
+		assertThat(result).isFalse();
+		verify(this.cardLegalityRepository).findByCardIdAndFormatId(cardId, 1L);
+	}
+
+	@Test
 	@DisplayName("Should return false when format not found for card legality check")
 	void shouldReturnFalse_WhenFormatNotFoundForCardLegality() {
 		// Given

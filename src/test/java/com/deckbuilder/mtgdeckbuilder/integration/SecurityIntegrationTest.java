@@ -5,9 +5,13 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthRateLimitEndpo
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthRateLimitMetrics;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.FormatRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.SetRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.SetEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +24,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
@@ -50,6 +56,12 @@ class SecurityIntegrationTest extends PostgresIntegrationTest {
 
 	@Autowired
 	private FormatRepository formatRepository;
+
+	@Autowired
+	private CardRepository cardRepository;
+
+	@Autowired
+	private SetRepository setRepository;
 
 	@Autowired
 	private PasswordHasher passwordHasher;
@@ -171,6 +183,58 @@ class SecurityIntegrationTest extends PostgresIntegrationTest {
 		this.mockMvc.perform(get("/users")).andExpect(status().isUnauthorized());
 		this.mockMvc.perform(get("/users").header("Authorization", bearer("owner"))).andExpect(status().isForbidden());
 		this.mockMvc.perform(get("/users").header("Authorization", bearer("root"))).andExpect(status().isOk());
+	}
+
+	@Test
+	@DisplayName("Should expose unique card search without changing the default")
+	void shouldExposeUniqueCardSearch() throws Exception {
+		final SetEntity oldSet = saveSet("Security Unique Old", "sueo", LocalDate.of(2020, 1, 1));
+		final SetEntity newSet = saveSet("Security Unique New", "suen", LocalDate.of(2024, 1, 1));
+		final UUID oracle = UUID.randomUUID();
+		final CardEntity oldCard = saveCard("Sol Unique", oracle, oldSet.getId());
+		final CardEntity newCard = saveCard("Sol Unique", oracle, newSet.getId());
+
+		this.mockMvc
+			.perform(get("/cards/search").param("name", "Sol Unique").param("unique", "true")
+				.param("pagesize", "5"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.total_count").value(1))
+			.andExpect(jsonPath("$.cards.length()").value(1))
+			.andExpect(jsonPath("$.cards[0].id").value(newCard.getId().intValue()))
+			.andExpect(jsonPath("$.cards[0].oracle_id").value(oracle.toString()));
+
+		this.mockMvc
+			.perform(get("/cards/search").param("name", "Sol Unique").param("pagesize", "5"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.total_count").value(2))
+			.andExpect(jsonPath("$.cards.length()").value(2))
+			.andExpect(jsonPath("$.cards[*].id", hasItem(oldCard.getId().intValue())))
+			.andExpect(jsonPath("$.cards[*].id", hasItem(newCard.getId().intValue())));
+	}
+
+	private SetEntity saveSet(String name, String code, LocalDate releasedAt) {
+		final SetEntity set = new SetEntity();
+		set.setName(name);
+		set.setCode(code);
+		set.setReleasedAt(releasedAt);
+		return this.setRepository.save(set);
+	}
+
+	private CardEntity saveCard(String name, UUID oracle, Long setId) {
+		final CardEntity card = new CardEntity();
+		card.setName(name);
+		card.setCmc(1);
+		card.setTypeLine("Artifact");
+		card.setCardType("Artifact");
+		card.setRarity("common");
+		card.setCardText("");
+		card.setImageUrl("https://example.com/" + UUID.randomUUID() + ".jpg");
+		card.setLanguage("en");
+		card.setCollectorNumber("1");
+		card.setCardSetId(setId);
+		card.setOracleId(oracle);
+		card.setScryfallId(UUID.randomUUID());
+		return this.cardRepository.saveAndFlush(card);
 	}
 
 	@Test

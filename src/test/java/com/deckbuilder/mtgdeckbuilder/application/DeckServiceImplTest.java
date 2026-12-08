@@ -130,9 +130,9 @@ class DeckServiceImplTest {
 		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
 				any(Pageable.class))).thenReturn(page);
 
-		final CardInDeckRepository.SectionCount main = sectionCount(1L, "main", 60);
-		final CardInDeckRepository.SectionCount sideboard = sectionCount(1L, "sideboard", 15);
-		final CardInDeckRepository.SectionCount secondMain = sectionCount(2L, "main", 3);
+		final CardInDeckRepository.SectionCount main = sectionCount(1L, "main", 60L);
+		final CardInDeckRepository.SectionCount sideboard = sectionCount(1L, "sideboard", 15L);
+		final CardInDeckRepository.SectionCount secondMain = sectionCount(2L, "main", 3L);
 		when(this.cardInDeckRepository.sumQuantitiesByDeckIds(List.of(1L, 2L)))
 			.thenReturn(List.of(main, sideboard, secondMain));
 
@@ -159,6 +159,32 @@ class DeckServiceImplTest {
 		verify(this.cardInDeckRepository).sumQuantitiesByDeckIds(List.of(1L, 2L));
 		verify(this.cardInDeckRepository, never()).findByDeckIdIn(anyCollection());
 		verifyNoInteractions(this.cardRepository, this.setRepository);
+	}
+
+	@Test
+	@DisplayName("Should ignore malformed aggregate rows")
+	void shouldIgnoreMalformedAggregateRows() {
+		// Given
+		final Page<DeckEntity> page = new PageImpl<>(List.of(this.testDeckEntity), PageRequest.of(0, 10), 1);
+		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
+				any(Pageable.class))).thenReturn(page);
+
+		final CardInDeckRepository.SectionCount nullDeck = sectionCount(null, "main", 5L);
+		final CardInDeckRepository.SectionCount nullSection = sectionCount(1L, null, 4L);
+		final CardInDeckRepository.SectionCount nullQuantity = sectionCount(1L, "main", null);
+		final CardInDeckRepository.SectionCount valid = sectionCount(1L, "main", 2L);
+		when(this.cardInDeckRepository.sumQuantitiesByDeckIds(List.of(1L)))
+			.thenReturn(List.of(nullDeck, nullSection, nullQuantity, valid));
+
+		// When
+		final DeckSummaryListResult result = this.deckService.getSummaryPage(10, 0, null, null, null, ADMIN);
+
+		// Then
+		assertThat(result.getDecks()).singleElement().satisfies(summary -> {
+			assertThat(summary.getMainCount()).isEqualTo(2);
+			assertThat(summary.getSideboardCount()).isZero();
+			assertThat(summary.getMaybeboardCount()).isZero();
+		});
 	}
 
 	@Test
@@ -193,11 +219,11 @@ class DeckServiceImplTest {
 		verify(this.cardInDeckRepository, never()).sumQuantitiesByDeckIds(anyCollection());
 	}
 
-	private static CardInDeckRepository.SectionCount sectionCount(Long deckId, String section, long quantity) {
+	private static CardInDeckRepository.SectionCount sectionCount(Long deckId, String section, Long quantity) {
 		final CardInDeckRepository.SectionCount row = mock(CardInDeckRepository.SectionCount.class);
-		when(row.getDeckId()).thenReturn(deckId);
-		when(row.getSection()).thenReturn(section);
-		when(row.getQuantity()).thenReturn(quantity);
+		lenient().when(row.getDeckId()).thenReturn(deckId);
+		lenient().when(row.getSection()).thenReturn(section);
+		lenient().when(row.getQuantity()).thenReturn(quantity);
 		return row;
 	}
 

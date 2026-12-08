@@ -65,6 +65,205 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
     }
 
     @Override
+    public Page<CardEntity> searchUniqueCardsWithDetailedCriteria(CardSearchCriteria criteria, Pageable pageable) {
+        final UniqueFilter filter = buildUniqueFilter(criteria);
+        final String distinctSql = """
+                SELECT DISTINCT ON (c.oracle_id, CASE WHEN c.oracle_id IS NULL THEN c.id END) c.*
+                FROM cards c
+                LEFT JOIN sets s ON s.id = c.set_id
+                WHERE %s
+                ORDER BY c.oracle_id, CASE WHEN c.oracle_id IS NULL THEN c.id END,
+                         s.released_at DESC NULLS LAST, c.id DESC
+                """.formatted(filter.where());
+        final String pageSql = """
+                SELECT rep.*
+                FROM (%s) rep
+                ORDER BY %s, rep.id ASC
+                LIMIT ? OFFSET ?
+                """.formatted(distinctSql, uniqueSort(criteria));
+
+        final Query pageQuery = this.entityManager.createNativeQuery(pageSql, CardEntity.class);
+        bind(pageQuery, filter.params());
+        final int next = filter.params().size() + 1;
+        pageQuery.setParameter(next, pageable.getPageSize());
+        pageQuery.setParameter(next + 1, pageable.getOffset());
+
+        @SuppressWarnings("unchecked")
+        final List<CardEntity> results = pageQuery.getResultList();
+        return new PageImpl<>(results, pageable, countUnique(filter));
+    }
+
+    private long countUnique(UniqueFilter filter) {
+        final String countSql = """
+                SELECT COUNT(*)
+                FROM (
+                    SELECT DISTINCT ON (c.oracle_id, CASE WHEN c.oracle_id IS NULL THEN c.id END) c.id
+                    FROM cards c
+                    LEFT JOIN sets s ON s.id = c.set_id
+                    WHERE %s
+                    ORDER BY c.oracle_id, CASE WHEN c.oracle_id IS NULL THEN c.id END,
+                             s.released_at DESC NULLS LAST, c.id DESC
+                ) counted
+                """.formatted(filter.where());
+        final Query countQuery = this.entityManager.createNativeQuery(countSql);
+        bind(countQuery, filter.params());
+        return ((Number) countQuery.getSingleResult()).longValue();
+    }
+
+    private static void bind(Query query, List<Object> params) {
+        for (int index = 0; index < params.size(); index++) {
+            query.setParameter(index + 1, params.get(index));
+        }
+    }
+
+    private UniqueFilter buildUniqueFilter(CardSearchCriteria criteria) {
+        final List<String> conditions = new ArrayList<>();
+        final List<Object> params = new ArrayList<>();
+
+        if (!Boolean.TRUE.equals(criteria.getIncludeObsolete())) {
+            conditions.add("c.is_obsolete = false");
+        }
+        if (hasText(criteria.getName())) {
+            conditions.add("LOWER(c.card_name) LIKE ?");
+            params.add("%" + criteria.getName().toLowerCase(Locale.ROOT) + "%");
+        }
+        if (hasText(criteria.getType())) {
+            conditions.add("LOWER(c.card_type) LIKE ?");
+            params.add("%" + criteria.getType().toLowerCase(Locale.ROOT) + "%");
+        }
+        if (hasText(criteria.getRarity())) {
+            conditions.add("LOWER(c.rarity) = ?");
+            params.add(criteria.getRarity().toLowerCase(Locale.ROOT));
+        }
+        if (hasText(criteria.getColors())) {
+            final String normalized = normalizeColors(criteria.getColors());
+            if (normalized.isEmpty()) {
+                conditions.add("(c.color_identity IS NULL OR LENGTH(c.color_identity) = 0)");
+            } else {
+                conditions.add("LENGTH(c.color_identity) = ?");
+                params.add(normalized.length());
+                for (char color : normalized.toCharArray()) {
+                    conditions.add("c.color_identity LIKE ?");
+                    params.add("%" + color + "%");
+                }
+            }
+        }
+        if (criteria.getCmcMin() != null) {
+            conditions.add("c.cmc >= ?");
+            params.add(criteria.getCmcMin());
+        }
+        if (criteria.getCmcMax() != null) {
+            conditions.add("c.cmc <= ?");
+            params.add(criteria.getCmcMax());
+        }
+        if (criteria.getPowerMin() != null) {
+            if (isInteger(criteria.getPowerMin())) {
+                conditions.add("(c.power IS NOT NULL AND c.power >= ?)");
+                params.add(criteria.getPowerMin());
+            } else {
+                log.debug("Invalid power min value: {}", criteria.getPowerMin());
+            }
+        }
+        if (criteria.getPowerMax() != null) {
+            if (isInteger(criteria.getPowerMax())) {
+                conditions.add("(c.power IS NOT NULL AND c.power <= ?)");
+                params.add(criteria.getPowerMax());
+            } else {
+                log.debug("Invalid power max value: {}", criteria.getPowerMax());
+            }
+        }
+        if (criteria.getToughnessMin() != null) {
+            if (isInteger(criteria.getToughnessMin())) {
+                conditions.add("(c.toughness IS NOT NULL AND c.toughness >= ?)");
+                params.add(criteria.getToughnessMin());
+            } else {
+                log.debug("Invalid toughness min value: {}", criteria.getToughnessMin());
+            }
+        }
+        if (criteria.getToughnessMax() != null) {
+            if (isInteger(criteria.getToughnessMax())) {
+                conditions.add("(c.toughness IS NOT NULL AND c.toughness <= ?)");
+                params.add(criteria.getToughnessMax());
+            } else {
+                log.debug("Invalid toughness max value: {}", criteria.getToughnessMax());
+            }
+        }
+        if (criteria.getSetId() != null) {
+            conditions.add("c.set_id = ?");
+            params.add(criteria.getSetId());
+        }
+        if (hasText(criteria.getTextContains())) {
+            conditions.add("LOWER(c.card_text) LIKE ?");
+            params.add("%" + criteria.getTextContains().toLowerCase(Locale.ROOT) + "%");
+        }
+        if (criteria.getIsFoil() != null) {
+            conditions.add("c.foil = ?");
+            params.add(criteria.getIsFoil());
+        }
+        if (criteria.getIsPromo() != null) {
+            conditions.add("c.promo = ?");
+            params.add(criteria.getIsPromo());
+        }
+        if (hasText(criteria.getLanguage())) {
+            conditions.add("c.language = ?");
+            params.add(criteria.getLanguage());
+        }
+        if (criteria.getFormatId() != null) {
+            conditions.add("""
+                    EXISTS (
+                        SELECT 1 FROM card_legality cl
+                        WHERE cl.card_id = c.id
+                          AND cl.format_id = ?
+                          AND LOWER(cl.legality_status) IN ('legal', 'restricted')
+                    )
+                    """.strip());
+            params.add(criteria.getFormatId());
+        }
+
+        return new UniqueFilter(conditions.isEmpty() ? "1=1" : String.join(" AND ", conditions),
+                List.copyOf(params));
+    }
+
+    private static String normalizeColors(String colors) {
+        return colors.trim()
+            .toUpperCase(Locale.ROOT)
+            .chars()
+            .filter(ch -> "WUBRG".indexOf(ch) >= 0)
+            .distinct()
+            .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
+            .toString();
+    }
+
+    private static boolean isInteger(String value) {
+        try {
+            Integer.parseInt(value);
+            return true;
+        } catch (NumberFormatException exception) {
+            return false;
+        }
+    }
+
+    private static String uniqueSort(CardSearchCriteria criteria) {
+        final String sortBy = criteria.getSortBy() != null
+                ? criteria.getSortBy().toLowerCase(Locale.ROOT)
+                : "name";
+        final String column = switch (sortBy) {
+            case "cmc" -> "cmc";
+            case "rarity" -> "rarity";
+            case "type" -> "card_type";
+            case "power" -> "power";
+            case "toughness" -> "toughness";
+            case "set" -> "set_id";
+            default -> "card_name";
+        };
+        final String direction = "desc".equalsIgnoreCase(criteria.getSortOrder()) ? "DESC" : "ASC";
+        return "rep." + column + " " + direction;
+    }
+
+    private record UniqueFilter(String where, List<Object> params) {
+    }
+
+    @Override
     public List<CardEntity> findRandomCards(int count, String type, String rarity, Long formatId) {
         log.debug("Finding {} random cards with type={}, rarity={}, formatId={}", count, type, rarity, formatId);
 

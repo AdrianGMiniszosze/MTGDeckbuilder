@@ -223,7 +223,8 @@ public class CardController implements CardsApi {
 			@RequestParam(name = "pagenumber", required = false) Integer pagenumber,
 			@RequestParam(name = "include_obsolete", required = false) Boolean includeObsolete,
 			@RequestParam(name = "sort_by", required = false) String sortBy,
-			@RequestParam(name = "sort_order", required = false) String sortOrder) {
+			@RequestParam(name = "sort_order", required = false) String sortOrder,
+			@RequestParam(name = "unique", required = false) Boolean unique) {
 
 		// Set default values
 		pagesize = pagesize != null ? pagesize : 20;
@@ -254,6 +255,7 @@ public class CardController implements CardsApi {
 			.sortBy(sortBy)
 			.sortOrder(sortOrder)
 			.includeObsolete(Boolean.TRUE.equals(includeObsolete))
+			.unique(Boolean.TRUE.equals(unique))
 			.build();
 
 		// Perform search

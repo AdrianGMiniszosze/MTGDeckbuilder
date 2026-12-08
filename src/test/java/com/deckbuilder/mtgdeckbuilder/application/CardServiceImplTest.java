@@ -673,6 +673,28 @@ class CardServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should route unique searches to the deduplicating repository query")
+	void shouldRouteUniqueSearch() {
+		// Given
+		final CardSearchCriteria criteria = CardSearchCriteria.builder().name("Sol").unique(true).build();
+		final Page<CardEntity> entityPage = new PageImpl<>(List.of(this.testCardEntity), PageRequest.of(0, 20), 1);
+		when(this.paginationConfig.validatePageSize(20)).thenReturn(20);
+		when(this.paginationConfig.validatePageNumber(0)).thenReturn(0);
+		when(this.cardRepository.searchUniqueCardsWithDetailedCriteria(eq(criteria), any(Pageable.class)))
+			.thenReturn(entityPage);
+		when(this.cardEntityMapper.toModel(this.testCardEntity)).thenReturn(this.testCard);
+
+		// When
+		final CardSearchResult result = this.cardService.searchCardsWithCriteria(criteria, 20, 0);
+
+		// Then
+		assertThat(result.getCards()).containsExactly(this.testCard);
+		assertThat(result.getTotalCount()).isEqualTo(1);
+		verify(this.cardRepository).searchUniqueCardsWithDetailedCriteria(eq(criteria), any(Pageable.class));
+		verify(this.cardRepository, never()).searchCardsWithDetailedCriteria(eq(criteria), any(Pageable.class));
+	}
+
+	@Test
 	@DisplayName("Should get random cards without filters")
 	void shouldGetRandomCardsWithoutFilters() {
 		// Given

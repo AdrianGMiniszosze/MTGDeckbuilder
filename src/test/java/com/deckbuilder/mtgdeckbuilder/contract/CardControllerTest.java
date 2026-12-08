@@ -400,7 +400,7 @@ class CardControllerTest {
 			null, null, null, null,
 			null, null, null, null,
 			null, null
-		);
+		, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -411,6 +411,30 @@ class CardControllerTest {
 		assertThat(response.getBody().getPage_info().getPage_size()).isEqualTo(20);
 
 		verify(cardService).searchCardsWithCriteria(any(CardSearchCriteria.class), eq(20), eq(0));
+	}
+
+	@Test
+	@DisplayName("Should forward the unique flag to the search criteria")
+	void shouldForwardUniqueFlag() {
+		// Given
+		when(cardService.searchCardsWithCriteria(any(CardSearchCriteria.class), eq(20), eq(0)))
+			.thenReturn(CardSearchResult.of(List.of(testCard), 1));
+		when(cardMapper.toDto(testCard)).thenReturn(testCardDTO);
+
+		// When
+		cardController.searchCards(
+			null, null, null, null,
+			null, null, null, null,
+			null, null, null, null,
+			null, null, null, null,
+			null, null, null, null,
+			null, null, true
+		);
+
+		// Then
+		final ArgumentCaptor<CardSearchCriteria> criteriaCaptor = ArgumentCaptor.forClass(CardSearchCriteria.class);
+		verify(cardService).searchCardsWithCriteria(criteriaCaptor.capture(), eq(20), eq(0));
+		assertThat(criteriaCaptor.getValue().getUnique()).isTrue();
 	}
 
 	@Test
@@ -431,7 +455,7 @@ class CardControllerTest {
 			null, null, null, null,
 			"damage", null, null, null,
 			"en", 10, 0, null, "name", "asc"
-		);
+		, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -461,7 +485,7 @@ class CardControllerTest {
 			null, null, null, null,
 			null, null, null, null,
 			null, 10, 1, null, null, null
-		);
+		, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -536,14 +560,16 @@ class CardControllerTest {
 			null, null, null, null,
 			null, null, null, null,
 			null, null, null, null, null, null
-		);
+		, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		assertThat(response.getBody().getPage_info().getCurrent_page()).isEqualTo(0);
 		assertThat(response.getBody().getPage_info().getPage_size()).isEqualTo(20);
 
-		verify(cardService).searchCardsWithCriteria(any(CardSearchCriteria.class), eq(20), eq(0));
+		final ArgumentCaptor<CardSearchCriteria> criteriaCaptor = ArgumentCaptor.forClass(CardSearchCriteria.class);
+		verify(cardService).searchCardsWithCriteria(criteriaCaptor.capture(), eq(20), eq(0));
+		assertThat(criteriaCaptor.getValue().getUnique()).isFalse();
 	}
 
 	@Test
@@ -562,7 +588,7 @@ class CardControllerTest {
 			null, null, null, null,
 			null, null, null, null,
 			null, null
-		);
+		, null);
 
 		// Then
 		final ArgumentCaptor<CardSearchCriteria> criteriaCaptor = ArgumentCaptor.forClass(CardSearchCriteria.class);
@@ -602,7 +628,7 @@ class CardControllerTest {
 			null, null, null, null,
 			null, null, null, null,
 			null, null, null, null, null, null
-		);
+		, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);

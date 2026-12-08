@@ -18,6 +18,12 @@ public interface CardRepositoryCustom {
     Page<CardEntity> searchCardsWithDetailedCriteria(CardSearchCriteria criteria, Pageable pageable);
 
     /**
+     * Advanced search that returns one representative card per oracle identity.
+     * Cards without an oracle id are returned individually.
+     */
+    Page<CardEntity> searchUniqueCardsWithDetailedCriteria(CardSearchCriteria criteria, Pageable pageable);
+
+    /**
      * Random card selection with optional filters using EntityManager
      */
     List<CardEntity> findRandomCards(int count, String type, String rarity, Long formatId);

@@ -272,7 +272,9 @@ public class CardServiceImpl implements CardService {
 		log.debug("Advanced search with criteria: {}, pageSize={}, pageNumber={}", criteria, pageSize, pageNumber);
 
 		final PageRequest pageRequest = createPageRequest(pageSize, pageNumber);
-		final Page<CardEntity> page = this.cardRepository.searchCardsWithDetailedCriteria(criteria, pageRequest);
+		final Page<CardEntity> page = Boolean.TRUE.equals(criteria.getUnique())
+				? this.cardRepository.searchUniqueCardsWithDetailedCriteria(criteria, pageRequest)
+				: this.cardRepository.searchCardsWithDetailedCriteria(criteria, pageRequest);
 		final List<Card> cards = mapEntities(page.getContent());
 
 		log.debug("Advanced criteria search found {} cards (total available: {})", cards.size(),

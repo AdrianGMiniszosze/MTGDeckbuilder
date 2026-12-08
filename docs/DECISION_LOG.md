@@ -88,6 +88,7 @@ ni del historial de chat.
 | D-059 | 2026-12-07 | Datos de carta en inglés; localización aparcada | Aceptada (no se implementa) |
 | D-060 | 2026-12-07 | Ficha de carta como página `/cards/:id` | Aceptada e implementada (frontend) |
 | D-061 | 2026-12-08 | Resumen de mazo ligero | Aceptada e implementada (backend) |
+| D-062 | 2026-12-08 | Buscador único por `oracle_id` | Aceptada e implementada |
 
 ## 4. Entradas
 
@@ -1733,3 +1734,35 @@ ni del historial de chat.
 - **Revisar si:** "Mis mazos" necesita insignias de legalidad por fila (entonces
   habra que definir validacion cacheada o almacenada), se anaden carpetas/orden en
   servidor, o el numero de mazos por pagina hace necesario otro indice/consulta.
+
+### D-062 - Buscador unico por `oracle_id`
+
+- **Fecha:** 2026-12-08
+- **Estado:** Aceptada e implementada
+- **Decision:** `GET /cards/search` acepta `unique=true` (por defecto `false`). Cuando
+  esta activo devuelve como maximo una impresion por `oracle_id`; la representante es
+  la impresion con `sets.released_at` mas reciente que cumple los filtros y, en caso
+  de empate, la de `id` mayor. Las cartas sin `oracle_id` se devuelven individualmente.
+  El dedupe ocurre antes de paginar y contar, y `total_count`/`page_info` cuentan
+  resultados unicos. El orden sigue siendo determinista con `id` como desempate.
+- **Contexto:** El explorador necesita cartas, no cientos de impresiones de la misma
+  carta. La ficha y `GET /cards/{id}/printings` siguen mostrando todas las
+  impresiones, pero la lista principal descargaba y paginaba impresiones repetidas.
+- **Por que:** Es opt-in y aditivo: `unique` omitido o `false` conserva exactamente
+  el comportamiento actual. El dedupe se hace en SQL con `DISTINCT ON` y una ventana
+  de representante, sin cargar el catalogo en memoria ni hacer N+1. La consulta de
+  pagina y la de count comparten el mismo filtro y la misma regla de representante.
+- **Alternativas descartadas:** Deduplicar en Java despues de cargar todas las filas
+  (memoria y latencia); agrupar por `MAX(id)` (no respeta la fecha de set); usar el
+  nombre como identidad (falla con reprints e idiomas); cambiar el comportamiento por
+  defecto (rompe consumidores); deduplicar solo en la pagina (count y paginacion
+  incoherentes).
+- **Consecuencias:** `CardSearchResponse` no cambia. Una busqueda `unique=true` puede
+  mostrar una impresion distinta de la que el usuario espera si otra edicion es mas
+  reciente; la ficha permite elegir la impresion. `include_obsolete` se aplica antes
+  del dedupe. El plan de ejecucion local con `name=sol` y 112.579 impresiones usa un
+  scan filtrado y ordena los grupos; no se anadio indice porque el `EXPLAIN` no mostro
+  un coste que lo justifique.
+- **Revisar si:** se quiere un explorador a nivel de impresion, orden por relevancia
+  o prefijo, facetas de busqueda, o el volumen/plan real exige un indice especifico
+  para `unique`.

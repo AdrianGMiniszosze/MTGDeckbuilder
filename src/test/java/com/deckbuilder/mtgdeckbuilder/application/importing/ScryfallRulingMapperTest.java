@@ -57,6 +57,9 @@ class ScryfallRulingMapperTest {
 		assertThat(ScryfallRulingMapper.toImportRuling(objectMapper.readTree(
 				"{\"oracle_id\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"published_at\":\"2026-01-02\",\"comment\":\"  \"}")))
 			.isEmpty();
+		assertThat(ScryfallRulingMapper.toImportRuling(objectMapper.readTree(
+				"{\"oracle_id\":null,\"published_at\":null,\"comment\":null}")))
+			.isEmpty();
 		assertThat(ScryfallRulingMapper.toImportRuling(objectMapper.readTree("[]"))).isEmpty();
 		assertThat(ScryfallRulingMapper.toImportRuling(null)).isEmpty();
 	}
