@@ -1,13 +1,13 @@
 # MTG Deckbuilder AI Instructions
 
-This document guides AI agents working in the MTG Deckbuilder codebase. It provides essential context about the project's architecture, conventions, and workflows.
+This document guides AI agents working in the MTG Deckbuilder codebase. It provides a short orientation; the canonical sources are `AGENTS.md`, `docs/DECISION_LOG.md`, `docs/DATA_IMPORT.md`, `docs/DECK_VALIDATION_MODEL.md` and `docs/PRODUCTION_READINESS.md`. If this file disagrees with them, they win.
 
 ## Project Overview
 
 MTG Deckbuilder is a Spring Boot application for managing Magic: The Gathering card collections and decks. The system uses:
 
 - Java 21 with Spring Boot 3.5.6
-- PostgreSQL with pgvector extension for card embeddings
+- PostgreSQL with pgvector enabled; card embeddings and similarity search are deferred (no column or endpoint yet)
 - OpenAPI-driven API design with automatic code generation
 - Docker Compose for local development
 
@@ -15,8 +15,8 @@ MTG Deckbuilder is a Spring Boot application for managing Magic: The Gathering c
 
 ### Database Schema
 
-The database uses PostgreSQL with pgvector extension for card embeddings. Key tables include:
-- `cards` - Card information including vector embeddings
+The database uses PostgreSQL; the `vector` extension is created but embeddings are not implemented. Key tables include:
+- `cards` - Card information (no embedding column yet)
 - `sets` - MTG card sets
 - `users` - User accounts
 - `decks` - User-created decks
@@ -31,11 +31,11 @@ Important relationships:
 ### API Design
 
 The API is defined in `src/main/resources/api/openapi.yml` and follows a REST pattern:
-- `/cards` - Card management
+- `/cards` - Read-only card catalogue (imported data; no write routes)
 - `/decks` - Deck CRUD operations
 - `/users` - User management
 - `/formats` - Format definitions
-- `/sets` - Set management
+- `/sets` - Read-only set catalogue
 - `/tags` - Card tagging system
 - `/auth` - Registration, JWT login/refresh, email verification and password recovery
 
@@ -76,22 +76,22 @@ API models are generated from OpenAPI spec:
 
 ### Database Conventions
 
-1. All tables use explicit foreign key constraints with `ON DELETE CASCADE`
-2. Card embedding vectors use PostgreSQL's vector type (1536 dimensions)
+1. All tables use explicit foreign key constraints with `ON DELETE CASCADE` where the relationship requires it
+2. Flyway migrations are the only schema source; see `AGENTS.md` and `docs/DB_MIGRATION_STRATEGY.md`
 3. Tables use timestamps with timezone (`TIMESTAMP WITH TIME ZONE`)
-4. Card quantities and deck validation use database triggers (`check_card_quantity`)
+4. Deck policy (copy limits, deck size, legality) lives in Java (`DeckValidationService`, `CompanionRules`, `CommanderRules`); the database enforces only data shape (FKs, `UNIQUE`, `CHECK`). There is no `check_card_quantity` trigger.
 
 ### API Conventions
 
-1. All endpoints support pagination with `pageSize` and `pageNumber` parameters
+1. Pagination is deliberately split: `/sets` uses `pageSize`/`pageNumber`; every other endpoint uses `pagesize`/`pagenumber`. Both default to 20 items and page 0.
 2. Card-Tag relationships include ML metadata (confidence, source, model version)
 3. Deck modifications automatically update `last_modification` timestamp
-4. Each deck type (main, sideboard, maybeboard) has specific size constraints
+4. Deck sections are `main`, `sideboard` and `maybeboard`; format rules are exposed by `Format` and enforced by `DeckValidationService`
 
 ## Integration Points
 
 1. Database: Connects via JDBC to PostgreSQL (see `application.properties`)
-2. Card Embeddings: Uses pgvector for embedding storage and similarity search
+2. Card data: imported with the CLI described in `docs/DATA_IMPORT.md`; the HTTP API is read-only for cards and sets
 3. Authentication: stateless 15-minute HS256 access JWT plus 7-day rotating opaque refresh token. New registrations must verify email before login; reset/verification tokens are single-use and stored as hashes. PostgreSQL-backed per-peer auth limits are shared across replicas. Configure the JWT secret and generic SMTP through environment/properties.
 
 ## Common Operations

@@ -1,88 +1,52 @@
 # AGENT_QUICKSTART
 
-Guia rapida para que un agente empiece a trabajar en `MTGDeckbuilder` en 5-10 minutos.
+Guia minima para empezar en `MTGDeckbuilder`. La fuente canonica es `AGENTS.md`.
 
-## 1) Objetivo
+## 1) Lee primero
 
-Entrar al repo, ubicar las capas clave, ejecutar lo minimo y aplicar cambios sin romper contrato API ni reglas de deck.
-
-## 2) Donde mirar primero (orden)
-
-1. `docs/TECHNICAL_AGENT_CONTEXT.md`
+1. `AGENTS.md`
 2. `src/main/resources/api/openapi.yml`
-3. `src/main/resources/scripts/01-create-schema.sql`
-4. `infra/docker-compose.yml`
-5. `src/main/java/com/deckbuilder/mtgdeckbuilder/application/`
-6. `src/main/java/com/deckbuilder/mtgdeckbuilder/contract/`
+3. `src/main/resources/db/migration/` (Flyway; no hay scripts de bootstrap)
+4. `src/main/java/com/deckbuilder/mtgdeckbuilder/application/`
+5. `src/main/java/com/deckbuilder/mtgdeckbuilder/contract/`
 
-## 3) Mapa mental rapido
+## 2) Mapa mental
 
-- `contract/`: endpoints REST.
+- `contract/`: endpoints REST y mapeo de DTOs.
 - `application/`: casos de uso y reglas de negocio.
-- `infrastructure/`: repositorios y persistencia.
-- `model/`: entidades y estructuras de dominio.
+- `infrastructure/`: entidades JPA, repositorios y mappers.
+- `model/`: dominio.
 
-Regla de oro: mantener logica de negocio en `application`/`model`, no en controllers.
+Mantener la logica de negocio en `application`/`model`, nunca en controllers.
 
-## 4) Comandos minimos
+## 3) Comandos
 
-Usa comandos genericos de Maven para mantener la guia independiente del sistema operativo.
+```powershell
+# Codegen antes de compilar si usas clases *Api/*DTO
+.\mvnw.cmd generate-sources
+.\mvnw.cmd compile
 
-```bash
-# Desde la raiz del repo
-mvn -q -DskipTests compile
-mvn test
+# Tests unitarios (sin Docker)
+.\mvnw.cmd test "-Dtest=*Test,!*IntegrationTest,!CardLegalityRepositoryTest,!CardInDeckRepositoryExtendedTest" -DfailIfNoTests=false
 ```
 
-Si necesitas regenerar codigo por cambios en OpenAPI:
+En macOS/Linux, `./mvnw`. Los tests `*IntegrationTest` usan Testcontainers y
+necesitan Docker; ver `AGENTS.md` para los filtros y el flag `-Dapi.version`.
 
-```bash
-mvn generate-sources
-```
+## 4) Reglas criticas
 
-Infra local (si aplica para tu tarea):
+- El contrato vive en `src/main/resources/api/openapi.yml`; los controllers implementan
+  las interfaces generadas y deben sobrescribir cada operacion (`ContractConformanceTest`).
+- Flyway es la unica fuente de esquema. Las migraciones aplicadas son inmutables.
+- `/cards` y `/sets` son de solo lectura; los carga el importador (`docs/DATA_IMPORT.md`).
+- La politica de mazos esta en Java (`DeckValidationService`); no hay trigger
+  `check_card_quantity` en la base de datos.
+- Paginacion: `/sets` usa `pageSize`/`pageNumber`; el resto `pagesize`/`pagenumber`.
+- No editar `target/` ni el codigo generado.
 
-```bash
-cd infra
-docker compose up -d
-cd ..
-```
+## 5) Antes de cerrar
 
-## 5) Reglas criticas que no puedes ignorar
-
-- El contrato vive en `src/main/resources/api/openapi.yml`.
-- Hay validacion en SQL trigger (`check_card_quantity`) sobre `card_deck`.
-- `decks.last_modification` debe mantenerse correcto al modificar mazos.
-- `card_deck.section` y `decks.deck_type` usan `main|sideboard|maybeboard`.
-- No editar codigo generado en `target/generated-sources/`.
-
-## 6) Flujo seguro para cambios
-
-1. Ubica endpoint en `contract`.
-2. Traza el caso de uso a `application`.
-3. Revisa repositorios afectados en `infrastructure`.
-4. Verifica impacto en SQL constraints/trigger.
-5. Ajusta pruebas unitarias e integracion.
-6. Si tocaste OpenAPI, regenera fuentes y valida build.
-
-## 7) Checklist de salida (antes de cerrar tarea)
-
-- [ ] Contrato e implementacion estan alineados.
+- [ ] Contrato e implementacion alineados.
 - [ ] Tests relevantes pasan.
-- [ ] No hay cambios manuales en codigo generado.
-- [ ] Reglas de legalidad/cantidad siguen consistentes entre Java y SQL.
-- [ ] Cambios documentados (si afectan arquitectura, actualizar ADRs).
-
-## 8) Trampas frecuentes
-
-- Inconsistencia de nombres de paginacion (`pageSize/pageNumber` vs `pagesize/pagenumber`).
-- Cambiar reglas de deck en Java sin revisar trigger SQL.
-- Editar scripts SQL sin considerar diferencia entre schema base y enhanced.
-
-## 9) Si tienes 2 minutos extra
-
-- Deja una nota corta en PR: endpoint afectado, tablas impactadas, riesgo principal y test agregado.
-- Si el cambio es estructural, agrega entrada en `docs/ARCHITECTURE_DECISIONS.md`.
-
-
-
+- [ ] Sin cambios manuales en codigo generado.
+- [ ] Reglas de legalidad/cantidad cubiertas en `DeckValidationService` y sus tests.

@@ -37,8 +37,8 @@ formatting, mana symbols, image URLs and the debounce hook.
   API; JavaScript never sees it. `localStorage` only holds the non-sensitive
   `mtg.session` hint used to avoid a refresh request for anonymous visitors.
 - Backend failures are normalised to `ApiError`; branch on `error.code` and translate
-  it with `errorMessageKey()` / `issueMessageKey()`. Never render `message` or a deck
-  issue `message` directly.
+  it with `useErrorMessage()`. Never render `message` or a deck issue `message`
+  directly.
 
 ## Structure
 
