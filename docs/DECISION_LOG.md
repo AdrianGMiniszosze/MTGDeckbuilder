@@ -79,11 +79,15 @@ ni del historial de chat.
 | D-050 | 2026-11-19 | Rate limit de auth compartido por PostgreSQL | Aceptada |
 | D-051 | 2026-11-19 | Verificación de email y recuperación con tokens de acción | Aceptada |
 | D-052 | 2026-11-19 | Perfil prod estricto y Compose solo para desarrollo | Aceptada |
-| D-053 | 2026-11-20 | Ficha de carta en diálogo con URL y contrato ampliado | Aceptada |
+| D-053 | 2026-11-20 | Ficha de carta en diálogo con URL y contrato ampliado | Reemplazada por D-060 en la presentación |
 | D-054 | 2026-11-22 | Datos de comunidad y de otros mazos quedan fuera del producto | Aceptada (no se implementa) |
 | D-055 | 2026-12-03 | Contrato de la ficha de carta y envoltorios paginados | Aceptada e implementada |
 | D-056 | 2026-12-04 | Refresh token en cookie HttpOnly | Aceptada e implementada |
 | D-057 | 2026-12-05 | Inventario personal en `collection_entries`, no en mazos | Aceptada e implementada (backend) |
+| D-058 | 2026-12-06 | Cambio de credenciales con contraseña actual y doble opt-in de correo | Aceptada e implementada (backend) |
+| D-059 | 2026-12-07 | Datos de carta en inglés; localización aparcada | Aceptada (no se implementa) |
+| D-060 | 2026-12-07 | Ficha de carta como página `/cards/:id` | Aceptada e implementada (frontend) |
+| D-061 | 2026-12-08 | Resumen de mazo ligero | Aceptada e implementada (backend) |
 
 ## 4. Entradas
 
@@ -1369,7 +1373,8 @@ ni del historial de chat.
 ### D-053 - Ficha de carta en diálogo con URL y contrato ampliado
 
 - **Fecha:** 2026-11-20
-- **Estado:** Aceptada
+- **Estado:** Reemplazada por D-060 en la presentación (diálogo → página); el contrato
+  sigue vigente en D-055.
 - **Decisión:** La ficha de carta se abre como un diálogo grande sobre la pantalla actual,
   no como página separada por defecto. En escritorio ocupa hasta 960 px con imagen a la
   izquierda y contenido con scroll a la derecha; en móvil ocupa la pantalla completa. La
@@ -1573,3 +1578,158 @@ ni del historial de chat.
 - **Revisar si:** se anade una lista de revocacion de access tokens, login con passkeys,
   cambio de correo sin contrasena para cuentas OAuth, o se decide normalizar correos
   (minusculas, Unicode) y unificar la unicidad en la base de datos.
+
+### D-059 - Datos de carta en inglés; localización aparcada
+
+- **Fecha:** 2026-12-07
+- **Estado:** Aceptada y aparcada (no se implementa en la fase actual)
+- **Decisión:** El catálogo se trata como **solo inglés**. `card_name`, `card_text` y
+  `type_line` son el nombre y el texto canónicos de Scryfall (`default_cards`); la
+  búsqueda y la ficha usan esos valores. El idioma de la interfaz (ES/EN) solo cambia los
+  textos de la aplicación, nunca los datos de carta. No se añade selector de idioma de
+  carta, ni búsqueda por nombre traducido, ni texto de reglas traducido hasta que se
+  planifique la localización. `cards.language` sigue siendo metadato de la impresión
+  (idioma físico); no se muestra como «idioma de la carta» porque hoy puede valer `es` y
+  aun así tener nombre y texto en inglés (Salvat/`ps11`). La API mantiene `language=en`
+  por defecto en `/cards/search`; el frontal no envía el idioma de la UI como filtro.
+- **Contexto:** La UI está en español pero el catálogo importado es inglés. Buscar
+  «Lightning Bolt» funciona con la UI en español porque el dato es inglés; buscar
+  «Relámpago» devuelve 0. La base local tiene 112.579 impresiones (109.969 `en`, 1.207
+  `es`, casi todas Salvat/`ps11`) y 35.436 oráculos. El importador guarda `lang` pero
+  ignora `printed_name`/`printed_text`/`printed_type_line`; el bulk actual ya trae
+  `printed_name` en 2.685 líneas. Una localización completa exige `all_cards`
+  (408 MB comprimidos frente a 81 MB de `default_cards`), esquema nuevo, búsqueda
+  bilingüe y una preferencia de idioma de carta separada de la de interfaz.
+- **Por qué:**
+  - No desbloquea ninguna pantalla: el frontal se puede cerrar con datos en inglés.
+  - Cambia esquema, contrato e importación a la vez; regenerar tipos y tocar la búsqueda
+    mientras se construyen pantallas multiplica el riesgo y ralentiza ambas cosas.
+  - El volumen y el modelo dependen de la base real y del hosting, que aún no están
+    cerrados; importar en local y repetirlo después es trabajo tirado. La base real
+    resuelve capacidad, no las decisiones de modelo ni de UX.
+  - El frontal no puede traducir: sin datos localizados no hay función que ofrecer, y un
+    selector de idioma vacío sería un control falso.
+- **Alternativas descartadas:**
+  - Traducción automática de reglas: el texto de reglas es normativo y una traducción no
+    oficial induce errores de juego.
+  - Llamar a la API de Scryfall en vivo por carta: límites de uso, dependencia de red y
+    no resuelve buscar por nombre traducido sin un índice local.
+  - Enviar el idioma de la UI como `language`: ocultaría impresiones en inglés y no
+    traduce los nombres, que siguen siendo canónicos.
+  - Importar `all_cards` ahora en la base local.
+  - Mapear solo las 2.685 líneas con `printed_name` del bulk actual: es parcial
+    (japonés, phyrexian, Salvat), no cubre el español general y daría una falsa sensación
+    de función terminada.
+  - Selector de idioma de carta antes de que existan los datos.
+- **Consecuencias:**
+  - **Backend:** sin cambios. `/cards/search` sigue con `language=en` por defecto y el
+    frontal no lo modifica. Al retomarlo: `printed_name`/`printed_text`/
+    `printed_type_line` por impresión o una tabla `card_localizations`; búsqueda por
+    nombre canónico **o** localizado; índice y ranking; semántica de `language`
+    (cualquiera frente a preferido); pruebas de importación y búsqueda.
+  - **Modelo:** la identidad sigue siendo la impresión (`card_id`); el idioma de carta no
+    es el de la colección, que ya guarda el idioma físico de la copia. Antes de mostrar
+    nada hay que decidir texto impreso frente a texto oracle (erratas) y si la imagen
+    cambia de idioma; eso implica elegir otra impresión, no solo traducir cadenas.
+  - **Frontend:** i18n solo de interfaz; sin selector ni promesa de texto localizado. La
+    ficha reserva el hueco de idioma/impresión, pero no lo rellena. Si se muestra el
+    idioma de la impresión, se etiqueta como tal, no como idioma de la carta.
+  - **Documentación:** esta entrada es la referencia para las tres capas.
+- **Boceto al retomar:**
+  1. Spike con `all_cards` filtrado a `es`+`en`: filas, tamaño y tiempo de importación.
+  2. Migración + importador idempotente de textos impresos y `lang`.
+  3. Búsqueda por nombre canónico o localizado, con ranking y dedupe por `oracle_id`.
+  4. Preferencia de idioma de carta (ajuste de usuario) con caída a inglés.
+  5. Contrato/OpenAPI y frontend: ficha, listas, imágenes y aviso de texto impreso.
+  6. Pruebas de importación, búsqueda y regresión de mazos/colección.
+- **Revisar si:** se cierra la base de datos real y el hosting; producto pide español (u
+  otro idioma) en las cartas; se define la preferencia de idioma de carta; el spike mide
+  un coste asumible; o se decide mostrar impresiones/idioma al cerrar la ficha.
+
+### D-060 - Ficha de carta como página `/cards/:id`
+
+- **Fecha:** 2026-12-07
+- **Estado:** Aceptada e implementada (frontend)
+- **Decisión:** La ficha de carta es una ruta propia, `/cards/:id`, que funciona en carga
+  directa, al abrir en pestaña nueva y al recargar. Las listas (explorador, mazos,
+  colección, portada y sugerencias) enlazan a ella. Desaparece la sincronización con
+  `?card=<id>` y el diálogo de detalle. La página incluye imagen, nombre, coste, tipo,
+  set, texto y caras, legalidades, rulings, impresiones paginadas y selector completo, y
+  «Añadir al mazo» con sesión. Las pestañas y los datos se cargan bajo demanda; la
+  impresión elegida en el selector se refleja en la URL con `replace` para que la
+  dirección siempre corresponda a la carta mostrada sin llenar el historial. «Volver a
+  los resultados» usa el historial con caída a `/explore`; los filtros viven en la URL y
+  el explorador restaura el scroll. El editor de mazos tiene su propio panel de añadir
+  carta y no depende de esta página. Un preview ligero (imagen, nombre, coste y tipo, sin
+  acciones) queda **aparcado**: se añadirá solo si al usar las listas densas comparar
+  cartas resulta lento.
+- **Contexto:** D-053 eligió diálogo cuando la ficha era una vista contextual y la
+  maqueta aún no tenía todo el contenido. El contrato real (D-055) añade legalidades,
+  rulings e impresiones paginadas, y el mock incluye pestañas, selector de sección y
+  cantidad. En un modal eso obliga a scroll anidado, foco atrapado y una URL con dos
+  estados (filtros + carta); en móvil el diálogo ocupa la pantalla completa de todos
+  modos. El editor necesita añadir cartas sin salir del mazo, así que conservar su estado
+  deja de ser la ventaja principal del diálogo.
+- **Por qué:**
+  - Una página tiene sitio para el contenido sin apretarlo y un solo layout en escritorio
+    y móvil.
+  - El enlace, el historial, la pestaña nueva y el título de página son naturales; no hay
+    que competir entre «cerrar el diálogo» y «deshacer la búsqueda».
+  - Evita mantener dos envoltorios completos (modal + página de carga directa) para el
+    mismo contenido y prepara la ficha para crecer (precios, comparador, colección).
+  - La accesibilidad es más simple sin trampa de foco ni scroll anidado.
+- **Alternativas descartadas:**
+  - Diálogo `?card=` por defecto (D-053): se queda corto con el contenido real y complica
+    historial/foco; en móvil es una página con más piezas.
+  - Diálogo en la app + página solo en carga directa: un contenido y dos envoltorios;
+    mantiene la complejidad que se quiere quitar.
+  - Drawer lateral: sigue siendo modal y no cabe imagen + texto con comodidad.
+  - Preview completo en las listas: sería una segunda ficha; se descarta. El preview
+    ligero queda aparcado, no descartado para siempre.
+  - Ventana nueva del navegador: rompe historial, PWA y duplica estado.
+- **Consecuencias:**
+  - **Frontend:** nueva ruta `/cards/:id`; se elimina `?card=` y el diálogo de detalle. La
+    vista provisional de la portada se sustituye por navegación a la ficha cuando exista.
+    Enlaces de carta en explorador, mazos, colección y sugerencias. Restauración de scroll
+    y enlace de vuelta. El editor incorpora su panel de añadir carta.
+  - **Backend:** sin cambios; D-055 ya cubre el contrato. Una carta inexistente sigue
+    devolviendo `404 CARD_NOT_FOUND` y la página muestra su estado.
+  - **Pruebas/aceptación:** carga directa de `/cards/123`, abrir en pestaña nueva,
+    recarga, «atrás» devuelve al explorador con filtros y scroll, sin `?card=` ni modal de
+    detalle, y una carta sin rulings/impresiones se ve completa.
+  - **Documentación:** D-053 queda marcada como reemplazada en la presentación; el
+    contrato de D-055 sigue vigente.
+- **Revisar si:** se echa de menos comparar cartas sin salir de la lista (entonces preview
+  ligero, no diálogo completo); la ficha crece hacia comparador, historial de precios o
+  colección personal; o se decide que las fichas sean públicas e indexables.
+
+### D-061 - Resumen de mazo ligero
+
+- **Fecha:** 2026-12-08
+- **Estado:** Aceptada e implementada (backend)
+- **Decision:** Se anade `GET /decks/summaries`, una lectura publica y aditiva que
+  devuelve los metadatos de cada mazo y los totales `main_count`, `sideboard_count`
+  y `maybeboard_count`, calculados como la suma de `card_deck.quantity` por seccion.
+  No incluye `main_board`, `side_board`, `maybe_board`, `validation_status` ni
+  `issues`. Reutiliza la visibilidad, filtros y paginacion de `GET /decks`; el
+  resumen no hidrata cartas ni sets.
+- **Contexto:** `GET /decks` devuelve `CompleteDeck[]` con todas las filas de carta
+  de cada mazo. El desplegable de borradores de "Anadir a mazo" y la futura pantalla
+  "Mis mazos" solo necesitan nombres, metadatos y conteos; descargar los tableros
+  completos para pintar una lista era trafico y trabajo inutil.
+- **Por que:** Un resumen sin filas mantiene el contrato existente intacto, reduce
+  el payload y permite calcular los conteos con una sola agregacion agrupada por
+  mazo y seccion. La pantalla de detalle sigue usando `GET /decks/{id}` con sus
+  tableros y validacion.
+- **Alternativas descartadas:** Anadir los conteos a `CompleteDeck` (sigue enviando
+  los tableros); calcular los conteos en el cliente (mas trafico y N+1); endpoint
+  solo de nombres (obliga a otra peticion para los totales); cachear la validacion
+  en el resumen (fuera de alcance y con riesgo de datos obsoletos).
+- **Consecuencias:** No hay migracion ni cambio de entidades. La pagina hace como
+  maximo tres consultas: seleccion paginada de mazos, count de paginacion y agregado
+  por mazo/seccion; si la pagina esta vacia se omite el agregado. `total_count`
+  cuenta mazos, no cartas. Los comandantes cuentan en `main_count`. `user_id` sigue
+  siendo filtro, no autorizacion.
+- **Revisar si:** "Mis mazos" necesita insignias de legalidad por fila (entonces
+  habra que definir validacion cacheada o almacenada), se anaden carpetas/orden en
+  servidor, o el numero de mazos por pagina hace necesario otro indice/consulta.

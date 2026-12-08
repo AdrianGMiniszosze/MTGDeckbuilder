@@ -9,6 +9,7 @@ Spring Boot REST API for Magic: The Gathering deck building. One Maven module, J
 - Keep business logic in `application`/`model`, persistence in `infrastructure`, controllers thin.
 - `AGENT_QUICKSTART.md` and `TECHNICAL_AGENT_CONTEXT.md` are Spanish and partly outdated (they suggest bare `mvn`); prefer this file and executable config. `docs/DB_MIGRATION_STRATEGY.md` and `docs/ARCHITECTURE_DECISIONS.md` are still relevant for schema decisions.
 - `docs/DECISION_LOG.md` records product and scope decisions with their reasons and when to revisit them; check it before re-opening a settled choice. `docs/DATA_IMPORT.md` covers how card data is loaded. `docs/IMPLEMENTATION_PLAN.md` is the post-MVP order for frontend, i18n, import/export, rules and subscriptions.
+- When asked to prepare a prompt, plan or brief for another session, follow `docs/PROMPT_TEMPLATE.md` and deliver it inline unless the user asks for a file. Do not invent another structure or paste implementation code; the receiving session owns the implementation.
 
 ## Naming and paths
 
