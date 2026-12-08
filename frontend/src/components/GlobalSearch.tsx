@@ -5,6 +5,29 @@ import type { Card } from '../api/cards';
 import { CardSearchCombobox } from './CardSearchCombobox';
 import styles from './GlobalSearch.module.css';
 
+const RECENTS_KEY = 'mtg.recentSearches';
+const MAX_RECENTS = 5;
+
+function readRecents(): string[] {
+  try {
+    const raw = window.localStorage.getItem(RECENTS_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((term): term is string => typeof term === 'string').slice(0, MAX_RECENTS)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeRecents(terms: string[]): void {
+  try {
+    window.localStorage.setItem(RECENTS_KEY, JSON.stringify(terms));
+  } catch {
+    // Storage can be unavailable in private modes.
+  }
+}
+
 /**
  * Header search available on every screen except the landing, which already
  * has the hero search. The dialog is a transient command surface; selecting a
@@ -20,6 +43,7 @@ export function GlobalSearch() {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [recents, setRecents] = useState<string[]>(readRecents);
 
   const onLanding = location.pathname === '/';
 
@@ -62,8 +86,22 @@ export function GlobalSearch() {
     requestAnimationFrame(() => triggerRef.current?.focus());
   };
 
+  const remember = (term: string) => {
+    const value = term.trim();
+    if (!value) return;
+    setRecents((current) => {
+      const next = [
+        value,
+        ...current.filter((item) => item.toLowerCase() !== value.toLowerCase()),
+      ].slice(0, MAX_RECENTS);
+      writeRecents(next);
+      return next;
+    });
+  };
+
   const submit = (value: string) => {
     const name = value.trim();
+    if (name) remember(name);
     close();
     navigate(name ? `/explore?name=${encodeURIComponent(name)}` : '/explore');
   };
@@ -75,6 +113,7 @@ export function GlobalSearch() {
 
   const onSelect = (card: Card) => {
     if (card.id == null) return;
+    if (query.trim()) remember(query);
     close();
     navigate(`/cards/${card.id}`);
   };
@@ -150,11 +189,31 @@ export function GlobalSearch() {
               onSelect={onSelect}
               inputRef={inputRef}
             />
-            <button className="button primary" type="submit">
+            <button className="button ghost" type="submit">
               {t('common.search')}
             </button>
           </form>
           <p className={styles.hint}>{t('search.hint')}</p>
+          {query.trim().length < 2 && recents.length > 0 ? (
+            <div className={styles.recent}>
+              <p className={styles.recentTitle}>{t('search.recent')}</p>
+              <div className={styles.recentList}>
+                {recents.map((term) => (
+                  <button
+                    key={term}
+                    className={styles.recentChip}
+                    type="button"
+                    onClick={() => {
+                      setQuery(term);
+                      inputRef.current?.focus();
+                    }}
+                  >
+                    {term}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
       </dialog>
     </>

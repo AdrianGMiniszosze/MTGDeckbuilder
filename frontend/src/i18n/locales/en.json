@@ -26,6 +26,7 @@
   "search": {
     "open": "Search cards",
     "title": "Search cards",
+    "recent": "Recent searches",
     "hint": "Type at least 2 characters. Enter searches the explorer."
   },
   "language": {
@@ -341,8 +342,10 @@
       "title": "Your account",
       "description": "Profile details and session security.",
       "profileTitle": "Profile",
-      "profileHelp": "Change your name, username or country. The email is managed in its own section.",
-      "emailReadOnlyHint": "To change the email, use the “Email” section.",
+      "profileHelp": "Change your name, username or country. The email is changed under Security.",
+      "securityTitle": "Security",
+      "securityHelp": "Password and email. Both changes require your current password.",
+      "changeEmail": "Change email",
       "passwordTitle": "Password",
       "passwordHelp": "Confirm your current password to choose a new one. Saving it closes every session, including this one.",
       "currentPasswordInvalid": "The current password is not correct.",

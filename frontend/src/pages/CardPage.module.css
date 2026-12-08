@@ -10,8 +10,19 @@
   margin-block-end: 1rem;
 }
 
-.back {
-  padding-inline: 0.6rem;
+button.back {
+  min-block-size: auto;
+  padding: 0.2rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.back:hover:not(:disabled) {
+    background: transparent;
+    color: var(--text);
+  }
 }
 
 .layout {

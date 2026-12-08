@@ -209,13 +209,13 @@ export function AddToDeckPanel({ cardId, cardName }: AddToDeckPanelProps) {
         {heading}
         <div className={styles.triggerRow}>
         <button
-          className={`button primary ${styles.trigger}`}
+          className={`button ${open ? '' : 'primary'} ${styles.trigger}`}
           type="button"
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={() => setOpen((current) => !current)}
         >
-          {t('cardPage.addToDeck')}
+          {open ? t('common.close') : t('cardPage.addToDeck')}
           <span className={styles.chevron} aria-hidden="true">
             {open ? '▴' : '▾'}
           </span>

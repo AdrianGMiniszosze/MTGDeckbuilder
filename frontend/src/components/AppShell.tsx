@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useSession } from '../session/SessionProvider';
 import { GlobalSearch } from './GlobalSearch';
@@ -14,6 +14,15 @@ const NAV_ITEMS = [
 export function AppShell() {
   const { t } = useTranslation();
   const { status, user } = useSession();
+  const { pathname } = useLocation();
+  const onAuthRoute = [
+    '/login',
+    '/register',
+    '/reset-password',
+    '/verify-email',
+    '/confirm-email',
+  ].includes(pathname);
+  const onLoginOrRegister = pathname === '/login' || pathname === '/register';
 
   return (
     <div className="app-shell">
@@ -33,7 +42,9 @@ export function AppShell() {
           <nav className="site-nav" aria-label={t('nav.label')}>
             <GlobalSearch />
             <ul className="site-menu">
-              {NAV_ITEMS.map((item) => (
+              {NAV_ITEMS.filter(
+                (item) => !(onAuthRoute && item.to === '/account'),
+              ).map((item) => (
                 <li key={item.to}>
                   <NavLink to={item.to}>{t(item.label)}</NavLink>
                 </li>
@@ -60,9 +71,11 @@ export function AppShell() {
                 <span>{user.username}</span>
               </NavLink>
             ) : status === 'anonymous' ? (
-              <NavLink to="/login" className="button primary">
-                {t('nav.login')}
-              </NavLink>
+              onLoginOrRegister ? null : (
+                <NavLink to="/login" className={onAuthRoute ? 'button ghost' : 'button primary'}>
+                  {t('nav.login')}
+                </NavLink>
+              )
             ) : (
               <span className="sr-only" role="status">
                 {t('session.loading')}

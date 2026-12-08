@@ -105,6 +105,7 @@ export function AccountPage() {
   const [emailError, setEmailError] = useState<unknown>(null);
   const [emailSubmitting, setEmailSubmitting] = useState(false);
   const [emailSentTo, setEmailSentTo] = useState<string | null>(null);
+  const [openCredential, setOpenCredential] = useState<'password' | 'email' | null>(null);
 
   const [resent, setResent] = useState(false);
   const [resendError, setResendError] = useState<unknown>(null);
@@ -119,6 +120,21 @@ export function AccountPage() {
   useEffect(() => {
     if (user) setValues(profileValuesFromUser(user));
   }, [user]);
+
+  useEffect(() => {
+    if (!openCredential) return;
+    const form = document.getElementById(
+      openCredential === 'password' ? 'account-password-form' : 'account-email-form',
+    );
+    if (!form) return;
+    const header = document.querySelector('header');
+    const offset = (header?.getBoundingClientRect().height ?? 0) + 16;
+    const target = form.closest('.account-credential') ?? form;
+    const top = target.getBoundingClientRect().top + window.scrollY - offset;
+    window.scrollTo({ top, behavior: 'auto' });
+    const input = form.querySelector('input');
+    (input as HTMLInputElement | null)?.focus({ preventScroll: true });
+  }, [openCredential]);
 
   if (passwordChanged) {
     return (
@@ -333,6 +349,10 @@ export function AccountPage() {
     navigate('/', { replace: true });
   };
 
+  const focusEmailForm = () => {
+    setOpenCredential('email');
+  };
+
   return (
     <section className="page account-page">
       <p className="eyebrow">{t('auth.eyebrow')}</p>
@@ -404,133 +424,199 @@ export function AccountPage() {
             error={fieldErrors.country}
             onChange={setValue('country')}
           />
-          <TextField
-            label={t('auth.fields.email')}
-            name="email"
-            type="email"
-            autoComplete="email"
-            value={user.email}
-            hint={t('auth.account.emailReadOnlyHint')}
-            readOnly
-          />
+          <div className="form-field">
+            <span className="account-email-label">{t('auth.fields.email')}</span>
+            <div className="account-email-box">
+              <span className="account-email-value">{user.email}</span>
+              <button
+                className="account-email-change"
+                type="button"
+                aria-controls="account-email-form"
+                onClick={focusEmailForm}
+              >
+                {t('auth.account.changeEmail')}
+              </button>
+            </div>
+          </div>
         </div>
 
-        <button type="submit" className="button primary" disabled={submitting}>
-          {submitting ? t('auth.account.saving') : t('auth.account.save')}
-        </button>
-      </form>
-
-      <form className="panel panel-inner auth-form account-block" onSubmit={onPasswordSubmit}>
-        <h2 className="auth-subtitle">{t('auth.account.passwordTitle')}</h2>
-        <p className="lede">{t('auth.account.passwordHelp')}</p>
-
-        {passwordError && Object.keys(passwordErrors).length === 0 ? (
-          <FormAlert tone="error">{messageFor(passwordError)}</FormAlert>
-        ) : null}
-
-        <div className="account-grid">
-          <PasswordField
-            label={t('auth.fields.currentPassword')}
-            name="current-password"
-            autoComplete="current-password"
-            required
-            value={passwordValues.current}
-            error={passwordErrors.current}
-            onChange={setPasswordValue('current')}
-          />
-          <PasswordField
-            label={t('auth.fields.newPassword')}
-            name="new-password"
-            autoComplete="new-password"
-            hint={t('auth.fields.passwordHint')}
-            required
-            value={passwordValues.next}
-            error={passwordErrors.next}
-            onChange={setPasswordValue('next')}
-          />
-          <PasswordField
-            label={t('auth.fields.confirmPassword')}
-            name="confirm-password"
-            autoComplete="new-password"
-            required
-            value={passwordValues.confirm}
-            error={passwordErrors.confirm}
-            onChange={setPasswordValue('confirm')}
-          />
+        <div className="account-actions">
+          <button type="submit" className="button primary" disabled={submitting}>
+            {submitting ? t('auth.account.saving') : t('auth.account.save')}
+          </button>
         </div>
-
-        <button type="submit" className="button primary" disabled={passwordSubmitting}>
-          {passwordSubmitting
-            ? t('auth.account.passwordChanging')
-            : t('auth.account.passwordChangeSubmit')}
-        </button>
-      </form>
-
-      <form className="panel panel-inner auth-form account-block" onSubmit={onEmailSubmit}>
-        <h2 className="auth-subtitle">{t('auth.account.emailTitle')}</h2>
-        <p className="lede">{t('auth.account.emailHelp')}</p>
-        <p className="account-handle">
-          {t('auth.account.emailCurrent', { email: user.email })}
-        </p>
-
-        {emailSentTo ? (
-          <FormAlert tone="success">
-            <strong>{t('auth.account.emailSentTitle')}</strong>
-            {' — '}
-            {t('auth.account.emailSentBody', { email: emailSentTo, current: user.email })}
-          </FormAlert>
-        ) : null}
-        {emailError && Object.keys(emailErrors).length === 0 ? (
-          <FormAlert tone="error">{messageFor(emailError)}</FormAlert>
-        ) : null}
-
-        <div className="account-grid">
-          <TextField
-            label={t('auth.account.newEmail')}
-            name="new-email"
-            type="email"
-            autoComplete="email"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-            value={emailValues.newEmail}
-            error={emailErrors.newEmail}
-            onChange={setEmailValue('newEmail')}
-          />
-          <PasswordField
-            label={t('auth.fields.currentPassword')}
-            name="email-current-password"
-            autoComplete="current-password"
-            hint={t('auth.account.emailPasswordHint')}
-            required
-            value={emailValues.password}
-            error={emailErrors.password}
-            onChange={setEmailValue('password')}
-          />
-        </div>
-
-        <button type="submit" className="button primary" disabled={emailSubmitting}>
-          {emailSubmitting
-            ? t('auth.account.emailChangeSending')
-            : t('auth.account.emailChangeSubmit')}
-        </button>
       </form>
 
       <div className="panel panel-inner account-block">
-        <h2 className="auth-subtitle">{t('auth.account.languageTitle')}</h2>
-        <p className="lede">{t('auth.account.languageHelp')}</p>
-        <div className="account-controls">
-          <LanguageSwitcher />
-          <ThemeSwitcher />
+        <h2 className="auth-subtitle">{t('auth.account.securityTitle')}</h2>
+        <p className="lede">{t('auth.account.securityHelp')}</p>
+
+        <div className="account-credential">
+          <div className="account-credential-head">
+            <div>
+              <h3 className="auth-subtitle">{t('auth.account.passwordTitle')}</h3>
+              <p className="account-credential-copy">{t('auth.account.passwordHelp')}</p>
+            </div>
+            <button
+              className="button"
+              type="button"
+              aria-expanded={openCredential === 'password'}
+              aria-controls="account-password-form"
+              onClick={() =>
+                setOpenCredential(openCredential === 'password' ? null : 'password')
+              }
+            >
+              {openCredential === 'password'
+                ? t('common.cancel')
+                : t('auth.account.passwordChangeSubmit')}
+            </button>
+          </div>
+
+          <form
+            id="account-password-form"
+            className="auth-form"
+            hidden={openCredential !== 'password'}
+            onSubmit={onPasswordSubmit}
+          >
+            {passwordError && Object.keys(passwordErrors).length === 0 ? (
+              <FormAlert tone="error">{messageFor(passwordError)}</FormAlert>
+            ) : null}
+
+            <div className="account-grid">
+              <PasswordField
+                label={t('auth.fields.currentPassword')}
+                name="current-password"
+                autoComplete="current-password"
+                required
+                value={passwordValues.current}
+                error={passwordErrors.current}
+                onChange={setPasswordValue('current')}
+              />
+              <PasswordField
+                label={t('auth.fields.newPassword')}
+                name="new-password"
+                autoComplete="new-password"
+                hint={t('auth.fields.passwordHint')}
+                required
+                value={passwordValues.next}
+                error={passwordErrors.next}
+                onChange={setPasswordValue('next')}
+              />
+              <PasswordField
+                label={t('auth.fields.confirmPassword')}
+                name="confirm-password"
+                autoComplete="new-password"
+                required
+                value={passwordValues.confirm}
+                error={passwordErrors.confirm}
+                onChange={setPasswordValue('confirm')}
+              />
+            </div>
+
+            <div className="account-actions">
+              <button type="submit" className="button" disabled={passwordSubmitting}>
+                {passwordSubmitting
+                  ? t('auth.account.passwordChanging')
+                  : t('auth.account.passwordChangeSubmit')}
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div className="account-credential">
+          <div className="account-credential-head">
+            <div>
+              <h3 className="auth-subtitle">{t('auth.account.emailTitle')}</h3>
+              <p className="account-credential-copy">
+                {t('auth.account.emailCurrent', { email: user.email })}
+              </p>
+            </div>
+            <button
+              className="button"
+              type="button"
+              aria-expanded={openCredential === 'email'}
+              aria-controls="account-email-form"
+              onClick={() => setOpenCredential(openCredential === 'email' ? null : 'email')}
+            >
+              {openCredential === 'email' ? t('common.cancel') : t('auth.account.changeEmail')}
+            </button>
+          </div>
+
+          <form
+            id="account-email-form"
+            className="auth-form"
+            hidden={openCredential !== 'email'}
+            onSubmit={onEmailSubmit}
+          >
+            <p className="account-credential-copy">{t('auth.account.emailHelp')}</p>
+
+            {emailSentTo ? (
+              <FormAlert tone="success">
+                <strong>{t('auth.account.emailSentTitle')}</strong>
+                {' — '}
+                {t('auth.account.emailSentBody', { email: emailSentTo, current: user.email })}
+              </FormAlert>
+            ) : null}
+            {emailError && Object.keys(emailErrors).length === 0 ? (
+              <FormAlert tone="error">{messageFor(emailError)}</FormAlert>
+            ) : null}
+
+            <div className="account-grid">
+              <TextField
+                label={t('auth.account.newEmail')}
+                name="new-email"
+                id="account-new-email"
+                type="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                value={emailValues.newEmail}
+                error={emailErrors.newEmail}
+                onChange={setEmailValue('newEmail')}
+              />
+              <PasswordField
+                label={t('auth.fields.currentPassword')}
+                name="email-current-password"
+                autoComplete="current-password"
+                hint={t('auth.account.emailPasswordHint')}
+                required
+                value={emailValues.password}
+                error={emailErrors.password}
+                onChange={setEmailValue('password')}
+              />
+            </div>
+
+            <div className="account-actions">
+              <button type="submit" className="button" disabled={emailSubmitting}>
+                {emailSubmitting
+                  ? t('auth.account.emailChangeSending')
+                  : t('auth.account.emailChangeSubmit')}
+              </button>
+            </div>
+          </form>
         </div>
       </div>
 
-      <div className="panel panel-inner account-block">
-        <h2 className="auth-subtitle">{t('auth.account.sessionTitle')}</h2>
-        <p className="lede">{t('auth.account.signOutHelp')}</p>
-        <button type="button" className="button danger" onClick={() => void onSignOut()}>
-          {t('auth.account.signOut')}
-        </button>
+      <div className="account-pair">
+        <div className="panel panel-inner account-block">
+          <h2 className="auth-subtitle">{t('auth.account.languageTitle')}</h2>
+          <p className="lede">{t('auth.account.languageHelp')}</p>
+          <div className="account-controls">
+            <LanguageSwitcher />
+            <ThemeSwitcher />
+          </div>
+        </div>
+
+        <div className="panel panel-inner account-block">
+          <h2 className="auth-subtitle">{t('auth.account.sessionTitle')}</h2>
+          <p className="lede">{t('auth.account.signOutHelp')}</p>
+          <div className="account-actions account-actions-start">
+            <button type="button" className="button danger" onClick={() => void onSignOut()}>
+              {t('auth.account.signOut')}
+            </button>
+          </div>
+        </div>
       </div>
     </section>
   );

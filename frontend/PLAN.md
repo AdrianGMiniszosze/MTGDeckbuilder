@@ -348,6 +348,9 @@ correo. No se toca salvo que cambie el contrato.
 
 ## 8. Transversal
 
+**Alcance actual:** aplicación web. La interfaz móvil se aborda después de cerrar la web;
+en esta fase no se dedican iteraciones específicas a móvil.
+
 Se aplica en cada pantalla, no como fase final:
 
 - **Color:** ninguna información depende solo del color. Icono + texto + forma.
