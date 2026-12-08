@@ -98,7 +98,7 @@ It is idempotent by `scryfall_id`, never deletes cards (missing printings are ma
 ./mvnw test "-Dtest=*IntegrationTest,!FlywayMigrationSmokeIntegrationTest,CardLegalityRepositoryTest,CardInDeckRepositoryExtendedTest" -DfailIfNoTests=false -DforkCount=1 -DreuseForks=true
 ```
 
-`SchemaValidationIntegrationTest` applies the migrations to an empty database and boots with `ddl-auto=validate`, so entity/schema drift fails the suite. JaCoCo writes `target/site/jacoco/index.html`; the gate (`jacoco:check`, 100 % lines and 97.2 % branches) runs in CI and `./mvnw verify`, and its floors only go up.
+`SchemaValidationIntegrationTest` applies the migrations to an empty database and boots with `ddl-auto=validate`, so entity/schema drift fails the suite. JaCoCo writes `target/site/jacoco/index.html`; the gate (`jacoco:check`, 99 % lines and 97 % branches) runs in CI and `./mvnw verify`. Floors were recalibrated after pruning tautological tests (D-067) and only go up when coverage improves.
 
 On Windows use `mvnw.cmd`; keep the `-Dtest=` expression quoted.
 

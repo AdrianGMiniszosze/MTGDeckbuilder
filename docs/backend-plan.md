@@ -36,7 +36,7 @@ OpenAPI generator, MapStruct, JUnit 5, Mockito, Testcontainers.
 - No tocar frontend.
 - `openapi.yml` es la fuente de verdad; regenerar antes de compilar.
 - Migraciones inmutables; una migracion nueva por slice.
-- JaCoCo: 100 % lineas y >= 97,2 % ramas; no bajar el suelo.
+- JaCoCo: 99 % lineas y >= 97 % ramas (D-067, 2026-12-08; antes 100/97,2). No bajar el suelo.
 - `ContractConformanceTest` y `SchemaValidationIntegrationTest` verdes.
 - Documentar la decision de comandante/cantidad solo si cambia (D-063 ya cubre
   el borrado; estos slices no cambian esa semantica).
@@ -256,3 +256,7 @@ CREATE INDEX idx_decks_cover ON decks(cover_card_id);
 100 % lineas y 97,26 % ramas. `DeckFolderIntegrationTest` cubre el HTTP de
 carpetas y el movimiento de mazos; `DeckServiceH2IntegrationTest` cubre
 duplicado, portada, `added_at` y art crop.
+
+**Actualizacion (2026-12-08, D-067):** la poda de tests tautologicos deja 863
+casos verdes (710 unitarios + 153 integracion/smoke) y un suelo de 99 % lineas /
+97 % ramas, medido en 99,28 / 97,18.

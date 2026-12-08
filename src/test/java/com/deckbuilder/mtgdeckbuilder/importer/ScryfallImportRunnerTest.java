@@ -70,12 +70,6 @@ class ScryfallImportRunnerTest {
 		assertThat(summary(0, 0).hasFailures()).isFalse();
 	}
 
-	@Test
-	@DisplayName("Should build with System::exit when Spring creates the bean")
-	void shouldBuildForSpring() {
-		assertThat(new ScryfallImportRunner(options, service)).isNotNull();
-	}
-
 	private static ImportSummary summary(int cardsFailed, int rulingsFailed) {
 		return new ImportSummary(1, 2, 3, cardsFailed, 4, 3, 5, 6, 7, rulingsFailed,
 				false, false, false, Duration.ofMillis(12));

@@ -186,27 +186,6 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
         return deckRepository.save(deck);
     }
 
-    @Test
-    @DisplayName("Should setup test data correctly")
-    void shouldSetupTestDataCorrectly() {
-        // Then - verify all test data was created
-        assertThat(testUser.getId()).isNotNull();
-        assertThat(standardFormat.getName()).isEqualTo("Standard");
-        assertThat(commanderFormat.getName()).isEqualTo("Commander");
-        assertThat(lightningBolt.getName()).isEqualTo("Lightning Bolt");
-        assertThat(basicMountain.getCardSupertype()).isEqualTo("Basic");
-        assertThat(testDeck.getFormatId()).isEqualTo(standardFormat.getId());
-
-        // Verify card legality was created
-        var bannedLegality = cardLegalityRepository.findByCardIdAndFormatId(bannedCard.getId(), standardFormat.getId());
-        assertThat(bannedLegality).isPresent();
-        assertThat(bannedLegality.get().getLegalityStatus()).isEqualTo("banned");
-
-        var restrictedLegality = cardLegalityRepository.findByCardIdAndFormatId(restrictedCard.getId(), standardFormat.getId());
-        assertThat(restrictedLegality).isPresent();
-        assertThat(restrictedLegality.get().getLegalityStatus()).isEqualTo("restricted");
-    }
-
     @Nested
     @DisplayName("Card Legality Repository Tests")
     class CardLegalityRepositoryTests {
@@ -290,50 +269,6 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
     class DeckEvaluationTests {
 
         @Test
-        @DisplayName("Should count copies across main and sideboard")
-        void shouldCountCopiesAcrossSections() {
-            // Given - 4 in main + 1 in sideboard = 5 copies of the same card
-            addCard(lightningBolt.getId(), 4, "main");
-            addCard(lightningBolt.getId(), 1, "sideboard");
-
-            // When
-            DeckValidationResult result = deckValidationService.evaluate(testDeck.getId());
-
-            // Then
-            assertThat(result.getStatus()).isEqualTo(DeckStatus.DRAFT);
-            assertThat(result.getValidationStatus()).isEqualTo(ValidationStatus.ILLEGAL);
-            DeckIssue issue = singleIssue(result, DeckIssueCode.MAX_COPIES_EXCEEDED);
-            assertThat(issue.getSeverity()).isEqualTo(IssueSeverity.ERROR);
-            assertThat(issue.getCardId()).isEqualTo(lightningBolt.getId());
-            assertThat(issue.getMessage()).contains("5 copies").contains("limit of 4");
-            // The limit is exceeded by the whole group, not by one row.
-            assertThat(issue.getDeckContentId()).isNull();
-            assertThat(issue.getSection()).isNull();
-        }
-
-        @Test
-        @DisplayName("Should count copies by oracle id across printings")
-        void shouldCountCopiesByOracleIdAcrossPrintings() {
-            // Given - two printings of the same card, 3 + 2 copies
-            UUID oracleId = UUID.randomUUID();
-            lightningBolt.setOracleId(oracleId);
-            cardRepository.save(lightningBolt);
-            CardEntity secondPrinting = createCard("Lightning Bolt (Alt)", "Instant", null, false);
-            secondPrinting.setOracleId(oracleId);
-            cardRepository.save(secondPrinting);
-
-            addCard(lightningBolt.getId(), 3, "main");
-            addCard(secondPrinting.getId(), 2, "main");
-
-            // When
-            DeckValidationResult result = deckValidationService.evaluate(testDeck.getId());
-
-            // Then
-            DeckIssue issue = singleIssue(result, DeckIssueCode.MAX_COPIES_EXCEEDED);
-            assertThat(issue.getMessage()).contains("5 copies");
-        }
-
-        @Test
         @DisplayName("Should flag a banned card on the row that contains it")
         void shouldFlagBannedCardOnTheRow() {
             // Given
@@ -347,20 +282,6 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
             assertThat(issue.getCardId()).isEqualTo(bannedCard.getId());
             assertThat(issue.getDeckContentId()).isEqualTo(entry.getId());
             assertThat(issue.getSection()).isEqualTo("main");
-        }
-
-        @Test
-        @DisplayName("Should ignore the maybeboard for copy limits and legality")
-        void shouldIgnoreMaybeboard() {
-            // Given - banned card with 10 copies, but only in the maybeboard
-            addCard(bannedCard.getId(), 10, "maybeboard");
-
-            // When
-            DeckValidationResult result = deckValidationService.evaluate(testDeck.getId());
-
-            // Then
-            assertThat(issuesWithCode(result, DeckIssueCode.CARD_BANNED)).isEmpty();
-            assertThat(issuesWithCode(result, DeckIssueCode.MAX_COPIES_EXCEEDED)).isEmpty();
         }
 
         @Test

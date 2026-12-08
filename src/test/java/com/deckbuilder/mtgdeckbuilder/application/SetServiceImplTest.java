@@ -156,66 +156,24 @@ class SetServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should find set by ID when it exists")
-	void shouldFindSetById_WhenExists() {
+	@DisplayName("Should map a set found by id or name")
+	void shouldFindSetByIdentity() {
 		// Given
 		when(this.setRepository.findById(1L)).thenReturn(Optional.of(this.testSetEntity));
-		when(this.setEntityMapper.toModel(this.testSetEntity)).thenReturn(this.testSet);
-
-		// When
-		final Optional<Set> result = this.setService.findById(1L);
-
-		// Then
-		assertThat(result).isPresent();
-		assertThat(result.get().getId()).isEqualTo(1L);
-		assertThat(result.get().getName()).isEqualTo("Core Set 2021");
-		verify(this.setRepository).findById(1L);
-	}
-
-	@Test
-	@DisplayName("Should return empty when set ID does not exist")
-	void shouldReturnEmpty_WhenSetNotFound() {
-		// Given
-		when(this.setRepository.findById(999L)).thenReturn(Optional.empty());
-
-		// When
-		final Optional<Set> result = this.setService.findById(999L);
-
-		// Then
-		assertThat(result).isEmpty();
-		verify(this.setRepository).findById(999L);
-		verify(this.setEntityMapper, never()).toModel(any(SetEntity.class));
-	}
-
-	@Test
-	@DisplayName("Should find set by name when it exists")
-	void shouldFindSetByName_WhenExists() {
-		// Given
 		when(this.setRepository.findByName("Core Set 2021")).thenReturn(Optional.of(this.testSetEntity));
 		when(this.setEntityMapper.toModel(this.testSetEntity)).thenReturn(this.testSet);
 
-		// When
-		final Optional<Set> result = this.setService.findByName("Core Set 2021");
+		// When / Then
+		assertThat(this.setService.findById(1L)).contains(this.testSet);
+		assertThat(this.setService.findByName("Core Set 2021")).contains(this.testSet);
 
-		// Then
-		assertThat(result).isPresent();
-		assertThat(result.get().getName()).isEqualTo("Core Set 2021");
-		verify(this.setRepository).findByName("Core Set 2021");
-	}
-
-	@Test
-	@DisplayName("Should return empty when set name does not exist")
-	void shouldReturnEmpty_WhenSetNameNotFound() {
 		// Given
+		when(this.setRepository.findById(999L)).thenReturn(Optional.empty());
 		when(this.setRepository.findByName("NonExistent")).thenReturn(Optional.empty());
 
-		// When
-		final Optional<Set> result = this.setService.findByName("NonExistent");
-
-		// Then
-		assertThat(result).isEmpty();
-		verify(this.setRepository).findByName("NonExistent");
-		verify(this.setEntityMapper, never()).toModel(any(SetEntity.class));
+		// When / Then
+		assertThat(this.setService.findById(999L)).isEmpty();
+		assertThat(this.setService.findByName("NonExistent")).isEmpty();
 	}
 
 	@Test

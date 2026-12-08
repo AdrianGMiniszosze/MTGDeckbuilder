@@ -92,64 +92,24 @@ class FormatServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should find format by ID when it exists")
-	void shouldFindFormatById_WhenExists() {
+	@DisplayName("Should map a format found by id or name")
+	void shouldFindFormatByIdentity() {
 		// Given
 		when(this.formatRepository.findById(1L)).thenReturn(Optional.of(this.testFormatEntity));
-		when(this.formatEntityMapper.toModel(this.testFormatEntity)).thenReturn(this.testFormat);
-
-		// When
-		final Optional<Format> result = this.formatService.findById(1L);
-
-		// Then
-		assertThat(result).isPresent();
-		assertThat(result.get().getId()).isEqualTo(1L);
-		assertThat(result.get().getName()).isEqualTo("Standard");
-		verify(this.formatRepository).findById(1L);
-	}
-
-	@Test
-	@DisplayName("Should return empty when format not found by ID")
-	void shouldReturnEmpty_WhenFormatNotFoundById() {
-		// Given
-		when(this.formatRepository.findById(999L)).thenReturn(Optional.empty());
-
-		// When
-		final Optional<Format> result = this.formatService.findById(999L);
-
-		// Then
-		assertThat(result).isEmpty();
-		verify(this.formatRepository).findById(999L);
-	}
-
-	@Test
-	@DisplayName("Should find format by name when it exists")
-	void shouldFindFormatByName_WhenExists() {
-		// Given
 		when(this.formatRepository.findByName("Standard")).thenReturn(Optional.of(this.testFormatEntity));
 		when(this.formatEntityMapper.toModel(this.testFormatEntity)).thenReturn(this.testFormat);
 
-		// When
-		final Optional<Format> result = this.formatService.findByName("Standard");
+		// When / Then
+		assertThat(this.formatService.findById(1L)).contains(this.testFormat);
+		assertThat(this.formatService.findByName("Standard")).contains(this.testFormat);
 
-		// Then
-		assertThat(result).isPresent();
-		assertThat(result.get().getName()).isEqualTo("Standard");
-		verify(this.formatRepository).findByName("Standard");
-	}
-
-	@Test
-	@DisplayName("Should return empty when format not found by name")
-	void shouldReturnEmpty_WhenFormatNotFoundByName() {
 		// Given
+		when(this.formatRepository.findById(999L)).thenReturn(Optional.empty());
 		when(this.formatRepository.findByName("NonExistent")).thenReturn(Optional.empty());
 
-		// When
-		final Optional<Format> result = this.formatService.findByName("NonExistent");
-
-		// Then
-		assertThat(result).isEmpty();
-		verify(this.formatRepository).findByName("NonExistent");
+		// When / Then
+		assertThat(this.formatService.findById(999L)).isEmpty();
+		assertThat(this.formatService.findByName("NonExistent")).isEmpty();
 	}
 
 	@Test

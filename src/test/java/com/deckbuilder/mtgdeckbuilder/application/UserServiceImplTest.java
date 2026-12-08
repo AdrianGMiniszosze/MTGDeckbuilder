@@ -115,126 +115,33 @@ class UserServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should find user by ID when it exists")
-	void shouldFindUserById_WhenExists() {
-		// Given
+	@DisplayName("Should map the stored user for id, username and email lookups")
+	void shouldFindUserByIdentity() {
 		when(this.userRepository.findById(1L)).thenReturn(Optional.of(this.testUserEntity));
-		when(this.userEntityMapper.toModel(this.testUserEntity)).thenReturn(this.testUser);
-
-		// When
-		final Optional<User> result = this.userService.findById(1L);
-
-		// Then
-		assertThat(result).isPresent();
-		assertThat(result.get().getId()).isEqualTo(1L);
-		assertThat(result.get().getUsername()).isEqualTo("johndoe");
-		assertThat(result.get().getEmail()).isEqualTo("john@example.com");
-		verify(this.userRepository).findById(1L);
-	}
-
-	@Test
-	@DisplayName("Should return empty when user ID does not exist")
-	void shouldReturnEmpty_WhenUserNotFound() {
-		// Given
-		when(this.userRepository.findById(999L)).thenReturn(Optional.empty());
-
-		// When
-		final Optional<User> result = this.userService.findById(999L);
-
-		// Then
-		assertThat(result).isEmpty();
-		verify(this.userRepository).findById(999L);
-		verify(this.userEntityMapper, never()).toModel(any(UserEntity.class));
-	}
-
-	@Test
-	@DisplayName("Should find user by username when it exists")
-	void shouldFindUserByUsername_WhenExists() {
-		// Given
 		when(this.userRepository.findByUsername("johndoe")).thenReturn(Optional.of(this.testUserEntity));
-		when(this.userEntityMapper.toModel(this.testUserEntity)).thenReturn(this.testUser);
-
-		// When
-		final Optional<User> result = this.userService.findByUsername("johndoe");
-
-		// Then
-		assertThat(result).isPresent();
-		assertThat(result.get().getUsername()).isEqualTo("johndoe");
-		verify(this.userRepository).findByUsername("johndoe");
-	}
-
-	@Test
-	@DisplayName("Should return empty when username does not exist")
-	void shouldReturnEmpty_WhenUsernameNotFound() {
-		// Given
-		when(this.userRepository.findByUsername("nonexistent")).thenReturn(Optional.empty());
-
-		// When
-		final Optional<User> result = this.userService.findByUsername("nonexistent");
-
-		// Then
-		assertThat(result).isEmpty();
-		verify(this.userRepository).findByUsername("nonexistent");
-		verify(this.userEntityMapper, never()).toModel(any(UserEntity.class));
-	}
-
-	@Test
-	@DisplayName("Should find user by email when it exists")
-	void shouldFindUserByEmail_WhenExists() {
-		// Given
 		when(this.userRepository.findByEmail("john@example.com")).thenReturn(Optional.of(this.testUserEntity));
 		when(this.userEntityMapper.toModel(this.testUserEntity)).thenReturn(this.testUser);
 
-		// When
-		final Optional<User> result = this.userService.findByEmail("john@example.com");
-
-		// Then
-		assertThat(result).isPresent();
-		assertThat(result.get().getEmail()).isEqualTo("john@example.com");
-		verify(this.userRepository).findByEmail("john@example.com");
+		assertThat(this.userService.findById(1L)).contains(this.testUser);
+		assertThat(this.userService.findByUsername("johndoe")).contains(this.testUser);
+		assertThat(this.userService.findByEmail("john@example.com")).contains(this.testUser);
 	}
 
 	@Test
-	@DisplayName("Should return empty when email does not exist")
-	void shouldReturnEmpty_WhenEmailNotFound() {
-		// Given
+	@DisplayName("Should return empty for missing users and delegate existence checks")
+	void shouldReturnEmptyWhenUserIsMissing() {
+		when(this.userRepository.findById(999L)).thenReturn(Optional.empty());
+		when(this.userRepository.findByUsername("nonexistent")).thenReturn(Optional.empty());
 		when(this.userRepository.findByEmail("nonexistent@example.com")).thenReturn(Optional.empty());
-
-		// When
-		final Optional<User> result = this.userService.findByEmail("nonexistent@example.com");
-
-		// Then
-		assertThat(result).isEmpty();
-		verify(this.userRepository).findByEmail("nonexistent@example.com");
-		verify(this.userEntityMapper, never()).toModel(any(UserEntity.class));
-	}
-
-	@Test
-	@DisplayName("Should check if user exists by username")
-	void shouldCheckIfUserExistsByUsername() {
-		// Given
 		when(this.userRepository.existsByUsername("johndoe")).thenReturn(true);
+		when(this.userRepository.existsByEmail("nonexistent@example.com")).thenReturn(false);
 
-		// When
-		final boolean result = this.userService.existsByUsername("johndoe");
-
-		// Then
-		assertThat(result).isTrue();
-		verify(this.userRepository).existsByUsername("johndoe");
-	}
-
-	@Test
-	@DisplayName("Should check if user exists by email")
-	void shouldCheckIfUserExistsByEmail() {
-		// Given
-		when(this.userRepository.existsByEmail("john@example.com")).thenReturn(true);
-
-		// When
-		final boolean result = this.userService.existsByEmail("john@example.com");
-
-		// Then
-		assertThat(result).isTrue();
-		verify(this.userRepository).existsByEmail("john@example.com");
+		assertThat(this.userService.findById(999L)).isEmpty();
+		assertThat(this.userService.findByUsername("nonexistent")).isEmpty();
+		assertThat(this.userService.findByEmail("nonexistent@example.com")).isEmpty();
+		assertThat(this.userService.existsByUsername("johndoe")).isTrue();
+		assertThat(this.userService.existsByEmail("nonexistent@example.com")).isFalse();
+		verify(this.userEntityMapper, never()).toModel(any(UserEntity.class));
 	}
 
 	@Test

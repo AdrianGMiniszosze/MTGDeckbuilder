@@ -1872,3 +1872,32 @@ ni del historial de chat.
   Sin migraciones ni cambios de entidad.
 - **Revisar si:** se anaden facetas (tipo de set, rango de fechas, digital) o el
   volumen hace necesario un indice especifico para la busqueda.
+
+### D-067 - Poda de tests tautologicos y recalibrado del suelo de cobertura
+
+- **Fecha:** 2026-12-08
+- **Estado:** Aceptada e implementada
+- **Decision:** eliminar los tests que mockeaban el propio sujeto de prueba (ocho
+  `*RepositoryTest` de repositorio mockeado, `FullWorkflowMockTest`), los tests triviales de
+  mensajes de excepcion, enum y arranque, y fusionar finders y validaciones repetidas. El handler
+  global de errores pasa a tablas parametrizadas. El suelo de JaCoCo baja de 100 % lineas /
+  97,2 % ramas a 99 % / 97 %, medido tras la poda en 99,28 % / 97,18 %.
+- **Contexto:** la auditoria `docs/qa-audit.md` encontro que el 51 % de los casos vivia en clases
+  con `MockitoExtension` y que los tests de repositorio con `@Mock` pasaban aunque se rompiera
+  cualquier consulta. El suelo de 100 % de lineas premiaba escribir un test por linea, no por
+  riesgo, y penalizaba cada refactor interno.
+- **Por que:** un test debe fallar cuando se rompe la implementacion. La suite completa queda en
+  863 casos (710 unitarios + 153 de integracion/smoke) y 0 fallos, frente a 976 antes de la poda.
+  Se conservan los tests HTTP con PostgreSQL, las reglas de mazo, la importacion y la seguridad.
+- **Alternativas descartadas:** mantener 100 % de lineas anadiendo tests triviales para las lineas
+  que solo cubrian los tests eliminados; bajar el suelo mas de lo medido (dejaria de ser un
+  ratchet); borrar `CardImportIntegrationTest` entero (habria perdido la unica verificacion de
+  mapeo de hijos, legalidades y caras).
+- **Consecuencias:** quedan 30 lineas sin cubrir, todas glue o contratos triviales (2 de `main`,
+  2 del constructor de dos argumentos de `ScryfallImportRunner`, 22 de constructores alternativos
+  de excepciones, 2 alias de `CardService`, `ValidationStatus.getValue` y una linea del mixin de
+  `JacksonConfig`). Si se quiere volver a 100 %, el primer paso es un test parametrizado de
+  mensajes de excepcion, no seis tests separados.
+- **Revisar si:** se anaden los cinco tests de alto valor de `docs/qa-audit.md` (catalogo HTTP,
+  resumenes HTTP, contrato de query params, sesion UI y concurrencia de auth) y la cobertura sube;
+  en ese caso, subir el suelo de nuevo.

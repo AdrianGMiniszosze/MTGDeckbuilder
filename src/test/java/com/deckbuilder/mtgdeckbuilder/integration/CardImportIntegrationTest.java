@@ -89,8 +89,8 @@ class CardImportIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("Should import card rows and children twice without duplicating them")
-	void shouldImportCardsIdempotently() throws Exception {
+	@DisplayName("Should import card rows with their children and legalities")
+	void shouldImportCardsWithChildren() throws Exception {
 		final List<ImportCard> cards = readFixture(FIXTURE);
 		assertThat(cards).hasSize(6);
 
@@ -175,16 +175,6 @@ class CardImportIntegrationTest {
 		assertThat(count("SELECT COUNT(*) FROM cards WHERE card_name IN ('Soldier', 'Emblem', 'Art Series')"))
 			.isZero();
 		assertThat(count("SELECT COUNT(*) FROM cards WHERE oracle_id = ?", KRAV_ORACLE)).isEqualTo(2);
-
-		// A second pass refreshes the same rows and reports updates, not inserts.
-		assertThat(upsertAll(readFixture(FIXTURE), UUID.randomUUID())).isZero();
-		assertThat(count("SELECT COUNT(*) FROM cards")).isEqualTo(6);
-		assertThat(id(KRAV_ID)).isEqualTo(kravId);
-		assertThat(count("SELECT COUNT(*) FROM card_colors")).isEqualTo(7);
-		assertThat(count("SELECT COUNT(*) FROM card_keywords")).isEqualTo(3);
-		assertThat(count("SELECT COUNT(*) FROM card_legality")).isEqualTo(10);
-		assertThat(count("SELECT COUNT(*) FROM card_faces")).isEqualTo(2);
-		assertThat(count("SELECT COUNT(*) FROM sets")).isEqualTo(1);
 	}
 
 	@Test

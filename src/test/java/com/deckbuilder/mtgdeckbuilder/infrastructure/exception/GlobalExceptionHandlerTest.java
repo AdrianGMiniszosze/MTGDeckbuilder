@@ -12,8 +12,12 @@ import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.constraints.NotNull;
+import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -21,6 +25,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -28,6 +33,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -71,102 +78,67 @@ class GlobalExceptionHandlerTest {
         assertThat(body.getMessage()).isNotBlank();
     }
 
-    @Test
-    @DisplayName("Should map card not found to 404")
-    void shouldMapCardNotFound() {
-        assertMapped(handler.handleCardNotFound(new CardNotFoundException(7L), request()), HttpStatus.NOT_FOUND,
-                "CARD_NOT_FOUND");
+    @ParameterizedTest(name = "{index}: {1} -> {2}")
+    @MethodSource("simpleMappings")
+    @DisplayName("Should map each domain exception to its HTTP status and error code")
+    void shouldMapSimpleExceptions(BiFunction<GlobalExceptionHandler, HttpServletRequest,
+            ResponseEntity<ErrorResponse>> call, HttpStatus status, String error) {
+        assertMapped(call.apply(this.handler, request()), status, error);
     }
 
-    @Test
-    @DisplayName("Should map deck not found to 404")
-    void shouldMapDeckNotFound() {
-        assertMapped(handler.handleDeckNotFound(new DeckNotFoundException(7L), request()), HttpStatus.NOT_FOUND,
-                "DECK_NOT_FOUND");
+    static Stream<Arguments> simpleMappings() {
+        return Stream.of(
+                mapping((h, r) -> h.handleCardNotFound(new CardNotFoundException(7L), r), HttpStatus.NOT_FOUND,
+                        "CARD_NOT_FOUND"),
+                mapping((h, r) -> h.handleDeckNotFound(new DeckNotFoundException(7L), r), HttpStatus.NOT_FOUND,
+                        "DECK_NOT_FOUND"),
+                mapping((h, r) -> h.handleInvalidUserData(new InvalidUserDataException("hashed_password is required"), r),
+                        HttpStatus.BAD_REQUEST, "INVALID_USER_DATA"),
+                mapping((h, r) -> h.handleInvalidCurrentPassword(new InvalidCurrentPasswordException(), r),
+                        HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD"),
+                mapping((h, r) -> h.handleInvalidDeckComposition(new InvalidDeckCompositionException("bad section"), r),
+                        HttpStatus.BAD_REQUEST, "INVALID_DECK_COMPOSITION"),
+                mapping((h, r) -> h.handleDuplicateCard(new DuplicateCardException("Lightning Bolt", 5, 4), r),
+                        HttpStatus.BAD_REQUEST, "DUPLICATE_CARD_LIMIT_EXCEEDED"),
+                mapping((h, r) -> h.handleFormatViolation(
+                        new FormatViolationException("Lightning Bolt", "Standard", "banned"), r),
+                        HttpStatus.BAD_REQUEST, "FORMAT_VIOLATION"),
+                mapping((h, r) -> h.handleUserNotFound(new UserNotFoundException(7L), r), HttpStatus.NOT_FOUND,
+                        "USER_NOT_FOUND"),
+                mapping((h, r) -> h.handleTagNotFound(new TagNotFoundException(7L), r), HttpStatus.NOT_FOUND,
+                        "TAG_NOT_FOUND"),
+                mapping((h, r) -> h.handleCardTagNotFound(new CardTagNotFoundException(7L, 9L), r),
+                        HttpStatus.NOT_FOUND, "CARD_TAG_NOT_FOUND"),
+                mapping((h, r) -> h.handleDuplicateCardTag(new DuplicateCardTagException(7L, 9L), r),
+                        HttpStatus.CONFLICT, "CARD_TAG_EXISTS"),
+                mapping((h, r) -> h.handleInvalidCardTag(
+                        new InvalidCardTagException("confidence must be between 0 and 1"), r),
+                        HttpStatus.BAD_REQUEST, "INVALID_CARD_TAG"),
+                mapping((h, r) -> h.handleSetNotFound(new SetNotFoundException(7L), r), HttpStatus.NOT_FOUND,
+                        "SET_NOT_FOUND"),
+                mapping((h, r) -> h.handleFormatNotFound(new FormatNotFoundException(7L), r), HttpStatus.NOT_FOUND,
+                        "FORMAT_NOT_FOUND"),
+                mapping((h, r) -> h.handleInvalidCredentials(new InvalidCredentialsException(), r),
+                        HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS"),
+                mapping((h, r) -> h.handleInvalidRefreshToken(new InvalidRefreshTokenException(), r),
+                        HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN"),
+                mapping((h, r) -> h.handleAccountDisabled(new AccountDisabledException(), r), HttpStatus.FORBIDDEN,
+                        "ACCOUNT_DISABLED"),
+                mapping((h, r) -> h.handleEmailNotVerified(new EmailNotVerifiedException(), r), HttpStatus.FORBIDDEN,
+                        "EMAIL_NOT_VERIFIED"),
+                mapping((h, r) -> h.handleDuplicateUser(new DuplicateUserException("username", "johndoe"), r),
+                        HttpStatus.CONFLICT, "USER_ALREADY_EXISTS"),
+                mapping((h, r) -> h.handleUnauthenticated(new UnauthenticatedException(), r), HttpStatus.UNAUTHORIZED,
+                        "UNAUTHORIZED"),
+                mapping((h, r) -> h.handleForbidden(new ForbiddenOperationException("not yours"), r),
+                        HttpStatus.FORBIDDEN, "FORBIDDEN"),
+                mapping((h, r) -> h.handleForbidden(new AccessDeniedException("nope"), r), HttpStatus.FORBIDDEN,
+                        "FORBIDDEN"));
     }
 
-    @Test
-    @DisplayName("Should map invalid user data to 400")
-    void shouldMapInvalidUserData() {
-        assertMapped(handler.handleInvalidUserData(new InvalidUserDataException("hashed_password is required"),
-                request()), HttpStatus.BAD_REQUEST, "INVALID_USER_DATA");
-    }
-
-    @Test
-    @DisplayName("Should map invalid current password to 400")
-    void shouldMapInvalidCurrentPassword() {
-        assertMapped(handler.handleInvalidCurrentPassword(new InvalidCurrentPasswordException(), request()),
-                HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD");
-    }
-
-    @Test
-    @DisplayName("Should map invalid deck composition to 400")
-    void shouldMapInvalidDeckComposition() {
-        assertMapped(handler.handleInvalidDeckComposition(new InvalidDeckCompositionException("bad section"), request()),
-                HttpStatus.BAD_REQUEST, "INVALID_DECK_COMPOSITION");
-    }
-
-    @Test
-    @DisplayName("Should map duplicate card to 400")
-    void shouldMapDuplicateCard() {
-        assertMapped(handler.handleDuplicateCard(new DuplicateCardException("Lightning Bolt", 5, 4), request()),
-                HttpStatus.BAD_REQUEST, "DUPLICATE_CARD_LIMIT_EXCEEDED");
-    }
-
-    @Test
-    @DisplayName("Should map format violation to 400")
-    void shouldMapFormatViolation() {
-        assertMapped(handler.handleFormatViolation(new FormatViolationException("Lightning Bolt", "Standard", "banned"),
-                request()), HttpStatus.BAD_REQUEST, "FORMAT_VIOLATION");
-    }
-
-    @Test
-    @DisplayName("Should map user not found to 404")
-    void shouldMapUserNotFound() {
-        assertMapped(handler.handleUserNotFound(new UserNotFoundException(7L), request()), HttpStatus.NOT_FOUND,
-                "USER_NOT_FOUND");
-    }
-
-    @Test
-    @DisplayName("Should map tag not found to 404")
-    void shouldMapTagNotFound() {
-        assertMapped(handler.handleTagNotFound(new TagNotFoundException(7L), request()), HttpStatus.NOT_FOUND,
-                "TAG_NOT_FOUND");
-    }
-
-    @Test
-    @DisplayName("Should map a missing card tag to 404")
-    void shouldMapCardTagNotFound() {
-        assertMapped(handler.handleCardTagNotFound(new CardTagNotFoundException(7L, 9L), request()),
-                HttpStatus.NOT_FOUND, "CARD_TAG_NOT_FOUND");
-    }
-
-    @Test
-    @DisplayName("Should map a duplicate card tag to 409")
-    void shouldMapDuplicateCardTag() {
-        assertMapped(handler.handleDuplicateCardTag(new DuplicateCardTagException(7L, 9L), request()),
-                HttpStatus.CONFLICT, "CARD_TAG_EXISTS");
-    }
-
-    @Test
-    @DisplayName("Should map an invalid card tag to 400")
-    void shouldMapInvalidCardTag() {
-        assertMapped(handler.handleInvalidCardTag(new InvalidCardTagException("confidence must be between 0 and 1"),
-                request()), HttpStatus.BAD_REQUEST, "INVALID_CARD_TAG");
-    }
-
-    @Test
-    @DisplayName("Should map set not found to 404")
-    void shouldMapSetNotFound() {
-        assertMapped(handler.handleSetNotFound(new SetNotFoundException(7L), request()), HttpStatus.NOT_FOUND,
-                "SET_NOT_FOUND");
-    }
-
-    @Test
-    @DisplayName("Should map format not found to 404")
-    void shouldMapFormatNotFound() {
-        assertMapped(handler.handleFormatNotFound(new FormatNotFoundException(7L), request()), HttpStatus.NOT_FOUND,
-                "FORMAT_NOT_FOUND");
+    private static Arguments mapping(BiFunction<GlobalExceptionHandler, HttpServletRequest,
+            ResponseEntity<ErrorResponse>> call, HttpStatus status, String error) {
+        return Arguments.of(call, status, error);
     }
 
     @Test
@@ -179,7 +151,7 @@ class GlobalExceptionHandlerTest {
                 .validationStatus(ValidationStatus.ILLEGAL).build();
 
         // When
-        final ResponseEntity<ErrorResponse> response = handler.handleDeckNotLegal(
+        final ResponseEntity<ErrorResponse> response = this.handler.handleDeckNotLegal(
                 new DeckNotLegalException(1L, validation), request());
 
         // Then
@@ -195,7 +167,7 @@ class GlobalExceptionHandlerTest {
                 new MockHttpInputMessage(new byte[0]));
 
         // When
-        final ResponseEntity<ErrorResponse> response = handler.handleUnreadableBody(ex, request());
+        final ResponseEntity<ErrorResponse> response = this.handler.handleUnreadableBody(ex, request());
 
         // Then
         assertMapped(response, HttpStatus.BAD_REQUEST, "INVALID_REQUEST_BODY");
@@ -211,7 +183,7 @@ class GlobalExceptionHandlerTest {
         final MethodArgumentNotValidException ex = new MethodArgumentNotValidException(null, binding);
 
         // When
-        final ResponseEntity<ErrorResponse> response = handler.handleValidationErrors(ex, request());
+        final ResponseEntity<ErrorResponse> response = this.handler.handleValidationErrors(ex, request());
 
         // Then
         assertMapped(response, HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
@@ -223,38 +195,20 @@ class GlobalExceptionHandlerTest {
     @Test
     @DisplayName("Should map collection validation errors to INVALID_COLLECTION_DATA and no-store")
     void shouldMapCollectionValidationErrors() {
-        final ResponseEntity<ErrorResponse> response = handler.handleValidationErrors(validationException(),
+        final ResponseEntity<ErrorResponse> collection = this.handler.handleValidationErrors(validationException(),
                 new MockHttpServletRequest("POST", "/collection"));
+        assertError(collection, HttpStatus.BAD_REQUEST, "INVALID_COLLECTION_DATA");
+        assertThat(collection.getHeaders().getCacheControl()).isEqualTo("no-store");
 
-        assertError(response, HttpStatus.BAD_REQUEST, "INVALID_COLLECTION_DATA");
-        assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
-    }
-
-    @Test
-    @DisplayName("Should recognise a collection item URI as a collection request")
-    void shouldRecogniseCollectionItemValidationErrors() {
-        final ResponseEntity<ErrorResponse> response = handler.handleValidationErrors(validationException(),
+        final ResponseEntity<ErrorResponse> item = this.handler.handleValidationErrors(validationException(),
                 new MockHttpServletRequest("PUT", "/collection/7"));
+        assertError(item, HttpStatus.BAD_REQUEST, "INVALID_COLLECTION_DATA");
+        assertThat(item.getHeaders().getCacheControl()).isEqualTo("no-store");
 
-        assertError(response, HttpStatus.BAD_REQUEST, "INVALID_COLLECTION_DATA");
-        assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
-    }
-
-    @Test
-    @DisplayName("Should fall back when the request URI is null")
-    void shouldFallBackWhenRequestUriIsNull() {
-        final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/collection") {
-            @Override
-            public String getRequestURI() {
-                return null;
-            }
-        };
-
-        final ResponseEntity<ErrorResponse> response = handler.handleValidationErrors(validationException(),
-                request);
-
-        assertError(response, HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
-        assertThat(response.getHeaders().getCacheControl()).isNull();
+        final ResponseEntity<ErrorResponse> unknown = this.handler.handleValidationErrors(validationException(),
+                request());
+        assertError(unknown, HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
+        assertThat(unknown.getHeaders().getCacheControl()).isNull();
     }
 
     @Test
@@ -267,7 +221,7 @@ class GlobalExceptionHandlerTest {
             }
         };
 
-        final ResponseEntity<ErrorResponse> response = handler
+        final ResponseEntity<ErrorResponse> response = this.handler
                 .handleInvalidRefreshToken(new InvalidRefreshTokenException(), request);
 
         assertError(response, HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN");
@@ -283,7 +237,7 @@ class GlobalExceptionHandlerTest {
         final ConstraintViolationException ex = new ConstraintViolationException(violations);
 
         // When
-        final ResponseEntity<ErrorResponse> response = handler.handleConstraintViolation(ex, request());
+        final ResponseEntity<ErrorResponse> response = this.handler.handleConstraintViolation(ex, request());
 
         // Then
         assertMapped(response, HttpStatus.BAD_REQUEST, "CONSTRAINT_VIOLATION");
@@ -291,87 +245,54 @@ class GlobalExceptionHandlerTest {
         assertThat(body(response).getValidationErrors().get(0).getField()).isEqualTo("name");
     }
 
-    @Test
-    @DisplayName("Should describe duplicate keys as an existing record")
-    void shouldExplainDuplicateKey() {
-        // When
-        final ResponseEntity<ErrorResponse> response = handler.handleDataIntegrityViolation(
-                new DataIntegrityViolationException("duplicate key value violates unique constraint"), request());
+    @ParameterizedTest(name = "{index}: {1}")
+    @MethodSource("integrityMessages")
+    @DisplayName("Should explain data integrity failures with a stable message")
+    void shouldExplainDataIntegrityViolation(String cause, String expectedMessage) {
+        final DataIntegrityViolationException exception = cause == null
+                ? new DataIntegrityViolationException((String) null)
+                : new DataIntegrityViolationException(cause);
 
-        // Then
+        final ResponseEntity<ErrorResponse> response = this.handler.handleDataIntegrityViolation(exception, request());
+
         assertMapped(response, HttpStatus.CONFLICT, "DATA_INTEGRITY_VIOLATION");
-        assertThat(body(response).getMessage()).isEqualTo("A record with this unique identifier already exists");
+        assertThat(body(response).getMessage()).isEqualTo(expectedMessage);
     }
 
-    @Test
-    @DisplayName("Should describe foreign keys as a missing reference")
-    void shouldExplainForeignKey() {
-        // When
-        final ResponseEntity<ErrorResponse> response = handler.handleDataIntegrityViolation(
-                new DataIntegrityViolationException("violates foreign key constraint"), request());
-
-        // Then
-        assertThat(body(response).getMessage()).isEqualTo("Referenced entity does not exist");
+    static Stream<Arguments> integrityMessages() {
+        return Stream.of(
+                Arguments.of("duplicate key value violates unique constraint",
+                        "A record with this unique identifier already exists"),
+                Arguments.of("violates foreign key constraint", "Referenced entity does not exist"),
+                Arguments.of("something else", "Data integrity violation occurred"),
+                Arguments.of(null, "Data integrity violation occurred"));
     }
 
-    @Test
-    @DisplayName("Should fall back to a generic message when the cause is unknown")
-    void shouldFallBackToGenericIntegrityMessage() {
-        // When
-        final ResponseEntity<ErrorResponse> response = handler.handleDataIntegrityViolation(
-                new DataIntegrityViolationException("something else"), request());
-
-        // Then
-        assertThat(body(response).getMessage()).isEqualTo("Data integrity violation occurred");
-    }
-
-    @Test
-    @DisplayName("Should keep the generic message when the exception has no message")
-    void shouldHandleMissingIntegrityMessage() {
-        // When
-        final ResponseEntity<ErrorResponse> response = handler.handleDataIntegrityViolation(
-                new DataIntegrityViolationException((String) null), request());
-
-        // Then
-        assertMapped(response, HttpStatus.CONFLICT, "DATA_INTEGRITY_VIOLATION");
-        assertThat(body(response).getMessage()).isEqualTo("Data integrity violation occurred");
-    }
-
-    @Test
+    @ParameterizedTest(name = "{index}: expected type {1}")
+    @MethodSource("typeMismatches")
     @DisplayName("Should name the parameter and its expected type on a mismatch")
-    void shouldMapTypeMismatch() {
-        // Given
-        final MethodArgumentTypeMismatchException ex = new MethodArgumentTypeMismatchException("abc", Integer.class,
+    void shouldMapTypeMismatch(Class<?> expectedType, String expectedLabel) {
+        final MethodArgumentTypeMismatchException ex = new MethodArgumentTypeMismatchException("abc", expectedType,
                 "id", null, new NumberFormatException("abc"));
 
-        // When
-        final ResponseEntity<ErrorResponse> response = handler.handleTypeMismatch(ex, request());
+        final ResponseEntity<ErrorResponse> response = this.handler.handleTypeMismatch(ex, request());
 
-        // Then
         assertMapped(response, HttpStatus.BAD_REQUEST, "INVALID_PARAMETER_TYPE");
         assertThat(body(response).getMessage())
-                .isEqualTo("Invalid value for parameter 'id'. Expected type: Integer");
+                .isEqualTo("Invalid value for parameter 'id'. Expected type: " + expectedLabel);
     }
 
-    @Test
-    @DisplayName("Should say unknown when the expected type is not available")
-    void shouldMapTypeMismatchWithoutType() {
-        // Given
-        final MethodArgumentTypeMismatchException ex = new MethodArgumentTypeMismatchException("abc", null, "id", null,
-                new NumberFormatException("abc"));
-
-        // When
-        final ResponseEntity<ErrorResponse> response = handler.handleTypeMismatch(ex, request());
-
-        // Then
-        assertThat(body(response).getMessage()).isEqualTo("Invalid value for parameter 'id'. Expected type: unknown");
+    static Stream<Arguments> typeMismatches() {
+        return Stream.of(
+                Arguments.of(Integer.class, "Integer"),
+                Arguments.of((Class<?>) null, "unknown"));
     }
 
     @Test
     @DisplayName("Should hide unexpected exception details behind a 500")
     void shouldMapGenericException() {
         // When
-        final ResponseEntity<ErrorResponse> response = handler.handleGenericException(
+        final ResponseEntity<ErrorResponse> response = this.handler.handleGenericException(
                 new IllegalStateException("database exploded"), request());
 
         // Then
@@ -380,52 +301,24 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("Should map invalid credentials to a generic 401")
-    void shouldMapInvalidCredentials() {
-        assertMapped(handler.handleInvalidCredentials(new InvalidCredentialsException(), request()),
-                HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS");
-    }
-
-    @Test
-    @DisplayName("Should map an invalid refresh token to 401")
-    void shouldMapInvalidRefreshToken() {
-        assertMapped(handler.handleInvalidRefreshToken(new InvalidRefreshTokenException(), request()),
-                HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN");
-    }
-
-    @Test
     @DisplayName("Should clear the cookie on a failed refresh but not on a failed login")
     void shouldClearCookieOnlyOnRefreshFailure() {
-        final ResponseEntity<ErrorResponse> refresh = handler.handleInvalidRefreshToken(
+        final ResponseEntity<ErrorResponse> refresh = this.handler.handleInvalidRefreshToken(
                 new InvalidRefreshTokenException(), new MockHttpServletRequest("POST", "/auth/refresh"));
 
         assertThat(refresh.getHeaders().getFirst(HttpHeaders.SET_COOKIE))
                 .contains("mtg_refresh_token=", "Max-Age=0", "HttpOnly");
         assertThat(refresh.getHeaders().getCacheControl()).isEqualTo("no-store");
 
-        final ResponseEntity<ErrorResponse> login = handler.handleInvalidCredentials(
+        final ResponseEntity<ErrorResponse> login = this.handler.handleInvalidCredentials(
                 new InvalidCredentialsException(), new MockHttpServletRequest("POST", "/auth/login"));
         assertThat(login.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).isNull();
     }
 
     @Test
-    @DisplayName("Should map a disabled account to 403")
-    void shouldMapAccountDisabled() {
-        assertMapped(handler.handleAccountDisabled(new AccountDisabledException(), request()), HttpStatus.FORBIDDEN,
-                "ACCOUNT_DISABLED");
-    }
-
-    @Test
-    @DisplayName("Should map an unverified email to 403")
-    void shouldMapEmailNotVerified() {
-        assertMapped(handler.handleEmailNotVerified(new EmailNotVerifiedException(), request()),
-                HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED");
-    }
-
-    @Test
     @DisplayName("Should map invalid account action token to a generic 400")
     void shouldMapInvalidAccountActionToken() {
-        final ResponseEntity<ErrorResponse> response = handler.handleInvalidAccountActionToken(
+        final ResponseEntity<ErrorResponse> response = this.handler.handleInvalidAccountActionToken(
                 new InvalidAccountActionTokenException(), request());
 
         assertMapped(response, HttpStatus.BAD_REQUEST, "INVALID_ACTION_TOKEN");
@@ -433,57 +326,24 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("Should map a duplicate user to 409")
-    void shouldMapDuplicateUser() {
-        assertMapped(handler.handleDuplicateUser(new DuplicateUserException("username", "johndoe"), request()),
-                HttpStatus.CONFLICT, "USER_ALREADY_EXISTS");
-    }
-
-    @Test
-    @DisplayName("Should map missing authentication to 401")
-    void shouldMapUnauthenticated() {
-        assertMapped(handler.handleUnauthenticated(new UnauthenticatedException(), request()), HttpStatus.UNAUTHORIZED,
-                "UNAUTHORIZED");
-    }
-
-    @Test
-    @DisplayName("Should map ownership failures to 403")
-    void shouldMapForbiddenOperation() {
-        assertMapped(handler.handleForbidden(new ForbiddenOperationException("not yours"), request()),
-                HttpStatus.FORBIDDEN, "FORBIDDEN");
-    }
-
-    @Test
-    @DisplayName("Should map Spring security denials to 403")
-    void shouldMapSpringAccessDenied() {
-        assertMapped(handler.handleForbidden(new org.springframework.security.access.AccessDeniedException("nope"),
-                request()), HttpStatus.FORBIDDEN, "FORBIDDEN");
-    }
-
-    @Test
     @DisplayName("Should map throttling to 429 with Retry-After")
     void shouldMapRateLimitExceeded() {
-        final ResponseEntity<ErrorResponse> response = handler.handleRateLimitExceeded(
+        final ResponseEntity<ErrorResponse> response = this.handler.handleRateLimitExceeded(
                 new RateLimitExceededException(37), request());
 
         assertMapped(response, HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED");
-        assertThat(response.getHeaders().getFirst(org.springframework.http.HttpHeaders.RETRY_AFTER)).isEqualTo("37");
+        assertThat(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("37");
         assertThat(body(response).getMessage()).doesNotContain("username", "192.0.2.");
-    }
 
-    @Test
-    @DisplayName("Should keep Retry-After at least one second")
-    void shouldClampRetryAfter() {
-        final ResponseEntity<ErrorResponse> response = handler.handleRateLimitExceeded(
+        final ResponseEntity<ErrorResponse> clamped = this.handler.handleRateLimitExceeded(
                 new RateLimitExceededException(0), request());
-
-        assertThat(response.getHeaders().getFirst(org.springframework.http.HttpHeaders.RETRY_AFTER)).isEqualTo("1");
+        assertThat(clamped.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
     }
 
     @Test
     @DisplayName("Should fail closed with 503 when rate-limit storage is down")
     void shouldMapRateLimitStoreUnavailable() {
-        final ResponseEntity<ErrorResponse> response = handler.handleRateLimitStoreUnavailable(
+        final ResponseEntity<ErrorResponse> response = this.handler.handleRateLimitStoreUnavailable(
                 new RateLimitStoreUnavailableException(), request());
 
         assertMapped(response, HttpStatus.SERVICE_UNAVAILABLE, "RATE_LIMIT_UNAVAILABLE");

@@ -83,66 +83,24 @@ class TagServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should find tag by ID when it exists")
-	void shouldFindTagById_WhenExists() {
+	@DisplayName("Should map a tag found by id or name")
+	void shouldFindTagByIdentity() {
 		// Given
 		when(this.tagRepository.findById(1L)).thenReturn(Optional.of(this.testTagEntity));
-		when(this.tagEntityMapper.toModel(this.testTagEntity)).thenReturn(this.testTag);
-
-		// When
-		final Optional<Tag> result = this.tagService.findById(1L);
-
-		// Then
-		assertThat(result).isPresent();
-		assertThat(result.get().getId()).isEqualTo(1L);
-		assertThat(result.get().getName()).isEqualTo("Creature");
-		verify(this.tagRepository).findById(1L);
-	}
-
-	@Test
-	@DisplayName("Should return empty when tag ID does not exist")
-	void shouldReturnEmpty_WhenTagNotFound() {
-		// Given
-		when(this.tagRepository.findById(999L)).thenReturn(Optional.empty());
-
-		// When
-		final Optional<Tag> result = this.tagService.findById(999L);
-
-		// Then
-		assertThat(result).isEmpty();
-		verify(this.tagRepository).findById(999L);
-		verify(this.tagEntityMapper, never()).toModel(any(TagEntity.class));
-	}
-
-	@Test
-	@DisplayName("Should find tag by name when it exists")
-	void shouldFindTagByName_WhenExists() {
-		// Given
 		when(this.tagRepository.findByName("Creature")).thenReturn(Optional.of(this.testTagEntity));
 		when(this.tagEntityMapper.toModel(this.testTagEntity)).thenReturn(this.testTag);
 
-		// When
-		final Optional<Tag> result = this.tagService.findByName("Creature");
+		// When / Then
+		assertThat(this.tagService.findById(1L)).contains(this.testTag);
+		assertThat(this.tagService.findByName("Creature")).contains(this.testTag);
 
-		// Then
-		assertThat(result).isPresent();
-		assertThat(result.get().getName()).isEqualTo("Creature");
-		verify(this.tagRepository).findByName("Creature");
-	}
-
-	@Test
-	@DisplayName("Should return empty when tag name does not exist")
-	void shouldReturnEmpty_WhenTagNameNotFound() {
 		// Given
+		when(this.tagRepository.findById(999L)).thenReturn(Optional.empty());
 		when(this.tagRepository.findByName("NonExistent")).thenReturn(Optional.empty());
 
-		// When
-		final Optional<Tag> result = this.tagService.findByName("NonExistent");
-
-		// Then
-		assertThat(result).isEmpty();
-		verify(this.tagRepository).findByName("NonExistent");
-		verify(this.tagEntityMapper, never()).toModel(any(TagEntity.class));
+		// When / Then
+		assertThat(this.tagService.findById(999L)).isEmpty();
+		assertThat(this.tagService.findByName("NonExistent")).isEmpty();
 	}
 
 	@Test
