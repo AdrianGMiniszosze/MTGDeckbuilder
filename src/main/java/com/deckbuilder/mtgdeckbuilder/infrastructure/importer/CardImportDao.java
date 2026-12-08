@@ -44,10 +44,10 @@ public class CardImportDao {
 			INSERT INTO cards (
 			    scryfall_id, oracle_id, card_name, mana_cost, cmc, color_identity,
 			    type_line, card_type, card_supertype, rarity, card_text, flavor_text,
-			    power, toughness, loyalty, copies_limit, is_basic_land, image_url, layout, foil,
+			    power, toughness, loyalty, copies_limit, is_basic_land, image_url, art_crop_url, layout, foil,
 			    game_changer, language, collector_number, promo, variation, set_id,
 			    usd, usd_foil, usd_etched, eur, eur_foil, eur_etched, tix, price_observed_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (scryfall_id) DO UPDATE SET
 			    oracle_id = EXCLUDED.oracle_id,
 			    card_name = EXCLUDED.card_name,
@@ -66,6 +66,7 @@ public class CardImportDao {
 			    copies_limit = EXCLUDED.copies_limit,
 			    is_basic_land = EXCLUDED.is_basic_land,
 			    image_url = EXCLUDED.image_url,
+			    art_crop_url = EXCLUDED.art_crop_url,
 			    layout = EXCLUDED.layout,
 			    foil = EXCLUDED.foil,
 			    game_changer = EXCLUDED.game_changer,
@@ -215,6 +216,7 @@ public class CardImportDao {
 				card.copiesLimit(),
 				card.basicLand(),
 				card.imageUrl(),
+				card.artCropUrl(),
 				card.layout(),
 				card.foil(),
 				card.gameChanger(),

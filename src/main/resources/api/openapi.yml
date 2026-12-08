@@ -1179,6 +1179,39 @@ paths:
         '204':
           description: Deck deleted
 
+  /decks/{id}/duplicate:
+    post:
+      summary: Duplicate a deck
+      description: >
+        Creates a draft copy owned by the authenticated user. Copies the format,
+        description, tournament, card rows and commanders. Requires read access
+        to the source; a hidden foreign deck answers 404.
+      operationId: duplicateDeck
+      tags:
+        - Decks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeckCopyRequest'
+      responses:
+        '201':
+          description: Deck duplicated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deck'
+        '404':
+          description: Source deck not found or not visible
+
   /decks/{id}/validation:
     get:
       summary: Evaluate a deck against the rules of its format
@@ -1346,6 +1379,132 @@ paths:
           description: Invalid quantity, section or card not in that section
         '404':
           description: Deck not found
+
+  /decks/{id}/folder:
+    put:
+      summary: Move a deck to a folder or back to the root
+      description: >
+        The folder must belong to the deck owner. Sending a null folder_id moves
+        the deck to the root. Folders are private library organisation and do
+        not change publication.
+      operationId: moveDeckToFolder
+      tags:
+        - Decks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeckFolderRequest'
+      responses:
+        '200':
+          description: Updated deck
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deck'
+        '404':
+          description: Deck or folder not found
+
+  /folders:
+    get:
+      summary: List the authenticated user's folders
+      operationId: listFolders
+      tags:
+        - Folders
+      responses:
+        '200':
+          description: Flat list of the caller's folders, ordered by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Folder'
+    post:
+      summary: Create a private folder
+      operationId: createFolder
+      tags:
+        - Folders
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FolderRequest'
+      responses:
+        '201':
+          description: Folder created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Folder'
+        '400':
+          description: Invalid name or more than two levels
+        '409':
+          description: Duplicate folder name at the same level
+
+  /folders/{id}:
+    put:
+      summary: Rename a private folder
+      operationId: renameFolder
+      tags:
+        - Folders
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FolderRenameRequest'
+      responses:
+        '200':
+          description: Folder renamed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Folder'
+        '400':
+          description: Invalid name
+        '404':
+          description: Folder not found or not owned by the caller
+        '409':
+          description: Duplicate folder name at the same level
+    delete:
+      summary: Delete an empty private folder
+      description: >
+        Rejects with 409 when the folder still contains decks or child folders;
+        decks are never deleted with a folder.
+      operationId: deleteFolder
+      tags:
+        - Folders
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '204':
+          description: Folder deleted
+        '404':
+          description: Folder not found or not owned by the caller
+        '409':
+          description: Folder is not empty
 
   /tags:
     get:
@@ -2199,6 +2358,12 @@ components:
           format: uri
           maxLength: 500
           example: "https://example.com/cards/lightning_bolt.jpg"
+        art_crop_url:
+          type: string
+          format: uri
+          nullable: true
+          maxLength: 500
+          description: Scryfall art crop, used for deck covers
         layout:
           type: string
           nullable: true
@@ -2406,6 +2571,81 @@ components:
           description: Derived summary; max_deck_size when set, otherwise min_deck_size.
           example: 60
 
+    Folder:
+      type: object
+      required:
+        - id
+        - user_id
+        - name
+        - creation_date
+        - last_modification
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        user_id:
+          type: integer
+          minimum: 1
+          readOnly: true
+        parent_id:
+          type: integer
+          minimum: 1
+          nullable: true
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        creation_date:
+          type: string
+          format: date-time
+          readOnly: true
+        last_modification:
+          type: string
+          format: date-time
+          readOnly: true
+
+    FolderRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        parent_id:
+          type: integer
+          minimum: 1
+          nullable: true
+
+    FolderRenameRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+
+    DeckFolderRequest:
+      type: object
+      properties:
+        folder_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: Null moves the deck to the root.
+
+    DeckCopyRequest:
+      type: object
+      properties:
+        deck_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Optional name for the copy; defaults to "Copy of <source name>".
+
     Deck:
       type: object
       required:
@@ -2445,6 +2685,23 @@ components:
         parent_deck_id:
           type: integer
           minimum: 1
+        folder_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          readOnly: true
+          description: Private library folder; null means the root.
+        cover_card_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          readOnly: true
+          description: Derived cover card; see cover_art_crop_url.
+        cover_art_crop_url:
+          type: string
+          nullable: true
+          readOnly: true
+          description: Art crop URL of the cover card.
         format:
           type: integer
           minimum: 1
@@ -2548,6 +2805,23 @@ components:
         parent_deck_id:
           type: integer
           minimum: 1
+        folder_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          readOnly: true
+          description: Private library folder; null means the root.
+        cover_card_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          readOnly: true
+          description: Derived cover card; see cover_art_crop_url.
+        cover_art_crop_url:
+          type: string
+          nullable: true
+          readOnly: true
+          description: Art crop URL of the cover card.
         format:
           type: integer
           minimum: 1
@@ -2651,6 +2925,11 @@ components:
         image_url:
           type: string
           readOnly: true
+        art_crop_url:
+          type: string
+          nullable: true
+          readOnly: true
+          description: Scryfall art crop, used for deck covers
         layout:
           type: string
           nullable: true
@@ -2787,6 +3066,23 @@ components:
         format:
           type: integer
           minimum: 1
+        folder_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          readOnly: true
+          description: Private library folder; null means the root.
+        cover_card_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          readOnly: true
+          description: Derived cover card; see cover_art_crop_url.
+        cover_art_crop_url:
+          type: string
+          nullable: true
+          readOnly: true
+          description: Art crop URL of the cover card.
         status:
           type: string
           enum: [draft, published]

@@ -508,6 +508,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/decks/{id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duplicate a deck
+         * @description Creates a draft copy owned by the authenticated user. Copies the format, description, tournament, card rows and commanders. Requires read access to the source; a hidden foreign deck answers 404.
+         */
+        post: operations["duplicateDeck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/decks/{id}/validation": {
         parameters: {
             query?: never;
@@ -603,6 +623,65 @@ export interface paths {
          * @description Subtracts from the existing quantity and deletes the row when it reaches zero. Editing a published deck returns it to draft.
          */
         delete: operations["removeCardFromDeck"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/decks/{id}/folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Move a deck to a folder or back to the root
+         * @description The folder must belong to the deck owner. Sending a null folder_id moves the deck to the root. Folders are private library organisation and do not change publication.
+         */
+        put: operations["moveDeckToFolder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the authenticated user's folders */
+        get: operations["listFolders"];
+        put?: never;
+        /** Create a private folder */
+        post: operations["createFolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/folders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename a private folder */
+        put: operations["renameFolder"];
+        post?: never;
+        /**
+         * Delete an empty private folder
+         * @description Rejects with 409 when the folder still contains decks or child folders; decks are never deleted with a folder.
+         */
+        delete: operations["deleteFolder"];
         options?: never;
         head?: never;
         patch?: never;
@@ -845,6 +924,11 @@ export interface components {
              */
             image_url: string;
             /**
+             * Format: uri
+             * @description Scryfall art crop, used for deck covers
+             */
+            art_crop_url?: string | null;
+            /**
              * @description Scryfall card layout (split, flip, transform, ...); null when absent
              * @example split
              */
@@ -957,6 +1041,31 @@ export interface components {
              */
             readonly deck_size?: number;
         };
+        Folder: {
+            readonly id: number;
+            readonly user_id: number;
+            parent_id?: number | null;
+            name: string;
+            /** Format: date-time */
+            readonly creation_date: string;
+            /** Format: date-time */
+            readonly last_modification: string;
+        };
+        FolderRequest: {
+            name: string;
+            parent_id?: number | null;
+        };
+        FolderRenameRequest: {
+            name: string;
+        };
+        DeckFolderRequest: {
+            /** @description Null moves the deck to the root. */
+            folder_id?: number | null;
+        };
+        DeckCopyRequest: {
+            /** @description Optional name for the copy; defaults to "Copy of <source name>". */
+            deck_name?: string;
+        };
         Deck: {
             readonly id?: number;
             /** @example My Mill Deck */
@@ -972,6 +1081,12 @@ export interface components {
             /** Format: uri */
             readonly share_url?: string;
             parent_deck_id?: number;
+            /** @description Private library folder; null means the root. */
+            readonly folder_id?: number | null;
+            /** @description Derived cover card; see cover_art_crop_url. */
+            readonly cover_card_id?: number | null;
+            /** @description Art crop URL of the cover card. */
+            readonly cover_art_crop_url?: string | null;
             format: number;
             /** @description Derived from the authenticated user; ignored on input. */
             readonly user_id?: number;
@@ -1011,6 +1126,12 @@ export interface components {
             /** Format: uri */
             readonly share_url?: string;
             parent_deck_id?: number;
+            /** @description Private library folder; null means the root. */
+            readonly folder_id?: number | null;
+            /** @description Derived cover card; see cover_art_crop_url. */
+            readonly cover_card_id?: number | null;
+            /** @description Art crop URL of the cover card. */
+            readonly cover_art_crop_url?: string | null;
             format?: number;
             /** @description Cards from main_board that act as the deck's commander. At most two, for partner pairs. Ignored by formats that do not require a commander. */
             commander_card_ids?: number[];
@@ -1050,6 +1171,8 @@ export interface components {
             readonly power?: string | null;
             readonly toughness?: string | null;
             readonly image_url?: string;
+            /** @description Scryfall art crop, used for deck covers */
+            readonly art_crop_url?: string | null;
             /** @description Scryfall layout of this printing; used to orient split/Room and flip images */
             readonly layout?: string | null;
             readonly set_code?: string | null;
@@ -1096,6 +1219,12 @@ export interface components {
             /** @example My Summary Deck */
             deck_name: string;
             format?: number;
+            /** @description Private library folder; null means the root. */
+            readonly folder_id?: number | null;
+            /** @description Derived cover card; see cover_art_crop_url. */
+            readonly cover_card_id?: number | null;
+            /** @description Art crop URL of the cover card. */
+            readonly cover_art_crop_url?: string | null;
             /** @enum {string} */
             readonly status?: "draft" | "published";
             /** @default true */
@@ -2683,6 +2812,39 @@ export interface operations {
             };
         };
     };
+    duplicateDeck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DeckCopyRequest"];
+            };
+        };
+        responses: {
+            /** @description Deck duplicated */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deck"];
+                };
+            };
+            /** @description Source deck not found or not visible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getDeckValidation: {
         parameters: {
             query?: never;
@@ -2852,6 +3014,178 @@ export interface operations {
             };
             /** @description Deck not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    moveDeckToFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeckFolderRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated deck */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deck"];
+                };
+            };
+            /** @description Deck or folder not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listFolders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Flat list of the caller's folders, ordered by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Folder"][];
+                };
+            };
+        };
+    };
+    createFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderRequest"];
+            };
+        };
+        responses: {
+            /** @description Folder created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Folder"];
+                };
+            };
+            /** @description Invalid name or more than two levels */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate folder name at the same level */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    renameFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderRenameRequest"];
+            };
+        };
+        responses: {
+            /** @description Folder renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Folder"];
+                };
+            };
+            /** @description Invalid name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Folder not found or not owned by the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate folder name at the same level */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Folder deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Folder not found or not owned by the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Folder is not empty */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3229,6 +3563,8 @@ export interface operations {
                 sort_by?: "name" | "cmc" | "rarity" | "type" | "set" | "power" | "toughness";
                 /** @description Sort order (ascending or descending) */
                 sort_order?: "asc" | "desc";
+                /** @description Return one result per oracle_id. The representative is the most recently released printing that matches the filters; cards without an oracle_id are returned individually. total_count counts unique results. */
+                unique?: boolean;
             };
             header?: never;
             path?: never;

@@ -115,7 +115,7 @@ class ScryfallCardMapperTest {
 					  "power":"2",
 					  "toughness":"3",
 					  "loyalty":"4",
-					  "image_uris":{"normal":"https://img.example/test.jpg"},
+					  "image_uris":{"normal":"https://img.example/test.jpg","art_crop":"https://img.example/art.jpg"},
 					  "layout":"split",
 					  "lang":"es",
 					  "collector_number":"7",
@@ -148,6 +148,7 @@ class ScryfallCardMapperTest {
 			assertThat(card.copiesLimit()).isEqualTo(7);
 			assertThat(card.basicLand()).isFalse();
 			assertThat(card.imageUrl()).isEqualTo("https://img.example/test.jpg");
+			assertThat(card.artCropUrl()).isEqualTo("https://img.example/art.jpg");
 			assertThat(card.layout()).isEqualTo("split");
 			assertThat(card.foil()).isTrue();
 			assertThat(card.gameChanger()).isTrue();
@@ -184,6 +185,7 @@ class ScryfallCardMapperTest {
 			assertThat(card.copiesLimit()).isNull();
 			assertThat(card.basicLand()).isFalse();
 			assertThat(card.imageUrl()).isEqualTo(CardShapeRules.MISSING_IMAGE_URL);
+			assertThat(card.artCropUrl()).isNull();
 			assertThat(card.layout()).isEqualTo("normal");
 			assertThat(card.foil()).isFalse();
 			assertThat(card.gameChanger()).isFalse();
@@ -569,6 +571,15 @@ class ScryfallCardMapperTest {
 					{"id":"11111111-1111-4111-8111-111111111111","name":"Single",
 					 "type_line":"Creature — Bear","layout":"normal"}
 					""").attributes().faces()).isEmpty();
+		}
+
+		@Test
+		@DisplayName("Should fall back to the first face art crop")
+		void shouldFallBackToFirstFaceArtCrop() {
+			assertThat(map("""
+					{"id":"11111111-1111-4111-8111-111111111111","name":"Faces",
+					 "card_faces":[{"image_uris":{"art_crop":"https://img.example/face-art.jpg"}}],"layout":"transform"}
+					""").artCropUrl()).isEqualTo("https://img.example/face-art.jpg");
 		}
 
 		@Test

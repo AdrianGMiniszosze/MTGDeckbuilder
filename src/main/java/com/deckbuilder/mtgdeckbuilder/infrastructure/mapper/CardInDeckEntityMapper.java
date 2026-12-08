@@ -10,6 +10,7 @@ import java.util.List;
 @Mapper(componentModel = "spring")
 public interface CardInDeckEntityMapper {
 	@Mapping(target = "deck", ignore = true)
+	@Mapping(target = "addedAt", ignore = true)
 	CardInDeckEntity toEntity(CardInDeck model);
 
 	@Mapping(target = "cardName", ignore = true)
@@ -21,6 +22,7 @@ public interface CardInDeckEntityMapper {
 	@Mapping(target = "power", ignore = true)
 	@Mapping(target = "toughness", ignore = true)
 	@Mapping(target = "imageUrl", ignore = true)
+	@Mapping(target = "artCropUrl", ignore = true)
 	@Mapping(target = "layout", ignore = true)
 	@Mapping(target = "cardSetCode", ignore = true)
 	@Mapping(target = "collectorNumber", ignore = true)

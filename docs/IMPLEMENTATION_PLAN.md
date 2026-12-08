@@ -32,6 +32,10 @@ Las fases 10–13 están cerradas. Para conectar el frontend faltan cambios de c
 documentados: ficha de carta ampliada, paginación uniforme, filtro de color y contenido de
 `CardDeck`.
 
+**Backend Fase 16 (2026-12-08):** duplicado de mazo, carpetas privadas de dos niveles y
+portada/orden por `added_at` implementados (D-064, D-065) con tests HTTP y JaCoCo verde.
+Queda el frontend de "Mis mazos"/editor y, después, import/export de texto (Fase 17).
+
 ## 2. Principios
 
 1. **Cerrar web antes de móvil.** La maqueta móvil debe reutilizar componentes y flujos ya

@@ -8,6 +8,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.FormatRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotLegalException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardInDeckEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckCommanderEntity;
@@ -21,12 +22,15 @@ import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import com.deckbuilder.mtgdeckbuilder.model.DeckSummary;
 import com.deckbuilder.mtgdeckbuilder.model.DeckSummaryListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,6 +71,9 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    private EntityManager entityManager;
 
     private UserEntity testUser;
     private FormatEntity standardFormat;
@@ -327,6 +334,250 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("Should remove the last copy and update deck metadata")
+    void shouldRemoveLastCopyAndUpdateDeckMetadata() {
+        // Given - the controller reloads the deck with its cards before deleting
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main");
+        final LocalDateTime before = markModifiedInThePast(deck.getId());
+
+        // When
+        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 1, "main");
+
+        // Then
+        assertThat(updated.getCards()).isEmpty();
+        assertThat(cardInDeckRepository.findByDeckId(deck.getId())).isEmpty();
+        final DeckEntity stored = deckRepository.findById(deck.getId()).orElseThrow();
+        assertThat(stored.getModified()).isAfter(before);
+        assertThat(stored.getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
+        assertThat(stored.getPublishedAt()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "sideboard", "maybeboard" })
+    @DisplayName("Should remove the last copy from every non-main section")
+    void shouldRemoveLastCopyFromNonMainSections(String section) {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 1, section);
+        markModifiedInThePast(deck.getId());
+
+        // When
+        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 1, section);
+
+        // Then
+        assertThat(updated.getCards()).isEmpty();
+        assertThat(cardInDeckRepository.findByDeckId(deck.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Should delete the row when the requested quantity exceeds the stored one")
+    void shouldDeleteRowWhenRequestedQuantityExceedsStored() {
+        // Given - removing more than available keeps the current behaviour: the row goes
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 2, "main");
+        markModifiedInThePast(deck.getId());
+
+        // When
+        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 5, "main");
+
+        // Then
+        assertThat(updated.getCards()).isEmpty();
+        assertThat(cardInDeckRepository.findByDeckId(deck.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Should return a published deck to draft when the last copy is removed")
+    void shouldReturnPublishedDeckToDraftWhenRemovingLastCopy() {
+        // Given - a casual format lets the deck be published
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main");
+        assertThat(deckService.publish(deck.getId()).getStatus()).isEqualTo(DeckStatus.PUBLISHED);
+        markModifiedInThePast(deck.getId());
+
+        // When
+        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 1, "main");
+
+        // Then
+        assertThat(updated.getStatus()).isEqualTo(DeckStatus.DRAFT);
+        final DeckEntity stored = deckRepository.findById(deck.getId()).orElseThrow();
+        assertThat(stored.getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
+        assertThat(stored.getPublishedAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("Should drop the commander role when its last copy is removed")
+    void shouldDropCommanderRoleWhenLastCopyRemoved() {
+        // Given - the card is both a deck row and the declared commander
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main");
+        deckCommanderRepository.save(new DeckCommanderEntity(deck.getId(), testCard.getId()));
+        markModifiedInThePast(deck.getId());
+        assertThat(deckCommanderRepository.findByDeckId(deck.getId())).hasSize(1);
+
+        // When
+        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 1, "main");
+
+        // Then - no deck_commander row points at the absent card
+        assertThat(updated.getCards()).isEmpty();
+        assertThat(updated.getCommanderCardIds()).isEmpty();
+        assertThat(cardInDeckRepository.findByDeckId(deck.getId())).isEmpty();
+        assertThat(deckCommanderRepository.findByDeckId(deck.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Should keep the commander role while copies remain")
+    void shouldKeepCommanderRoleWhileCopiesRemain() {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 2, "main");
+        deckCommanderRepository.save(new DeckCommanderEntity(deck.getId(), testCard.getId()));
+        markModifiedInThePast(deck.getId());
+
+        // When
+        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 1, "main");
+
+        // Then
+        assertThat(updated.getCommanderCardIds()).containsExactly(testCard.getId());
+        assertThat(deckCommanderRepository.findByDeckId(deck.getId())).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Should reject removing the same row twice with a business error")
+    void shouldRejectSecondRemovalOfTheSameRow() {
+        // Given - the first removal deletes the only copy
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main");
+        markModifiedInThePast(deck.getId());
+        deckService.removeCard(deck.getId(), testCard.getId(), 1, "main");
+
+        // When/Then
+        assertThatThrownBy(() -> deckService.removeCard(deck.getId(), testCard.getId(), 1, "main"))
+                .isInstanceOf(InvalidDeckCompositionException.class)
+                .hasMessageContaining("Card not found in deck section");
+    }
+
+    @Test
+    @DisplayName("Should keep the remaining quantity after a partial add and remove")
+    void shouldKeepRemainingQuantityAfterPartialAddAndRemove() {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 4, "main");
+        markModifiedInThePast(deck.getId());
+
+        // When
+        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 2, "main");
+
+        // Then
+        assertThat(updated.getCards()).singleElement()
+                .satisfies(card -> assertThat(card.getQuantity()).isEqualTo(2));
+        assertThat(cardInDeckRepository.findByDeckId(deck.getId())).singleElement()
+                .satisfies(card -> assertThat(card.getQuantity()).isEqualTo(2));
+        assertThat(deckRepository.findById(deck.getId()).orElseThrow().getStatus())
+                .isEqualTo(DeckStatus.DRAFT.getValue());
+    }
+
+    @Test
+    @DisplayName("Should derive the cover from the newest non-land main card")
+    void shouldDeriveCoverFromNewestNonLandCard() {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+        final CardEntity land = createCard("Forest", "Basic Land — Forest", "Land");
+        final CardEntity creature = createCard("Bear", "Creature — Bear", "Creature");
+
+        // When
+        deckService.addCard(deck.getId(), land.getId(), 1, "main");
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main");
+        deckService.addCard(deck.getId(), creature.getId(), 1, "main");
+
+        // Then
+        final Deck stored = deckService.findById(deck.getId()).orElseThrow();
+        assertThat(stored.getCoverCardId()).isEqualTo(creature.getId());
+    }
+
+    @Test
+    @DisplayName("Should fall back to the first main card when every card is a land")
+    void shouldFallBackToFirstCardWhenEveryCardIsLand() {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+        final CardEntity forest = createCard("Forest", "Basic Land — Forest", "Land");
+        final CardEntity island = createCard("Island", "Basic Land — Island", "Land");
+
+        // When
+        deckService.addCard(deck.getId(), forest.getId(), 1, "main");
+        deckService.addCard(deck.getId(), island.getId(), 1, "main");
+
+        // Then
+        assertThat(deckService.findById(deck.getId()).orElseThrow().getCoverCardId())
+                .isEqualTo(forest.getId());
+    }
+
+    @Test
+    @DisplayName("Should clear the cover when the last main card is removed")
+    void shouldClearCoverWhenLastCardIsRemoved() {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main");
+        assertThat(deckService.findById(deck.getId()).orElseThrow().getCoverCardId())
+                .isEqualTo(testCard.getId());
+
+        // When
+        deckService.removeCard(deck.getId(), testCard.getId(), 1, "main");
+
+        // Then
+        assertThat(deckService.findById(deck.getId()).orElseThrow().getCoverCardId()).isNull();
+    }
+
+    @Test
+    @DisplayName("Should expose the art crop on deck rows and summaries")
+    void shouldExposeArtCropOnDeckRowsAndSummaries() {
+        // Given
+        testCard.setArtCropUrl("https://example.com/lightning-art.jpg");
+        testCard = cardRepository.saveAndFlush(testCard);
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main");
+
+        // When - a fresh persistence context mirrors a new request
+        cardInDeckRepository.flush();
+        entityManager.flush();
+        entityManager.clear();
+        final Deck stored = deckService.findById(deck.getId()).orElseThrow();
+        final DeckSummaryListResult summaries = deckService.getSummaryPage(20, 0, null, null, null,
+                new Actor(testUser.getId(), "testuser", false));
+        final DeckSummary summary = summaries.getDecks().stream()
+                .filter(row -> row.getId().equals(deck.getId())).findFirst().orElseThrow();
+
+        // Then
+        assertThat(stored.getCards()).singleElement()
+                .satisfies(card -> assertThat(card.getArtCropUrl())
+                        .isEqualTo("https://example.com/lightning-art.jpg"));
+        assertThat(summary.getCoverCardId()).isEqualTo(testCard.getId());
+        assertThat(summary.getCoverArtCropUrl()).isEqualTo("https://example.com/lightning-art.jpg");
+    }
+
+    @Test
+    @DisplayName("Should preserve added_at when a PUT replaces the deck contents")
+    void shouldPreserveAddedAtWhenReplacingContents() {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main");
+        final LocalDateTime pinned = LocalDateTime.of(2020, 1, 1, 0, 0);
+        final CardInDeckEntity row = cardInDeckRepository.findByDeckId(deck.getId()).getFirst();
+        row.setAddedAt(pinned);
+        cardInDeckRepository.saveAndFlush(row);
+
+        // When - a full replace with the same card
+        deckService.update(deck.getId(), deck.toBuilder()
+                .cards(List.of(new Deck.CardInDeck(null, testCard.getId(), null, 2, "main")))
+                .build());
+
+        // Then
+        final CardInDeckEntity replaced = cardInDeckRepository.findByDeckId(deck.getId()).getFirst();
+        assertThat(replaced.getQuantity()).isEqualTo(2);
+        assertThat(replaced.getAddedAt()).isEqualTo(pinned);
+    }
+
+    @Test
     @DisplayName("Should handle multiple cards in different sections")
     void shouldHandleMultipleCardsInDifferentSections() {
         // Given - Create a deck first
@@ -477,6 +728,21 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         // Then - the column is NOT NULL and the stored value survives
         assertThat(updated.getIsPrivate()).isFalse();
         assertThat(deckRepository.findById(deck.getId()).orElseThrow().getIsPrivate()).isFalse();
+    }
+
+    /**
+     * Pins the deck timestamp to the past, commits the setup and reloads the
+     * deck with its cards. This mirrors the controller, which reads the deck
+     * (initializing the {@code cards} collection) before the mutation.
+     */
+    private LocalDateTime markModifiedInThePast(Long deckId) {
+        final DeckEntity stored = deckRepository.findById(deckId).orElseThrow();
+        final LocalDateTime past = LocalDateTime.of(2020, 1, 1, 0, 0);
+        stored.setModified(past);
+        deckRepository.saveAndFlush(stored);
+        entityManager.clear();
+        deckService.findById(deckId).orElseThrow();
+        return past;
     }
 
     private UserEntity createUser(String username, String email) {

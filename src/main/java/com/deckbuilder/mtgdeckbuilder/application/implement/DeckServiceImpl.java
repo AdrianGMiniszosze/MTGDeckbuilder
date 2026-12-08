@@ -5,11 +5,13 @@ import com.deckbuilder.mtgdeckbuilder.application.DeckValidationService;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardInDeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckCommanderRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckFolderRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.SetRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotLegalException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.FolderNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.DeckEntityMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
@@ -55,6 +57,7 @@ public class DeckServiceImpl implements DeckService {
 	private final SetRepository setRepository;
 	private final DeckValidationService deckValidationService;
 	private final DeckCommanderRepository deckCommanderRepository;
+	private final DeckFolderRepository deckFolderRepository;
 
 	@Override
 	public List<Deck> getAll(int pageSize, int pageNumber, Long userId, Long formatId, DeckStatus status,
@@ -115,6 +118,9 @@ public class DeckServiceImpl implements DeckService {
 			.formatId(entity.getFormatId())
 			.status(DeckStatus.fromValue(entity.getStatus()))
 			.isPrivate(entity.getIsPrivate())
+			.folderId(entity.getFolderId())
+			.coverCardId(entity.getCoverCardId())
+			.coverArtCropUrl(entity.getCoverCard() != null ? entity.getCoverCard().getArtCropUrl() : null)
 			.created(entity.getCreated())
 			.modified(entity.getModified())
 			.mainCount(counts.getOrDefault("main", 0))
@@ -159,8 +165,48 @@ public class DeckServiceImpl implements DeckService {
 
 		this.replaceDeckCards(entity.getId(), deck.getCards());
 		this.replaceDeckCommanders(entity.getId(), deck.getCommanderCardIds());
+		entity.setCoverCardId(this.resolveCover(entity.getId()));
 
 		return this.buildDeckWithCards(entity);
+	}
+
+	@Override
+	@Transactional
+	public Deck duplicate(Long sourceDeckId, String deckName, Long ownerUserId) {
+		final Deck source = this.findById(sourceDeckId)
+			.orElseThrow(() -> new DeckNotFoundException(sourceDeckId));
+
+		final List<Deck.CardInDeck> cards = source.getCards() == null ? List.of()
+				: source.getCards().stream()
+					.map(card -> new Deck.CardInDeck(null, card.getCardId(), null, card.getQuantity(),
+							card.getSection()))
+					.toList();
+		final Deck copy = Deck.builder()
+			.name(copyName(deckName, source.getName()))
+			.description(source.getDescription())
+			.formatId(source.getFormatId())
+			.userId(ownerUserId)
+			.isPrivate(true)
+			.tournament(source.getTournament())
+			.parentDeckId(source.getId())
+			.cards(cards)
+			.commanderCardIds(source.getCommanderCardIds() == null ? List.of() : source.getCommanderCardIds())
+			.build();
+		return this.create(copy);
+	}
+
+	private static String copyName(String requested, String sourceName) {
+		if (requested != null && !requested.isBlank()) {
+			final String trimmed = requested.trim();
+			return trimmed.length() > 100 ? trimmed.substring(0, 100) : trimmed;
+		}
+		final String base = sourceName == null || sourceName.isBlank() ? "Deck" : sourceName;
+		final String prefix = "Copy of ";
+		final int max = 100;
+		if (prefix.length() + base.length() <= max) {
+			return prefix + base;
+		}
+		return prefix + base.substring(0, max - prefix.length());
 	}
 
 	@Override
@@ -188,6 +234,7 @@ public class DeckServiceImpl implements DeckService {
 
 		this.replaceDeckCards(id, deck.getCards());
 		this.replaceDeckCommanders(id, deck.getCommanderCardIds());
+		entity.setCoverCardId(this.resolveCover(id));
 
 		return this.buildDeckWithCards(entity);
 	}
@@ -231,6 +278,20 @@ public class DeckServiceImpl implements DeckService {
 		entity.setStatus(DeckStatus.DRAFT.getValue());
 		entity.setPublishedAt(null);
 		return this.buildDeckWithCards(this.deckRepository.save(entity));
+	}
+
+	@Override
+	@Transactional
+	public Deck moveToFolder(Long deckId, Long folderId) {
+		final DeckEntity deck = this.deckRepository.findById(deckId)
+			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		if (folderId != null) {
+			this.deckFolderRepository.findByIdAndUserId(folderId, deck.getUserId())
+				.orElseThrow(() -> new FolderNotFoundException(folderId));
+		}
+		deck.setFolderId(folderId);
+		deck.setModified(LocalDateTime.now());
+		return this.buildDeckWithCards(deck);
 	}
 
 	@Override
@@ -306,6 +367,11 @@ public class DeckServiceImpl implements DeckService {
 		if (newQuantity <= 0) {
 			// Delete the card if quantity reaches 0 or below
 			this.cardInDeckRepository.deleteByDeckIdAndCardIdAndSection(deckId, cardId, section);
+			// A commander is a card_deck row; removing its last copy must not
+			// leave a deck_commander reference pointing at an absent card.
+			if (!this.cardInDeckRepository.existsByDeckIdAndCardId(deckId, cardId)) {
+				this.deckCommanderRepository.deleteByDeckIdAndCardId(deckId, cardId);
+			}
 		} else {
 			// Update the quantity
 			cardInDeck.setQuantity(newQuantity);
@@ -328,6 +394,10 @@ public class DeckServiceImpl implements DeckService {
 			return;
 		}
 
+		final Map<String, LocalDateTime> previousAddedAt = new HashMap<>();
+		for (final CardInDeckEntity row : this.cardInDeckRepository.findByDeckId(deckId)) {
+			previousAddedAt.putIfAbsent(row.getCardId() + ":" + row.getSection(), row.getAddedAt());
+		}
 		this.cardInDeckRepository.deleteByDeckId(deckId);
 
 		for (final Deck.CardInDeck card : this.normalizeCards(deckId, cards)) {
@@ -336,6 +406,7 @@ public class DeckServiceImpl implements DeckService {
 				.deckId(deckId)
 				.quantity(card.getQuantity())
 				.section(card.getSection())
+				.addedAt(previousAddedAt.get(card.getCardId() + ":" + card.getSection()))
 				.build());
 		}
 	}
@@ -405,10 +476,12 @@ public class DeckServiceImpl implements DeckService {
 			.map(DeckCommanderEntity::getCardId)
 			.sorted()
 			.toList();
+		final CardEntity coverCard = entity.getCoverCardId() != null ? cardsById.get(entity.getCoverCardId()) : null;
 		return this.deckEntityMapper.toModel(entity)
 			.toBuilder()
 			.cards(cards)
 			.commanderCardIds(commanderCardIds)
+			.coverArtCropUrl(coverCard != null ? coverCard.getArtCropUrl() : null)
 			.build();
 	}
 
@@ -481,6 +554,7 @@ public class DeckServiceImpl implements DeckService {
 			.power(card != null ? card.getPower() : null)
 			.toughness(card != null ? card.getToughness() : null)
 			.imageUrl(card != null ? card.getImageUrl() : null)
+			.artCropUrl(card != null ? card.getArtCropUrl() : null)
 			.layout(card != null ? card.getLayout() : null)
 			.cardSetCode(set != null ? set.getCode() : null)
 			.collectorNumber(card != null ? card.getCollectorNumber() : null)
@@ -498,7 +572,13 @@ public class DeckServiceImpl implements DeckService {
 	}
 
 	/**
-	 * Updates the deck modification time
+	 * Updates the deck modification time.
+	 * <p>
+	 * The deck is managed inside the service transaction, so mutating it is
+	 * enough and dirty checking persists the change. Calling
+	 * {@code repository.save} would merge the entity and cascade into the
+	 * {@code cards} collection, which can still reference a row removed in this
+	 * same request and throw {@code ObjectDeletedException}.
 	 */
 	private void updateDeckModificationTime(Long deckId) {
 		final DeckEntity deck = this.deckRepository.findById(deckId)
@@ -507,6 +587,19 @@ public class DeckServiceImpl implements DeckService {
 		// Any card change invalidates a previous publication.
 		deck.setStatus(DeckStatus.DRAFT.getValue());
 		deck.setPublishedAt(null);
-		this.deckRepository.save(deck);
+		deck.setCoverCardId(this.resolveCover(deckId));
+	}
+
+	/**
+	 * Cover policy: the newest non-land main card, else the oldest main card.
+	 * Manual cover selection is deliberately out of scope for now.
+	 */
+	private Long resolveCover(Long deckId) {
+		final List<Long> nonLand = this.cardInDeckRepository.findLatestNonLandMainCard(deckId);
+		if (!nonLand.isEmpty()) {
+			return nonLand.getFirst();
+		}
+		final List<Long> first = this.cardInDeckRepository.findFirstMainCard(deckId);
+		return first.isEmpty() ? null : first.getFirst();
 	}
 }

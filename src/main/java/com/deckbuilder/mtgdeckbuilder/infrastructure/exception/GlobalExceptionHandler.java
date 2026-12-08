@@ -121,6 +121,46 @@ public class GlobalExceptionHandler {
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
 	}
 
+	@ExceptionHandler(FolderNotFoundException.class)
+	public ResponseEntity<ErrorResponse> handleFolderNotFound(FolderNotFoundException ex,
+			HttpServletRequest request) {
+		log.warn("Folder not found: {}", ex.getMessage());
+		final ErrorResponse error = ErrorResponse.builder().success(false).message(ex.getMessage())
+				.error("FOLDER_NOT_FOUND").status(HttpStatus.NOT_FOUND.value()).path(request.getRequestURI())
+				.timestamp(LocalDateTime.now()).build();
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+	}
+
+	@ExceptionHandler(InvalidFolderDataException.class)
+	public ResponseEntity<ErrorResponse> handleInvalidFolderData(InvalidFolderDataException ex,
+			HttpServletRequest request) {
+		log.warn("Invalid folder data: {}", ex.getMessage());
+		final ErrorResponse error = ErrorResponse.builder().success(false).message(ex.getMessage())
+				.error("INVALID_FOLDER_DATA").status(HttpStatus.BAD_REQUEST.value()).path(request.getRequestURI())
+				.timestamp(LocalDateTime.now()).build();
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+	}
+
+	@ExceptionHandler(FolderNameConflictException.class)
+	public ResponseEntity<ErrorResponse> handleFolderNameConflict(FolderNameConflictException ex,
+			HttpServletRequest request) {
+		log.warn("Folder name conflict: {}", ex.getMessage());
+		final ErrorResponse error = ErrorResponse.builder().success(false).message(ex.getMessage())
+				.error("FOLDER_NAME_CONFLICT").status(HttpStatus.CONFLICT.value()).path(request.getRequestURI())
+				.timestamp(LocalDateTime.now()).build();
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+	}
+
+	@ExceptionHandler(FolderNotEmptyException.class)
+	public ResponseEntity<ErrorResponse> handleFolderNotEmpty(FolderNotEmptyException ex,
+			HttpServletRequest request) {
+		log.warn("Folder not empty: {}", ex.getMessage());
+		final ErrorResponse error = ErrorResponse.builder().success(false).message(ex.getMessage())
+				.error("FOLDER_NOT_EMPTY").status(HttpStatus.CONFLICT.value()).path(request.getRequestURI())
+				.timestamp(LocalDateTime.now()).build();
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+	}
+
 	/**
 	 * Handle duplicate card exceptions
 	 */

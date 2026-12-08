@@ -15,8 +15,11 @@ public interface DeckRepository extends JpaRepository<DeckEntity, Long> {
 	Page<DeckEntity> findByUserId(Long userId, Pageable pageable);
 	List<DeckEntity> findByFormatId(Long formatId);
 
+	boolean existsByFolderId(Long folderId);
+
 	@Query("""
 			SELECT d FROM DeckEntity d
+			LEFT JOIN FETCH d.coverCard
 			WHERE (:admin = TRUE
 			       OR d.userId = :viewerId
 			       OR (d.isPrivate = FALSE AND d.status = 'published'))

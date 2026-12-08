@@ -23,7 +23,46 @@ public interface CardInDeckRepository extends JpaRepository<CardInDeckEntity, Lo
 
 	Optional<CardInDeckEntity> findByDeckIdAndCardIdAndSection(Long deckId, Long cardId, String section);
 
-	void deleteByDeckIdAndCardIdAndSection(Long deckId, Long cardId, String section);
+	/**
+	 * Newest non-land card in the main section, used for the derived cover.
+	 */
+	@Query(value = """
+			SELECT cd.card_id
+			FROM card_deck cd
+			JOIN cards c ON c.id = cd.card_id
+			WHERE cd.deck_id = :deckId
+			  AND cd.section = 'main'
+			  AND LOWER(c.type_line) NOT LIKE '%land%'
+			ORDER BY cd.added_at DESC, cd.id DESC
+			LIMIT 1
+			""", nativeQuery = true)
+	List<Long> findLatestNonLandMainCard(@Param("deckId") Long deckId);
+
+	/**
+	 * Oldest card in the main section, used when every card is a land.
+	 */
+	@Query(value = """
+			SELECT cd.card_id
+			FROM card_deck cd
+			WHERE cd.deck_id = :deckId
+			  AND cd.section = 'main'
+			ORDER BY cd.added_at ASC, cd.id ASC
+			LIMIT 1
+			""", nativeQuery = true)
+	List<Long> findFirstMainCard(@Param("deckId") Long deckId);
+
+	boolean existsByDeckIdAndCardId(Long deckId, Long cardId);
+
+	/**
+	 * Bulk delete. A JPQL statement avoids loading the row and marking it as
+	 * removed in the persistence context: merging the deck afterwards would
+	 * cascade into a collection that still references the deleted instance
+	 * and throw {@code ObjectDeletedException}.
+	 */
+	@Modifying
+	@Query("DELETE FROM CardInDeckEntity c WHERE c.deckId = :deckId AND c.cardId = :cardId AND c.section = :section")
+	void deleteByDeckIdAndCardIdAndSection(@Param("deckId") Long deckId, @Param("cardId") Long cardId,
+			@Param("section") String section);
 
 	/**
 	 * Bulk delete. A JPQL statement is used instead of a derived delete because

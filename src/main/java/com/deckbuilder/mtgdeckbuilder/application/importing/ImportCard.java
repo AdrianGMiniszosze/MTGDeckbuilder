@@ -33,6 +33,7 @@ public record ImportCard(
 		Integer copiesLimit,
 		boolean basicLand,
 		String imageUrl,
+		String artCropUrl,
 		String layout,
 		boolean foil,
 		boolean gameChanger,

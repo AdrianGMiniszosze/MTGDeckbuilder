@@ -89,6 +89,9 @@ ni del historial de chat.
 | D-060 | 2026-12-07 | Ficha de carta como página `/cards/:id` | Aceptada e implementada (frontend) |
 | D-061 | 2026-12-08 | Resumen de mazo ligero | Aceptada e implementada (backend) |
 | D-062 | 2026-12-08 | Buscador único por `oracle_id` | Aceptada e implementada |
+| D-063 | 2026-12-08 | Comandante al borrar la última copia | Aceptada e implementada |
+| D-064 | 2026-12-08 | Carpetas privadas de dos niveles | Aceptada e implementada |
+| D-065 | 2026-12-08 | Portada derivada y orden por `added_at` | Aceptada e implementada |
 
 ## 4. Entradas
 
@@ -1766,3 +1769,80 @@ ni del historial de chat.
 - **Revisar si:** se quiere un explorador a nivel de impresion, orden por relevancia
   o prefijo, facetas de busqueda, o el volumen/plan real exige un indice especifico
   para `unique`.
+
+### D-063 - Comandante al borrar la ultima copia
+
+- **Fecha:** 2026-12-08
+- **Estado:** Aceptada e implementada
+- **Decision:** Cuando `DELETE /decks/{id}/cards/{card_id}` deja la cantidad en cero
+  o menos, ademas de borrar la fila de `card_deck` se elimina la fila de
+  `deck_commander` de esa carta si ya no queda ninguna fila de `card_deck` para
+  ella en el mazo. Un borrado parcial no toca el comandante. La cantidad solicitada
+  mayor que la existente sigue borrando la fila (comportamiento previo, ahora
+  documentado con test).
+- **Contexto:** El borrado de la ultima copia devolvia 500 porque la actualizacion
+  de metadatos del mazo hacia `merge` de la entidad y volvia a mezclar la coleccion
+  de cartas, que todavia contenia la fila ya marcada como borrada. Al arreglar la
+  transaccion habia que decidir que pasaba con `deck_commander`.
+- **Por que:** Un comandante es una fila de `card_deck` marcada en
+  `deck_commander`; si la carta desaparece del mazo, mantener la marca deja una
+  referencia a una carta ausente y una validacion incoherente. Borrar la marca
+  mantiene el estado consistente sin tocar el contrato.
+- **Alternativas descartadas:** Dejar la fila de comandante y exponer un issue
+  (estado inconsistente persistido); borrar siempre el comandante aunque queden
+  copias (perderia la seleccion en un borrado parcial).
+- **Consecuencias:** El borrado usa un `DELETE` masivo (sin cargar y marcar la
+  entidad) y la actualizacion de `decks.updated_at`/`status` se hace sobre la
+  entidad gestionada sin `merge`. El mazo publicado vuelve a `draft`. Sin cambios
+  de contrato ni migraciones.
+- **Revisar si:** se permite que un comandante no este en `main`, o se decide
+  conservar la seleccion de comandante aunque la carta salga del mazo.
+
+### D-064 - Carpetas privadas de dos niveles
+
+- **Fecha:** 2026-12-08
+- **Estado:** Aceptada e implementada
+- **Decision:** Las carpetas son privadas del usuario y organizan solo su
+  biblioteca. Se almacenan en `deck_folders` (`user_id`, `parent_id`, `name`) y
+  `decks.folder_id`; el maximo es raiz + una hija. La API es `/folders`
+  (`GET`, `POST`, `PUT`, `DELETE`) y `PUT /decks/{id}/folder`. Borrar una carpeta
+  no borra mazos ni subcarpetas: se rechaza con `409 FOLDER_NOT_EMPTY`.
+- **Contexto:** "Mis mazos" necesita agrupar mazos sin mezclar esa organizacion
+  con la publicacion ni con el linaje de copias.
+- **Por que:** Una tabla propia evita reutilizar `parent_deck_id`, que es
+  linaje mazo->mazo y no una carpeta. `ON DELETE SET NULL` en `decks.folder_id`
+  garantiza que un mazo nunca se pierde si se elimina una carpeta.
+- **Alternativas descartadas:** Reutilizar `parent_deck_id` como carpeta
+  (semantica incorrecta y rompe la copia); borrar en cascada carpetas y mazos
+  (perdida de datos); permitir profundidad libre (la UI solo soporta dos
+  niveles).
+- **Consecuencias:** Las carpetas no afectan visibilidad ni `status`. El admin
+  no ve carpetas ajenas. Borrar una carpeta exige vaciarla primero.
+- **Revisar si:** se permite mover carpetas, mas de dos niveles, o compartir
+  carpetas entre usuarios.
+
+### D-065 - Portada derivada y orden por `added_at`
+
+- **Fecha:** 2026-12-08
+- **Estado:** Aceptada e implementada
+- **Decision:** `decks.cover_card_id` guarda la portada resuelta en cada
+  mutacion: la carta no tierra mas reciente de `main` por `added_at`; si no hay,
+  la primera carta de `main`; si no hay cartas, `null`. `card_deck.added_at` se
+  conserva al reemplazar contenidos con `PUT`. `cards.art_crop_url` se rellena
+  desde Scryfall y se expone en `Card` y `CardDeck`; `Deck`, `CompleteDeck` y
+  `DeckSummary` exponen `cover_card_id` y `cover_art_crop_url`.
+- **Contexto:** La portada y el orden de "ultima carta anadida" no existian; el
+  resumen de mazo debe pintar la portada sin N+1 ni una cuarta consulta.
+- **Por que:** Resolver y guardar la portada mantiene el resumen en tres
+  consultas. `added_at` es estable en actualizaciones de cantidad y se preserva
+  en el reemplazo total. El art crop se deriva de la imagen normal ya importada.
+- **Alternativas descartadas:** Calcular la portada en cada lectura (consulta
+  extra en el resumen); usar `card_deck.id` como orden (se reinicia con el
+  `PUT`); calcular `art_crop_url` sustituyendo `/normal/` en cada respuesta
+  (fragil, no queda en el dato); eleccion manual de portada (fuera de alcance).
+- **Consecuencias:** La portada puede cambiar al anadir una carta no tierra. Un
+  mazo existente recibe portada en la migracion o en su primera mutacion. La
+  eleccion manual queda para una decision posterior.
+- **Revisar si:** se anade eleccion manual de portada, orden editable por
+  arrastre, o un modelo de imagenes distinto.
+

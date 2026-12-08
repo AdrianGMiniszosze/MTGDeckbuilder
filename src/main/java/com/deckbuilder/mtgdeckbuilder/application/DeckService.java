@@ -20,6 +20,7 @@ public interface DeckService {
 	DeckListResult findByUserIdPage(Long userId, int pageSize, int pageNumber);
 	List<Deck> findByFormat(Long formatId);
 	Deck create(Deck deck);
+	Deck duplicate(Long sourceDeckId, String deckName, Long ownerUserId);
 	Deck update(Long id, Deck deck);
 	boolean deleteById(Long id);
 
@@ -31,4 +32,5 @@ public interface DeckService {
 	// Card management
 	Deck addCard(Long deckId, Long cardId, int quantity, String section);
 	Deck removeCard(Long deckId, Long cardId, int quantity, String section);
+	Deck moveToFolder(Long deckId, Long folderId);
 }

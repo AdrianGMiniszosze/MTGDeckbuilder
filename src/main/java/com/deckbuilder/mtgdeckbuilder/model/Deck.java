@@ -23,6 +23,9 @@ public class Deck {
 	private String tournament;
 	private String shareUrl;
 	private Long parentDeckId;
+	private Long folderId;
+	private Long coverCardId;
+	private String coverArtCropUrl;
 	private Long formatId;
 	private Long userId;
 	private Long companionCardId;
@@ -50,6 +53,7 @@ public class Deck {
 		private String power;
 		private String toughness;
 		private String imageUrl;
+		private String artCropUrl;
 		private String layout;
 		private String cardSetCode;
 		private String collectorNumber;

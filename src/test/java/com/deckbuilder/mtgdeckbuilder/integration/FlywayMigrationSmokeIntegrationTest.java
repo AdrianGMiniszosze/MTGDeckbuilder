@@ -21,7 +21,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * (V1 baseline + V2 format seed + V3 deck validation model + V4 commander +
  * V5 import support + V6 ruling staging + V7 refresh tokens + V8 auth
  * rate-limit buckets + V9 account-action tokens + V10 collection entries +
- * V11 email-change confirmation + V12 card loyalty + V13 card layout) and that
+ * V11 email-change confirmation + V12 card loyalty + V13 card layout +
+ * V14 deck folders + V15 deck cover and card order) and that
  * the resulting schema keeps data shape while format policy lives in Java.
  */
 class FlywayMigrationSmokeIntegrationTest {
@@ -57,10 +58,11 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(5);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(7);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
-                    .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
+                    .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
+                            "15");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -91,7 +93,7 @@ class FlywayMigrationSmokeIntegrationTest {
                 "card_faces", "card_rulings", "formats", "card_legality", "decks",
                 "card_deck", "deck_commander", "tags", "card_tag", "card_relationships",
                 "import_seen", "import_ruling", "refresh_tokens", "auth_rate_limit_buckets",
-                "account_action_tokens", "collection_entries"}) {
+                "account_action_tokens", "collection_entries", "deck_folders"}) {
             assertThat(hasTable(connection, table)).as("table %s", table).isTrue();
         }
     }
@@ -106,6 +108,7 @@ class FlywayMigrationSmokeIntegrationTest {
         assertThat(hasColumn(connection, "cards", "loyalty")).isTrue();
         assertThat(hasColumn(connection, "cards", "layout")).isTrue();
         assertThat(hasColumn(connection, "cards", "is_obsolete")).isTrue();
+        assertThat(hasColumn(connection, "cards", "art_crop_url")).isTrue();
 
         assertThat(hasColumn(connection, "decks", "format_id")).isTrue();
         assertThat(hasColumn(connection, "decks", "is_private")).isTrue();
@@ -113,6 +116,17 @@ class FlywayMigrationSmokeIntegrationTest {
         assertThat(hasColumn(connection, "decks", "updated_at")).isTrue();
         assertThat(hasColumn(connection, "decks", "status")).isTrue();
         assertThat(hasColumn(connection, "decks", "published_at")).isTrue();
+        assertThat(hasColumn(connection, "decks", "folder_id")).isTrue();
+        assertThat(hasColumn(connection, "decks", "cover_card_id")).isTrue();
+        assertThat(hasColumn(connection, "card_deck", "added_at")).isTrue();
+        assertThat(hasIndex(connection, "idx_decks_cover")).isTrue();
+        assertThat(hasIndex(connection, "idx_card_deck_deck_added")).isTrue();
+
+        assertThat(hasColumn(connection, "deck_folders", "user_id")).isTrue();
+        assertThat(hasColumn(connection, "deck_folders", "parent_id")).isTrue();
+        assertThat(hasColumn(connection, "deck_folders", "name")).isTrue();
+        assertThat(hasIndex(connection, "idx_deck_folders_user_parent")).isTrue();
+        assertThat(hasIndex(connection, "idx_decks_folder")).isTrue();
 
         assertThat(hasColumn(connection, "formats", "max_copies")).isTrue();
         assertThat(hasColumn(connection, "formats", "singleton")).isTrue();

@@ -45,6 +45,16 @@ public class DeckEntity {
 	@Column(name = "share_url")
 	private String shareUrl;
 
+	@Column(name = "folder_id")
+	private Long folderId;
+
+	@Column(name = "cover_card_id")
+	private Long coverCardId;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "cover_card_id", insertable = false, updatable = false)
+	private CardEntity coverCard;
+
 	@Column(name = "companion_card_id")
 	private Long companionCardId;
 

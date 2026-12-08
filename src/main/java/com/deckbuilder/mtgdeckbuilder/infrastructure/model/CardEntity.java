@@ -71,6 +71,9 @@ public class CardEntity {
 	@Column(name = "image_url", nullable = false)
 	private String imageUrl;
 
+	@Column(name = "art_crop_url")
+	private String artCropUrl;
+
 	@Column(name = "layout")
 	private String layout;
 

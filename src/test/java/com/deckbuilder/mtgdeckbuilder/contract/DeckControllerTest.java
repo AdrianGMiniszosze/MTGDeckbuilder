@@ -6,6 +6,7 @@ import com.deckbuilder.apigenerator.openapi.api.model.DeckListResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckSummaryDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckSummaryListResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCardRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckCopyRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckValidationDTO;
 import com.deckbuilder.mtgdeckbuilder.application.DeckService;
 import com.deckbuilder.mtgdeckbuilder.application.implement.DeckAccessPolicy;
@@ -293,6 +294,62 @@ class DeckControllerTest {
 		assertThat(response.getBody().getDeck_name()).isEqualTo("New Deck");
 		verify(this.deckService).create(any(Deck.class));
 		verify(this.deckService).validate(2L);
+	}
+
+	@Test
+	@DisplayName("Should duplicate a deck and return 201")
+	void shouldDuplicateDeck() {
+		// Given
+		final Deck copy = this.testDeck.toBuilder().id(9L).name("Copy of Test Deck").userId(1L).build();
+		final DeckDTO copyDTO = DeckDTO.builder().id(9).deck_name("Copy of Test Deck").user_id(1).format(1).build();
+		final DeckValidationResult validation = validation();
+
+		when(this.deckService.duplicate(1L, null, 1L)).thenReturn(copy);
+		when(this.deckService.validate(9L)).thenReturn(validation);
+		when(this.deckMapper.toDeckDTO(copy, validation)).thenReturn(copyDTO);
+
+		// When
+		final ResponseEntity<DeckDTO> response = this.deckController.duplicateDeck(1, null);
+
+		// Then
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+		assertThat(response.getBody()).isNotNull();
+		assertThat(response.getBody().getId()).isEqualTo(9);
+		verify(this.deckAccessPolicy).requireRead(this.testDeck, ACTOR);
+		verify(this.deckService).duplicate(1L, null, 1L);
+		verify(this.deckService).validate(9L);
+	}
+
+	@Test
+	@DisplayName("Should forward a custom name when duplicating a deck")
+	void shouldDuplicateDeckWithCustomName() {
+		// Given
+		final Deck copy = this.testDeck.toBuilder().id(9L).name("My Copy").build();
+		final DeckCopyRequestDTO request = DeckCopyRequestDTO.builder().deck_name("My Copy").build();
+		final DeckValidationResult validation = validation();
+		when(this.deckService.duplicate(1L, "My Copy", 1L)).thenReturn(copy);
+		when(this.deckService.validate(9L)).thenReturn(validation);
+		when(this.deckMapper.toDeckDTO(copy, validation)).thenReturn(DeckDTO.builder().id(9).deck_name("My Copy")
+				.user_id(1).format(1).build());
+
+		// When
+		this.deckController.duplicateDeck(1, request);
+
+		// Then
+		verify(this.deckService).duplicate(1L, "My Copy", 1L);
+	}
+
+	@Test
+	@DisplayName("Should return 404 when duplicating a missing deck")
+	void shouldReturn404WhenDuplicatingMissingDeck() {
+		// Given
+		when(this.deckService.findById(999L)).thenReturn(Optional.empty());
+
+		// When/Then
+		assertThatThrownBy(() -> this.deckController.duplicateDeck(999, null))
+				.isInstanceOf(DeckNotFoundException.class)
+				.hasMessageContaining("Deck not found with id: 999");
+		verify(this.deckService, never()).duplicate(anyLong(), any(), anyLong());
 	}
 
 	@Test

@@ -4,6 +4,7 @@ import com.deckbuilder.mtgdeckbuilder.application.implement.DeckServiceImpl;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardInDeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckCommanderRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckFolderRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.SetRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
@@ -77,6 +78,9 @@ class DeckServiceImplTest {
 
 	@Mock
 	private DeckCommanderRepository deckCommanderRepository;
+
+	@Mock
+	private DeckFolderRepository deckFolderRepository;
 
 	@InjectMocks
 	private DeckServiceImpl deckService;
@@ -414,6 +418,150 @@ class DeckServiceImplTest {
 		assertThat(result).isNotNull();
 		assertThat(result.getName()).isEqualTo("Test Deck");
 		verify(this.deckRepository).save(any(DeckEntity.class));
+	}
+
+	@Test
+	@DisplayName("Should duplicate a deck with its cards and commanders")
+	void shouldDuplicateDeck() {
+		// Given
+		final Deck source = this.testDeck.toBuilder()
+				.cards(List.of(new Deck.CardInDeck(10L, 100L, 1L, 4, "main"),
+						new Deck.CardInDeck(11L, 200L, 1L, 2, "sideboard")))
+				.commanderCardIds(List.of(100L))
+				.description("Source")
+				.tournament("FNM")
+				.build();
+		final Deck created = this.testDeck.toBuilder().id(9L).name("Copy of Test Deck").build();
+		final DeckServiceImpl service = spy(this.deckService);
+		doReturn(Optional.of(source)).when(service).findById(1L);
+		doReturn(created).when(service).create(any(Deck.class));
+
+		// When
+		final Deck result = service.duplicate(1L, null, 7L);
+
+		// Then
+		assertThat(result).isSameAs(created);
+		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
+		verify(service).create(captor.capture());
+		final Deck copy = captor.getValue();
+		assertThat(copy.getName()).isEqualTo("Copy of Test Deck");
+		assertThat(copy.getUserId()).isEqualTo(7L);
+		assertThat(copy.getParentDeckId()).isEqualTo(1L);
+		assertThat(copy.getIsPrivate()).isTrue();
+		assertThat(copy.getDescription()).isEqualTo("Source");
+		assertThat(copy.getTournament()).isEqualTo("FNM");
+		assertThat(copy.getCards()).extracting(Deck.CardInDeck::getCardId).containsExactly(100L, 200L);
+		assertThat(copy.getCommanderCardIds()).containsExactly(100L);
+	}
+
+	@Test
+	@DisplayName("Should accept a custom name when duplicating a deck")
+	void shouldDuplicateDeckWithCustomName() {
+		// Given
+		final Deck source = this.testDeck.toBuilder().cards(List.of()).commanderCardIds(List.of()).build();
+		final DeckServiceImpl service = spy(this.deckService);
+		doReturn(Optional.of(source)).when(service).findById(1L);
+		doReturn(this.testDeck).when(service).create(any(Deck.class));
+
+		// When
+		service.duplicate(1L, "  My Copy  ", 7L);
+
+		// Then
+		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
+		verify(service).create(captor.capture());
+		assertThat(captor.getValue().getName()).isEqualTo("My Copy");
+	}
+
+	@Test
+	@DisplayName("Should truncate a generated name that exceeds the deck name limit")
+	void shouldTruncateLongGeneratedName() {
+		// Given
+		final String sourceName = "x".repeat(100);
+		final Deck source = this.testDeck.toBuilder().name(sourceName).cards(null).commanderCardIds(null).build();
+		final DeckServiceImpl service = spy(this.deckService);
+		doReturn(Optional.of(source)).when(service).findById(1L);
+		doReturn(this.testDeck).when(service).create(any(Deck.class));
+
+		// When
+		service.duplicate(1L, null, 7L);
+
+		// Then
+		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
+		verify(service).create(captor.capture());
+		assertThat(captor.getValue().getName()).isEqualTo("Copy of " + "x".repeat(92));
+		assertThat(captor.getValue().getCards()).isEmpty();
+		assertThat(captor.getValue().getCommanderCardIds()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("Should ignore a blank requested name")
+	void shouldIgnoreBlankRequestedName() {
+		// Given
+		final Deck source = this.testDeck.toBuilder().name("Source").cards(List.of()).commanderCardIds(List.of())
+				.build();
+		final DeckServiceImpl service = spy(this.deckService);
+		doReturn(Optional.of(source)).when(service).findById(1L);
+		doReturn(this.testDeck).when(service).create(any(Deck.class));
+
+		// When
+		service.duplicate(1L, "   ", 7L);
+
+		// Then
+		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
+		verify(service).create(captor.capture());
+		assertThat(captor.getValue().getName()).isEqualTo("Copy of Source");
+	}
+
+	@Test
+	@DisplayName("Should use a neutral base name when the source name is blank")
+	void shouldUseNeutralBaseNameForBlankSource() {
+		// Given
+		final Deck source = this.testDeck.toBuilder().name("   ").cards(List.of()).commanderCardIds(List.of())
+				.build();
+		final DeckServiceImpl service = spy(this.deckService);
+		doReturn(Optional.of(source)).when(service).findById(1L);
+		doReturn(this.testDeck).when(service).create(any(Deck.class));
+
+		// When
+		service.duplicate(1L, null, 7L);
+
+		// Then
+		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
+		verify(service).create(captor.capture());
+		assertThat(captor.getValue().getName()).isEqualTo("Copy of Deck");
+	}
+
+	@Test
+	@DisplayName("Should use a neutral base name when the source name is null")
+	void shouldUseNeutralBaseNameForNullSource() {
+		// Given
+		final Deck source = this.testDeck.toBuilder().name(null).cards(List.of()).commanderCardIds(List.of())
+				.build();
+		final DeckServiceImpl service = spy(this.deckService);
+		doReturn(Optional.of(source)).when(service).findById(1L);
+		doReturn(this.testDeck).when(service).create(any(Deck.class));
+
+		// When
+		service.duplicate(1L, null, 7L);
+
+		// Then
+		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
+		verify(service).create(captor.capture());
+		assertThat(captor.getValue().getName()).isEqualTo("Copy of Deck");
+	}
+
+	@Test
+	@DisplayName("Should throw when duplicating a deck that does not exist")
+	void shouldThrowWhenDuplicatingMissingDeck() {
+		// Given
+		final DeckServiceImpl service = spy(this.deckService);
+		doReturn(Optional.empty()).when(service).findById(999L);
+
+		// When/Then
+		assertThatThrownBy(() -> service.duplicate(999L, null, 7L))
+				.isInstanceOf(DeckNotFoundException.class)
+				.hasMessageContaining("Deck not found with id: 999");
+		verify(service, never()).create(any(Deck.class));
 	}
 
 	@Test
@@ -1158,6 +1306,69 @@ class DeckServiceImplTest {
 		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSection(deckId, cardId, "sideboard");
 	}
 
+	@Test
+	@DisplayName("Should remove the commander row when the last copy disappears")
+	void shouldRemoveCommander_WhenLastCopyDeleted() {
+		// Given
+		final CardInDeckEntity existingCard = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L)
+				.quantity(1).section("main").build();
+		when(this.deckRepository.existsById(1L)).thenReturn(true);
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(1L, 100L, "main"))
+				.thenReturn(Optional.of(existingCard));
+		when(this.cardInDeckRepository.existsByDeckIdAndCardId(1L, 100L)).thenReturn(false);
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+
+		// When
+		this.deckService.removeCard(1L, 100L, 1, "main");
+
+		// Then
+		verify(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSection(1L, 100L, "main");
+		verify(this.deckCommanderRepository).deleteByDeckIdAndCardId(1L, 100L);
+	}
+
+	@Test
+	@DisplayName("Should keep the commander row when copies remain in another section")
+	void shouldKeepCommander_WhenCopiesRemainInAnotherSection() {
+		// Given
+		final CardInDeckEntity existingCard = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L)
+				.quantity(1).section("main").build();
+		when(this.deckRepository.existsById(1L)).thenReturn(true);
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(1L, 100L, "main"))
+				.thenReturn(Optional.of(existingCard));
+		when(this.cardInDeckRepository.existsByDeckIdAndCardId(1L, 100L)).thenReturn(true);
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+
+		// When
+		this.deckService.removeCard(1L, 100L, 1, "main");
+
+		// Then
+		verify(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSection(1L, 100L, "main");
+		verify(this.deckCommanderRepository, never()).deleteByDeckIdAndCardId(anyLong(), anyLong());
+	}
+
+	@Test
+	@DisplayName("Should keep the commander row on a partial removal")
+	void shouldKeepCommander_WhenRemovalIsPartial() {
+		// Given
+		final CardInDeckEntity existingCard = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L)
+				.quantity(4).section("main").build();
+		when(this.deckRepository.existsById(1L)).thenReturn(true);
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(1L, 100L, "main"))
+				.thenReturn(Optional.of(existingCard));
+		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(existingCard);
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+
+		// When
+		this.deckService.removeCard(1L, 100L, 1, "main");
+
+		// Then
+		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSection(anyLong(), anyLong(), anyString());
+		verify(this.deckCommanderRepository, never()).deleteByDeckIdAndCardId(anyLong(), anyLong());
+	}
+
 	// ==================== DRAFT STATUS AND MODIFICATION TIME ====================
 
 	@Test
@@ -1217,18 +1428,15 @@ class DeckServiceImplTest {
 				.thenReturn(Optional.empty());
 		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(this.testCardInDeck);
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
 		this.deckService.addCard(1L, 100L, 4, "main");
 
-		// Then
-		final ArgumentCaptor<DeckEntity> captor = ArgumentCaptor.forClass(DeckEntity.class);
-		verify(this.deckRepository).save(captor.capture());
-		assertThat(captor.getValue().getModified()).isAfter(before);
-		assertThat(captor.getValue().getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
-		assertThat(captor.getValue().getPublishedAt()).isNull();
+		// Then - the managed deck is mutated and dirty checking persists it
+		assertThat(this.testDeckEntity.getModified()).isAfter(before);
+		assertThat(this.testDeckEntity.getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
+		assertThat(this.testDeckEntity.getPublishedAt()).isNull();
 	}
 
 	@Test
@@ -1244,7 +1452,6 @@ class DeckServiceImplTest {
 				.thenReturn(Optional.empty());
 		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(this.testCardInDeck);
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
@@ -1283,17 +1490,17 @@ class DeckServiceImplTest {
 		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(1L, 100L, "main"))
 				.thenReturn(Optional.of(existingCard));
 		doNothing().when(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSection(1L, 100L, "main");
+		when(this.cardInDeckRepository.existsByDeckIdAndCardId(1L, 100L)).thenReturn(false);
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
 		this.deckService.removeCard(1L, 100L, 4, "main");
 
-		// Then
-		final ArgumentCaptor<DeckEntity> captor = ArgumentCaptor.forClass(DeckEntity.class);
-		verify(this.deckRepository).save(captor.capture());
-		assertThat(captor.getValue().getModified()).isAfter(before);
+		// Then - the managed deck is mutated and dirty checking persists it
+		assertThat(this.testDeckEntity.getModified()).isAfter(before);
+		assertThat(this.testDeckEntity.getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
+		assertThat(this.testDeckEntity.getPublishedAt()).isNull();
 	}
 
 	private static DeckValidationResult validationResult(DeckIssue... issues) {

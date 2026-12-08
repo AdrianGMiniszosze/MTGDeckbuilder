@@ -33,6 +33,7 @@ public class Card {
 	private Integer copiesLimit;
 	private Boolean isBasicLand;
 	private String imageUrl;
+	private String artCropUrl;
 	private String layout;
 	private Boolean foil;
 	private Boolean gameChanger;

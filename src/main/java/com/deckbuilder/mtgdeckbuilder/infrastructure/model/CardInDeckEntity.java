@@ -6,6 +6,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
+
 @Entity
 @Table(name = "card_deck")
 @Data
@@ -28,6 +30,16 @@ public class CardInDeckEntity {
 
 	@Column(nullable = false, length = 20)
 	private String section;
+
+	@Column(name = "added_at", nullable = false)
+	private LocalDateTime addedAt;
+
+	@PrePersist
+	protected void onCreate() {
+		if (this.addedAt == null) {
+			this.addedAt = LocalDateTime.now();
+		}
+	}
 
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "deck_id", insertable = false, updatable = false)

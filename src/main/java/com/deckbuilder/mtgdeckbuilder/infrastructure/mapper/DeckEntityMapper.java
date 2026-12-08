@@ -14,6 +14,7 @@ import java.util.List;
 public interface DeckEntityMapper {
 
 	@Mapping(target = "cards", ignore = true)
+	@Mapping(target = "coverCard", ignore = true)
 	@Mapping(target = "status", source = "status", qualifiedByName = "statusToDb")
 	DeckEntity toEntity(Deck model);
 
@@ -26,12 +27,14 @@ public interface DeckEntityMapper {
 	@Mapping(target = "id", ignore = true)
 	@Mapping(target = "created", ignore = true)
 	@Mapping(target = "cards", ignore = true)
+	@Mapping(target = "coverCard", ignore = true)
 	@Mapping(target = "status", source = "status", qualifiedByName = "statusToDb")
 	void updateEntity(Deck model, @MappingTarget DeckEntity entity);
 
 	// MapStruct will map companionCardId automatically as names match.
 	// Commanders live in deck_commander and are attached by DeckServiceImpl.
 	@Mapping(target = "commanderCardIds", ignore = true)
+	@Mapping(target = "coverArtCropUrl", ignore = true)
 	@Mapping(target = "status", source = "status", qualifiedByName = "dbToStatus")
 	Deck toModel(DeckEntity entity);
 

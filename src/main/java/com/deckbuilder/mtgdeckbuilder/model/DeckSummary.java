@@ -19,6 +19,9 @@ public class DeckSummary {
 	private Long userId;
 	private String deckName;
 	private Long formatId;
+	private Long folderId;
+	private Long coverCardId;
+	private String coverArtCropUrl;
 	private DeckStatus status;
 	private Boolean isPrivate;
 	private LocalDateTime created;

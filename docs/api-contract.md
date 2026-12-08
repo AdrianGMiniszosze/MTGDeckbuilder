@@ -1,0 +1,164 @@
+# API contract - resumen para frontend
+
+- **Fuente de verdad:** `src/main/resources/api/openapi.yml`.
+- **Actualizado:** 2026-12-08.
+- **Uso:** resumen operativo para el frontend. Si hay conflicto, manda `openapi.yml`.
+- **Generacion:** tras cambiar el contrato, `.\mvnw.cmd generate-sources` y, en
+  `frontend/`, `npm run codegen`. No editar `frontend/src/api/schema.d.ts`.
+
+## Reglas generales
+
+- Rutas en la raiz: `/cards`, `/decks`, `/auth`... no `/api/v1`.
+- Paginacion por defecto: 20 items, pagina 0. `/sets` usa `pageSize`/`pageNumber`;
+  el resto usa `pagesize`/`pagenumber`.
+- Fechas ISO-8601. Importes decimales. UUID en `oracle_id`.
+- Autenticacion: `Authorization: Bearer <access JWT>` (15 min). El refresh va en
+  la cookie HttpOnly `mtg_refresh_token`, `Path=/auth`; JavaScript no la lee.
+- Errores: cuerpo `ErrorResponse { error, message, status, path, timestamp }`.
+  El frontend debe ramificar por `error`, no por `message`.
+- Lecturas publicas: cartas, sets, formatos, tags y mazos publicados no privados.
+  Borradores/privados: solo dueño o admin. Escrituras de mazo: dueño o admin.
+- `/collection` y `/folders` son privados del llamante; ni el admin ve los de otro.
+
+## Endpoints
+
+| Metodo | Ruta | Auth | Respuesta |
+|---|---|---|---|
+| POST | `/auth/register` | publico | 201 sesion |
+| POST | `/auth/login` | publico | 200 sesion + cookie |
+| POST | `/auth/refresh` | cookie | 200 sesion + cookie rotada |
+| POST | `/auth/logout` | cookie | 204 |
+| POST | `/auth/verify-email` | publico | 204 |
+| POST | `/auth/verify-email/resend` | publico | 202 |
+| POST | `/auth/password-reset/request` | publico | 202 |
+| POST | `/auth/password-reset` | publico | 204 |
+| POST | `/auth/password` | bearer | 204; revoca sesiones |
+| POST | `/auth/email` | bearer | 202; doble opt-in |
+| POST | `/auth/email/confirm` | publico | 204 |
+| GET | `/auth/me` | bearer | `User` |
+| GET | `/cards` | publico | `CardSearchResponse` |
+| GET | `/cards/search` | publico | `CardSearchResponse` |
+| GET | `/cards/random` | publico | `Card[]` |
+| GET | `/cards/{id}` | publico | `Card` |
+| GET | `/cards/{id}/legalities` | publico | `CardLegality[]` |
+| GET | `/cards/{id}/rulings` | publico | `CardRuling[]` |
+| GET | `/cards/{id}/printings` | publico | `CardPrintingsResponse` |
+| GET | `/cards/{id}/tags` | publico | `CardTag[]` |
+| GET | `/sets`, `/sets/{id}` | publico | `Set` |
+| GET | `/formats`, `/formats/{id}` | publico | `Format` |
+| GET | `/formats/{id}/cards` | publico | `CardSearchResponse` |
+| GET | `/decks` | publico | `DeckListResponse` |
+| GET | `/decks/summaries` | publico | `DeckSummaryListResponse` |
+| GET | `/decks/{id}` | publico/dueno | `CompleteDeck` |
+| POST | `/decks` | bearer | 201 `Deck` |
+| PUT | `/decks/{id}` | dueno/admin | 200 `Deck` |
+| DELETE | `/decks/{id}` | dueno/admin | 204 |
+| GET | `/decks/{id}/validation` | publico/dueno | `DeckValidation` |
+| POST | `/decks/{id}/publish` | dueno/admin | 200 `Deck`; 409 si ilegal |
+| POST | `/decks/{id}/unpublish` | dueno/admin | 200 `Deck` |
+| POST | `/decks/{id}/cards` | dueno/admin | 200 `Deck` |
+| DELETE | `/decks/{id}/cards/{card_id}` | dueno/admin | 200 `Deck` |
+| POST | `/decks/{id}/duplicate` | lector del mazo | 201 `Deck` |
+| PUT | `/decks/{id}/folder` | dueno/admin | 200 `Deck` |
+| GET | `/folders` | bearer | `Folder[]` |
+| POST | `/folders` | bearer | 201 `Folder` |
+| PUT | `/folders/{id}` | bearer | 200 `Folder` |
+| DELETE | `/folders/{id}` | bearer | 204; 409 si no esta vacia |
+| GET | `/users`, `/users/{id}` | admin/self | `User` |
+| GET | `/users/{id}/decks` | self/admin | `DeckListResponse` |
+| GET | `/collection` | bearer | `CollectionEntryListResponse` |
+| POST | `/collection` | bearer | 201/200 `CollectionEntry` |
+| PUT | `/collection/{id}` | bearer | 200 `CollectionEntry` |
+| DELETE | `/collection/{id}` | bearer | 204 |
+
+## Payloads clave
+
+### `Card`
+`id`, `card_name`, `mana_cost`, `cmc`, `color_identity`, `type_line`, `card_type`,
+`rarity`, `power`, `toughness`, `loyalty`, `card_text`, `flavor_text`, `image_url`,
+`art_crop_url`, `layout`, `set_name`, `set_code`, `released_at`, `collector_number`,
+`language`, `oracle_id`, `copies_limit`, `is_obsolete`, `card_faces[]`.
+
+### `CardSearchResponse`
+`{ cards: Card[], total_count, page_info }`.
+`page_info = { current_page, page_size, total_pages, has_next_page, has_previous_page }`.
+`/cards/search` acepta `unique=true` para una impresion por `oracle_id`.
+
+### `CardDeck`
+`id`, `card_id`, `deck_id`, `quantity`, `section` (`main|sideboard|maybeboard`),
+`card_name`, `mana_cost`, `cmc`, `type_line`, `card_type`, `rarity`, `power`,
+`toughness`, `image_url`, `art_crop_url`, `layout`, `set_code`, `collector_number`,
+`copies_limit`, `oracle_id`.
+
+### `Deck` / `CompleteDeck`
+`id`, `deck_name`, `description`, `format`, `user_id`, `is_private`, `tournament`,
+`share_url`, `parent_deck_id`, `folder_id`, `cover_card_id`, `cover_art_crop_url`,
+`creation_date`, `last_modification`, `status`
+(`draft|published`), `commander_card_ids[]`, `deck_contents[]` (o
+`main_board|side_board|maybe_board` en `CompleteDeck`) y el diagnostico
+(`validation_status`, `issue_count`, `issues`).
+
+### `DeckSummary`
+`id`, `user_id`, `deck_name`, `format`, `folder_id`, `cover_card_id`,
+`cover_art_crop_url`, `status`, `is_private`, `creation_date`,
+`last_modification`, `main_count`, `sideboard_count`, `maybeboard_count`.
+
+### `CollectionEntry`
+`id`, `card_id`, `quantity`, `finish`, `condition`, `language`, `card` (resumen),
+`created`, `modified`. Cantidad maxima por fila 9999.
+
+### `Folder`
+`id`, `user_id`, `parent_id`, `name`, `creation_date`, `last_modification`.
+`parent_id` nulo es raiz; solo se permite un nivel de anidamiento.
+
+### `ErrorResponse`
+`{ error, message, status, path, timestamp }`.
+
+## Codigos de error
+
+| Codigo | HTTP | Cuando |
+|---|---|---|
+| `CARD_NOT_FOUND` | 404 | Carta inexistente |
+| `SET_NOT_FOUND` | 404 | Set inexistente |
+| `FORMAT_NOT_FOUND` | 404 | Formato inexistente |
+| `DECK_NOT_FOUND` | 404 | Mazo inexistente u oculto |
+| `DECK_NOT_LEGAL` | 409 | Publicar con errores bloqueantes |
+| `INVALID_DECK_COMPOSITION` | 400 | Seccion/cantidad/carta invalida |
+| `DUPLICATE_CARD_LIMIT_EXCEEDED` | 400 | Limite de copias |
+| `FORMAT_VIOLATION` | 400 | Regla de formato |
+| `COLLECTION_ENTRY_NOT_FOUND` | 404 | Fila de coleccion ajena/inexistente |
+| `INVALID_COLLECTION_DATA` | 400 | Filtros/payload de coleccion |
+| `COLLECTION_QUANTITY_LIMIT` | 400 | Supera 9999 |
+| `FOLDER_NOT_FOUND` | 404 | Carpeta inexistente o de otro usuario |
+| `INVALID_FOLDER_DATA` | 400 | Nombre invalido o mas de dos niveles |
+| `FOLDER_NAME_CONFLICT` | 409 | Nombre repetido en el mismo nivel |
+| `FOLDER_NOT_EMPTY` | 409 | La carpeta tiene mazos o subcarpetas |
+| `TAG_NOT_FOUND`, `CARD_TAG_NOT_FOUND` | 404 | Tag inexistente |
+| `CARD_TAG_EXISTS` | 409 | Tag duplicado |
+| `INVALID_CARD_TAG` | 400 | Payload de tag |
+| `USER_NOT_FOUND` | 404 | Usuario inexistente |
+| `INVALID_CREDENTIALS` | 401 | Login incorrecto |
+| `INVALID_REFRESH_TOKEN` | 401 | Refresh invalido |
+| `INVALID_CURRENT_PASSWORD` | 400 | Cambio de credenciales |
+| `EMAIL_NOT_VERIFIED`, `ACCOUNT_DISABLED` | 403 | Cuenta no usable |
+| `USER_ALREADY_EXISTS` | 409 | Registro duplicado |
+| `RATE_LIMIT_EXCEEDED` | 429 | Incluye `Retry-After` |
+| `UNAUTHORIZED` | 401 | Falta token |
+| `FORBIDDEN` | 403 | Token valido sin permiso |
+| `INVALID_USER_DATA` | 400 | Payload de usuario |
+| `INVALID_REQUEST_BODY` | 400 | JSON invalido |
+| `CONSTRAINT_VIOLATION` | 400 | FK/UNIQUE/CHECK |
+| `DATA_INTEGRITY_VIOLATION` | 409 | Conflicto de integridad |
+| `INTERNAL_SERVER_ERROR` | 500 | Error no esperado |
+
+## Fase 16 implementada - notas
+
+- Duplicar mazo copia formato, descripcion, torneo, cartas y comandantes; el
+  duplicado es privado, borrador y con `parent_deck_id` al origen. Cuerpo
+  opcional `DeckCopyRequest { deck_name? }`.
+- Las carpetas son privadas, de dos niveles, y no afectan publicacion. Borrar
+  una carpeta no borra mazos: se rechaza si no esta vacia.
+- La portada es derivada (ultima carta no tierra de `main`, si no la primera) y
+  se guarda en `decks.cover_card_id`; `art_crop_url` viaja en `Card` y `CardDeck`.
+- Pendiente de Fase 17: import/export de texto, enlace publico y "importar copia"
+  desde un enlace.

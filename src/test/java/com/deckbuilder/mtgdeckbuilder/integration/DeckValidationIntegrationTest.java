@@ -20,6 +20,7 @@ import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
 import com.deckbuilder.mtgdeckbuilder.model.IssueSeverity;
 import com.deckbuilder.mtgdeckbuilder.model.ValidationStatus;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -655,6 +656,85 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
                     .param("quantity", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.deck_contents[*].quantity", hasItem(2)));
+        }
+
+        @Test
+        @DisplayName("Should remove the last copy over HTTP and clear its row")
+        void shouldRemoveLastCopyOverHttp() throws Exception {
+            // Given - one copy, committed and reloaded so the request sees the row
+            addCard(testDeck.getId(), lightningBolt.getId(), 1, "main");
+            final LocalDateTime before = LocalDateTime.of(2020, 1, 1, 0, 0);
+            testDeck.setModified(before);
+            deckRepository.saveAndFlush(testDeck);
+            entityManager.clear();
+
+            // When/Then - removing the last copy must return 200, not 500
+            mockMvc.perform(delete("/decks/{id}/cards/{cardId}", testDeck.getId(), lightningBolt.getId())
+                    .param("quantity", "1")
+                    .param("section", "main"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deck_contents").isEmpty())
+                .andExpect(jsonPath("$.status").value("draft"));
+
+            assertThat(cardInDeckRepository.findByDeckId(testDeck.getId())).isEmpty();
+            final DeckEntity stored = deckRepository.findById(testDeck.getId()).orElseThrow();
+            assertThat(stored.getModified()).isAfter(before);
+            assertThat(stored.getStatus()).isEqualTo("draft");
+            assertThat(stored.getPublishedAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("Should return a business error on a second HTTP removal")
+        void shouldReturnBusinessErrorOnSecondRemoval() throws Exception {
+            // Given
+            addCard(testDeck.getId(), lightningBolt.getId(), 1, "main");
+            deckRepository.flush();
+            entityManager.clear();
+
+            // When - the first removal deletes the row
+            mockMvc.perform(delete("/decks/{id}/cards/{cardId}", testDeck.getId(), lightningBolt.getId())
+                    .param("quantity", "1")
+                    .param("section", "main"))
+                .andExpect(status().isOk());
+
+            // Then - the second one is a business error, never a 500
+            mockMvc.perform(delete("/decks/{id}/cards/{cardId}", testDeck.getId(), lightningBolt.getId())
+                    .param("quantity", "1")
+                    .param("section", "main"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_DECK_COMPOSITION"));
+        }
+
+        @Test
+        @DisplayName("Should duplicate a deck with its contents over HTTP")
+        void shouldDuplicateDeckOverHttp() throws Exception {
+            // Given - a source deck with a card and a commander
+            addCard(testDeck.getId(), lightningBolt.getId(), 3, "main");
+            deckCommanderRepository.save(new DeckCommanderEntity(testDeck.getId(), lightningBolt.getId()));
+            deckRepository.flush();
+            entityManager.clear();
+
+            // When/Then
+            final String body = mockMvc.perform(post("/decks/{id}/duplicate", testDeck.getId())
+                    .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.deck_name").value("Copy of Test Deck"))
+                .andExpect(jsonPath("$.parent_deck_id").value(testDeck.getId().intValue()))
+                .andExpect(jsonPath("$.is_private").value(true))
+                .andExpect(jsonPath("$.status").value("draft"))
+                .andExpect(jsonPath("$.deck_contents[*].card_id", hasItem(lightningBolt.getId().intValue())))
+                .andExpect(jsonPath("$.deck_contents[*].quantity", hasItem(3)))
+                .andExpect(jsonPath("$.commander_card_ids", hasItem(lightningBolt.getId().intValue())))
+                .andReturn().getResponse().getContentAsString();
+
+            final Integer copyId = JsonPath.read(body, "$.id");
+            assertThat(cardInDeckRepository.findByDeckId(copyId.longValue())).hasSize(1);
+            assertThat(deckCommanderRepository.findByDeckId(copyId.longValue())).hasSize(1);
+            final DeckEntity copy = deckRepository.findById(copyId.longValue()).orElseThrow();
+            assertThat(copy.getUserId()).isEqualTo(testUser.getId());
+            assertThat(copy.getParentDeckId()).isEqualTo(testDeck.getId());
+            assertThat(copy.getIsPrivate()).isTrue();
+            assertThat(copy.getStatus()).isEqualTo("draft");
         }
 
         @Test

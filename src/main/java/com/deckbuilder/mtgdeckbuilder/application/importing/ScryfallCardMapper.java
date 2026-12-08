@@ -98,6 +98,7 @@ public final class ScryfallCardMapper {
 				CopyLimitRules.copiesLimit(oracleText),
 				CardShapeRules.isBasicLand(CardShapeRules.parseTypeLine(text(card.get("type_line")))),
 				imageUrl(card),
+				artCropUrl(card),
 				text(card.get("layout")),
 				bool(card, "foil"),
 				bool(card, "game_changer"),
@@ -312,6 +313,19 @@ public final class ScryfallCardMapper {
 
 	private static String normalImage(JsonNode imageUris) {
 		return imageUris != null && imageUris.isObject() ? text(imageUris.get("normal")) : null;
+	}
+
+	private static String artCropUrl(JsonNode card) {
+		String artCrop = artCropImage(card.get("image_uris"));
+		final JsonNode faces = card.get("card_faces");
+		if (artCrop == null && faces != null && faces.isArray() && !faces.isEmpty()) {
+			artCrop = artCropImage(faces.get(0).get("image_uris"));
+		}
+		return artCrop;
+	}
+
+	private static String artCropImage(JsonNode imageUris) {
+		return imageUris != null && imageUris.isObject() ? text(imageUris.get("art_crop")) : null;
 	}
 
 	private static String language(JsonNode card) {
