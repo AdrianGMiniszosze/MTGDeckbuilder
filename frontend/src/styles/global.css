@@ -1671,15 +1671,17 @@ h1 {
   gap: 0.5rem;
   min-block-size: 2.65rem;
   padding: 0.45rem 0.75rem;
-  border: 1px solid var(--line);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   border-radius: var(--radius-sm);
-  background: var(--field-bg);
+  background: var(--panel-2);
+  cursor: default;
 }
 
 .account-email-value {
-  color: var(--text);
+  color: var(--muted);
   font-size: 0.9rem;
   overflow-wrap: anywhere;
+  cursor: default;
 }
 
 .account-email-change {
