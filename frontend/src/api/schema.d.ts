@@ -3547,8 +3547,8 @@ export interface operations {
                  */
                 format_id?: number;
                 /**
-                 * @description Search in card text (rules text)
-                 * @example damage
+                 * @description Comma-separated terms searched in card rules text. Each term is a case-insensitive substring; all terms must appear (AND), in any order. Spaces inside a term form a phrase (`draw a card` is one term). Empty terms are ignored; maximum 10 terms. Percent, underscore and the escape character are matched literally.
+                 * @example target player, draw, discard
                  */
                 text_contains?: string;
                 /**
