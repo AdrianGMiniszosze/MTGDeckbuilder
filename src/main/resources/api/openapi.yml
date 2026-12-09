@@ -1903,10 +1903,14 @@ paths:
           required: false
           schema:
             type: string
-            minLength: 1
-            maxLength: 100
-          description: Search in card text (rules text)
-          example: "damage"
+            maxLength: 500
+          description: >
+            Comma-separated terms searched in card rules text. Each term is a
+            case-insensitive substring; all terms must appear (AND), in any
+            order. Spaces inside a term form a phrase (`draw a card` is one
+            term). Empty terms are ignored; maximum 10 terms. Percent,
+            underscore and the escape character are matched literally.
+          example: "target player, draw, discard"
         - name: keywords
           in: query
           required: false

@@ -87,6 +87,11 @@
 `/cards/search` acepta `colors_match=exact|within` (default `exact`): `within`
 exige que la identidad de la carta sea un subconjunto de `colors`; colorless
 siempre cumple. Un valor desconocido devuelve `400 INVALID_PARAMETER`.
+`/cards/search` interpreta `text_contains` como terminos separados por comas
+(AND): cada termino es una subcadena case-insensitive; los espacios forman una
+frase (`draw a card`); los terminos vacios se ignoran; maximo 10 terminos
+distintos (mas devuelve `400 INVALID_PARAMETER`); `%`, `_` y `\` son literales.
+Ejemplo: `text_contains=target player, draw, discard`.
 
 ### `SetListResponse`
 `{ sets: Set[], total_count, page_info }`.

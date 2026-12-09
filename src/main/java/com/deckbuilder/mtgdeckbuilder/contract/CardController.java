@@ -16,6 +16,7 @@ import com.deckbuilder.mtgdeckbuilder.application.CardTagService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CardMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CardTagMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.TextSearchTerms;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidQueryParameterException;
 import com.deckbuilder.mtgdeckbuilder.model.Card;
@@ -243,6 +244,7 @@ public class CardController implements CardsApi {
 		sortBy = sortBy != null ? sortBy : "name";
 		sortOrder = sortOrder != null ? sortOrder : "asc";
 		language = language != null ? language : "en";
+		final List<String> textTerms = TextSearchTerms.parse(textContains);
 
 		// Build search criteria object
 		final CardSearchCriteria criteria = CardSearchCriteria.builder()
@@ -260,6 +262,7 @@ public class CardController implements CardsApi {
 			.setId(setId != null ? setId.longValue() : null)
 			.formatId(formatId != null ? formatId.longValue() : null)
 			.textContains(textContains)
+			.textTerms(textTerms)
 			.keywords(keywords)
 			.isFoil(isFoil)
 			.isPromo(isPromo)

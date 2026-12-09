@@ -75,6 +75,7 @@ Lombok-generated methods are excluded (`lombok.config` adds `@lombok.Generated`)
 - `ContractConformanceTest` scans the generated `*Api` interfaces and the `@RestController`s and fails when an operation has no explicit override (otherwise the generated `default` answers 501) or an API has no controller (D-040).
 - `include_obsolete=true` is the escape hatch on `/cards` and `/cards/search`; obsolete cards (`cards.is_obsolete`) stay hidden otherwise. `/cards/random` excludes them with no override.
 - `GET /cards/search` accepts `colors_match=exact|within` (default `exact`). `exact` keeps the same color identity; `within` requires the stored identity to be a subset of `colors` (colorless always matches). `colors` empty or absent ignores the filter; an unknown `colors_match` returns `400 INVALID_PARAMETER`. `unique` still deduplicates before counting and paginating.
+- `GET /cards/search` treats `text_contains` as comma-separated AND terms (case-insensitive substrings). Spaces inside a term form a phrase (`draw a card`); empty terms are ignored; at most 10 distinct terms (more returns `400 INVALID_PARAMETER`); `%`, `_` and `\` are literal. The same parser and escaping apply to the Criteria and `unique` native queries; `keywords` remains exact AND.
 
 ## Database and schema
 

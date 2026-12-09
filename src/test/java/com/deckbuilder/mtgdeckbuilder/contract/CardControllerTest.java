@@ -485,6 +485,46 @@ class CardControllerTest {
 	}
 
 	@Test
+	@DisplayName("Should parse text_contains into AND terms")
+	void shouldForwardTextTerms() {
+		// Given
+		when(cardService.searchCardsWithCriteria(any(CardSearchCriteria.class), eq(20), eq(0)))
+			.thenReturn(CardSearchResult.of(List.of(testCard), 1));
+		when(cardMapper.toDto(testCard)).thenReturn(testCardDTO);
+
+		// When
+		cardController.searchCards(
+			null, null, null, null, null,
+			null, null, null, null,
+			null, null, null, null,
+			"draw, discard", null, null, null,
+			null, null, null, null,
+			null, null
+		, null);
+
+		// Then
+		final ArgumentCaptor<CardSearchCriteria> criteriaCaptor = ArgumentCaptor.forClass(CardSearchCriteria.class);
+		verify(cardService).searchCardsWithCriteria(criteriaCaptor.capture(), eq(20), eq(0));
+		assertThat(criteriaCaptor.getValue().getTextContains()).isEqualTo("draw, discard");
+		assertThat(criteriaCaptor.getValue().getTextTerms()).containsExactly("draw", "discard");
+	}
+
+	@Test
+	@DisplayName("Should reject more than ten text terms")
+	void shouldRejectTooManyTextTerms() {
+		assertThatThrownBy(() -> cardController.searchCards(
+			null, null, null, null, null,
+			null, null, null, null,
+			null, null, null, null,
+			"a,b,c,d,e,f,g,h,i,j,k", null, null, null,
+			null, null, null, null,
+			null, null
+		, null))
+			.isInstanceOf(InvalidQueryParameterException.class)
+			.hasMessageContaining("at most 10");
+	}
+
+	@Test
 	@DisplayName("Should search cards with multiple filters")
 	void shouldSearchCardsWithMultipleFilters() {
 		// Given

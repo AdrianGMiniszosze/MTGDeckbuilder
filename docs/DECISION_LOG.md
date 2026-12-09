@@ -95,6 +95,7 @@ ni del historial de chat.
 | D-066 | 2026-12-08 | Catálogo de sets paginado y buscable | Aceptada e implementada |
 | D-067 | 2026-12-08 | Poda de tests tautológicos y recalibrado de cobertura | Aceptada e implementada |
 | D-068 | 2026-12-08 | Modo `within` en el filtro de colores | Aceptada e implementada |
+| D-069 | 2026-12-09 | Términos AND en `text_contains` | Aceptada e implementada |
 
 ## 4. Entradas
 
@@ -1931,3 +1932,37 @@ ni del historial de chat.
 - **Revisar si:** se anaden facetas de color, se cambia el catalogo a identidades
   normalizadas en otra forma, o el `EXPLAIN` real muestra que el `REPLACE`
   anidado necesita un indice o una columna auxiliar.
+
+### D-069 - Terminos AND en `text_contains`
+
+- **Fecha:** 2026-12-09
+- **Estado:** Aceptada e implementada
+- **Decision:** `text_contains` se interpreta como terminos separados por comas.
+  Cada termino es una subcadena case-insensitive de `card_text`; todos deben
+  aparecer (AND), en cualquier orden y posicion. Los espacios dentro de un
+  termino forman una frase (`draw a card`). Los terminos vacios o en blanco se
+  ignoran y los repetidos se deduplican sin distinguir mayusculas. Maximo 10
+  terminos distintos; mas devuelve `400 INVALID_PARAMETER`. `%`, `_` y `\` se
+  escapan y se buscan literalmente. La ruta Criteria y la nativa de `unique`
+  comparten parser, escapado y semantica; `keywords` sigue siendo coincidencia
+  exacta y AND.
+- **Contexto:** El explorador necesita combinar mecanicas sin descargar el
+  catalogo ni intersectar resultados en el cliente. `card_text` ya incluye las
+  dos caras, asi que no hace falta logica especial.
+- **Por que:** La coma es un separador natural y no colisiona con las frases.
+  Un solo termino conserva el comportamiento actual. El limite de 10 evita
+  consultas descontroladas y el escapado mantiene el contrato de `LIKE` que ya
+  usan las demas busquedas.
+- **Alternativas descartadas:** Separar por espacios (rompe frases como
+  `draw a card`); busqueda OR (no responde a "contiene estas mecanicas");
+  full-text/stemming/semantica (fuera de alcance y con otro coste); filtrar en
+  el cliente (rompe paginacion y count); comillas para comas (se documenta como
+  limitacion futura).
+- **Consecuencias:** Es busqueda lexica: los terminos pueden aparecer en
+  clausulas distintas. Las URLs de un solo termino o una frase siguen
+  funcionando. No hay migracion ni indice nuevo; con 10 terminos el coste es
+  acotado y se puede proponer un indice trigram en un cambio aparte si el
+  `EXPLAIN` real lo exige. El hint/placeholder del explorador es una tarea de
+  frontend separada.
+- **Revisar si:** se necesitan comillas o escape para buscar comas literales, se
+  anade stemming/semantica, o el rendimiento de varios `LIKE` exige un indice.

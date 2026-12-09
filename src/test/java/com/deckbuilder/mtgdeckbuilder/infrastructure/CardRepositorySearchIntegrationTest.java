@@ -275,6 +275,39 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
         }
 
         @Test
+        @DisplayName("Should apply comma text terms before unique dedupe on both routes")
+        void shouldApplyCommaTextTermsBeforeUniqueDedupe() {
+            // Given - one oracle has draw in one printing and discard in another;
+            // only the second oracle has a single printing with both terms.
+            final UUID splitOracle = UUID.randomUUID();
+            final UUID bothOracle = UUID.randomUUID();
+
+            final CardEntity draw = card("Unique Text Split", "Instant", "common", 1, "R",
+                "draw a card", null, null, null, false, false, "en");
+            draw.setOracleId(splitOracle);
+            final CardEntity discard = card("Unique Text Split", "Instant", "common", 1, "R",
+                "discard a card", null, null, null, false, false, "en");
+            discard.setOracleId(splitOracle);
+            final CardEntity both = card("Unique Text Both", "Instant", "common", 1, "R",
+                "draw a card, then discard a card", null, null, null, false, false, "en");
+            both.setOracleId(bothOracle);
+            cardRepository.saveAllAndFlush(List.of(draw, discard, both));
+
+            // When
+            final Page<CardEntity> criteria = search(CardSearchCriteria.builder()
+                .textContains("draw, discard").build());
+            final Page<CardEntity> unique = uniqueSearch(CardSearchCriteria.builder()
+                .textContains("draw, discard").unique(true).build());
+
+            // Then - both routes exclude the split oracle and count one representative
+            assertThat(criteria.getContent()).extracting(CardEntity::getId)
+                .containsExactly(both.getId());
+            assertThat(unique.getTotalElements()).isEqualTo(1);
+            assertThat(unique.getContent()).extracting(CardEntity::getOracleId)
+                .containsExactly(bothOracle);
+        }
+
+        @Test
         @DisplayName("Should apply the keyword filter and game rarity order to the native query")
         void shouldApplyKeywordsAndRarityOrder() {
             // Given
@@ -600,6 +633,84 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
 
             // Then
             assertThat(names(result)).containsExactlyInAnyOrder("Llanowar Elves", "Counterspell");
+        }
+
+        @Test
+        @DisplayName("Should require every comma-separated text term in any order")
+        void shouldMatchEveryTextTerm() {
+            saveTextFixtures();
+
+            assertThat(names(search(CardSearchCriteria.builder()
+                    .textContains("target player, draw, discard").build())))
+                    .containsExactly("Text Both");
+            assertThat(names(search(CardSearchCriteria.builder()
+                    .textContains("discard, draw, target player").build())))
+                    .containsExactly("Text Both");
+            assertThat(names(search(CardSearchCriteria.builder()
+                    .textContains("draw,,discard,").build())))
+                    .containsExactly("Text Both");
+        }
+
+        @Test
+        @DisplayName("Should keep phrase and substring text semantics")
+        void shouldKeepPhraseAndSubstringText() {
+            saveTextFixtures();
+
+            assertThat(names(search(CardSearchCriteria.builder()
+                    .textContains("draw a card").build())))
+                    .containsExactly("Text Draw");
+            assertThat(names(search(CardSearchCriteria.builder()
+                    .textContains("draw").build())))
+                    .containsExactly("Text Both", "Text Draw");
+            assertThat(names(search(CardSearchCriteria.builder()
+                    .textContains("draws").build())))
+                    .containsExactly("Text Both");
+        }
+
+        @Test
+        @DisplayName("Should match LIKE wildcards literally in text terms")
+        void shouldMatchTextWildcardsLiterally() {
+            saveTextFixtures();
+
+            assertThat(names(search(CardSearchCriteria.builder().textContains("%").build())))
+                    .containsExactly("Text Percent");
+            assertThat(names(search(CardSearchCriteria.builder().textContains("_").build())))
+                    .containsExactly("Text Underscore");
+        }
+
+        @Test
+        @DisplayName("Should ignore a blank text filter")
+        void shouldIgnoreBlankTextFilter() {
+            saveTextFixtures();
+
+            assertThat(names(search(CardSearchCriteria.builder().textContains("   ").build())))
+                    .hasSize(10);
+        }
+
+        @Test
+        @DisplayName("Should match a term present only in the combined face text")
+        void shouldMatchTextFromAnyFace() {
+            cardRepository.save(card("Two Faces", "Creature", "common", 2, "U",
+                    "Front rules.\n\nBackFaceTerm rules.", null, null, 1L, false, false, "en"));
+            cardRepository.flush();
+
+            assertThat(names(search(CardSearchCriteria.builder()
+                    .textContains("backfaceterm").build())))
+                    .containsExactly("Two Faces");
+        }
+
+        private void saveTextFixtures() {
+            cardRepository.save(card("Text Both", "Instant", "common", 1, "R",
+                    "Target player draws a card, then discards a card.", null, null, 1L, false, false, "en"));
+            cardRepository.save(card("Text Draw", "Instant", "common", 1, "U",
+                    "Draw a card.", null, null, 1L, false, false, "en"));
+            cardRepository.save(card("Text Discard", "Instant", "common", 1, "B",
+                    "Target player discards a card.", null, null, 1L, false, false, "en"));
+            cardRepository.save(card("Text Percent", "Instant", "common", 1, "G",
+                    "100% pure.", null, null, 1L, false, false, "en"));
+            cardRepository.save(card("Text Underscore", "Instant", "common", 1, "W",
+                    "under_score.", null, null, 1L, false, false, "en"));
+            cardRepository.flush();
         }
 
         @Test

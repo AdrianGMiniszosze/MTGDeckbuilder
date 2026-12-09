@@ -3,6 +3,8 @@ package com.deckbuilder.mtgdeckbuilder.model;
 import lombok.Builder;
 import lombok.Data;
 
+import java.util.List;
+
 /**
  * Criteria object for advanced card search functionality
  */
@@ -23,6 +25,7 @@ public class CardSearchCriteria {
     private Long setId;
     private Long formatId;
     private String textContains;
+    private List<String> textTerms;
     private String keywords;
     private Boolean isFoil;
     private Boolean isPromo;

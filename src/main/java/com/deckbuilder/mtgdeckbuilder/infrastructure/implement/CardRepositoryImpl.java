@@ -1,6 +1,8 @@
 package com.deckbuilder.mtgdeckbuilder.infrastructure.implement;
 
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepositoryCustom;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.SqlLikePattern;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.TextSearchTerms;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardLegalityEntity;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
@@ -203,9 +205,12 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
             conditions.add("c.set_id = ?");
             params.add(criteria.getSetId());
         }
-        if (hasText(criteria.getTextContains())) {
-            conditions.add("LOWER(c.card_text) LIKE ?");
-            params.add("%" + criteria.getTextContains().toLowerCase(Locale.ROOT) + "%");
+        final List<String> textTerms = criteria.getTextTerms() != null
+                ? criteria.getTextTerms()
+                : TextSearchTerms.parse(criteria.getTextContains());
+        for (final String term : textTerms) {
+            conditions.add("LOWER(c.card_text) LIKE ? ESCAPE '\\'");
+            params.add(SqlLikePattern.contains(term));
         }
         if (hasText(criteria.getKeywords())) {
             for (final String keyword : normalizeKeywords(criteria.getKeywords())) {
@@ -527,10 +532,13 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
             predicates.add(cb.equal(cardRoot.get("cardSetId"), criteria.getSetId()));
         }
 
-        // Text contains filter (maps to card_text column)
-        if (criteria.getTextContains() != null && !criteria.getTextContains().trim().isEmpty()) {
+        // Text terms are an AND filter; each term is a case-insensitive substring.
+        final List<String> textTerms = criteria.getTextTerms() != null
+                ? criteria.getTextTerms()
+                : TextSearchTerms.parse(criteria.getTextContains());
+        for (final String term : textTerms) {
             predicates.add(cb.like(cb.lower(cardRoot.get("cardText")),
-                "%" + criteria.getTextContains().toLowerCase() + "%"));
+                SqlLikePattern.contains(term), '\\'));
         }
 
         // Keywords are an AND filter: every requested keyword must be present.

@@ -175,6 +175,72 @@ class CardCatalogHttpIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("Should search card text by comma-separated AND terms")
+    void shouldSearchTextTerms() throws Exception {
+        saveTextCard("Text Both", "Target player draws a card, then discards a card.");
+        saveTextCard("Text Draw", "Draw a card.");
+        saveTextCard("Text Discard", "Target player discards a card.");
+        saveTextCard("Text Percent", "100% pure.");
+        saveTextCard("Text Underscore", "under_score.");
+
+        this.mockMvc.perform(get("/cards/search")
+                .param("text_contains", "target player, draw, discard"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.cards[0].card_name").value("Text Both"));
+
+        this.mockMvc.perform(get("/cards/search")
+                .param("text_contains", "discard, draw, target player"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.cards[0].card_name").value("Text Both"));
+
+        this.mockMvc.perform(get("/cards/search").param("text_contains", "draw a card"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.cards[0].card_name").value("Text Draw"));
+
+        this.mockMvc.perform(get("/cards/search").param("text_contains", "draw,,discard,"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.cards[0].card_name").value("Text Both"));
+
+        this.mockMvc.perform(get("/cards/search").param("text_contains", "%"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.cards[0].card_name").value("Text Percent"));
+
+        this.mockMvc.perform(get("/cards/search").param("text_contains", "_"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.cards[0].card_name").value("Text Underscore"));
+
+        this.mockMvc.perform(get("/cards/search").param("text_contains", "   "))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(8));
+
+        this.mockMvc.perform(get("/cards/search")
+                .param("text_contains", "a,b,c,d,e,f,g,h,i,j,k"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error").value("INVALID_PARAMETER"));
+    }
+
+    @Test
+    @DisplayName("Should deduplicate unique printings when searching text")
+    void shouldDeduplicateUniqueTextSearch() throws Exception {
+        this.bolt.setCardText("UniqueBoltText.");
+        this.reprint.setCardText("UniqueBoltText.");
+        this.cardRepository.saveAllAndFlush(List.of(this.bolt, this.reprint));
+
+        this.mockMvc.perform(get("/cards/search")
+                .param("text_contains", "uniquebolttext")
+                .param("unique", "true"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.cards.length()").value(1));
+    }
+
+    @Test
     @DisplayName("Should match color identities within the requested set")
     void shouldMatchColorsWithin() throws Exception {
         this.cardRepository.saveAndFlush(card("Absorb", UUID.randomUUID(), this.set, "rare", 3,
@@ -276,6 +342,13 @@ class CardCatalogHttpIntegrationTest extends PostgresIntegrationTest {
         entity.setCode(code);
         entity.setReleasedAt(releasedAt);
         return this.setRepository.save(entity);
+    }
+
+    private CardEntity saveTextCard(String name, String text) {
+        final CardEntity card = card(name, UUID.randomUUID(), this.set, "common", 1,
+            "Instant", null, null, "R", false);
+        card.setCardText(text);
+        return this.cardRepository.saveAndFlush(card);
     }
 
     private CardEntity card(String name, UUID oracleId, SetEntity cardSet, String rarity, int cmc, String cardType,
