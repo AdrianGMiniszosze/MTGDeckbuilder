@@ -54,7 +54,7 @@ describe('API contract query parameters', () => {
       cmcMax: 5,
       setId: 3,
       formatId: 2,
-      textContains: 'draw',
+      textContains: 'target player, draw, discard',
       keywords: 'flying',
       sortBy: 'power',
       sortOrder: 'desc',
@@ -74,7 +74,7 @@ describe('API contract query parameters', () => {
     expect(url.searchParams.get('cmc_max')).toBe('5');
     expect(url.searchParams.get('set_id')).toBe('3');
     expect(url.searchParams.get('format_id')).toBe('2');
-    expect(url.searchParams.get('text_contains')).toBe('draw');
+    expect(url.searchParams.get('text_contains')).toBe('target player, draw, discard');
     expect(url.searchParams.get('keywords')).toBe('flying');
     expect(url.searchParams.get('sort_by')).toBe('power');
     expect(url.searchParams.get('sort_order')).toBe('desc');

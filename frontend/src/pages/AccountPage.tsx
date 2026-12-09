@@ -355,9 +355,7 @@ export function AccountPage() {
 
   return (
     <section className="page account-page">
-      <p className="eyebrow">{t('auth.eyebrow')}</p>
-      <h1>{t('auth.account.title')}</h1>
-      <p className="lede">{t('auth.account.description')}</p>
+      <h1 className="sr-only">{t('auth.account.title')}</h1>
 
       <div className="account-identity">
         <span className="avatar" aria-hidden="true">

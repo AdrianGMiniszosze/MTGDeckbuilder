@@ -13,6 +13,7 @@ import { Link } from 'react-router';
 import { searchCards, type Card } from '../api/cards';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useErrorMessage } from '../i18n/useErrorMessage';
+import { displayManaCost } from '../utils/cards';
 import { scryfallImageUrl } from '../utils/images';
 import { ManaCost } from './ManaCost';
 import styles from './CardSearchCombobox.module.css';
@@ -359,7 +360,7 @@ export function CardSearchCombobox({
                   <span className={styles.optionNameText}>
                     <HighlightedName name={card.card_name} term={term} />
                   </span>
-                  <ManaCost value={card.mana_cost} />
+                  <ManaCost value={displayManaCost(card)} />
                 </span>
                 <span className={styles.optionMeta}>{card.type_line}</span>
                 <span className={styles.optionSet}>

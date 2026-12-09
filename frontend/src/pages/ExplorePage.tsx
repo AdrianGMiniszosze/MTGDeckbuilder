@@ -16,6 +16,8 @@ import { ManaCost } from '../components/ManaCost';
 import { Pagination } from '../components/Pagination';
 import { SetCombobox } from '../components/SetCombobox';
 import { useErrorMessage } from '../i18n/useErrorMessage';
+import { symbolFile } from '../mana/symbols';
+import { displayManaCost } from '../utils/cards';
 import {
   EXPLORE_COLORS,
   EXPLORE_PAGE_SIZES,
@@ -101,6 +103,41 @@ function RarityMark({ rarity }: { rarity: CardRarity }) {
         ◆
       </span>
       {t(`rarity.${rarity}`)}
+    </span>
+  );
+}
+
+/** Colour identity is not always the same as the mana cost: rules text counts. */
+function ColorIdentity({ value }: { value?: string | null }) {
+  const { t } = useTranslation();
+  const colors = normalizeColors(value ?? '');
+  const label = colors
+    ? t('explore.colorIdentity', {
+        colors: [...colors].map((color) => t(`mana.${color}`)).join(', '),
+      })
+    : t('explore.colorless');
+
+  return (
+    <span className={styles.listColors} role="img" aria-label={label} title={label}>
+      {colors ? (
+        [...colors].map((color) => {
+          const file = symbolFile(color);
+          if (!file) return null;
+          return (
+            <img
+              key={color}
+              src={`${import.meta.env.BASE_URL}symbols/${file}`}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+            />
+          );
+        })
+      ) : (
+        <span className={styles.colorless} aria-hidden="true">
+          —
+        </span>
+      )}
     </span>
   );
 }
@@ -376,54 +413,53 @@ export function ExplorePage() {
 
   return (
     <section className="page">
-      <p className="eyebrow">{t('explore.eyebrow')}</p>
-      <h1>{t('explore.title')}</h1>
-      <p className="lede">{t('explore.description')}</p>
+      <h1 className="sr-only">{t('explore.title')}</h1>
 
       <div className={styles.toolbar}>
-        <button
-          ref={triggerRef}
-          className="button"
-          type="button"
-          aria-expanded={state.filtersOpen}
-          aria-controls="explore-filters-panel"
-          onClick={toggleFilters}
-        >
-          <span aria-hidden="true">☰</span>{' '}
-          {activeCount > 0
-            ? t('explore.filtersCount', { count: activeCount })
-            : t('explore.filters')}
-        </button>
+          <button
+            ref={triggerRef}
+            className="button"
+            type="button"
+            aria-expanded={state.filtersOpen}
+            aria-controls="explore-filters-panel"
+            onClick={toggleFilters}
+          >
+            <span aria-hidden="true">☰</span>{' '}
+            {activeCount > 0
+              ? t('explore.filtersCount', { count: activeCount })
+              : t('explore.filters')}
+          </button>
 
-        {pills.length > 0 ? (
-          <div className="active-filters" role="group" aria-label={t('explore.activeFilters')}>
-            <span>{t('explore.activeFilters')}</span>
-            {pills.map((pill) => (
-              <button
-                key={pill.key}
-                className={`filter-pill ${styles.removePill}`}
-                type="button"
-                title={t('explore.removeFilter', { value: pill.label })}
-                onClick={() => commit({ ...pill.patch, page: 0 })}
-              >
-                <span className={styles.pillText}>{pill.label}</span>
-                <span className="sr-only">{t('explore.removeFilterHint')}</span>
-              </button>
-            ))}
-            {pills.length > 1 ? (
-              <button className="filter-pill" type="button" onClick={clearAll}>
-                {t('explore.clearAll')}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+          {pills.length > 0 ? (
+            <div className="active-filters" role="group" aria-label={t('explore.activeFilters')}>
+              <span>{t('explore.activeFilters')}</span>
+              {pills.map((pill) => (
+                <button
+                  key={pill.key}
+                  className={`filter-pill ${styles.removePill}`}
+                  type="button"
+                  title={t('explore.removeFilter', { value: pill.label })}
+                  onClick={() => commit({ ...pill.patch, page: 0 })}
+                >
+                  <span className={styles.pillText}>{pill.label}</span>
+                  <span className="sr-only">{t('explore.removeFilterHint')}</span>
+                </button>
+              ))}
+              {pills.length > 1 ? (
+                <button className="filter-pill" type="button" onClick={clearAll}>
+                  {t('explore.clearAll')}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
 
-      {state.filtersOpen ? (
+      <div className={`${styles.body} ${state.filtersOpen ? styles.bodyWithFilters : ''}`}>
+        {state.filtersOpen ? (
         <form
           ref={panelRef}
           id="explore-filters-panel"
-          className={`panel panel-inner ${styles.filters}`}
+          className={`panel ${styles.filters}`}
           role="search"
           aria-labelledby="explore-filters-title"
           tabIndex={-1}
@@ -431,13 +467,29 @@ export function ExplorePage() {
         >
           <div className={styles.panelHead}>
             <h2 id="explore-filters-title">{t('explore.filters')}</h2>
-            <button className="button ghost" type="button" onClick={closeFilters}>
-              {t('common.close')}
+            <button
+              className={`button ghost ${styles.panelClose}`}
+              type="button"
+              aria-label={t('common.close')}
+              title={t('common.close')}
+              onClick={closeFilters}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M6 6l12 12M18 6L6 18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+              </svg>
             </button>
           </div>
 
-          <label className="filter-field" htmlFor="explore-type">
-            <span className="filter-label">{t('explore.type')}</span>
+          <div className="filter-field">
+            <label className="filter-label" htmlFor="explore-type">
+              {t('explore.type')}
+            </label>
             <span className="field">
               <input
                 id="explore-type"
@@ -446,14 +498,17 @@ export function ExplorePage() {
                 value={draft.type}
                 maxLength={100}
                 placeholder={t('explore.typePlaceholder')}
+                aria-describedby="explore-type-hint"
                 onChange={(event) => {
                   const value = event.target.value;
                   setDraft((current) => ({ ...current, type: value }));
                 }}
               />
             </span>
-            <span className={styles.hint}>{t('explore.typeHint')}</span>
-          </label>
+            <span className={styles.hint} id="explore-type-hint">
+              {t('explore.typeHint')}
+            </span>
+          </div>
           <datalist id="explore-type-suggestions">
             {CARD_TYPES.map((type) => (
               <option key={type} value={type} />
@@ -485,7 +540,12 @@ export function ExplorePage() {
             <span className="filter-label" id="explore-colors-label">
               {t('explore.colors')}
             </span>
-            <div className="chips" role="group" aria-labelledby="explore-colors-label">
+            <div
+              className="chips"
+              role="group"
+              aria-labelledby="explore-colors-label"
+              aria-describedby="explore-colors-hint"
+            >
               {EXPLORE_COLORS.map((color) => (
                 <button
                   key={color}
@@ -499,7 +559,9 @@ export function ExplorePage() {
                 </button>
               ))}
             </div>
-            <span className={styles.hint}>{t('explore.colorsHint')}</span>
+            <span className={styles.hint} id="explore-colors-hint">
+              {t('explore.colorsHint')}
+            </span>
           </div>
 
           <div className="filter-field">
@@ -575,8 +637,10 @@ export function ExplorePage() {
             </span>
           </label>
 
-          <label className="filter-field" htmlFor="explore-text">
-            <span className="filter-label">{t('explore.text')}</span>
+          <div className={`filter-field ${styles.textField}`}>
+            <label className="filter-label" htmlFor="explore-text">
+              {t('explore.text')}
+            </label>
             <span className="field">
               <input
                 id="explore-text"
@@ -584,15 +648,19 @@ export function ExplorePage() {
                 value={draft.textContains}
                 maxLength={500}
                 placeholder={t('explore.textPlaceholder')}
+                aria-describedby="explore-text-hint"
                 onChange={(event) => {
                   const value = event.target.value;
                   setDraft((current) => ({ ...current, textContains: value }));
                 }}
               />
             </span>
-          </label>
+            <span className={styles.hint} id="explore-text-hint">
+              {t('explore.textHint')}
+            </span>
+          </div>
 
-          <label className="filter-field" htmlFor="explore-keywords">
+          <label className={`filter-field ${styles.keywordsField}`} htmlFor="explore-keywords">
             <span className="filter-label">{t('explore.keywords')}</span>
             <span className="field">
               <input
@@ -620,7 +688,8 @@ export function ExplorePage() {
         </form>
       ) : null}
 
-      <div className="results-meta">
+        <div className={styles.resultsColumn}>
+          <div className="results-meta">
         <p className="results-count">
           <strong>{t('explore.results', { total })}</strong>
         </p>
@@ -758,7 +827,7 @@ export function ExplorePage() {
                         <CardArtwork
                           imageUrl={card.image_url}
                           layout={card.layout}
-                          size="small"
+                          size="normal"
                           alt=""
                           fallbackLabel={card.card_name}
                           fullSplit
@@ -766,7 +835,7 @@ export function ExplorePage() {
                       </div>
                       <h2>{card.card_name}</h2>
                       <p className="card-meta">
-                        <ManaCost value={card.mana_cost} />
+                        <ManaCost value={displayManaCost(card)} />
                         {pt ? (
                           <span className="pt" aria-label={t('explore.powerToughness', { value: pt })}>
                             {pt}
@@ -785,19 +854,26 @@ export function ExplorePage() {
             </ul>
           ) : (
             <div className="card-table-list">
+              <div className={styles.listHead} aria-hidden="true">
+                <span />
+                <span>{t('explore.columnCard')}</span>
+                <span>{t('explore.columnType')}</span>
+                <span className={styles.colorHead}>{t('explore.columnColor')}</span>
+                <span>{t('explore.columnSet')}</span>
+                <span>{t('explore.columnRarity')}</span>
+              </div>
               {cards.map((card) => {
                 if (card.id == null) return null;
                 const pt = powerToughness(card);
                 return (
                   <Link
                     key={card.id}
-                    className="card-list-row"
+                    className={styles.listRow}
                     to={`/cards/${card.id}`}
                     onClick={saveScroll}
                   >
-                    <span className="card-list-thumb">
+                    <span className={styles.listThumb}>
                       <CardArtwork
-                        className={styles.rowThumb}
                         imageUrl={card.image_url}
                         layout={card.layout}
                         size="small"
@@ -805,16 +881,35 @@ export function ExplorePage() {
                         fallbackLabel={card.card_name}
                       />
                     </span>
-                    <span className={styles.rowName}>
-                      <strong>{card.card_name}</strong>
-                      <ManaCost value={card.mana_cost} />
+                    <span className={styles.listBody}>
+                      <span className={styles.listName}>
+                        <strong title={card.card_name}>{card.card_name}</strong>
+                        <ManaCost value={displayManaCost(card)} />
+                      </span>
+                      <span className={styles.listType}>
+                        <span className={styles.typeText} title={card.type_line}>
+                          {card.type_line}
+                        </span>
+                        {pt ? (
+                          <span
+                            className={styles.pt}
+                            aria-label={t('explore.powerToughness', { value: pt })}
+                          >
+                            {pt}
+                          </span>
+                        ) : null}
+                      </span>
+                      <ColorIdentity value={card.color_identity} />
+                      <span className={styles.listSet} title={card.set_name ?? undefined}>
+                        <span className="code-tag">{card.set_code?.toUpperCase() ?? ''}</span>
+                        {card.collector_number ? (
+                          <span className={styles.collector}>#{card.collector_number}</span>
+                        ) : null}
+                      </span>
+                      <span className={styles.listRarity}>
+                        <RarityMark rarity={card.rarity} />
+                      </span>
                     </span>
-                    <span className={styles.rowType}>{card.type_line}</span>
-                    <span className={styles.rowMeta}>
-                      <RarityMark rarity={card.rarity} />
-                      <span className="code-tag">{card.set_code?.toUpperCase() ?? ''}</span>
-                    </span>
-                    <span className="pt">{pt}</span>
                   </Link>
                 );
               })}
@@ -830,6 +925,8 @@ export function ExplorePage() {
           ) : null}
         </section>
       )}
+        </div>
+      </div>
     </section>
   );
 }

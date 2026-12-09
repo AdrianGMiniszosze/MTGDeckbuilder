@@ -839,8 +839,24 @@ h1 {
 /* Card Grid & List */
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  /* Column counts that divide the 20-card page exactly: 2×10, 4×5, 5×4. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.95rem 0.75rem;
+}
+
+@media (min-width: 720px) {
+  .card-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .card-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }
 
 .card {
@@ -922,6 +938,7 @@ h1 {
 
 .card-table-list {
   display: grid;
+  list-style: none;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--panel);
@@ -1809,9 +1826,6 @@ h1 {
   }
   .landing-search {
     flex-direction: column;
-  }
-  .card-grid {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   }
   .card-detail {
     inline-size: 100vw;

@@ -103,6 +103,9 @@ activos, rejilla/lista, selector de orden y ficha al pulsar una carta.
 - Filtros: tipo, identidad de color, CMC mínimo/máximo, rareza, set, formato legal,
   texto de carta y palabras clave. El formulario aplica con «Aplicar»; las píldoras,
   el orden, la vista, el tamaño y la página escriben la URL al instante.
+- Texto: `text_contains` acepta términos separados por comas; todos deben aparecer
+  (AND), los espacios forman una frase y el máximo es 10 términos. La UI muestra el
+  ejemplo y la ayuda de sintaxis.
 - Color: se envía `colors_match=within` solo cuando hay colores y la ayuda dice
   «Dentro de la identidad: WU incluye incoloras, W y U». No promete coincidencia exacta.
 - Set: combobox con búsqueda en servidor (`/sets?q=`, 20 por página) y debounce de

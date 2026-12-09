@@ -6,6 +6,14 @@
   margin-block: 1rem;
 }
 
+.body {
+  display: block;
+}
+
+.resultsColumn {
+  min-inline-size: 0;
+}
+
 .pillText {
   max-inline-size: 15rem;
   overflow: hidden;
@@ -20,10 +28,54 @@
 
 .filters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 0.9rem;
-  margin-block: 0.25rem 1rem;
+  gap: 0.8rem 1rem;
+  inline-size: 100%;
+  max-inline-size: 860px;
+  padding: 1rem;
+  margin-block: 0.35rem 1rem;
+  box-shadow: var(--shadow-popover);
+}
+
+.filters:focus-visible {
+  outline: none;
+}
+
+.filters :global(.filter-label) {
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 0.82rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.filters :global(.field) {
+  min-block-size: 2.45rem;
+  padding-block: 0.35rem;
+}
+
+.filters :global(.field input),
+.filters :global(.field select) {
+  font-size: 0.86rem;
+}
+
+.filters :global(.chip) {
+  min-inline-size: 2.5rem;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+}
+
+.panelClose {
+  inline-size: 2.5rem;
+  min-inline-size: 2.5rem;
+  padding: 0;
+}
+
+.panelClose svg {
+  inline-size: 1rem;
+  block-size: 1rem;
 }
 
 .panelHead {
@@ -32,14 +84,24 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding-block-end: 0.65rem;
+  padding-block-end: 0.55rem;
   border-block-end: 1px solid var(--line);
 }
 
 .panelHead h2 {
   margin: 0;
-  font-size: 0.95rem;
-  letter-spacing: 0.02em;
+  font-family: var(--font-serif);
+  font-size: 1.15rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.textField {
+  grid-column: span 2;
+}
+
+.keywordsField {
+  grid-column: span 2;
 }
 
 .hint {
@@ -57,8 +119,10 @@
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.5rem;
-  padding-block-start: 0.4rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--line);
 }
 
 .compact {
@@ -87,8 +151,20 @@
 /* Skeletons mirror the card shape so the grid does not jump when data lands. */
 .skeletonGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.95rem 0.75rem;
+}
+
+@media (min-width: 720px) {
+  .skeletonGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .skeletonGrid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }
 
 .skeletonCard {
@@ -216,24 +292,86 @@
   text-overflow: ellipsis;
 }
 
-.rowThumb img {
-  object-fit: contain;
+/* List view: one aligned row per card, with a visual header. */
+.listHead {
+  display: grid;
+  grid-template-columns: 2.9rem minmax(0, 2.2fr) minmax(0, 1.4fr) 6rem 6.2rem 7.2rem;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.45rem 0.85rem;
+  border-block-end: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.67rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
-.rowName {
+.listRow {
   display: grid;
-  gap: 0.15rem;
+  list-style: none;
+  grid-template-columns: 2.9rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.45rem 0.85rem;
+  border-block-end: 1px solid var(--line);
+  color: var(--text);
+  transition: background-color 140ms ease;
+}
+
+.listRow:last-child {
+  border-block-end: 0;
+}
+
+.listRow:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.listBody {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.4fr) 6rem 6.2rem 7.2rem;
+  align-items: center;
+  gap: 0.9rem;
   min-inline-size: 0;
 }
 
-.rowName strong {
+.listThumb {
+  inline-size: 2.9rem;
+  aspect-ratio: 488 / 680;
+  overflow: clip;
+  border-radius: 4px;
+  background: var(--panel-3);
+}
+
+.listName {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-inline-size: 0;
+}
+
+.listName strong {
+  min-inline-size: 0;
   overflow: hidden;
+  font-size: 0.86rem;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.rowType,
-.rowMeta {
+.listName > span {
+  flex: 0 0 auto;
+}
+
+.listType {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-inline-size: 0;
+}
+
+.typeText {
   min-inline-size: 0;
   overflow: hidden;
   color: var(--muted);
@@ -242,10 +380,103 @@
   text-overflow: ellipsis;
 }
 
-.rowMeta {
+.pt {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.listColors {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.15rem;
+  min-block-size: 1.1rem;
+}
+
+.listColors img {
+  display: block;
+  inline-size: 0.9rem;
+  block-size: 0.9rem;
+}
+
+.colorless {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.listSet {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  min-inline-size: 0;
+  font-size: 0.76rem;
+}
+
+.collector {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.listRarity {
+  display: inline-flex;
+  align-items: center;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .listRow:hover {
+    background: var(--panel-2);
+  }
+}
+
+@media (min-width: 721px) and (max-width: 899px) {
+  .listHead {
+    grid-template-columns: 2.9rem minmax(0, 2.2fr) minmax(0, 1.4fr) 6rem 6.6rem;
+  }
+
+  .colorHead,
+  .listColors {
+    display: none;
+  }
+
+  .listBody {
+    grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.4fr) 6rem 6.6rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .bodyWithFilters {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  .filters {
+    grid-template-columns: 1fr;
+    max-inline-size: none;
+    margin-block: 0;
+  }
+
+  .textField,
+  .keywordsField {
+    grid-column: auto;
+  }
+}
+
+@media (min-width: 721px) and (max-width: 899px) {
+  .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-inline-size: 640px;
+  }
+
+  .textField,
+  .keywordsField {
+    grid-column: span 2;
+  }
 }
 
 @media (max-width: 900px) {
@@ -255,6 +486,51 @@
 }
 
 @media (max-width: 720px) {
+  .listHead {
+    display: none;
+  }
+
+  .listRow {
+    grid-template-columns: 2.6rem minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 0.55rem 0.7rem;
+  }
+
+  .listBody {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'name name'
+      'type colors'
+      'set rarity';
+    gap: 0.15rem 0.5rem;
+  }
+
+  .listName {
+    grid-area: name;
+  }
+
+  .listType {
+    grid-area: type;
+  }
+
+  .listColors {
+    grid-area: colors;
+    justify-self: end;
+  }
+
+  .listSet {
+    grid-area: set;
+  }
+
+  .listRarity {
+    grid-area: rarity;
+    justify-self: end;
+  }
+
+  .listThumb {
+    inline-size: 2.6rem;
+  }
+
   .filters {
     position: fixed;
     inset: 0;
@@ -263,9 +539,23 @@
     grid-template-columns: 1fr;
     align-content: start;
     margin: 0;
+    inline-size: auto;
+    max-inline-size: none;
     overflow-y: auto;
+    overscroll-behavior: contain;
     border-radius: 0;
     box-shadow: none;
+  }
+
+  .filters :global(.chip) {
+    min-inline-size: 2.75rem;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+  }
+
+  .textField,
+  .keywordsField {
+    grid-column: auto;
   }
 
   .panelHead {
@@ -279,8 +569,13 @@
   .formActions {
     position: sticky;
     inset-block-end: 0;
+    justify-content: stretch;
     padding-block: 0.6rem;
     background: var(--panel);
+  }
+
+  .formActions :global(.button) {
+    flex: 1;
   }
 }
 

@@ -78,8 +78,7 @@ export function DecksPage() {
   if (status !== 'authenticated' || user == null) {
     return (
       <section className="page">
-        <p className="eyebrow">{t('decks.eyebrow')}</p>
-        <h1>{t('decks.title')}</h1>
+        <h1 className="sr-only">{t('decks.title')}</h1>
         <div className="panel panel-inner">
           <h2 className="auth-subtitle">{t('decks.signInTitle')}</h2>
           <p className="lede">{t('decks.signInText')}</p>
@@ -96,9 +95,7 @@ export function DecksPage() {
 
   return (
     <section className="page">
-      <p className="eyebrow">{t('decks.eyebrow')}</p>
-      <h1>{t('decks.title')}</h1>
-      <p className="lede">{t('decks.description')}</p>
+      <h1 className="sr-only">{t('decks.title')}</h1>
 
       <form className={`panel panel-inner ${styles.create}`} onSubmit={onSubmit}>
         <h2 className="auth-subtitle">{t('decks.newDeck')}</h2>

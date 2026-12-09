@@ -209,6 +209,17 @@ describe('ExplorePage', () => {
     expect(host.textContent).toContain('Lightning Bolt');
   });
 
+  it('keeps comma-separated text terms intact', async () => {
+    const { requests } = installFetch();
+
+    await render('/explore?text_contains=target%20player%2C%20draw%2C%20discard');
+    await settle();
+
+    expect(lastCardRequest(requests).searchParams.get('text_contains')).toBe(
+      'target player, draw, discard',
+    );
+  });
+
   it('sends colors_match only when colours are selected', async () => {
     const { requests } = installFetch();
 
