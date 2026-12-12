@@ -107,6 +107,12 @@
   transition: border-color 150ms ease;
 }
 
+/* Deck covers run the full height of the card; folders keep their mosaic. */
+.deck {
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: stretch;
+}
+
 .deck:hover,
 .folder:hover {
   border-color: var(--line-hover);
@@ -139,6 +145,14 @@
   color: var(--gold-soft);
   font-family: var(--font-serif);
   font-size: 2rem;
+}
+
+.deck .cover,
+.deck .coverFallback {
+  inline-size: 112px;
+  block-size: 100%;
+  min-block-size: 96px;
+  aspect-ratio: auto;
 }
 
 .folderCover {
@@ -403,6 +417,12 @@
   .coverFallback,
   .folderCover {
     inline-size: 72px;
+  }
+
+  .deck .cover,
+  .deck .coverFallback {
+    inline-size: 72px;
+    min-block-size: 88px;
   }
 
   .dialog {

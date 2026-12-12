@@ -6,10 +6,8 @@ import {
   createDeck,
   deleteDeck,
   duplicateDeck,
-  getDeck,
   listAllDeckSummaries,
   moveDeckToFolder,
-  updateDeck,
   type DeckSummary,
 } from '../api/decks';
 import {
@@ -25,6 +23,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { formatDate, formatRelativeDate } from '../i18n/format';
 import { useErrorMessage } from '../i18n/useErrorMessage';
 import { useSession } from '../session/SessionProvider';
+import { DeckEditDialog } from './DeckEditDialog';
 import {
   buildFolderOptions,
   childFolders,
@@ -40,7 +39,6 @@ import styles from './DecksPage.module.css';
 
 type DialogState =
   | { kind: 'create' }
-  | { kind: 'rename'; deck: DeckSummary }
   | { kind: 'duplicate'; deck: DeckSummary }
   | { kind: 'move'; deck: DeckSummary }
   | { kind: 'delete'; deck: DeckSummary }
@@ -67,8 +65,8 @@ export function DecksPage() {
   const [createName, setCreateName] = useState('');
   const [createFormatId, setCreateFormatId] = useState('');
   const [createDescription, setCreateDescription] = useState('');
-  const [renameName, setRenameName] = useState('');
   const [duplicateName, setDuplicateName] = useState('');
+  const [editDeckId, setEditDeckId] = useState<number | null>(null);
   const [moveFolderId, setMoveFolderId] = useState('');
   const [newFolderName, setNewFolderName] = useState('');
   const [newFolderParent, setNewFolderParent] = useState('');
@@ -173,27 +171,6 @@ export function DecksPage() {
     onSuccess: finish,
   });
 
-  const rename = useMutation({
-    mutationFn: async ({ deck, name }: { deck: DeckSummary; name: string }) => {
-      const current = await getDeck(deck.id);
-      const format = current.format ?? deck.format;
-      if (format == null) throw new Error('missing format');
-      const folderId = current.folder_id ?? null;
-      const updated = await updateDeck(deck.id, {
-        deck_name: name.trim(),
-        format,
-        is_private: current.is_private,
-        description: current.description ?? undefined,
-        tournament: current.tournament ?? undefined,
-        parent_deck_id: current.parent_deck_id ?? undefined,
-      });
-      // The update mapper does not carry folder_id; restore it explicitly.
-      if (folderId != null) await moveDeckToFolder(deck.id, folderId);
-      return updated;
-    },
-    onSuccess: finish,
-  });
-
   const duplicate = useMutation({
     mutationFn: ({ deck, name }: { deck: DeckSummary; name: string }) =>
       duplicateDeck(deck.id, name.trim() || undefined),
@@ -275,9 +252,8 @@ export function DecksPage() {
     setDialog({ kind: 'create' });
   };
 
-  const openRename = (deck: DeckSummary) => {
-    setRenameName(deck.deck_name);
-    setDialog({ kind: 'rename', deck });
+  const openEdit = (deck: DeckSummary) => {
+    setEditDeckId(deck.id);
   };
 
   const openDuplicate = (deck: DeckSummary) => {
@@ -332,7 +308,6 @@ export function DecksPage() {
   const dialogTitle = dialog
     ? {
         create: t('decks.newDeck'),
-        rename: t('decks.renameTitle'),
         duplicate: t('decks.duplicateTitle'),
         move: t('decks.moveTitle'),
         delete: t('decks.deleteTitle'),
@@ -345,7 +320,6 @@ export function DecksPage() {
   const dialogError = dialog
     ? {
         create: create.error,
-        rename: rename.error,
         duplicate: duplicate.error,
         move: move.error,
         delete: remove.error,
@@ -357,7 +331,6 @@ export function DecksPage() {
 
   const busy =
     create.isPending ||
-    rename.isPending ||
     duplicate.isPending ||
     move.isPending ||
     remove.isPending ||
@@ -504,7 +477,7 @@ export function DecksPage() {
                   ? folderName(foldersData, deck.folder_id)
                   : ''
               }
-              onRename={() => openRename(deck)}
+              onEdit={() => openEdit(deck)}
               onDuplicate={() => openDuplicate(deck)}
               onMove={() => openMove(deck)}
               onDelete={() => setDialog({ kind: 'delete', deck })}
@@ -607,37 +580,6 @@ export function DecksPage() {
                     disabled={busy || !createName.trim() || !createFormatId}
                   >
                     {create.isPending ? t('decks.creating') : t('decks.create')}
-                  </button>
-                </div>
-              </form>
-            ) : null}
-
-            {dialog.kind === 'rename' ? (
-              <form className={styles.dialogForm} onSubmit={(event) => {
-                event.preventDefault();
-                if (renameName.trim()) rename.mutate({ deck: dialog.deck, name: renameName });
-              }}>
-                <label className="filter-field">
-                  <span className="filter-label">{t('decks.name')}</span>
-                  <span className="field">
-                    <input
-                      value={renameName}
-                      maxLength={100}
-                      onChange={(event) => setRenameName(event.target.value)}
-                      autoFocus
-                      required
-                    />
-                  </span>
-                </label>
-                {dialog.deck.status === 'published' ? (
-                  <p className={styles.dialogHint}>{t('decks.renameDraftWarning')}</p>
-                ) : null}
-                <div className={styles.dialogActions}>
-                  <button className="button ghost" type="button" onClick={() => setDialog(null)}>
-                    {t('common.cancel')}
-                  </button>
-                  <button className="button primary" type="submit" disabled={busy || !renameName.trim()}>
-                    {rename.isPending ? t('decks.saving') : t('common.save')}
                   </button>
                 </div>
               </form>
@@ -836,6 +778,10 @@ export function DecksPage() {
           </div>
         ) : null}
       </dialog>
+
+      {editDeckId != null ? (
+        <DeckEditDialog deckId={editDeckId} onClose={() => setEditDeckId(null)} />
+      ) : null}
     </section>
   );
 }
@@ -923,7 +869,7 @@ function DeckCard({
   deck,
   formatName,
   folderLabel,
-  onRename,
+  onEdit,
   onDuplicate,
   onMove,
   onDelete,
@@ -931,7 +877,7 @@ function DeckCard({
   deck: DeckSummary;
   formatName: string;
   folderLabel: string;
-  onRename: () => void;
+  onEdit: () => void;
   onDuplicate: () => void;
   onMove: () => void;
   onDelete: () => void;
@@ -967,8 +913,8 @@ function DeckCard({
               ⋯
             </summary>
             <div className={styles.menu}>
-              <button type="button" onClick={closeMenuAnd(onRename)}>
-                {t('decks.rename')}
+              <button type="button" onClick={closeMenuAnd(onEdit)}>
+                {t('decks.edit')}
               </button>
               <button type="button" onClick={closeMenuAnd(onDuplicate)}>
                 {t('decks.duplicate')}

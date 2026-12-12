@@ -31,6 +31,7 @@ import {
   type DeckCategory,
 } from '../utils/deckView';
 import { DeckAddCards } from './DeckAddCards';
+import { DeckEditDialog } from './DeckEditDialog';
 import styles from './DeckPage.module.css';
 
 type View = 'list' | 'visual';
@@ -562,6 +563,7 @@ export function DeckPage() {
   const valid = Number.isInteger(deckId) && deckId > 0;
   const [view, setView] = useState<View>('list');
   const [statsOpen, setStatsOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
 
   const deck = useQuery({
     queryKey: ['deck', deckId],
@@ -752,7 +754,18 @@ export function DeckPage() {
         {back(data.folder_id != null ? `/decks?folder=${data.folder_id}` : '/decks')}
 
         <header className={styles.head}>
-          <h1 className={styles.title}>{data.deck_name}</h1>
+          <div className={styles.titleRow}>
+            <h1 className={styles.title}>{data.deck_name}</h1>
+            {canEdit ? (
+              <button
+                className="button ghost"
+                type="button"
+                onClick={() => setEditOpen(true)}
+              >
+                {t('decks.edit')}
+              </button>
+            ) : null}
+          </div>
           <div className={styles.meta}>
             <StatusBadge tone={status === 'published' ? 'legal' : 'warning'}>
               {t(`decks.${status}`)}
@@ -949,6 +962,14 @@ export function DeckPage() {
           isCommander={isCommander}
         />
       </div>
+
+      {editOpen ? (
+        <DeckEditDialog
+          deckId={deckId}
+          onClose={() => setEditOpen(false)}
+          onSaved={() => void queryClient.invalidateQueries({ queryKey: ['deck', deckId] })}
+        />
+      ) : null}
     </section>
   );
 }

@@ -77,6 +77,16 @@ export function updateDeck(deckId: number, body: Deck): Promise<Deck> {
     .then(unwrap);
 }
 
+/** `null` clears the manual choice and restores the derived cover. */
+export function setDeckCover(deckId: number, cardId: number | null): Promise<Deck> {
+  return client
+    .PUT('/decks/{id}/cover', {
+      params: { path: { id: deckId } },
+      body: { card_id: cardId },
+    })
+    .then(unwrap);
+}
+
 export function deleteDeck(deckId: number): Promise<void> {
   return client
     .DELETE('/decks/{id}', { params: { path: { id: deckId } } })

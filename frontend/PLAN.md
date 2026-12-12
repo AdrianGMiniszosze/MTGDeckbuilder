@@ -246,8 +246,9 @@ propio aviso con el motivo al pasar el ratón.
 «Nuevo mazo», rejilla de tarjetas con cubierta, estado, avisos y colores.
 
 **Estética**
-- Cubierta derivada por el backend (`cover_art_crop_url`); si falta, glifo del formato. No
-  hay selector manual de portada.
+- Cubierta derivada por el backend (`cover_art_crop_url`); si falta, glifo del formato.
+  El menú `⋯` y la ficha del mazo abren un diálogo para cambiar nombre y portada;
+  la portada manual es una carta del mazo y `null` vuelve a la derivada (D-071).
 - Estado con icono + texto (`◆ Borrador`, `✓ Publicado`), no solo color.
 - Avisos con contador y palabra («2 avisos»), no un punto rojo, cuando el resumen exponga
   validación.

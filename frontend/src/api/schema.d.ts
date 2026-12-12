@@ -648,6 +648,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/decks/{id}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or clear the deck cover card
+         * @description The card must belong to the deck. Sending a null card_id clears the manual choice and restores the derived cover (newest non-land main card). Choosing a cover does not change publication status.
+         */
+        put: operations["setDeckCover"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/folders": {
         parameters: {
             query?: never;
@@ -1066,6 +1086,10 @@ export interface components {
         DeckFolderRequest: {
             /** @description Null moves the deck to the root. */
             folder_id?: number | null;
+        };
+        DeckCoverRequest: {
+            /** @description Card in the deck used as cover; null restores the derived cover. */
+            card_id?: number | null;
         };
         DeckCopyRequest: {
             /** @description Optional name for the copy; defaults to "Copy of <source name>". */
@@ -3067,6 +3091,46 @@ export interface operations {
                 };
             };
             /** @description Deck or folder not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setDeckCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeckCoverRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated deck */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deck"];
+                };
+            };
+            /** @description The card does not belong to the deck */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deck not found */
             404: {
                 headers: {
                     [name: string]: unknown;
