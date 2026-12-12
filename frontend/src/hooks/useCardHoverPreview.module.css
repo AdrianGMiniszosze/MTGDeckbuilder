@@ -1,0 +1,17 @@
+.preview {
+  position: fixed;
+  z-index: 100;
+  inline-size: 248px;
+  aspect-ratio: 488 / 680;
+  overflow: hidden;
+  border: 1px solid var(--line-hover);
+  border-radius: 10px;
+  background: var(--panel-2);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.6);
+  pointer-events: none;
+}
+
+.preview > * {
+  inline-size: 100%;
+  block-size: 100%;
+}

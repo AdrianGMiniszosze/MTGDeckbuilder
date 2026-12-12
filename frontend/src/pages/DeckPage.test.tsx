@@ -1,0 +1,433 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n from '../i18n';
+
+const session = vi.hoisted(() => ({
+  status: 'authenticated' as 'loading' | 'anonymous' | 'authenticated',
+  user: { id: 1, username: 'demo', name: 'Demo', email: 'demo@example.com' } as
+    | { id: number; username: string; name: string; email: string }
+    | null,
+}));
+
+vi.mock('../session/SessionProvider', () => ({
+  useSession: () => session,
+}));
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function toRequest(input: RequestInfo | URL, init?: RequestInit): Request {
+  return input instanceof Request ? input : new Request(input, init);
+}
+
+const FORMATS = [{ id: 1, format_name: 'Standard', description: null }];
+
+function card(overrides: Record<string, unknown>) {
+  return {
+    card_id: 1,
+    quantity: 1,
+    section: 'main',
+    card_name: 'Card',
+    type_line: 'Instant',
+    mana_cost: '{1}{U}',
+    cmc: 2,
+    set_code: 'TST',
+    ...overrides,
+  };
+}
+
+function completeDeck(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 10,
+    user_id: 1,
+    deck_name: 'Mono Red',
+    format: 1,
+    is_private: true,
+    status: 'draft',
+    description: 'A fast deck.',
+    last_modification: '2026-12-09T10:00:00',
+    commander_card_ids: [],
+    main_board: [
+      card({
+        card_id: 1,
+        quantity: 4,
+        card_name: 'Goblin Guide',
+        type_line: 'Creature — Goblin Scout',
+        mana_cost: '{R}',
+        cmc: 1,
+        image_url: 'https://img.test/goblin.jpg',
+      }),
+      card({
+        card_id: 2,
+        quantity: 4,
+        card_name: 'Lightning Bolt',
+        type_line: 'Instant',
+        mana_cost: '{R}',
+        cmc: 1,
+        image_url: 'https://img.test/bolt.jpg',
+      }),
+      card({
+        card_id: 3,
+        quantity: 20,
+        card_name: 'Mountain',
+        type_line: 'Basic Land — Mountain',
+        mana_cost: null,
+        cmc: 0,
+        image_url: 'https://img.test/mountain.jpg',
+      }),
+    ],
+    side_board: [
+      card({
+        card_id: 4,
+        quantity: 2,
+        section: 'sideboard',
+        card_name: 'Red Elemental Blast',
+        type_line: 'Instant',
+        mana_cost: '{R}',
+        cmc: 1,
+      }),
+    ],
+    maybe_board: [],
+    ...overrides,
+  };
+}
+
+let host: HTMLDivElement;
+let root: Root;
+
+beforeEach(async () => {
+  await i18n.changeLanguage('en');
+  session.status = 'authenticated';
+  session.user = { id: 1, username: 'demo', name: 'Demo', email: 'demo@example.com' };
+  vi.stubEnv('VITE_API_BASE_URL', 'http://localhost/api');
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  delete (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
+});
+
+function stubFetch(deck: () => Response) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const request = toRequest(input);
+    const pathname = new URL(request.url).pathname;
+    if (pathname.endsWith('/formats')) return json(FORMATS);
+    if (pathname.endsWith('/folders')) return json([]);
+    if (pathname.endsWith('/decks/10')) return deck();
+    return json({});
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+async function render() {
+  const { DeckPage } = await import('./DeckPage');
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  await act(async () => {
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/decks/10']}>
+          <Routes>
+            <Route path="/decks/:id" element={<DeckPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  });
+}
+
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+describe('DeckPage', () => {
+  it('renders the deck header, stats and grouped list', async () => {
+    stubFetch(() => json(completeDeck()));
+
+    await render();
+    await settle();
+
+    expect(host.querySelector('h1')?.textContent).toBe('Mono Red');
+    expect(host.textContent).toContain('Standard');
+    expect(host.textContent).toContain('28 cards');
+    expect(host.textContent).toContain('Average mana cost 1.00');
+    expect(host.textContent).toContain('Average converted mana cost');
+
+    const statsButton = host.querySelector<HTMLButtonElement>(
+      'button[aria-controls="deck-stats-panel"]',
+    );
+    expect(statsButton?.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => {
+      statsButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const panel = host.querySelector('#deck-stats-panel');
+    expect(panel?.textContent).toContain('Creatures');
+    expect(panel?.textContent).toContain('Instants');
+    expect(panel?.textContent).toContain('Lands');
+    expect(host.textContent).toContain('Creatures');
+    expect(host.textContent).toContain('Goblin Guide');
+    expect(host.textContent).toContain('Lightning Bolt');
+    expect(host.textContent).toContain('Sideboard');
+    expect(host.textContent).toContain('Red Elemental Blast');
+    expect(host.textContent).toContain('Description');
+    expect(host.querySelector('a[href="/cards/2"]')).not.toBeNull();
+  });
+
+  it('keeps the sideboard column when it is empty', async () => {
+    stubFetch(() => json(completeDeck({ side_board: [], maybe_board: [] })));
+
+    await render();
+    await settle();
+
+    expect(host.textContent).toContain('Sideboard (0)');
+    expect(host.textContent).toContain('No cards.');
+  });
+
+  it('marks the header and the offending row when the deck has issues', async () => {
+    stubFetch(() =>
+      json(
+        completeDeck({
+          validation_status: 'illegal',
+          issue_count: { errors: 1, warnings: 0 },
+          issues: [
+            {
+              severity: 'error',
+              code: 'MAX_COPIES_EXCEEDED',
+              message: 'Too many copies.',
+              card_id: 1,
+              section: 'main',
+            },
+          ],
+        }),
+      ),
+    );
+
+    await render();
+    await settle();
+
+    expect(host.querySelector('[class*="issueBadge"]')).not.toBeNull();
+    expect(host.querySelector('[class*="rowWarning"]')).not.toBeNull();
+    expect(host.textContent).toContain('Legality issues (1)');
+  });
+
+  it('puts the commander in its own first section', async () => {
+    stubFetch(() =>
+      json(
+        completeDeck({
+          format: 2,
+          commander_card_ids: [1],
+          main_board: [
+            card({
+              card_id: 1,
+              quantity: 1,
+              card_name: 'Goblin Guide',
+              type_line: 'Creature — Goblin Scout',
+              mana_cost: '{R}',
+              cmc: 1,
+              image_url: 'https://img.test/goblin.jpg',
+            }),
+            card({
+              card_id: 2,
+              quantity: 4,
+              card_name: 'Lightning Bolt',
+              type_line: 'Instant',
+              mana_cost: '{R}',
+              cmc: 1,
+              image_url: 'https://img.test/bolt.jpg',
+            }),
+            card({
+              card_id: 3,
+              quantity: 20,
+              card_name: 'Mountain',
+              type_line: 'Basic Land — Mountain',
+              mana_cost: null,
+              cmc: 0,
+              image_url: 'https://img.test/mountain.jpg',
+            }),
+          ],
+        }),
+      ),
+    );
+
+    await render();
+    await settle();
+
+    const headers = Array.from(host.querySelectorAll('section[class*="board"]')).map(
+      (section) => section.querySelector('h2')?.textContent ?? '',
+    );
+    expect(headers[0]).toContain('Commander');
+    expect(headers).toContain('Main (24)');
+  });
+
+  it('adds a searched card and shows its stepper', async () => {
+    const searchCard = {
+      id: 99,
+      card_name: 'Sol Ring',
+      oracle_id: 'oracle-sol-ring',
+      type_line: 'Artifact',
+      mana_cost: '{1}',
+      cmc: 1,
+      card_text: '{T}: Add {C}{C}.',
+      set_name: 'Test Set',
+      set_code: 'TST',
+      collector_number: '1',
+      image_url: 'https://img.test/sol.jpg',
+      layout: 'normal',
+      card_faces: [],
+    };
+    const deckWithSolRing = {
+      ...completeDeck(),
+      deck_contents: [
+        ...completeDeck().main_board,
+        {
+          card_id: 99,
+          quantity: 1,
+          section: 'main',
+          card_name: 'Sol Ring',
+          type_line: 'Artifact',
+          mana_cost: '{1}',
+          cmc: 1,
+          set_code: 'TST',
+        },
+      ],
+    };
+
+    if (typeof HTMLDialogElement !== 'undefined') {
+      HTMLDialogElement.prototype.showModal = vi.fn();
+      HTMLDialogElement.prototype.close = vi.fn();
+    }
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const pathname = new URL(request.url).pathname;
+        if (pathname.endsWith('/formats')) return json(FORMATS);
+        if (pathname.endsWith('/folders')) return json([]);
+        if (pathname.endsWith('/cards/search')) {
+          return json({ cards: [searchCard], total_count: 1, page_info: {} });
+        }
+        if (pathname.endsWith('/cards/99/printings')) {
+          return json({
+            items: [
+              {
+                id: 99,
+                set_name: 'Test Set',
+                set_code: 'TST',
+                collector_number: '1',
+                rarity: 'common',
+                image_url: 'https://img.test/sol.jpg',
+                layout: 'normal',
+                is_current: true,
+              },
+            ],
+            total_count: 1,
+            page_info: {},
+          });
+        }
+        if (pathname.endsWith('/cards/99')) return json(searchCard);
+        if (pathname.endsWith('/decks/10/cards') && request.method === 'POST') {
+          return json(deckWithSolRing);
+        }
+        if (pathname.endsWith('/decks/10')) return json(completeDeck());
+        return json({});
+      }),
+    );
+
+    await render();
+    await settle();
+
+    const input = host.querySelector<HTMLInputElement>('input[placeholder="Card name…"]');
+    expect(input).not.toBeNull();
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(input, 'sol');
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 320));
+    });
+    await settle();
+
+    const result = Array.from(host.querySelectorAll('button')).find(
+      (button) => button.textContent?.includes('Sol Ring'),
+    );
+    expect(result).not.toBeUndefined();
+    await act(async () => result?.click());
+    await settle();
+    await settle();
+
+    const add = Array.from(host.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Add 1 copy',
+    );
+    expect(add).not.toBeUndefined();
+    await act(async () => add?.click());
+    await settle();
+
+    expect(host.textContent).toContain('Sol Ring');
+    expect(
+      host.querySelector('button[aria-label="Add one copy of Sol Ring"]'),
+    ).not.toBeNull();
+  });
+
+  it('does not offer editing controls on another user deck', async () => {
+    stubFetch(() => json(completeDeck({ user_id: 2 })));
+
+    await render();
+    await settle();
+
+    expect(host.textContent).toContain('Mono Red');
+    expect(host.textContent).not.toContain('Add cards');
+    expect(host.querySelector('button[aria-label="Add one copy of Goblin Guide"]')).toBeNull();
+  });
+
+  it('switches to the stacked visual view', async () => {
+    stubFetch(() => json(completeDeck()));
+
+    await render();
+    await settle();
+
+    const visual = Array.from(host.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Visual',
+    );
+    await act(async () => visual?.click());
+    await settle();
+
+    expect(visual?.getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('img[src="https://img.test/bolt.jpg"]')).not.toBeNull();
+    expect(host.querySelector('img[src="https://img.test/goblin.jpg"]')).not.toBeNull();
+    expect(host.querySelector('img[src="https://img.test/mountain.jpg"]')).not.toBeNull();
+    expect(host.querySelector('a[aria-label="4 copies of Lightning Bolt"]')).not.toBeNull();
+  });
+
+  it('shows a not-found state for a missing deck', async () => {
+    stubFetch(() => json({ error: 'DECK_NOT_FOUND', code: 'DECK_NOT_FOUND' }, 404));
+
+    await render();
+    await settle();
+
+    expect(host.textContent).toContain('Deck not found');
+    expect(host.querySelector('a[href="/decks"]')).not.toBeNull();
+  });
+});

@@ -4,6 +4,7 @@ import { AccountPage } from './pages/AccountPage';
 import { CardPage } from './pages/CardPage';
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage';
 import { DecksPage } from './pages/DecksPage';
+import { DeckPage } from './pages/DeckPage';
 import { DesignSystemPage } from './pages/DesignSystemPage';
 import { ExplorePage } from './pages/ExplorePage';
 import { LandingPage } from './pages/LandingPage';
@@ -20,6 +21,7 @@ export default function App() {
         <Route index element={<LandingPage />} />
         <Route path="explore" element={<ExplorePage />} />
         <Route path="decks" element={<DecksPage />} />
+        <Route path="decks/:id" element={<DeckPage />} />
         <Route path="account" element={<AccountPage />} />
         <Route path="cards/:id" element={<CardPage />} />
         <Route path="login" element={<LoginPage />} />

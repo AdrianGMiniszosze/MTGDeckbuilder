@@ -39,9 +39,11 @@ function printingLabel(printing: CardPrinting): string {
 export function CardPrintings({
   card,
   onPrintingSelect,
+  navigateOnSelect = true,
 }: {
   card: Card;
   onPrintingSelect?: (printing: CardPrinting) => void;
+  navigateOnSelect?: boolean;
 }) {
   const { t } = useTranslation();
   const messageFor = useErrorMessage();
@@ -97,7 +99,9 @@ export function CardPrintings({
           number: printing.collector_number,
         }),
       );
-      navigate(`/cards/${printing.id}`, { replace: true });
+      if (navigateOnSelect) {
+        navigate(`/cards/${printing.id}`, { replace: true });
+      }
       requestAnimationFrame(() => toggleRef.current?.focus());
     }
   };
@@ -146,7 +150,6 @@ export function CardPrintings({
                 className={styles.tile}
                 type="button"
                 title={printingLabel(printing)}
-                aria-label={t('cardPage.openPrinting', { printing: printingLabel(printing) })}
                 onClick={() => choose(printing)}
               >
                 <PrintingThumb printing={printing} label="" />

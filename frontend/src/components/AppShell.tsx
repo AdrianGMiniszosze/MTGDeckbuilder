@@ -32,10 +32,8 @@ export function AppShell() {
 
       <header className="site-header">
         <div className="header-inner">
-          <NavLink to="/" className="brand" aria-label={t('common.appName')}>
-            <span className="brand-mark" aria-hidden="true">
-              MTG
-            </span>
+          <NavLink to="/" className="brand">
+            <span className="brand-mark">MTG</span>
             <span>{t('common.appName')}</span>
           </NavLink>
 

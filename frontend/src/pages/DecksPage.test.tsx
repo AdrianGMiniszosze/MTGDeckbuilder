@@ -62,6 +62,12 @@ beforeEach(async () => {
   session.status = 'authenticated';
   session.user = { id: 1, username: 'demo', name: 'Demo', email: 'demo@example.com' };
   vi.stubEnv('VITE_API_BASE_URL', 'http://localhost/api');
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.removeAttribute('open');
+  };
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -101,11 +107,15 @@ async function settle() {
   });
 }
 
-function stubFetch(summaries: () => Response) {
+function stubFetch(
+  summaries: () => Response,
+  folders: () => Response = () => json([]),
+) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const request = toRequest(input);
     const pathname = new URL(request.url).pathname;
     if (pathname.endsWith('/formats')) return json(FORMATS);
+    if (pathname.endsWith('/folders')) return folders();
     if (pathname.endsWith('/decks/summaries')) return summaries();
     return json({});
   });
@@ -123,7 +133,94 @@ describe('DecksPage', () => {
     expect(host.textContent).toContain('Mono Red');
     expect(host.textContent).toContain('Draft');
     expect(host.textContent).toContain('Main: 4');
-    expect(host.querySelector('button[aria-expanded="false"]')).not.toBeNull();
+    expect(host.querySelector('a[href="/decks/10"]')).not.toBeNull();
+  });
+
+  it('prefills the duplicate name and blocks an empty copy', async () => {
+    stubFetch(() => json({ decks: [summary()], total_count: 1, page_info: PAGE_INFO }));
+
+    await render();
+    await settle();
+
+    const menuButton = Array.from(host.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Duplicate',
+    );
+    await act(async () => menuButton?.click());
+    await settle();
+
+    const input = host.querySelector<HTMLInputElement>('input[maxlength="100"]');
+    expect(input?.value).toBe('Mono Red (duplicate)');
+
+    const submit = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent === 'Duplicate' && button.type === 'submit',
+    );
+    expect(submit?.disabled).toBe(false);
+
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(input, '   ');
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    expect(input?.value).toBe('   ');
+    expect(
+      Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
+        (button) => button.textContent === 'Duplicate' && button.type === 'submit',
+      )?.disabled,
+    ).toBe(true);
+  });
+
+  it('shows big folder cards and opens their decks', async () => {
+    stubFetch(
+      () =>
+        json({
+          decks: [summary({ id: 11, deck_name: 'Dragones', folder_id: 2 })],
+          total_count: 1,
+          page_info: PAGE_INFO,
+        }),
+      () =>
+        json([
+          {
+            id: 2,
+            user_id: 1,
+            name: 'Torneo',
+            parent_id: null,
+            creation_date: '2026-12-09T10:00:00',
+            last_modification: '2026-12-09T10:00:00',
+          },
+          {
+            id: 3,
+            user_id: 1,
+            name: 'Commander',
+            parent_id: 2,
+            creation_date: '2026-12-09T10:00:00',
+            last_modification: '2026-12-09T10:00:00',
+          },
+        ]),
+    );
+
+    await render();
+    await settle();
+
+    expect(host.textContent).toContain('Torneo');
+    expect(host.textContent).toContain('1 deck');
+    expect(host.textContent).not.toContain('Dragones');
+
+    const folderItem = Array.from(host.querySelectorAll('li')).find(
+      (item) => item.querySelector('h2')?.textContent === 'Torneo',
+    );
+    expect(folderItem?.querySelector('details[data-card-menu]')).not.toBeNull();
+
+    const open = Array.from(host.querySelectorAll('a')).find(
+      (link) => link.textContent === 'Torneo',
+    );
+    await act(async () => open?.click());
+    await settle();
+
+    expect(host.textContent).toContain('Dragones');
+    expect(host.textContent).toContain('Commander');
+    expect(host.textContent).toContain('0 decks');
+    expect(host.textContent).not.toContain('Folder: Torneo');
   });
 
   it('shows the empty state when the user has no decks', async () => {
@@ -133,6 +230,67 @@ describe('DecksPage', () => {
     await settle();
 
     expect(host.textContent).toContain('You have no decks yet');
+  });
+
+  it('filters the library by name and status without refetching', async () => {
+    const fetchMock = stubFetch(() =>
+      json({
+        decks: [summary(), summary({ id: 11, deck_name: 'Dragones', status: 'published' })],
+        total_count: 2,
+        page_info: PAGE_INFO,
+      }),
+    );
+
+    await render();
+    await settle();
+
+    const search = host.querySelector<HTMLInputElement>('input[type="search"]');
+    expect(search).not.toBeNull();
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(search, 'drag');
+      search?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await settle();
+
+    expect(host.textContent).toContain('Dragones');
+    expect(host.textContent).not.toContain('Mono Red');
+
+    await act(async () => {
+      setter?.call(search, '');
+      search?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const published = Array.from(host.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Published',
+    );
+    await act(async () => published?.click());
+    await settle();
+
+    expect(host.textContent).toContain('Dragones');
+    expect(host.textContent).not.toContain('Mono Red');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('closes the deck actions menu when clicking elsewhere or pressing Escape', async () => {
+    stubFetch(() => json({ decks: [summary()], total_count: 1, page_info: PAGE_INFO }));
+
+    await render();
+    await settle();
+
+    const details = host.querySelector<HTMLDetailsElement>('details[data-card-menu]');
+    expect(details).not.toBeNull();
+
+    details!.open = true;
+    await act(async () => {
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    expect(details!.open).toBe(false);
+
+    details!.open = true;
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(details!.open).toBe(false);
   });
 
   it('shows the error state with a retry action', async () => {

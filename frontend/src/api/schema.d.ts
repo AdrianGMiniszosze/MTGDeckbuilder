@@ -1166,6 +1166,12 @@ export interface components {
              * @enum {string}
              */
             section: "main" | "sideboard" | "maybeboard";
+            /**
+             * @description Printing finish of this deck row. Row identity includes the finish; copy limits aggregate all finishes.
+             * @default nonfoil
+             * @enum {string}
+             */
+            finish: "nonfoil" | "foil" | "etched";
             readonly card_name?: string;
             readonly mana_cost?: string | null;
             readonly cmc?: number;
@@ -1313,6 +1319,12 @@ export interface components {
              * @enum {string}
              */
             section: "main" | "sideboard" | "maybeboard";
+            /**
+             * @description Cosmetic printing finish; does not affect legality.
+             * @default nonfoil
+             * @enum {string}
+             */
+            finish: "nonfoil" | "foil" | "etched";
         };
         CardTagRequest: {
             tag_id: number;
@@ -2993,6 +3005,8 @@ export interface operations {
             query: {
                 quantity: number;
                 section?: "main" | "sideboard" | "maybeboard";
+                /** @description Only the row with this finish is reduced or deleted. */
+                finish?: "nonfoil" | "foil" | "etched";
             };
             header?: never;
             path: {

@@ -33,8 +33,8 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 | 1 | Portada | `/` | Listo | Hecho |
 | 2 | Explorador | `/explore` | Listo (`colors_match=within`; relevancia opcional) | Hecho |
 | 3 | Ficha de carta | `/cards/:id` | Listo | Hecho |
-| 4 | Mis mazos | `/decks` | Listo (avisos/validación en resumen pendientes) | Pendiente |
-| 5 | Editor de mazo | `/decks/:id` | Parcial | Pendiente |
+| 4 | Mis mazos | `/decks` | Listo (avisos/validación en resumen pendientes) | Hecho |
+| 5 | Editor de mazo | `/decks/:id` | Núcleo listo: stepper, buscador y diagnóstico | Parcial |
 | 6 | Colección | `/collection` | Listo (pulido) | Pendiente |
 | 7 | Cuenta y acceso | `/account`, `/login`… | Listo | Hecho |
 | 8 | Transversal | — | — | Continuo |
@@ -225,7 +225,22 @@ cara visible marcada) y un `reversible_card`.
 
 ---
 
-## 4. Mis mazos — `/decks`
+## 4. Mis mazos — `/decks` — Hecho
+
+**Implementado en frontend:** buscador y filtros por nombre y estado; creación con
+nombre, formato y descripción; renombrar, duplicar, mover y eliminar con diálogo;
+carpetas de dos niveles como tarjetas grandes con mosaico de portadas, recuento,
+migas de pan y creación dentro de la carpeta actual; portada derivada y fecha relativa.
+Cada mazo abre su página de lectura `/decks/:id`.
+
+**Pendiente de otras fases:** el editor completo (arrastrar entre secciones, importar/exportar,
+editar nombre/visibilidad, publicar y compartir). El núcleo ya permite al dueño añadir
+cartas y ajustar cantidades desde esta misma página. La lista muestra principal y banquillo
+en dos columnas, agrupados por tipo con icono y recuento, con el coste de maná alineado a
+la derecha y sin precios. En la vista visual, cada carta apilada lleva la cantidad en una
+insignia sobre la imagen, sin barras de nombre. Los avisos de legalidad se resumen con
+un icono `⚠` y un contador en la barra de estadísticas; cada fila afectada lleva su
+propio aviso con el motivo al pasar el ratón.
 
 **Conserva del mock:** cabecera con buscador, filtros Todos/Borradores/Publicados,
 «Nuevo mazo», rejilla de tarjetas con cubierta, estado, avisos y colores.
@@ -240,19 +255,22 @@ cara visible marcada) y un `reversible_card`.
 
 **Funcionalidad / UX**
 - «Nuevo mazo» real: nombre, formato (`/formats`), descripción; privado y borrador por
-  defecto.
+  defecto. Si se crea dentro de una carpeta, se mueve allí al terminar.
 - Duplicar con `POST /decks/{id}/duplicate`; el servidor copia cartas y comandantes.
 - Renombrar y eliminar con confirmación que dice el nombre del mazo.
 - Buscador y filtros: como `/decks` pagina en servidor, se traen todas las páginas del
   usuario (100 por página) y se filtran en cliente. Así la búsqueda es correcta sobre
   todos sus mazos, no solo sobre la página visible. Si algún día hay cientos de mazos,
   esto pasa a backend.
-- Carpetas privadas de dos niveles con `/folders`; mover con
-  `PUT /decks/{id}/folder` (`null` = raíz). Borrar una carpeta no vacía devuelve
-  `409 FOLDER_NOT_EMPTY` y nunca borra mazos.
+- Carpetas privadas de dos niveles con `/folders`; se muestran como tarjetas grandes con
+  portadas de sus mazos y recuento. La navegación usa `?folder=<id>` y migas de pan; la
+  carpeta actual filtra la lista y «Nueva carpeta» solo aparece donde aún cabe otro nivel.
+  Toda la tarjeta abre la carpeta al pulsarla. El menú `⋯` de la carpeta permite
+  renombrarla o eliminarla; si no está vacía, el `409 FOLDER_NOT_EMPTY` se explica en el
+  diálogo. Mover mazos con `PUT /decks/{id}/folder` (`null` = raíz).
+- Cada tarjeta de mazo abre `/decks/:id` al pulsarla; no hay botón «Abrir».
+- El menú `⋯` se cierra al pulsar fuera o con `Escape`.
 - Sin enlace para compartir: no hay endpoint que lo genere.
-- Cada tarjeta enlaza al editor; si el mazo no es tuyo (listado público), abre en modo
-  lectura.
 
 **Backend que falta para paridad total**
 - `name` y `has_issues`/`validation_status` como filtros de `/decks` (hoy se resuelve en
@@ -262,12 +280,23 @@ cara visible marcada) y un `reversible_card`.
 - Enlaces para compartir.
 
 **Aceptación:** crear, renombrar, duplicar, mover y eliminar funcionan y se reflejan sin
-recargar; un mazo recién creado aparece como borrador vacío; una carpeta no vacía no se
-puede borrar y el error se explica; el estado vacío ofrece crear el primero.
+recargar; un mazo recién creado aparece como borrador vacío; las carpetas muestran sus
+mazos y subcarpetas; el estado vacío ofrece crear el primero.
 
 ---
 
 ## 5. Editor de mazo — `/decks/:id`
+
+**Implementado (núcleo):** en esta misma ruta y solo para el dueño; stepper `− n +` en
+lista y visual; buscador con resultados flotantes que no desplazan la página; al elegir
+una carta se abre un diálogo con su ficha, el selector de impresiones, la cantidad y la
+sección de destino; al añadir, la respuesta actualiza el mazo y la carta aparece ya con
+su stepper (sin volver a buscar); diagnóstico de legalidad compacto: `⚠ N` en la barra de
+estadísticas y un triángulo en cada fila afectada, con el motivo al pasar el ratón o al
+enfocar; deshacer al quitar; aviso de que editar un publicado lo devuelve a borrador.
+El diálogo también deja elegir el acabado (`nonfoil`, `foil`, `etched`) y las filas
+muestran una insignia cuando no es normal. Pendiente: arrastrar, importar/exportar,
+nombre/visibilidad, publicar, compartir y curva de maná.
 
 **Conserva del mock:** nombre editable, buscador para añadir, guardar, visibilidad,
 publicar, pestañas Main/Sideboard/Maybe, lista/mosaico, orden tipo/coste/nombre,

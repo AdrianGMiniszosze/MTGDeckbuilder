@@ -1,8 +1,12 @@
-import { client, unwrap } from './client';
+import { client, unwrap, unwrapVoid } from './client';
 import type { components } from './schema';
 
 export type Deck = components['schemas']['Deck'];
 export type CompleteDeck = components['schemas']['CompleteDeck'];
+export type DeckCard = components['schemas']['CardDeck'];
+export type DeckIssue = components['schemas']['DeckIssue'];
+export type DeckFinish = DeckCard['finish'];
+export type DeckCardInput = Omit<DeckCardRequest, 'finish'> & { finish?: DeckFinish };
 export type DeckSummary = components['schemas']['DeckSummary'];
 export type DeckSummaryListResponse = components['schemas']['DeckSummaryListResponse'];
 export type DeckCardRequest = components['schemas']['DeckCardRequest'];
@@ -46,6 +50,17 @@ export function listDraftDecks(userId: number): Promise<DeckSummaryListResponse>
   return listDeckSummaries({ userId, status: 'draft', pageSize: 100, pageNumber: 0 });
 }
 
+/** Fetches every summary page so the library can search the whole collection. */
+export async function listAllDeckSummaries(userId: number): Promise<DeckSummary[]> {
+  const first = await listDeckSummaries({ userId, pageSize: 100, pageNumber: 0 });
+  const decks = [...first.decks];
+  for (let page = 1; page < first.page_info.total_pages; page += 1) {
+    const next = await listDeckSummaries({ userId, pageSize: 100, pageNumber: page });
+    decks.push(...next.decks);
+  }
+  return decks;
+}
+
 export function getDeck(deckId: number): Promise<CompleteDeck> {
   return client
     .GET('/decks/{id}', { params: { path: { id: deckId } } })
@@ -56,11 +71,74 @@ export function createDeck(body: Deck): Promise<Deck> {
   return client.POST('/decks', { body }).then(unwrap);
 }
 
-export function addCardToDeck(deckId: number, body: DeckCardRequest): Promise<Deck> {
+export function updateDeck(deckId: number, body: Deck): Promise<Deck> {
+  return client
+    .PUT('/decks/{id}', { params: { path: { id: deckId } }, body })
+    .then(unwrap);
+}
+
+export function deleteDeck(deckId: number): Promise<void> {
+  return client
+    .DELETE('/decks/{id}', { params: { path: { id: deckId } } })
+    .then(unwrapVoid);
+}
+
+export function duplicateDeck(deckId: number, deckName?: string): Promise<Deck> {
+  return client
+    .POST('/decks/{id}/duplicate', {
+      params: { path: { id: deckId } },
+      // The backend requires a JSON body even when the copy name is omitted.
+      body: { deck_name: deckName?.trim() || undefined },
+    })
+    .then(unwrap);
+}
+
+export function moveDeckToFolder(deckId: number, folderId: number | null): Promise<Deck> {
+  return client
+    .PUT('/decks/{id}/folder', {
+      params: { path: { id: deckId } },
+      body: { folder_id: folderId },
+    })
+    .then(unwrap);
+}
+
+export function addCardToDeck(deckId: number, body: DeckCardInput): Promise<Deck> {
   return client
     .POST('/decks/{id}/cards', {
       params: { path: { id: deckId } },
-      body,
+      body: { ...body, finish: body.finish ?? 'nonfoil' },
     })
     .then(unwrap);
+}
+
+export function removeCardFromDeck(
+  deckId: number,
+  cardId: number,
+  quantity: number,
+  section: DeckSection,
+  finish: DeckFinish = 'nonfoil',
+): Promise<Deck> {
+  return client
+    .DELETE('/decks/{id}/cards/{card_id}', {
+      params: {
+        path: { id: deckId, card_id: cardId },
+        query: { quantity, section, finish },
+      },
+    })
+    .then(unwrap);
+}
+
+/**
+ * The card endpoints answer with `Deck` rows, while the deck page reads a
+ * `CompleteDeck`. Grouping the rows keeps the edit response usable without a
+ * second GET, so the stepper appears as soon as the mutation resolves.
+ */
+export function completeDeckFrom(deck: Deck): CompleteDeck {
+  const contents = deck.deck_contents ?? [];
+  return {
+    ...deck,
+    main_board: contents.filter((card) => card.section === 'main'),
+    side_board: contents.filter((card) => card.section === 'sideboard'),
+    maybe_board: contents.filter((card) => card.section === 'maybeboard'),
+  } as CompleteDeck;
 }
