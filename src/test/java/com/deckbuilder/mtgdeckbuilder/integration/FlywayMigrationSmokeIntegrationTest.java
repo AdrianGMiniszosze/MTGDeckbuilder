@@ -58,11 +58,11 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(10);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(11);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
-                            "15", "16", "17", "18");
+                            "15", "16", "17", "18", "19");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -120,7 +120,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -167,6 +167,7 @@ class FlywayMigrationSmokeIntegrationTest {
         assertThat(hasColumn(connection, "decks", "published_at")).isTrue();
         assertThat(hasColumn(connection, "decks", "folder_id")).isTrue();
         assertThat(hasColumn(connection, "decks", "cover_card_id")).isTrue();
+        assertThat(hasColumn(connection, "decks", "cover_manual")).isTrue();
         assertThat(hasColumn(connection, "card_deck", "added_at")).isTrue();
         assertThat(hasColumn(connection, "card_deck", "finish")).isTrue();
         assertThat(hasIndex(connection, "idx_decks_cover")).isTrue();

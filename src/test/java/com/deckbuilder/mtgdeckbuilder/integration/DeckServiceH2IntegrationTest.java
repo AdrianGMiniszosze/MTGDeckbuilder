@@ -653,6 +653,44 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("Should keep a manual cover across later card additions")
+    void shouldKeepManualCoverAcrossCardChanges() {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+        final CardEntity first = createCard("Bear", "Creature — Bear", "Creature");
+        final CardEntity second = createCard("Wolf", "Creature — Wolf", "Creature");
+        deckService.addCard(deck.getId(), first.getId(), 1, "main", null);
+        deckService.addCard(deck.getId(), second.getId(), 1, "main", null);
+        deckService.setCover(deck.getId(), first.getId());
+
+        // When
+        final CardEntity third = createCard("Elk", "Creature — Elk", "Creature");
+        deckService.addCard(deck.getId(), third.getId(), 1, "main", null);
+
+        // Then
+        assertThat(deckService.findById(deck.getId()).orElseThrow().getCoverCardId())
+                .isEqualTo(first.getId());
+
+        // Clearing restores the derived cover: the newest main card.
+        deckService.setCover(deck.getId(), null);
+        assertThat(deckService.findById(deck.getId()).orElseThrow().getCoverCardId())
+                .isEqualTo(third.getId());
+    }
+
+    @Test
+    @DisplayName("Should reject a cover card outside the deck")
+    void shouldRejectCoverOutsideDeck() {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+        final CardEntity other = createCard("Elk", "Creature — Elk", "Creature");
+
+        // When/Then
+        assertThatThrownBy(() -> deckService.setCover(deck.getId(), other.getId()))
+                .isInstanceOf(InvalidDeckCompositionException.class)
+                .hasMessageContaining("Cover card must belong to the deck");
+    }
+
+    @Test
     @DisplayName("Should clear the cover when the last main card is removed")
     void shouldClearCoverWhenLastCardIsRemoved() {
         // Given

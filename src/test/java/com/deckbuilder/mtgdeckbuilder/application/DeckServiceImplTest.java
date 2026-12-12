@@ -421,6 +421,54 @@ class DeckServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should set a manual cover only for cards in the deck")
+	void shouldSetManualCover() {
+		// Given
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.existsByDeckIdAndCardId(1L, 100L)).thenReturn(true);
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+
+		// When
+		final Deck result = this.deckService.setCover(1L, 100L);
+
+		// Then
+		assertThat(result).isNotNull();
+		assertThat(this.testDeckEntity.getCoverCardId()).isEqualTo(100L);
+		assertThat(this.testDeckEntity.isCoverManual()).isTrue();
+	}
+
+	@Test
+	@DisplayName("Should reject a cover card that is not in the deck")
+	void shouldRejectCoverOutsideDeck() {
+		// Given
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.existsByDeckIdAndCardId(1L, 999L)).thenReturn(false);
+
+		// When/Then
+		assertThatThrownBy(() -> this.deckService.setCover(1L, 999L))
+				.isInstanceOf(InvalidDeckCompositionException.class)
+				.hasMessageContaining("Cover card must belong to the deck");
+	}
+
+	@Test
+	@DisplayName("Should clear a manual cover and restore the derived one")
+	void shouldClearManualCover() {
+		// Given
+		this.testDeckEntity.setCoverCardId(100L);
+		this.testDeckEntity.setCoverManual(true);
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.findLatestNonLandMainCard(1L)).thenReturn(List.of(200L));
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+
+		// When
+		this.deckService.setCover(1L, null);
+
+		// Then
+		assertThat(this.testDeckEntity.isCoverManual()).isFalse();
+		assertThat(this.testDeckEntity.getCoverCardId()).isEqualTo(200L);
+	}
+
+	@Test
 	@DisplayName("Should duplicate a deck with its cards and commanders")
 	void shouldDuplicateDeck() {
 		// Given

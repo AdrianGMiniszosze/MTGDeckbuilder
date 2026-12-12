@@ -51,6 +51,9 @@ public class DeckEntity {
 	@Column(name = "cover_card_id")
 	private Long coverCardId;
 
+	@Column(name = "cover_manual", nullable = false)
+	private boolean coverManual;
+
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "cover_card_id", insertable = false, updatable = false)
 	private CardEntity coverCard;

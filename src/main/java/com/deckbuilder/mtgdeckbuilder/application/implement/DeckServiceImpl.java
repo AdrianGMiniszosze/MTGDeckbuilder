@@ -183,7 +183,7 @@ public class DeckServiceImpl implements DeckService {
 
 		this.replaceDeckCards(entity.getId(), deck.getCards());
 		this.replaceDeckCommanders(entity.getId(), deck.getCommanderCardIds());
-		entity.setCoverCardId(this.resolveCover(entity.getId()));
+		this.applyCoverPolicy(entity);
 
 		return this.buildDeckWithCards(entity);
 	}
@@ -252,7 +252,7 @@ public class DeckServiceImpl implements DeckService {
 
 		this.replaceDeckCards(id, deck.getCards());
 		this.replaceDeckCommanders(id, deck.getCommanderCardIds());
-		entity.setCoverCardId(this.resolveCover(id));
+		this.applyCoverPolicy(entity);
 
 		return this.buildDeckWithCards(entity);
 	}
@@ -308,6 +308,25 @@ public class DeckServiceImpl implements DeckService {
 				.orElseThrow(() -> new FolderNotFoundException(folderId));
 		}
 		deck.setFolderId(folderId);
+		deck.setModified(LocalDateTime.now());
+		return this.buildDeckWithCards(deck);
+	}
+
+	@Override
+	@Transactional
+	public Deck setCover(Long deckId, Long cardId) {
+		final DeckEntity deck = this.deckRepository.findById(deckId)
+			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		if (cardId == null) {
+			deck.setCoverManual(false);
+			deck.setCoverCardId(this.resolveCover(deckId));
+		} else {
+			if (!this.cardInDeckRepository.existsByDeckIdAndCardId(deckId, cardId)) {
+				throw new InvalidDeckCompositionException("Cover card must belong to the deck");
+			}
+			deck.setCoverCardId(cardId);
+			deck.setCoverManual(true);
+		}
 		deck.setModified(LocalDateTime.now());
 		return this.buildDeckWithCards(deck);
 	}
@@ -649,12 +668,25 @@ public class DeckServiceImpl implements DeckService {
 		// Any card change invalidates a previous publication.
 		deck.setStatus(DeckStatus.DRAFT.getValue());
 		deck.setPublishedAt(null);
-		deck.setCoverCardId(this.resolveCover(deckId));
+		this.applyCoverPolicy(deck);
+	}
+
+	/**
+	 * Cover policy: a manual choice survives edits while the card stays in the
+	 * deck; otherwise the cover is derived from the newest non-land main card,
+	 * falling back to the oldest main card.
+	 */
+	private void applyCoverPolicy(DeckEntity deck) {
+		if (deck.isCoverManual() && deck.getCoverCardId() != null
+				&& this.cardInDeckRepository.existsByDeckIdAndCardId(deck.getId(), deck.getCoverCardId())) {
+			return;
+		}
+		deck.setCoverManual(false);
+		deck.setCoverCardId(this.resolveCover(deck.getId()));
 	}
 
 	/**
 	 * Cover policy: the newest non-land main card, else the oldest main card.
-	 * Manual cover selection is deliberately out of scope for now.
 	 */
 	private Long resolveCover(Long deckId) {
 		final List<Long> nonLand = this.cardInDeckRepository.findLatestNonLandMainCard(deckId);

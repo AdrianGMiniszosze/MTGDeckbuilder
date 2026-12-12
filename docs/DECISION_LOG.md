@@ -2000,3 +2000,32 @@ ni del historial de chat.
 - **Revisar si:** se quiere precio o portada por acabado, mover cantidades
   entre acabados, o la UI necesita distinguir visualmente filas del mismo
   `card_id`/seccion.
+
+### D-071 - Portada manual por carta del mazo
+
+- **Fecha:** 2026-12-12
+- **Estado:** Aceptada e implementada
+- **Decision:** `PUT /decks/{id}/cover` con `card_id` fija una portada manual;
+  `null` la borra y vuelve a la derivada de D-065. La carta debe pertenecer al
+  mazo o la peticion responde `400`. `decks.cover_manual` distingue la eleccion
+  manual y la mantiene al anadir, quitar o reemplazar cartas mientras la carta
+  siga en el mazo. `DeckCoverRequest` no reutiliza el `PUT /decks/{id}` para no
+  confundir "campo omitido" con "borrar la portada". La UI usa un dialogo comun
+  desde el menu `...` de la biblioteca y desde la ficha del mazo.
+- **Contexto:** D-065 dejo la portada derivada y la eleccion manual fuera de
+  alcance; ahora se pide editar nombre e imagen desde ambos sitios.
+- **Por que:** Un endpoint dedicado tiene semantica clara (`null` = automatica)
+  y no obliga a enviar el mazo completo para cambiar la portada. La bandera en
+  base de datos evita que la siguiente carta anadida pise la eleccion.
+- **Alternativas descartadas:** Aceptar `cover_card_id` en `PUT /decks/{id}`
+  (ambiguo entre omitido y `null`, y el mapper ignora la columna); derivar
+  siempre la portada (pierde la eleccion en cada edicion); guardar la imagen
+  subida (requiere almacenamiento y no hay infraestructura).
+- **Consecuencias:** `V19` anade `cover_manual` con default `false`. Duplicar un
+  mazo no copia la portada manual: la copia deriva la suya de las cartas
+  copiadas. La portada no cambia el estado de publicacion. La lista de cartas
+  del dialogo carga el mazo completo al abrirse.
+- **Revisar si:** se quiere copiar la portada al duplicar, subir imagenes
+  propias, o elegir portada desde fuera del mazo (por ejemplo, arte de otra
+  impresion).
+

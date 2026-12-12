@@ -15,6 +15,7 @@ public interface DeckEntityMapper {
 
 	@Mapping(target = "cards", ignore = true)
 	@Mapping(target = "coverCard", ignore = true)
+	@Mapping(target = "coverManual", ignore = true)
 	@Mapping(target = "status", source = "status", qualifiedByName = "statusToDb")
 	DeckEntity toEntity(Deck model);
 
@@ -28,6 +29,7 @@ public interface DeckEntityMapper {
 	@Mapping(target = "created", ignore = true)
 	@Mapping(target = "cards", ignore = true)
 	@Mapping(target = "coverCard", ignore = true)
+	@Mapping(target = "coverManual", ignore = true)
 	@Mapping(target = "status", source = "status", qualifiedByName = "statusToDb")
 	void updateEntity(Deck model, @MappingTarget DeckEntity entity);
 

@@ -1427,6 +1427,41 @@ paths:
         '404':
           description: Deck or folder not found
 
+  /decks/{id}/cover:
+    put:
+      summary: Set or clear the deck cover card
+      description: >
+        The card must belong to the deck. Sending a null card_id clears the manual
+        choice and restores the derived cover (newest non-land main card). Choosing
+        a cover does not change publication status.
+      operationId: setDeckCover
+      tags:
+        - Decks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeckCoverRequest'
+      responses:
+        '200':
+          description: Updated deck
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deck'
+        '400':
+          description: The card does not belong to the deck
+        '404':
+          description: Deck not found
+
   /folders:
     get:
       summary: List the authenticated user's folders
@@ -2684,6 +2719,15 @@ components:
           minimum: 1
           nullable: true
           description: Null moves the deck to the root.
+
+    DeckCoverRequest:
+      type: object
+      properties:
+        card_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: Card in the deck used as cover; null restores the derived cover.
 
     DeckCopyRequest:
       type: object
