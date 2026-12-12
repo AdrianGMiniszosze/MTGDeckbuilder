@@ -109,8 +109,11 @@
 
 /* Deck covers run the full height of the card; folders keep their mosaic. */
 .deck {
-  grid-template-columns: 112px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
+  min-block-size: 200px;
+  padding: 0;
+  overflow: hidden;
 }
 
 .deck:hover,
@@ -149,10 +152,23 @@
 
 .deck .cover,
 .deck .coverFallback {
-  inline-size: 112px;
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
   block-size: 100%;
-  min-block-size: 96px;
+  min-block-size: 0;
   aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  object-fit: cover;
+}
+
+.deck .coverFallback {
+  place-items: center;
+  background:
+    radial-gradient(circle at 70% 20%, color-mix(in srgb, var(--gold) 18%, transparent), transparent 60%),
+    linear-gradient(160deg, var(--panel-2), var(--panel));
+  font-size: 3rem;
 }
 
 .folderCover {
@@ -203,6 +219,31 @@
   min-inline-size: 0;
 }
 
+/* Deck cards are full-bleed art; the body is the readable overlay. */
+.deck .deckBody {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-block-size: 200px;
+  padding: 0.85rem 0.95rem;
+  background: linear-gradient(
+    180deg,
+    rgb(5 8 14 / 0.82) 0%,
+    rgb(5 8 14 / 0.18) 42%,
+    rgb(5 8 14 / 0.82) 100%
+  );
+  color: #fff;
+  pointer-events: none;
+}
+
+/* The overlay lets clicks fall through to the card link except on real controls. */
+.deck .deckBody a,
+.deck .deckBody .actions {
+  pointer-events: auto;
+}
+
 .deckHead {
   display: flex;
   align-items: flex-start;
@@ -211,12 +252,16 @@
 }
 
 .deckHead h2 {
+  display: -webkit-box;
   min-inline-size: 0;
   margin: 0;
   overflow: hidden;
-  font-size: 1rem;
+  color: #fff;
+  font-size: 1.02rem;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.85);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .deckHead h2 a {
@@ -311,6 +356,38 @@
 
 .updated {
   font-variant-numeric: tabular-nums;
+}
+
+.deck .actions summary {
+  border-color: rgb(255 255 255 / 0.38);
+  background: rgb(8 12 20 / 0.5);
+  color: #fff;
+  backdrop-filter: blur(3px);
+}
+
+.deckFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.7rem;
+  margin-block-start: auto;
+}
+
+.deck .meta {
+  color: rgb(255 255 255 / 0.82);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+}
+
+.deck .counts {
+  color: rgb(255 255 255 / 0.9);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+}
+
+.deck .updated {
+  margin-block-start: 0;
+  color: rgb(255 255 255 / 0.68);
+  font-size: 0.72rem;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
 }
 
 .dialog {
@@ -408,7 +485,6 @@
     grid-template-columns: 1fr;
   }
 
-  .deck,
   .folder {
     grid-template-columns: 72px minmax(0, 1fr);
   }
@@ -419,10 +495,14 @@
     inline-size: 72px;
   }
 
+  .deck {
+    min-block-size: 180px;
+  }
+
   .deck .cover,
   .deck .coverFallback {
-    inline-size: 72px;
-    min-block-size: 88px;
+    inline-size: 100%;
+    min-block-size: 0;
   }
 
   .dialog {

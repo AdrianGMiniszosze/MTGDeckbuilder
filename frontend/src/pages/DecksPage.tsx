@@ -936,22 +936,24 @@ function DeckCard({
           </details>
         </div>
         <p className={styles.meta}>
-          <StatusBadge tone={deck.status === 'published' ? 'legal' : 'warning'}>
-            {t(`decks.${deck.status ?? 'draft'}`)}
-          </StatusBadge>
           <span>{formatName}</span>
           {folderLabel ? <span>{t('decks.folderValue', { name: folderLabel })}</span> : null}
         </p>
-        <p className={styles.counts}>
-          {t('decks.main')}: {deck.main_count}
-          {isCommander ? null : (
-            <>
-              {' · '}
-              {t('decks.sideboard')}: {deck.sideboard_count}
-            </>
-          )}
-          {deck.maybeboard_count ? ` · ${t('decks.maybeboard')}: ${deck.maybeboard_count}` : ''}
-        </p>
+        <div className={styles.deckFoot}>
+          <StatusBadge tone={deck.status === 'published' ? 'legal' : 'warning'}>
+            {t(`decks.${deck.status ?? 'draft'}`)}
+          </StatusBadge>
+          <span className={styles.counts}>
+            {t('decks.main')}: {deck.main_count}
+            {isCommander ? null : (
+              <>
+                {' · '}
+                {t('decks.sideboard')}: {deck.sideboard_count}
+              </>
+            )}
+            {deck.maybeboard_count ? ` · ${t('decks.maybeboard')}: ${deck.maybeboard_count}` : ''}
+          </span>
+        </div>
         {deck.last_modification ? (
           <p className={styles.updated} title={absolute}>
             {t('decks.updated', { date: formatRelativeDate(deck.last_modification) })}
