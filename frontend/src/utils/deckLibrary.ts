@@ -49,6 +49,22 @@ export function folderDeckCount(
 }
 
 /** Up to four covers from the folder and its subfolders, most recent first. */
+export function folderCoverUrl(
+  folders: Folder[],
+  decks: DeckSummary[],
+  folderId: number,
+): string | null {
+  const ids = new Set([
+    folderId,
+    ...folders.filter((folder) => folder.parent_id === folderId).map((folder) => folder.id),
+  ]);
+  for (const deck of sortDecksByRecent(decks)) {
+    if (deck.folder_id == null || !ids.has(deck.folder_id)) continue;
+    if (deck.cover_art_crop_url) return deck.cover_art_crop_url;
+  }
+  return null;
+}
+
 /** Root-to-folder chain, used by the breadcrumb. */
 export function folderPath(folders: Folder[], folderId: number): Folder[] {
   const path: Folder[] = [];

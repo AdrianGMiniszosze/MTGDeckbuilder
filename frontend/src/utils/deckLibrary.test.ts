@@ -6,6 +6,7 @@ import {
   childFolders,
   deckMatchesFilters,
   folderDeckCount,
+  folderCoverUrl,
   folderName,
   folderPath,
   sortDecksByRecent,
@@ -124,6 +125,23 @@ describe('folderDeckCount', () => {
 
     expect(folderDeckCount(folders, decks, 1)).toBe(2);
     expect(folderDeckCount(folders, decks, 2)).toBe(1);
+  });
+});
+
+describe('folderCoverUrl', () => {
+  it('takes the most recent cover from the folder subtree', () => {
+    const folders = [
+      folder({ id: 1, name: 'Torneo' }),
+      folder({ id: 2, name: 'Commander', parent_id: 1 }),
+    ];
+    const decks = [
+      deck({ id: 1, folder_id: 1, cover_art_crop_url: 'a', last_modification: '2026-01-01' }),
+      deck({ id: 2, folder_id: 2, cover_art_crop_url: 'b', last_modification: '2026-03-01' }),
+      deck({ id: 3, folder_id: null, cover_art_crop_url: 'c' }),
+    ];
+
+    expect(folderCoverUrl(folders, decks, 1)).toBe('b');
+    expect(folderCoverUrl(folders, decks, 99)).toBeNull();
   });
 });
 

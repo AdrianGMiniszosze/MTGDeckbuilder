@@ -229,7 +229,7 @@ cara visible marcada) y un `reversible_card`.
 
 **Implementado en frontend:** buscador y filtros por nombre y estado; creación con
 nombre, formato y descripción; renombrar, duplicar, mover y eliminar con diálogo;
-carpetas de dos niveles como tarjetas grandes con icono, recuento,
+carpetas de dos niveles como tarjetas grandes con portada única atenuada, icono, recuento,
 migas de pan y creación dentro de la carpeta actual; portada derivada y fecha relativa.
 Cada mazo abre su página de lectura `/decks/:id`.
 
@@ -266,7 +266,7 @@ propio aviso con el motivo al pasar el ratón.
   todos sus mazos, no solo sobre la página visible. Si algún día hay cientos de mazos,
   esto pasa a backend.
 - Carpetas privadas de dos niveles con `/folders`; se muestran como tarjetas grandes con
-  icono de carpeta y recuento. La navegación usa `?folder=<id>` y migas de pan; la
+  portada del mazo más reciente atenuada, icono de carpeta y recuento. La navegación usa `?folder=<id>` y migas de pan; la
   carpeta actual filtra la lista y «Nueva carpeta» solo aparece donde aún cabe otro nivel.
   Toda la tarjeta abre la carpeta al pulsarla. El menú `⋯` de la carpeta permite
   renombrarla o eliminarla; si no está vacía, el `409 FOLDER_NOT_EMPTY` se explica en el

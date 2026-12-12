@@ -28,6 +28,7 @@ import {
   buildFolderOptions,
   childFolders,
   deckMatchesFilters,
+  folderCoverUrl,
   folderDeckCount,
   folderName,
   folderPath,
@@ -464,6 +465,7 @@ export function DecksPage() {
               folder={folder}
               deckCount={folderDeckCount(foldersData, allDecks, folder.id)}
               subfolderCount={childFolders(foldersData, folder.id).length}
+              coverUrl={folderCoverUrl(foldersData, allDecks, folder.id)}
               href={`/decks?folder=${folder.id}`}
               onRename={() => openRenameFolder(folder)}
               onDelete={() => setDialog({ kind: 'deleteFolder', folder })}
@@ -807,6 +809,7 @@ function FolderCard({
   folder,
   deckCount,
   subfolderCount,
+  coverUrl,
   href,
   onRename,
   onDelete,
@@ -814,6 +817,7 @@ function FolderCard({
   folder: Folder;
   deckCount: number;
   subfolderCount: number;
+  coverUrl: string | null;
   href: string;
   onRename: () => void;
   onDelete: () => void;
@@ -825,13 +829,16 @@ function FolderCard({
   };
 
   return (
-    <li className={`panel panel-inner ${styles.folder} ${styles.card}`}>
+    <li className={`panel ${styles.folder} ${styles.card}`}>
       <Link className={styles.cardLink} to={href} aria-hidden="true" tabIndex={-1} />
-      <span className={styles.folderIcon} aria-hidden="true">
-        <FolderGlyph />
-      </span>
-      <div className={styles.deckBody}>
+      {coverUrl ? (
+        <img className={styles.folderCover} src={coverUrl} alt="" loading="lazy" decoding="async" />
+      ) : null}
+      <div className={styles.folderBody}>
         <div className={styles.deckHead}>
+          <span className={styles.folderBadge} aria-hidden="true">
+            <FolderGlyph />
+          </span>
           <h2 title={folder.name}>
             <Link to={href}>{folder.name}</Link>
           </h2>
@@ -849,7 +856,7 @@ function FolderCard({
             </div>
           </details>
         </div>
-        <p className={styles.meta}>
+        <p className={styles.folderCount}>
           <span>{t('decks.folderCount', { count: deckCount })}</span>
           {subfolderCount > 0 ? (
             <span>{t('decks.subfolderCount', { count: subfolderCount })}</span>
