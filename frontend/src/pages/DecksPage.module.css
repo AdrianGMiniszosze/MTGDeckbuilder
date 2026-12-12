@@ -171,43 +171,20 @@
   font-size: 3rem;
 }
 
-.folderCover {
+.folderIcon {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  grid-auto-rows: 1fr;
   inline-size: 96px;
   aspect-ratio: 4 / 3;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel-2);
-}
-
-.folderCover[data-count="0"],
-.folderCover[data-count="1"] {
-  grid-template-columns: 1fr;
-}
-
-.folderCover[data-count="3"] img:first-child {
-  grid-column: span 2;
-}
-
-.folderCover img {
-  inline-size: 100%;
-  block-size: 100%;
-  min-block-size: 0;
-  object-fit: cover;
-}
-
-.folderGlyph {
-  display: grid;
-  inline-size: 100%;
-  block-size: 100%;
   place-items: center;
+  border: 1px solid color-mix(in srgb, var(--gold) 26%, var(--line));
+  border-radius: 8px;
+  background:
+    radial-gradient(circle at 72% 24%, color-mix(in srgb, var(--gold) 20%, transparent), transparent 62%),
+    linear-gradient(150deg, var(--panel-2), var(--panel));
   color: var(--gold-soft);
 }
 
-.folderGlyph svg {
+.folderIcon svg {
   inline-size: 2rem;
   block-size: 2rem;
 }
@@ -491,7 +468,7 @@
 
   .cover,
   .coverFallback,
-  .folderCover {
+  .folderIcon {
     inline-size: 72px;
   }
 

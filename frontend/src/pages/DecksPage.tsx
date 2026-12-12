@@ -28,7 +28,6 @@ import {
   buildFolderOptions,
   childFolders,
   deckMatchesFilters,
-  folderCoverUrls,
   folderDeckCount,
   folderName,
   folderPath,
@@ -465,7 +464,6 @@ export function DecksPage() {
               folder={folder}
               deckCount={folderDeckCount(foldersData, allDecks, folder.id)}
               subfolderCount={childFolders(foldersData, folder.id).length}
-              covers={folderCoverUrls(foldersData, allDecks, folder.id)}
               href={`/decks?folder=${folder.id}`}
               onRename={() => openRenameFolder(folder)}
               onDelete={() => setDialog({ kind: 'deleteFolder', folder })}
@@ -809,7 +807,6 @@ function FolderCard({
   folder,
   deckCount,
   subfolderCount,
-  covers,
   href,
   onRename,
   onDelete,
@@ -817,7 +814,6 @@ function FolderCard({
   folder: Folder;
   deckCount: number;
   subfolderCount: number;
-  covers: string[];
   href: string;
   onRename: () => void;
   onDelete: () => void;
@@ -831,15 +827,9 @@ function FolderCard({
   return (
     <li className={`panel panel-inner ${styles.folder} ${styles.card}`}>
       <Link className={styles.cardLink} to={href} aria-hidden="true" tabIndex={-1} />
-      <div className={styles.folderCover} data-count={covers.length} aria-hidden="true">
-        {covers.length > 0 ? (
-          covers.map((url) => <img key={url} src={url} alt="" loading="lazy" />)
-        ) : (
-          <span className={styles.folderGlyph}>
-            <FolderGlyph />
-          </span>
-        )}
-      </div>
+      <span className={styles.folderIcon} aria-hidden="true">
+        <FolderGlyph />
+      </span>
       <div className={styles.deckBody}>
         <div className={styles.deckHead}>
           <h2 title={folder.name}>
