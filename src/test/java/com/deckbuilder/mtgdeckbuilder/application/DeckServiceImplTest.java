@@ -426,7 +426,7 @@ class DeckServiceImplTest {
 		// Given
 		final Deck source = this.testDeck.toBuilder()
 				.cards(List.of(new Deck.CardInDeck(10L, 100L, 1L, 4, "main"),
-						new Deck.CardInDeck(11L, 200L, 1L, 2, "sideboard")))
+						new Deck.CardInDeck(11L, 200L, 1L, 2, "sideboard", null)))
 				.commanderCardIds(List.of(100L))
 				.description("Source")
 				.tournament("FNM")
@@ -568,8 +568,8 @@ class DeckServiceImplTest {
 	@DisplayName("Should persist deck contents when creating a deck")
 	void shouldPersistDeckContents_WhenCreatingDeck() {
 		// Given
-		final Deck.CardInDeck mainCard = new Deck.CardInDeck(null, 10L, null, 2, "main");
-		final Deck.CardInDeck sideCard = new Deck.CardInDeck(null, 10L, null, 1, "sideboard");
+		final Deck.CardInDeck mainCard = new Deck.CardInDeck(null, 10L, null, 2, "main", null);
+		final Deck.CardInDeck sideCard = new Deck.CardInDeck(null, 10L, null, 1, "sideboard", null);
 		final Deck newDeck = this.testDeck.toBuilder().id(null).created(null).modified(null)
 				.cards(List.of(mainCard, sideCard)).build();
 
@@ -593,7 +593,7 @@ class DeckServiceImplTest {
 	@DisplayName("Should merge duplicate cards of the same section when creating a deck")
 	void shouldMergeDuplicateCards_WhenCreatingDeck() {
 		// Given
-		final Deck.CardInDeck first = new Deck.CardInDeck(null, 10L, null, 2, "main");
+		final Deck.CardInDeck first = new Deck.CardInDeck(null, 10L, null, 2, "main", null);
 		final Deck.CardInDeck duplicate = new Deck.CardInDeck(null, 10L, null, 3, null);
 		final Deck newDeck = this.testDeck.toBuilder().id(null).created(null).modified(null)
 				.cards(List.of(first, duplicate)).build();
@@ -730,7 +730,7 @@ class DeckServiceImplTest {
 	void shouldRejectMissingCardId_WhenCreatingDeck() {
 		// Given
 		final Deck newDeck = this.testDeck.toBuilder().id(null).created(null).modified(null)
-				.cards(List.of(new Deck.CardInDeck(null, null, null, 1, "main"))).build();
+				.cards(List.of(new Deck.CardInDeck(null, null, null, 1, "main", null))).build();
 		when(this.deckEntityMapper.toEntity(any(Deck.class))).thenReturn(this.testDeckEntity);
 		when(this.deckRepository.save(any(DeckEntity.class))).thenReturn(this.testDeckEntity);
 
@@ -745,7 +745,7 @@ class DeckServiceImplTest {
 	void shouldRejectInvalidQuantity_WhenCreatingDeck() {
 		// Given
 		final Deck newDeck = this.testDeck.toBuilder().id(null).created(null).modified(null)
-				.cards(List.of(new Deck.CardInDeck(null, 10L, null, 0, "main"))).build();
+				.cards(List.of(new Deck.CardInDeck(null, 10L, null, 0, "main", null))).build();
 		when(this.deckEntityMapper.toEntity(any(Deck.class))).thenReturn(this.testDeckEntity);
 		when(this.deckRepository.save(any(DeckEntity.class))).thenReturn(this.testDeckEntity);
 
@@ -760,7 +760,7 @@ class DeckServiceImplTest {
 	void shouldRejectQuantityAboveLimit_WhenCreatingDeck() {
 		// Given
 		final Deck newDeck = this.testDeck.toBuilder().id(null).created(null).modified(null)
-				.cards(List.of(new Deck.CardInDeck(null, 10L, null, 10_000, "main"))).build();
+				.cards(List.of(new Deck.CardInDeck(null, 10L, null, 10_000, "main", null))).build();
 		when(this.deckEntityMapper.toEntity(any(Deck.class))).thenReturn(this.testDeckEntity);
 		when(this.deckRepository.save(any(DeckEntity.class))).thenReturn(this.testDeckEntity);
 
@@ -992,20 +992,20 @@ class DeckServiceImplTest {
 
 		when(this.deckRepository.existsById(deckId)).thenReturn(true);
 		when(this.cardRepository.existsById(cardId)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(deckId, cardId, section))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil"))
 				.thenReturn(Optional.empty());
 		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(this.testCardInDeck);
 		when(this.deckRepository.findById(deckId)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
-		final Deck result = this.deckService.addCard(deckId, cardId, quantity, section);
+		final Deck result = this.deckService.addCard(deckId, cardId, quantity, section, null);
 
 		// Then
 		assertThat(result).isNotNull();
 		assertThat(result.getId()).isEqualTo(deckId);
 		verify(this.deckRepository).existsById(deckId);
-		verify(this.cardInDeckRepository).findByDeckIdAndCardIdAndSection(deckId, cardId, section);
+		verify(this.cardInDeckRepository).findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil");
 		verify(this.cardInDeckRepository).save(any(CardInDeckEntity.class));
 	}
 
@@ -1023,14 +1023,14 @@ class DeckServiceImplTest {
 
 		when(this.deckRepository.existsById(deckId)).thenReturn(true);
 		when(this.cardRepository.existsById(cardId)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(deckId, cardId, section))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil"))
 				.thenReturn(Optional.of(existingCard));
 		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(existingCard);
 		when(this.deckRepository.findById(deckId)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
-		final Deck result = this.deckService.addCard(deckId, cardId, addQuantity, section);
+		final Deck result = this.deckService.addCard(deckId, cardId, addQuantity, section, null);
 
 		// Then
 		assertThat(result).isNotNull();
@@ -1051,23 +1051,23 @@ class DeckServiceImplTest {
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// Main section
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(deckId, cardId, "main"))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, "main", "nonfoil"))
 				.thenReturn(Optional.empty());
 		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(this.testCardInDeck);
 
 		// Sideboard section
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(deckId, cardId, "sideboard"))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, "sideboard", "nonfoil"))
 				.thenReturn(Optional.empty());
 
 		// When
-		final Deck result1 = this.deckService.addCard(deckId, cardId, 4, "main");
-		final Deck result2 = this.deckService.addCard(deckId, cardId, 2, "sideboard");
+		final Deck result1 = this.deckService.addCard(deckId, cardId, 4, "main", null);
+		final Deck result2 = this.deckService.addCard(deckId, cardId, 2, "sideboard", null);
 
 		// Then
 		assertThat(result1).isNotNull();
 		assertThat(result2).isNotNull();
-		verify(this.cardInDeckRepository).findByDeckIdAndCardIdAndSection(deckId, cardId, "main");
-		verify(this.cardInDeckRepository).findByDeckIdAndCardIdAndSection(deckId, cardId, "sideboard");
+		verify(this.cardInDeckRepository).findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, "main", "nonfoil");
+		verify(this.cardInDeckRepository).findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, "sideboard", "nonfoil");
 		verify(this.cardInDeckRepository, times(2)).save(any(CardInDeckEntity.class));
 	}
 
@@ -1078,7 +1078,7 @@ class DeckServiceImplTest {
 		when(this.deckRepository.existsById(999L)).thenReturn(false);
 
 		// When/Then
-		assertThatThrownBy(() -> this.deckService.addCard(999L, 100L, 4, "main"))
+		assertThatThrownBy(() -> this.deckService.addCard(999L, 100L, 4, "main", null))
 				.isInstanceOf(DeckNotFoundException.class).hasMessageContaining("Deck not found with id: 999");
 
 		verify(this.deckRepository).existsById(999L);
@@ -1092,12 +1092,12 @@ class DeckServiceImplTest {
 		when(this.deckRepository.existsById(1L)).thenReturn(true);
 
 		// When/Then - Zero quantity
-		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 0, "main"))
+		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 0, "main", null))
 				.isInstanceOf(InvalidDeckCompositionException.class)
 				.hasMessageContaining("Quantity must be greater than 0");
 
 		// When/Then - Negative quantity
-		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, -5, "main"))
+		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, -5, "main", null))
 				.isInstanceOf(InvalidDeckCompositionException.class)
 				.hasMessageContaining("Quantity must be greater than 0");
 
@@ -1111,7 +1111,7 @@ class DeckServiceImplTest {
 		when(this.deckRepository.existsById(1L)).thenReturn(true);
 
 		// When / Then
-		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 10_000, "main"))
+		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 10_000, "main", null))
 				.isInstanceOf(InvalidDeckCompositionException.class)
 				.hasMessageContaining("at most 9999");
 
@@ -1126,11 +1126,11 @@ class DeckServiceImplTest {
 		when(this.cardRepository.existsById(100L)).thenReturn(true);
 		final CardInDeckEntity existing = CardInDeckEntity.builder().id(5L).deckId(1L).cardId(100L)
 				.quantity(9999).section("main").build();
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(1L, 100L, "main"))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
 				.thenReturn(Optional.of(existing));
 
 		// When / Then
-		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 1, "main"))
+		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 1, "main", null))
 				.isInstanceOf(InvalidDeckCompositionException.class)
 				.hasMessageContaining("at most 9999");
 
@@ -1144,11 +1144,11 @@ class DeckServiceImplTest {
 		when(this.deckRepository.existsById(1L)).thenReturn(true);
 
 		// When/Then - Invalid section
-		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 4, "invalid"))
+		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 4, "invalid", null))
 				.isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("Invalid section");
 
 		// When/Then - Null section
-		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 4, null))
+		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 4, null, null))
 				.isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("Invalid section");
 
 		verify(this.cardInDeckRepository, never()).save(any());
@@ -1165,14 +1165,14 @@ class DeckServiceImplTest {
 		when(this.cardRepository.existsById(cardId)).thenReturn(true);
 		when(this.deckRepository.findById(deckId)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(eq(deckId), eq(cardId), anyString()))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(eq(deckId), eq(cardId), anyString(), anyString()))
 				.thenReturn(Optional.empty());
 		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(this.testCardInDeck);
 
 		// When/Then - All valid sections should work
-		assertThat(this.deckService.addCard(deckId, cardId, 4, "main")).isNotNull();
-		assertThat(this.deckService.addCard(deckId, cardId, 2, "sideboard")).isNotNull();
-		assertThat(this.deckService.addCard(deckId, cardId, 1, "maybeboard")).isNotNull();
+		assertThat(this.deckService.addCard(deckId, cardId, 4, "main", null)).isNotNull();
+		assertThat(this.deckService.addCard(deckId, cardId, 2, "sideboard", null)).isNotNull();
+		assertThat(this.deckService.addCard(deckId, cardId, 1, "maybeboard", null)).isNotNull();
 
 		verify(this.cardInDeckRepository, times(3)).save(any(CardInDeckEntity.class));
 	}
@@ -1192,20 +1192,20 @@ class DeckServiceImplTest {
 				.quantity(4).section(section).build();
 
 		when(this.deckRepository.existsById(deckId)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(deckId, cardId, section))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil"))
 				.thenReturn(Optional.of(existingCard));
 		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(existingCard);
 		when(this.deckRepository.findById(deckId)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
-		final Deck result = this.deckService.removeCard(deckId, cardId, removeQuantity, section);
+		final Deck result = this.deckService.removeCard(deckId, cardId, removeQuantity, section, null);
 
 		// Then
 		assertThat(result).isNotNull();
 		assertThat(existingCard.getQuantity()).isEqualTo(3); // 4 - 1
 		verify(this.cardInDeckRepository).save(existingCard);
-		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSection(any(), any(), any());
+		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSectionAndFinish(any(), any(), any(), any());
 	}
 
 	@Test
@@ -1221,18 +1221,18 @@ class DeckServiceImplTest {
 				.quantity(4).section(section).build();
 
 		when(this.deckRepository.existsById(deckId)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(deckId, cardId, section))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil"))
 				.thenReturn(Optional.of(existingCard));
-		doNothing().when(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSection(deckId, cardId, section);
+		doNothing().when(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil");
 		when(this.deckRepository.findById(deckId)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
-		final Deck result = this.deckService.removeCard(deckId, cardId, removeQuantity, section);
+		final Deck result = this.deckService.removeCard(deckId, cardId, removeQuantity, section, null);
 
 		// Then
 		assertThat(result).isNotNull();
-		verify(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSection(deckId, cardId, section);
+		verify(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil");
 		verify(this.cardInDeckRepository, never()).save(any());
 	}
 
@@ -1249,18 +1249,18 @@ class DeckServiceImplTest {
 				.quantity(4).section(section).build();
 
 		when(this.deckRepository.existsById(deckId)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(deckId, cardId, section))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil"))
 				.thenReturn(Optional.of(existingCard));
-		doNothing().when(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSection(deckId, cardId, section);
+		doNothing().when(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil");
 		when(this.deckRepository.findById(deckId)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
-		final Deck result = this.deckService.removeCard(deckId, cardId, removeQuantity, section);
+		final Deck result = this.deckService.removeCard(deckId, cardId, removeQuantity, section, null);
 
 		// Then
 		assertThat(result).isNotNull();
-		verify(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSection(deckId, cardId, section);
+		verify(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil");
 	}
 
 	@Test
@@ -1270,11 +1270,11 @@ class DeckServiceImplTest {
 		when(this.deckRepository.existsById(999L)).thenReturn(false);
 
 		// When/Then
-		assertThatThrownBy(() -> this.deckService.removeCard(999L, 100L, 1, "main"))
+		assertThatThrownBy(() -> this.deckService.removeCard(999L, 100L, 1, "main", null))
 				.isInstanceOf(DeckNotFoundException.class).hasMessageContaining("Deck not found with id: 999");
 
 		verify(this.deckRepository).existsById(999L);
-		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSection(any(), any(), any());
+		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSectionAndFinish(any(), any(), any(), any());
 	}
 
 	@Test
@@ -1286,15 +1286,15 @@ class DeckServiceImplTest {
 		final String section = "main";
 
 		when(this.deckRepository.existsById(deckId)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(deckId, cardId, section))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil"))
 				.thenReturn(Optional.empty());
 
 		// When/Then
-		assertThatThrownBy(() -> this.deckService.removeCard(deckId, cardId, 1, section))
+		assertThatThrownBy(() -> this.deckService.removeCard(deckId, cardId, 1, section, null))
 				.isInstanceOf(InvalidDeckCompositionException.class)
 				.hasMessageContaining("Card not found in deck section");
 
-		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSection(any(), any(), any());
+		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSectionAndFinish(any(), any(), any(), any());
 	}
 
 	@Test
@@ -1304,16 +1304,16 @@ class DeckServiceImplTest {
 		when(this.deckRepository.existsById(1L)).thenReturn(true);
 
 		// When/Then - Zero quantity
-		assertThatThrownBy(() -> this.deckService.removeCard(1L, 100L, 0, "main"))
+		assertThatThrownBy(() -> this.deckService.removeCard(1L, 100L, 0, "main", null))
 				.isInstanceOf(InvalidDeckCompositionException.class)
 				.hasMessageContaining("Quantity must be greater than 0");
 
 		// When/Then - Negative quantity
-		assertThatThrownBy(() -> this.deckService.removeCard(1L, 100L, -5, "main"))
+		assertThatThrownBy(() -> this.deckService.removeCard(1L, 100L, -5, "main", null))
 				.isInstanceOf(InvalidDeckCompositionException.class)
 				.hasMessageContaining("Quantity must be greater than 0");
 
-		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSection(any(), any(), any());
+		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSectionAndFinish(any(), any(), any(), any());
 	}
 
 	@Test
@@ -1323,10 +1323,10 @@ class DeckServiceImplTest {
 		when(this.deckRepository.existsById(1L)).thenReturn(true);
 
 		// When/Then
-		assertThatThrownBy(() -> this.deckService.removeCard(1L, 100L, 1, "invalid"))
+		assertThatThrownBy(() -> this.deckService.removeCard(1L, 100L, 1, "invalid", null))
 				.isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("Invalid section");
 
-		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSection(any(), any(), any());
+		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSectionAndFinish(any(), any(), any(), any());
 	}
 
 	@Test
@@ -1340,18 +1340,18 @@ class DeckServiceImplTest {
 				.section("main").build();
 
 		when(this.deckRepository.existsById(deckId)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(deckId, cardId, "main"))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, "main", "nonfoil"))
 				.thenReturn(Optional.of(mainCard));
-		doNothing().when(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSection(deckId, cardId, "main");
+		doNothing().when(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, "main", "nonfoil");
 		when(this.deckRepository.findById(deckId)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
-		this.deckService.removeCard(deckId, cardId, 4, "main");
+		this.deckService.removeCard(deckId, cardId, 4, "main", null);
 
 		// Then - Should only delete from main, not from sideboard
-		verify(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSection(deckId, cardId, "main");
-		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSection(deckId, cardId, "sideboard");
+		verify(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, "main", "nonfoil");
+		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, "sideboard", "nonfoil");
 	}
 
 	@Test
@@ -1361,17 +1361,17 @@ class DeckServiceImplTest {
 		final CardInDeckEntity existingCard = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L)
 				.quantity(1).section("main").build();
 		when(this.deckRepository.existsById(1L)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(1L, 100L, "main"))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
 				.thenReturn(Optional.of(existingCard));
 		when(this.cardInDeckRepository.existsByDeckIdAndCardId(1L, 100L)).thenReturn(false);
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
-		this.deckService.removeCard(1L, 100L, 1, "main");
+		this.deckService.removeCard(1L, 100L, 1, "main", null);
 
 		// Then
-		verify(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSection(1L, 100L, "main");
+		verify(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil");
 		verify(this.deckCommanderRepository).deleteByDeckIdAndCardId(1L, 100L);
 	}
 
@@ -1382,17 +1382,17 @@ class DeckServiceImplTest {
 		final CardInDeckEntity existingCard = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L)
 				.quantity(1).section("main").build();
 		when(this.deckRepository.existsById(1L)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(1L, 100L, "main"))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
 				.thenReturn(Optional.of(existingCard));
 		when(this.cardInDeckRepository.existsByDeckIdAndCardId(1L, 100L)).thenReturn(true);
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
-		this.deckService.removeCard(1L, 100L, 1, "main");
+		this.deckService.removeCard(1L, 100L, 1, "main", null);
 
 		// Then
-		verify(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSection(1L, 100L, "main");
+		verify(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil");
 		verify(this.deckCommanderRepository, never()).deleteByDeckIdAndCardId(anyLong(), anyLong());
 	}
 
@@ -1403,17 +1403,17 @@ class DeckServiceImplTest {
 		final CardInDeckEntity existingCard = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L)
 				.quantity(4).section("main").build();
 		when(this.deckRepository.existsById(1L)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(1L, 100L, "main"))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
 				.thenReturn(Optional.of(existingCard));
 		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(existingCard);
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
-		this.deckService.removeCard(1L, 100L, 1, "main");
+		this.deckService.removeCard(1L, 100L, 1, "main", null);
 
 		// Then
-		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSection(anyLong(), anyLong(), anyString());
+		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSectionAndFinish(anyLong(), anyLong(), anyString(), anyString());
 		verify(this.deckCommanderRepository, never()).deleteByDeckIdAndCardId(anyLong(), anyLong());
 	}
 
@@ -1472,14 +1472,14 @@ class DeckServiceImplTest {
 
 		when(this.deckRepository.existsById(1L)).thenReturn(true);
 		when(this.cardRepository.existsById(100L)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(1L, 100L, "main"))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
 				.thenReturn(Optional.empty());
 		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(this.testCardInDeck);
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
-		this.deckService.addCard(1L, 100L, 4, "main");
+		this.deckService.addCard(1L, 100L, 4, "main", null);
 
 		// Then - the managed deck is mutated and dirty checking persists it
 		assertThat(this.testDeckEntity.getModified()).isAfter(before);
@@ -1496,14 +1496,14 @@ class DeckServiceImplTest {
 
 		when(this.deckRepository.existsById(1L)).thenReturn(true);
 		when(this.cardRepository.existsById(100L)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(1L, 100L, "main"))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
 				.thenReturn(Optional.empty());
 		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(this.testCardInDeck);
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
-		this.deckService.addCard(1L, 100L, 4, "main");
+		this.deckService.addCard(1L, 100L, 4, "main", null);
 
 		// Then
 		assertThat(this.testDeckEntity.getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
@@ -1518,7 +1518,7 @@ class DeckServiceImplTest {
 		when(this.cardRepository.existsById(100L)).thenReturn(false);
 
 		// When/Then
-		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 4, "main"))
+		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 4, "main", null))
 				.isInstanceOf(CardNotFoundException.class)
 				.hasMessageContaining("Card not found with id: 100");
 
@@ -1535,15 +1535,15 @@ class DeckServiceImplTest {
 				.quantity(4).section("main").build();
 
 		when(this.deckRepository.existsById(1L)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSection(1L, 100L, "main"))
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
 				.thenReturn(Optional.of(existingCard));
-		doNothing().when(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSection(1L, 100L, "main");
+		doNothing().when(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil");
 		when(this.cardInDeckRepository.existsByDeckIdAndCardId(1L, 100L)).thenReturn(false);
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
-		this.deckService.removeCard(1L, 100L, 4, "main");
+		this.deckService.removeCard(1L, 100L, 4, "main", null);
 
 		// Then - the managed deck is mutated and dirty checking persists it
 		assertThat(this.testDeckEntity.getModified()).isAfter(before);

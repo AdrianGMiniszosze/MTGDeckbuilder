@@ -35,8 +35,8 @@ public interface DeckService {
 	Deck unpublish(Long deckId);
 
 	// Card management
-	Deck addCard(Long deckId, Long cardId, int quantity, String section);
-	Deck removeCard(Long deckId, Long cardId, int quantity, String section);
+	Deck addCard(Long deckId, Long cardId, int quantity, String section, String finish);
+	Deck removeCard(Long deckId, Long cardId, int quantity, String section, String finish);
 	Deck moveToFolder(Long deckId, Long folderId);
 
 	record DeckWithValidation(Deck deck, DeckValidationResult validation) {

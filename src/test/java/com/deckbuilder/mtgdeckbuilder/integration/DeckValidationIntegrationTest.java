@@ -40,6 +40,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -568,6 +570,87 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
         }
 
         @Test
+        @DisplayName("Should persist and remove card finishes over HTTP")
+        void shouldPersistAndRemoveFinishesOverHttp() throws Exception {
+            // Given - one foil and two nonfoil copies of the same card
+            final String foil = String.format("""
+                {"card_id": %d, "quantity": 1, "section": "main", "finish": "foil"}
+                """, lightningBolt.getId());
+            final String nonfoil = String.format("""
+                {"card_id": %d, "quantity": 2, "section": "main", "finish": "nonfoil"}
+                """, lightningBolt.getId());
+
+            // When/Then - both finishes coexist as separate rows
+            mockMvc.perform(post("/decks/{id}/cards", testDeck.getId())
+                    .contentType(MediaType.APPLICATION_JSON).content(foil))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deck_contents[*].finish", hasItem("foil")));
+            mockMvc.perform(post("/decks/{id}/cards", testDeck.getId())
+                    .contentType(MediaType.APPLICATION_JSON).content(nonfoil))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deck_contents[*].finish", hasItems("foil", "nonfoil")));
+
+            // When - only the foil row is reduced
+            mockMvc.perform(delete("/decks/{id}/cards/{cardId}", testDeck.getId(), lightningBolt.getId())
+                    .param("quantity", "1").param("section", "main").param("finish", "foil"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deck_contents[*].finish", hasItem("nonfoil")))
+                .andExpect(jsonPath("$.deck_contents[*].finish", not(hasItem("foil"))));
+
+            // Then - GET returns the remaining finish
+            mockMvc.perform(get("/decks/{id}", testDeck.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.main_board[*].finish", hasItem("nonfoil")));
+        }
+
+        @Test
+        @DisplayName("Should default an omitted finish to nonfoil over HTTP")
+        void shouldDefaultFinishToNonfoilOverHttp() throws Exception {
+            final String body = String.format("""
+                {"card_id": %d, "quantity": 1, "section": "main"}
+                """, lightningBolt.getId());
+
+            mockMvc.perform(post("/decks/{id}/cards", testDeck.getId())
+                    .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deck_contents[0].finish").value("nonfoil"));
+        }
+
+        @Test
+        @DisplayName("Should reject an unknown finish when removing over HTTP")
+        void shouldRejectUnknownFinishOverHttp() throws Exception {
+            addCard(testDeck.getId(), lightningBolt.getId(), 1, "main");
+            deckRepository.flush();
+            entityManager.clear();
+
+            mockMvc.perform(delete("/decks/{id}/cards/{cardId}", testDeck.getId(), lightningBolt.getId())
+                    .param("quantity", "1").param("section", "main").param("finish", "shiny"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_DECK_COMPOSITION"));
+        }
+
+        @Test
+        @DisplayName("Should preserve finish when replacing deck contents over HTTP")
+        void shouldPreserveFinishOnPutOverHttp() throws Exception {
+            // Given
+            addCard(testDeck.getId(), lightningBolt.getId(), 1, "main", "foil");
+            deckRepository.flush();
+            entityManager.clear();
+
+            final String body = String.format("""
+                {"deck_name": "Finishes", "user_id": %d, "format": %d,
+                 "deck_contents": [{"card_id": %d, "quantity": 2, "section": "main", "finish": "foil"}]}
+                """, testUser.getId(), standardFormat.getId(), lightningBolt.getId());
+
+            // When/Then
+            mockMvc.perform(put("/decks/{id}", testDeck.getId())
+                    .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deck_contents[*].finish", hasItem("foil")))
+                .andExpect(jsonPath("$.deck_contents[*].quantity", hasItem(2)));
+        }
+
+        @Test
         @DisplayName("Should remove the last copy over HTTP and clear its row")
         void shouldRemoveLastCopyOverHttp() throws Exception {
             // Given - one copy, committed and reloaded so the request sees the row
@@ -726,11 +809,16 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
     }
 
     private CardInDeckEntity addCard(Long deckId, Long cardId, int quantity, String section) {
+        return addCard(deckId, cardId, quantity, section, "nonfoil");
+    }
+
+    private CardInDeckEntity addCard(Long deckId, Long cardId, int quantity, String section, String finish) {
         return cardInDeckRepository.save(CardInDeckEntity.builder()
             .cardId(cardId)
             .deckId(deckId)
             .quantity(quantity)
             .section(section)
+            .finish(finish)
             .build());
     }
 }

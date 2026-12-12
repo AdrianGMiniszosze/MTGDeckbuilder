@@ -258,7 +258,7 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         deck = deckService.create(deck);
 
         // When - Add cards to the deck
-        Deck updatedDeck = deckService.addCard(deck.getId(), testCard.getId(), 4, "main");
+        Deck updatedDeck = deckService.addCard(deck.getId(), testCard.getId(), 4, "main", null);
 
         // Then
         assertThat(updatedDeck).isNotNull();
@@ -276,6 +276,146 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("Should store finishes as separate rows and aggregate copy limits")
+    void shouldStoreFinishesAsSeparateRows() {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 4, "main", "nonfoil");
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", "foil");
+
+        // When
+        final List<CardInDeckEntity> rows = cardInDeckRepository.findByDeckId(deck.getId());
+        final Deck updated = deckService.findById(deck.getId()).orElseThrow();
+        final DeckValidationResult validation = deckService.validate(deck.getId());
+
+        // Then
+        assertThat(rows).hasSize(2);
+        assertThat(rows).extracting(CardInDeckEntity::getFinish)
+                .containsExactlyInAnyOrder("nonfoil", "foil");
+        assertThat(updated.getCards()).extracting(Deck.CardInDeck::getFinish)
+                .containsExactlyInAnyOrder("nonfoil", "foil");
+        assertThat(validation.getErrors()).extracting(issue -> issue.getCode())
+                .contains(DeckIssueCode.MAX_COPIES_EXCEEDED);
+    }
+
+    @Test
+    @DisplayName("Should remove only the selected finish")
+    void shouldRemoveOnlySelectedFinish() {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 2, "main", "nonfoil");
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", "foil");
+
+        // When
+        deckService.removeCard(deck.getId(), testCard.getId(), 1, "main", "foil");
+
+        // Then
+        assertThat(cardInDeckRepository.findByDeckId(deck.getId())).singleElement()
+                .satisfies(row -> {
+                    assertThat(row.getFinish()).isEqualTo("nonfoil");
+                    assertThat(row.getQuantity()).isEqualTo(2);
+                });
+    }
+
+    @Test
+    @DisplayName("Should keep a commander while another finish remains")
+    void shouldKeepCommanderWhileAnotherFinishRemains() {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", "nonfoil");
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", "foil");
+        deckCommanderRepository.save(new DeckCommanderEntity(deck.getId(), testCard.getId()));
+
+        // When / Then - one finish removed, the commander stays
+        deckService.removeCard(deck.getId(), testCard.getId(), 1, "main", "nonfoil");
+        assertThat(deckCommanderRepository.findByDeckId(deck.getId())).hasSize(1);
+
+        // When / Then - the last finish removed, the commander goes
+        deckService.removeCard(deck.getId(), testCard.getId(), 1, "main", "foil");
+        assertThat(cardInDeckRepository.findByDeckId(deck.getId())).isEmpty();
+        assertThat(deckCommanderRepository.findByDeckId(deck.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Should default an omitted finish to nonfoil")
+    void shouldDefaultOmittedFinishToNonfoil() {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+
+        // When
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", null);
+
+        // Then
+        assertThat(cardInDeckRepository.findByDeckId(deck.getId())).singleElement()
+                .satisfies(row -> assertThat(row.getFinish()).isEqualTo("nonfoil"));
+
+        // When / Then - removal also defaults to nonfoil
+        deckService.removeCard(deck.getId(), testCard.getId(), 1, "main", null);
+        assertThat(cardInDeckRepository.findByDeckId(deck.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Should reject an unknown finish")
+    void shouldRejectUnknownFinish() {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+
+        // When / Then
+        assertThatThrownBy(() -> deckService.addCard(deck.getId(), testCard.getId(), 1, "main", "shiny"))
+                .isInstanceOf(InvalidDeckCompositionException.class)
+                .hasMessageContaining("Invalid finish");
+    }
+
+    @Test
+    @DisplayName("Should count finishes in deck and sideboard sizes")
+    void shouldCountFinishesInSectionSizes() {
+        // Given
+        final FormatEntity small = formatRepository.save(FormatEntity.builder()
+                .name("Finish Size")
+                .description("test")
+                .minDeckSize(0)
+                .maxDeckSize(2)
+                .maxSideboardSize(1)
+                .tracksLegality(false)
+                .build());
+        final Deck deck = createDeck(small);
+        deckService.addCard(deck.getId(), testCard.getId(), 2, "main", "nonfoil");
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", "foil");
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "sideboard", "nonfoil");
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "sideboard", "foil");
+
+        // When
+        final DeckValidationResult validation = deckService.validate(deck.getId());
+
+        // Then
+        assertThat(validation.getErrors()).extracting(issue -> issue.getCode())
+                .contains(DeckIssueCode.DECK_TOO_LARGE, DeckIssueCode.SIDEBOARD_TOO_LARGE);
+    }
+
+    @Test
+    @DisplayName("Should preserve finish when replacing deck contents and duplicating")
+    void shouldPreserveFinishOnReplaceAndDuplicate() {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", "foil");
+
+        // When
+        final Deck updated = deckService.update(deck.getId(), deck.toBuilder()
+                .cards(List.of(new Deck.CardInDeck(null, testCard.getId(), null, 2, "main", "foil")))
+                .build());
+        final Deck copy = deckService.duplicate(deck.getId(), null, testUser.getId());
+
+        // Then
+        assertThat(updated.getCards()).singleElement()
+                .satisfies(card -> {
+                    assertThat(card.getFinish()).isEqualTo("foil");
+                    assertThat(card.getQuantity()).isEqualTo(2);
+                });
+        assertThat(copy.getCards()).singleElement()
+                .satisfies(card -> assertThat(card.getFinish()).isEqualTo("foil"));
+    }
+
+    @Test
     @DisplayName("Should remove cards from deck successfully")
     void shouldRemoveCardsFromDeckSuccessfully() {
         // Given - Create a deck and add cards first
@@ -289,10 +429,10 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         deck = deckService.create(deck);
 
         // Add 4 cards
-        deckService.addCard(deck.getId(), testCard.getId(), 4, "main");
+        deckService.addCard(deck.getId(), testCard.getId(), 4, "main", null);
 
         // When - Remove 2 cards from the deck
-        Deck updatedDeck = deckService.removeCard(deck.getId(), testCard.getId(), 2, "main");
+        Deck updatedDeck = deckService.removeCard(deck.getId(), testCard.getId(), 2, "main", null);
 
         // Then
         assertThat(updatedDeck).isNotNull();
@@ -320,10 +460,10 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         deck = deckService.create(deck);
 
         // Add 3 cards
-        deckService.addCard(deck.getId(), testCard.getId(), 3, "main");
+        deckService.addCard(deck.getId(), testCard.getId(), 3, "main", null);
 
         // When - Remove all 3 cards from the deck
-        Deck updatedDeck = deckService.removeCard(deck.getId(), testCard.getId(), 3, "main");
+        Deck updatedDeck = deckService.removeCard(deck.getId(), testCard.getId(), 3, "main", null);
 
         // Then
         assertThat(updatedDeck).isNotNull();
@@ -338,11 +478,11 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     void shouldRemoveLastCopyAndUpdateDeckMetadata() {
         // Given - the controller reloads the deck with its cards before deleting
         final Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 1, "main");
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", null);
         final LocalDateTime before = markModifiedInThePast(deck.getId());
 
         // When
-        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 1, "main");
+        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 1, "main", null);
 
         // Then
         assertThat(updated.getCards()).isEmpty();
@@ -359,11 +499,11 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     void shouldRemoveLastCopyFromNonMainSections(String section) {
         // Given
         final Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 1, section);
+        deckService.addCard(deck.getId(), testCard.getId(), 1, section, null);
         markModifiedInThePast(deck.getId());
 
         // When
-        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 1, section);
+        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 1, section, null);
 
         // Then
         assertThat(updated.getCards()).isEmpty();
@@ -375,11 +515,11 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     void shouldDeleteRowWhenRequestedQuantityExceedsStored() {
         // Given - removing more than available keeps the current behaviour: the row goes
         final Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 2, "main");
+        deckService.addCard(deck.getId(), testCard.getId(), 2, "main", null);
         markModifiedInThePast(deck.getId());
 
         // When
-        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 5, "main");
+        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 5, "main", null);
 
         // Then
         assertThat(updated.getCards()).isEmpty();
@@ -391,12 +531,12 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     void shouldReturnPublishedDeckToDraftWhenRemovingLastCopy() {
         // Given - a casual format lets the deck be published
         final Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 1, "main");
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", null);
         assertThat(deckService.publish(deck.getId()).getStatus()).isEqualTo(DeckStatus.PUBLISHED);
         markModifiedInThePast(deck.getId());
 
         // When
-        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 1, "main");
+        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 1, "main", null);
 
         // Then
         assertThat(updated.getStatus()).isEqualTo(DeckStatus.DRAFT);
@@ -410,13 +550,13 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     void shouldDropCommanderRoleWhenLastCopyRemoved() {
         // Given - the card is both a deck row and the declared commander
         final Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 1, "main");
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", null);
         deckCommanderRepository.save(new DeckCommanderEntity(deck.getId(), testCard.getId()));
         markModifiedInThePast(deck.getId());
         assertThat(deckCommanderRepository.findByDeckId(deck.getId())).hasSize(1);
 
         // When
-        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 1, "main");
+        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 1, "main", null);
 
         // Then - no deck_commander row points at the absent card
         assertThat(updated.getCards()).isEmpty();
@@ -430,12 +570,12 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     void shouldKeepCommanderRoleWhileCopiesRemain() {
         // Given
         final Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 2, "main");
+        deckService.addCard(deck.getId(), testCard.getId(), 2, "main", null);
         deckCommanderRepository.save(new DeckCommanderEntity(deck.getId(), testCard.getId()));
         markModifiedInThePast(deck.getId());
 
         // When
-        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 1, "main");
+        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 1, "main", null);
 
         // Then
         assertThat(updated.getCommanderCardIds()).containsExactly(testCard.getId());
@@ -447,12 +587,12 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     void shouldRejectSecondRemovalOfTheSameRow() {
         // Given - the first removal deletes the only copy
         final Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 1, "main");
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", null);
         markModifiedInThePast(deck.getId());
-        deckService.removeCard(deck.getId(), testCard.getId(), 1, "main");
+        deckService.removeCard(deck.getId(), testCard.getId(), 1, "main", null);
 
         // When/Then
-        assertThatThrownBy(() -> deckService.removeCard(deck.getId(), testCard.getId(), 1, "main"))
+        assertThatThrownBy(() -> deckService.removeCard(deck.getId(), testCard.getId(), 1, "main", null))
                 .isInstanceOf(InvalidDeckCompositionException.class)
                 .hasMessageContaining("Card not found in deck section");
     }
@@ -462,11 +602,11 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     void shouldKeepRemainingQuantityAfterPartialAddAndRemove() {
         // Given
         final Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 4, "main");
+        deckService.addCard(deck.getId(), testCard.getId(), 4, "main", null);
         markModifiedInThePast(deck.getId());
 
         // When
-        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 2, "main");
+        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 2, "main", null);
 
         // Then
         assertThat(updated.getCards()).singleElement()
@@ -486,9 +626,9 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         final CardEntity creature = createCard("Bear", "Creature — Bear", "Creature");
 
         // When
-        deckService.addCard(deck.getId(), land.getId(), 1, "main");
-        deckService.addCard(deck.getId(), testCard.getId(), 1, "main");
-        deckService.addCard(deck.getId(), creature.getId(), 1, "main");
+        deckService.addCard(deck.getId(), land.getId(), 1, "main", null);
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", null);
+        deckService.addCard(deck.getId(), creature.getId(), 1, "main", null);
 
         // Then
         final Deck stored = deckService.findById(deck.getId()).orElseThrow();
@@ -504,8 +644,8 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         final CardEntity island = createCard("Island", "Basic Land — Island", "Land");
 
         // When
-        deckService.addCard(deck.getId(), forest.getId(), 1, "main");
-        deckService.addCard(deck.getId(), island.getId(), 1, "main");
+        deckService.addCard(deck.getId(), forest.getId(), 1, "main", null);
+        deckService.addCard(deck.getId(), island.getId(), 1, "main", null);
 
         // Then
         assertThat(deckService.findById(deck.getId()).orElseThrow().getCoverCardId())
@@ -517,12 +657,12 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     void shouldClearCoverWhenLastCardIsRemoved() {
         // Given
         final Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 1, "main");
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", null);
         assertThat(deckService.findById(deck.getId()).orElseThrow().getCoverCardId())
                 .isEqualTo(testCard.getId());
 
         // When
-        deckService.removeCard(deck.getId(), testCard.getId(), 1, "main");
+        deckService.removeCard(deck.getId(), testCard.getId(), 1, "main", null);
 
         // Then
         assertThat(deckService.findById(deck.getId()).orElseThrow().getCoverCardId()).isNull();
@@ -535,7 +675,7 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         testCard.setArtCropUrl("https://example.com/lightning-art.jpg");
         testCard = cardRepository.saveAndFlush(testCard);
         final Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 1, "main");
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", null);
 
         // When - a fresh persistence context mirrors a new request
         cardInDeckRepository.flush();
@@ -560,7 +700,7 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     void shouldPreserveAddedAtWhenReplacingContents() {
         // Given
         final Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 1, "main");
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", null);
         final LocalDateTime pinned = LocalDateTime.of(2020, 1, 1, 0, 0);
         final CardInDeckEntity row = cardInDeckRepository.findByDeckId(deck.getId()).getFirst();
         row.setAddedAt(pinned);
@@ -568,7 +708,7 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
 
         // When - a full replace with the same card
         deckService.update(deck.getId(), deck.toBuilder()
-                .cards(List.of(new Deck.CardInDeck(null, testCard.getId(), null, 2, "main")))
+                .cards(List.of(new Deck.CardInDeck(null, testCard.getId(), null, 2, "main", null)))
                 .build());
 
         // Then
@@ -591,8 +731,8 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         deck = deckService.create(deck);
 
         // When - Add cards to different sections
-        deckService.addCard(deck.getId(), testCard.getId(), 4, "main");
-        deckService.addCard(deck.getId(), testCard.getId(), 2, "sideboard");
+        deckService.addCard(deck.getId(), testCard.getId(), 4, "main", null);
+        deckService.addCard(deck.getId(), testCard.getId(), 2, "sideboard", null);
 
         // Then
         List<CardInDeckEntity> cardsInDeck = cardInDeckRepository.findByDeckId(deck.getId());
@@ -619,7 +759,7 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         // Given - casual format: no legality, no size rules, 4 copies max
         Deck deck = createDeck(casualFormat());
         assertThat(deck.getStatus()).isEqualTo(DeckStatus.DRAFT);
-        deckService.addCard(deck.getId(), testCard.getId(), 4, "main");
+        deckService.addCard(deck.getId(), testCard.getId(), 4, "main", null);
 
         // When
         Deck published = deckService.publish(deck.getId());
@@ -645,7 +785,7 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     void shouldRejectPublishingIllegalDeck() {
         // Given - 5 copies exceed the format's 4-copy limit
         Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 5, "main");
+        deckService.addCard(deck.getId(), testCard.getId(), 5, "main", null);
 
         // When/Then
         assertThatThrownBy(() -> deckService.publish(deck.getId()))
@@ -667,7 +807,7 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     void shouldReturnDiagnosis() {
         // Given - illegal deck, but validate never throws
         Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 5, "main");
+        deckService.addCard(deck.getId(), testCard.getId(), 5, "main", null);
 
         // When
         DeckValidationResult result = deckService.validate(deck.getId());

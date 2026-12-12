@@ -225,6 +225,12 @@ Se cuenta por `oracle_id` (no por `card_id` ni por `card_name`): la regla es por
 **nombre** y cada `card_id` es una impresión distinta, así que cuatro copias de dos
 impresiones son ocho copias de la misma carta.
 
+Cada fila de `card_deck` guarda un `finish` (`nonfoil`, `foil` o `etched`) y su
+identidad es `(deck_id, card_id, section, finish)`. El límite de copias suma
+**todas** las filas y acabados de la misma carta por `oracle_id`, en main +
+sideboard; `maybeboard` queda fuera. Un comandante se identifica por `card_id`,
+no por acabado.
+
 ### 6.4 Retirada del trigger de reglas
 
 ```sql
@@ -475,7 +481,8 @@ Integración (implementadas):
 | Formato obligatorio | Sí, `format` `required` |
 | Formato "for fun" | Fila `Casual`, no `NULL` |
 | `unlimited_copies` | Sustituido por `copies_limit` (`NULL`/`0`/`N`) |
-| Recuento de copias | Por `oracle_id` |
+| Recuento de copias | Por `oracle_id`, sumando todas las filas y acabados |
+| Acabado de fila | `card_deck.finish` (`nonfoil`/`foil`/`etched`); identidad de fila incluye finish |
 | `MISSING_COMMANDER` | Error cuando el formato exige comandante (D-012, D-021) |
 | Comandante | Carta del mazo (fila en `main`), máx. 2, tabla `deck_commander` |
 | Parejas | Partner with / Partner / Friends forever / Background / Doctor's companion |

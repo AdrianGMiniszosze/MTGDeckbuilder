@@ -58,7 +58,7 @@
 | POST | `/decks/{id}/publish` | dueno/admin | 200 `Deck`; 409 si ilegal |
 | POST | `/decks/{id}/unpublish` | dueno/admin | 200 `Deck` |
 | POST | `/decks/{id}/cards` | dueno/admin | 200 `Deck` |
-| DELETE | `/decks/{id}/cards/{card_id}` | dueno/admin | 200 `Deck` |
+| DELETE | `/decks/{id}/cards/{card_id}?quantity=&section=&finish=` | dueno/admin | 200 `Deck` |
 | POST | `/decks/{id}/duplicate` | lector del mazo | 201 `Deck` |
 | PUT | `/decks/{id}/folder` | dueno/admin | 200 `Deck` |
 | GET | `/folders` | bearer | `Folder[]` |
@@ -101,9 +101,13 @@ codigo; `%` y `_` son literales), `pageSize` (1..100, default 20) y `pageNumber`
 
 ### `CardDeck`
 `id`, `card_id`, `deck_id`, `quantity`, `section` (`main|sideboard|maybeboard`),
-`card_name`, `mana_cost`, `cmc`, `type_line`, `card_type`, `rarity`, `power`,
-`toughness`, `image_url`, `art_crop_url`, `layout`, `set_code`, `collector_number`,
-`copies_limit`, `oracle_id`.
+`finish` (`nonfoil|foil|etched`, default `nonfoil`), `card_name`, `mana_cost`,
+`cmc`, `type_line`, `card_type`, `rarity`, `power`, `toughness`, `image_url`,
+`art_crop_url`, `layout`, `set_code`, `collector_number`, `copies_limit`,
+`oracle_id`.
+`POST /decks/{id}/cards` acepta `finish` en el cuerpo; `DELETE` lo acepta como
+query param. La identidad de fila es `(card_id, section, finish)` y el límite de
+copias suma todos los acabados por `oracle_id`.
 
 ### `Deck` / `CompleteDeck`
 `id`, `deck_name`, `description`, `format`, `user_id`, `is_private`, `tournament`,

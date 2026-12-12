@@ -153,6 +153,7 @@ public interface DeckMapper {
 	@Mapping(source = "cardId", target = "card_id")
 	@Mapping(source = "deckId", target = "deck_id")
 	@Mapping(source = "section", target = "section", qualifiedByName = "stringToSection")
+	@Mapping(source = "finish", target = "finish", qualifiedByName = "finishToDto")
 	@Mapping(source = "cardName", target = "card_name")
 	@Mapping(source = "manaCost", target = "mana_cost")
 	@Mapping(source = "typeLine", target = "type_line")
@@ -170,6 +171,7 @@ public interface DeckMapper {
 	@Mapping(source = "card_id", target = "cardId")
 	@Mapping(source = "deck_id", target = "deckId")
 	@Mapping(source = "section", target = "section", qualifiedByName = "sectionToString")
+	@Mapping(source = "finish", target = "finish", qualifiedByName = "finishToString")
 	@Mapping(target = "cardName", ignore = true)
 	@Mapping(target = "manaCost", ignore = true)
 	@Mapping(target = "cmc", ignore = true)
@@ -204,6 +206,23 @@ public interface DeckMapper {
 	@Named("sectionToString")
 	default String sectionToString(CardDeckDTO.Section section) {
 		return section != null ? section.getValue() : null;
+	}
+
+	@Named("finishToDto")
+	default CardDeckDTO.Finish finishToDto(String finish) {
+		if (finish == null) {
+			return CardDeckDTO.Finish.NONFOIL;
+		}
+		return switch (finish.toLowerCase(java.util.Locale.ROOT)) {
+			case "foil" -> CardDeckDTO.Finish.FOIL;
+			case "etched" -> CardDeckDTO.Finish.ETCHED;
+			default -> CardDeckDTO.Finish.NONFOIL;
+		};
+	}
+
+	@Named("finishToString")
+	default String finishToString(CardDeckDTO.Finish finish) {
+		return finish != null ? finish.getValue() : "nonfoil";
 	}
 
 	@Named("stringToSection")

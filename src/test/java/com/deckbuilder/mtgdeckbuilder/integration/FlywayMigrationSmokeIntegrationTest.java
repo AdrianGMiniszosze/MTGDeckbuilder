@@ -58,11 +58,11 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(9);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(10);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
-                            "15", "16", "17");
+                            "15", "16", "17", "18");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -84,6 +84,53 @@ class FlywayMigrationSmokeIntegrationTest {
                 assertCardDeckIntegrity(connection, standardFormatId, legacyUserId);
                 assertDeckCommanderIntegrity(connection, standardFormatId, legacyUserId);
                 assertCollectionIntegrity(connection, legacyUserId);
+            }
+        }
+    }
+
+    @Test
+    void upgradesExistingCardDeckRowsToNonfoil() throws Exception {
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16")
+                .withDatabaseName("mtg_test")
+                .withUsername("test")
+                .withPassword("test")) {
+            postgres.start();
+
+            Flyway throughV17 = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .target(MigrationVersion.fromVersion("17"))
+                    .load();
+            assertThat(throughV17.migrate().migrationsExecuted).isEqualTo(17);
+
+            final long userId;
+            final long formatId;
+            final long deckId;
+            final long cardId;
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                userId = insertUser(connection);
+                formatId = formatId(connection, "Standard");
+                deckId = insertDeck(connection, "V17 Deck", formatId, userId);
+                cardId = insertCard(connection, "V17 Card", false, null);
+                insertDeckCard(connection, deckId, cardId, 2, "main");
+            }
+
+            final Flyway latest = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .load();
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                assertThat(readString(connection,
+                        "SELECT finish FROM card_deck WHERE deck_id = " + deckId + " AND card_id = " + cardId))
+                        .isEqualTo("nonfoil");
+                assertThatThrownBy(() -> insertDeckCardWithFinish(connection, deckId, cardId, 1, "main", "nonfoil"))
+                        .isInstanceOf(SQLException.class);
+                insertDeckCardWithFinish(connection, deckId, cardId, 1, "main", "foil");
+                assertThat(countRows(connection, "card_deck WHERE deck_id = " + deckId)).isEqualTo(2);
             }
         }
     }
@@ -121,6 +168,7 @@ class FlywayMigrationSmokeIntegrationTest {
         assertThat(hasColumn(connection, "decks", "folder_id")).isTrue();
         assertThat(hasColumn(connection, "decks", "cover_card_id")).isTrue();
         assertThat(hasColumn(connection, "card_deck", "added_at")).isTrue();
+        assertThat(hasColumn(connection, "card_deck", "finish")).isTrue();
         assertThat(hasIndex(connection, "idx_decks_cover")).isTrue();
         assertThat(hasIndex(connection, "idx_card_deck_deck_added")).isTrue();
 
@@ -291,9 +339,22 @@ class FlywayMigrationSmokeIntegrationTest {
         insertDeckCard(connection, deckId, bannedCard, 3, "main");
         insertDeckCard(connection, deckId, basicLand, 40, "main");
 
-        // One row per (deck, card, section) is still guaranteed.
+        // One row per (deck, card, section, finish) is still guaranteed.
         assertThatThrownBy(() -> insertDeckCard(connection, deckId, legalCard, 1, "main"))
                 .isInstanceOf(SQLException.class);
+
+        // Two finishes of the same card and section are allowed; a duplicate
+        // finish and an unknown finish are rejected.
+        long finishCard = insertCard(connection, "Finish Card", false, null);
+        insertDeckCardWithFinish(connection, deckId, finishCard, 2, "sideboard", "foil");
+        insertDeckCardWithFinish(connection, deckId, finishCard, 1, "sideboard", "etched");
+        assertThatThrownBy(() -> insertDeckCardWithFinish(connection, deckId, finishCard, 1, "sideboard", "foil"))
+                .isInstanceOf(SQLException.class);
+        assertThatThrownBy(() -> insertDeckCardWithFinish(connection, deckId, finishCard, 1, "sideboard", "shiny"))
+                .isInstanceOf(SQLException.class);
+        assertThat(readString(connection,
+                "SELECT finish FROM card_deck WHERE deck_id = " + deckId + " AND card_id = " + legalCard
+                        + " AND section = 'main' ORDER BY id LIMIT 1")).isEqualTo("nonfoil");
 
         // copies_limit expresses NULL (defer), 0 (no limit) and N (exact cap).
         long unlimitedCard = insertCard(connection, "Persistent Petitioners", false, 0);
@@ -462,6 +523,19 @@ class FlywayMigrationSmokeIntegrationTest {
             statement.setLong(2, cardId);
             statement.setInt(3, quantity);
             statement.setString(4, section);
+            statement.executeUpdate();
+        }
+    }
+
+    private static void insertDeckCardWithFinish(Connection connection, long deckId, long cardId, int quantity,
+            String section, String finish) throws Exception {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO card_deck(deck_id, card_id, quantity, section, finish) VALUES (?, ?, ?, ?, ?)")) {
+            statement.setLong(1, deckId);
+            statement.setLong(2, cardId);
+            statement.setInt(3, quantity);
+            statement.setString(4, section);
+            statement.setString(5, finish);
             statement.executeUpdate();
         }
     }

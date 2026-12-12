@@ -40,6 +40,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -196,7 +197,7 @@ public class DeckServiceImpl implements DeckService {
 		final List<Deck.CardInDeck> cards = source.getCards() == null ? List.of()
 				: source.getCards().stream()
 					.map(card -> new Deck.CardInDeck(null, card.getCardId(), null, card.getQuantity(),
-							card.getSection()))
+							card.getSection(), card.getFinish()))
 					.toList();
 		final Deck copy = Deck.builder()
 			.name(copyName(deckName, source.getName()))
@@ -313,7 +314,7 @@ public class DeckServiceImpl implements DeckService {
 
 	@Override
 	@Transactional
-	public Deck addCard(Long deckId, Long cardId, int quantity, String section) {
+	public Deck addCard(Long deckId, Long cardId, int quantity, String section, String finish) {
 		if (!this.deckRepository.existsById(deckId)) {
 			throw new DeckNotFoundException(deckId);
 		}
@@ -329,14 +330,15 @@ public class DeckServiceImpl implements DeckService {
 		if (!this.isValidSection(section)) {
 			throw new InvalidDeckCompositionException("Invalid section. Must be 'main', 'sideboard', or 'maybeboard'");
 		}
+		final String normalizedFinish = normalizeFinish(finish);
 
 		if (!this.cardRepository.existsById(cardId)) {
 			throw new CardNotFoundException(cardId);
 		}
 
-		// Check if card already exists in this section
+		// Check if card already exists in this section with this finish
 		final Optional<CardInDeckEntity> existingCard = this.cardInDeckRepository
-				.findByDeckIdAndCardIdAndSection(deckId, cardId, section);
+				.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, normalizedFinish);
 
 		if (existingCard.isPresent()) {
 			// Add to existing quantity
@@ -346,7 +348,7 @@ public class DeckServiceImpl implements DeckService {
 		} else {
 			// Create new entry
 			final CardInDeckEntity newCard = CardInDeckEntity.builder().cardId(cardId).deckId(deckId).quantity(quantity)
-					.section(section).build();
+					.section(section).finish(normalizedFinish).build();
 			this.cardInDeckRepository.save(newCard);
 		}
 
@@ -359,7 +361,7 @@ public class DeckServiceImpl implements DeckService {
 
 	@Override
 	@Transactional
-	public Deck removeCard(Long deckId, Long cardId, int quantity, String section) {
+	public Deck removeCard(Long deckId, Long cardId, int quantity, String section, String finish) {
 		if (!this.deckRepository.existsById(deckId)) {
 			throw new DeckNotFoundException(deckId);
 		}
@@ -372,10 +374,11 @@ public class DeckServiceImpl implements DeckService {
 		if (!this.isValidSection(section)) {
 			throw new InvalidDeckCompositionException("Invalid section. Must be 'main', 'sideboard', or 'maybeboard'");
 		}
+		final String normalizedFinish = normalizeFinish(finish);
 
-		// Check if card exists in this section
+		// Check if card exists in this section with this finish
 		final Optional<CardInDeckEntity> existingCard = this.cardInDeckRepository
-				.findByDeckIdAndCardIdAndSection(deckId, cardId, section);
+				.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, normalizedFinish);
 
 		if (existingCard.isEmpty()) {
 			throw new InvalidDeckCompositionException("Card not found in deck section");
@@ -385,8 +388,9 @@ public class DeckServiceImpl implements DeckService {
 		final int newQuantity = cardInDeck.getQuantity() - quantity;
 
 		if (newQuantity <= 0) {
-			// Delete the card if quantity reaches 0 or below
-			this.cardInDeckRepository.deleteByDeckIdAndCardIdAndSection(deckId, cardId, section);
+			// Delete only the row for this finish
+			this.cardInDeckRepository.deleteByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section,
+					normalizedFinish);
 			// A commander is a card_deck row; removing its last copy must not
 			// leave a deck_commander reference pointing at an absent card.
 			if (!this.cardInDeckRepository.existsByDeckIdAndCardId(deckId, cardId)) {
@@ -416,7 +420,8 @@ public class DeckServiceImpl implements DeckService {
 
 		final Map<String, LocalDateTime> previousAddedAt = new HashMap<>();
 		for (final CardInDeckEntity row : this.cardInDeckRepository.findByDeckId(deckId)) {
-			previousAddedAt.putIfAbsent(row.getCardId() + ":" + row.getSection(), row.getAddedAt());
+			previousAddedAt.putIfAbsent(row.getCardId() + ":" + row.getSection() + ":" + row.getFinish(),
+					row.getAddedAt());
 		}
 		this.cardInDeckRepository.deleteByDeckId(deckId);
 
@@ -426,7 +431,8 @@ public class DeckServiceImpl implements DeckService {
 				.deckId(deckId)
 				.quantity(card.getQuantity())
 				.section(card.getSection())
-				.addedAt(previousAddedAt.get(card.getCardId() + ":" + card.getSection()))
+				.finish(card.getFinish())
+				.addedAt(previousAddedAt.get(card.getCardId() + ":" + card.getSection() + ":" + card.getFinish()))
 				.build());
 		}
 	}
@@ -473,13 +479,14 @@ public class DeckServiceImpl implements DeckService {
 			if (card.getQuantity() > MAX_QUANTITY) {
 				throw new InvalidDeckCompositionException("Quantity must be at most " + MAX_QUANTITY);
 			}
+			final String finish = normalizeFinish(card.getFinish());
 
 			final Deck.CardInDeck normalized = new Deck.CardInDeck(card.getId(), card.getCardId(), deckId,
-					card.getQuantity(), section);
-			merged.merge(card.getCardId() + ":" + section, normalized,
+					card.getQuantity(), section, finish);
+			merged.merge(card.getCardId() + ":" + section + ":" + finish, normalized,
 					(existing, duplicate) -> new Deck.CardInDeck(existing.getId(), existing.getCardId(),
 							existing.getDeckId(), mergeQuantity(existing.getQuantity(), duplicate.getQuantity()),
-							existing.getSection()));
+							existing.getSection(), existing.getFinish()));
 		}
 		return List.copyOf(merged.values());
 	}
@@ -576,6 +583,7 @@ public class DeckServiceImpl implements DeckService {
 			.deckId(row.getDeckId())
 			.quantity(row.getQuantity())
 			.section(row.getSection())
+			.finish(row.getFinish())
 			.cardName(card != null ? card.getName() : null)
 			.manaCost(card != null ? card.getManaCost() : null)
 			.cmc(card != null ? card.getCmc() : null)
@@ -611,6 +619,18 @@ public class DeckServiceImpl implements DeckService {
 	private boolean isValidSection(String section) {
 		return section != null
 				&& (section.equals("main") || section.equals("sideboard") || section.equals("maybeboard"));
+	}
+
+	private static String normalizeFinish(String finish) {
+		if (finish == null || finish.isBlank()) {
+			return "nonfoil";
+		}
+		final String normalized = finish.trim().toLowerCase(Locale.ROOT);
+		return switch (normalized) {
+			case "nonfoil", "foil", "etched" -> normalized;
+			default -> throw new InvalidDeckCompositionException(
+					"Invalid finish. Must be 'nonfoil', 'foil' or 'etched'");
+		};
 	}
 
 	/**

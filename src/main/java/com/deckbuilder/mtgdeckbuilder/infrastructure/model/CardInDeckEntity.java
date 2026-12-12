@@ -31,6 +31,10 @@ public class CardInDeckEntity {
 	@Column(nullable = false, length = 20)
 	private String section;
 
+	@Builder.Default
+	@Column(nullable = false, length = 20)
+	private String finish = "nonfoil";
+
 	@Column(name = "added_at", nullable = false)
 	private LocalDateTime addedAt;
 
@@ -38,6 +42,9 @@ public class CardInDeckEntity {
 	protected void onCreate() {
 		if (this.addedAt == null) {
 			this.addedAt = LocalDateTime.now();
+		}
+		if (this.finish == null) {
+			this.finish = "nonfoil";
 		}
 	}
 

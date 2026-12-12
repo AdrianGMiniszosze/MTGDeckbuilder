@@ -1374,6 +1374,14 @@ paths:
             type: string
             enum: [main, sideboard, maybeboard]
             default: main
+        - name: finish
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [nonfoil, foil, etched]
+            default: nonfoil
+          description: Only the row with this finish is reduced or deleted.
       responses:
         '200':
           description: Updated deck with its diagnosis
@@ -2934,6 +2942,13 @@ components:
           enum: [main, sideboard, maybeboard]
           default: main
           example: "main"
+        finish:
+          type: string
+          enum: [nonfoil, foil, etched]
+          default: nonfoil
+          description: >
+            Printing finish of this deck row. Row identity includes the finish;
+            copy limits aggregate all finishes.
         card_name:
           type: string
           readOnly: true
@@ -3298,6 +3313,11 @@ components:
           enum: [main, sideboard, maybeboard]
           default: main
           example: "main"
+        finish:
+          type: string
+          enum: [nonfoil, foil, etched]
+          default: nonfoil
+          description: Cosmetic printing finish; does not affect legality.
 
     CardTagRequest:
       type: object

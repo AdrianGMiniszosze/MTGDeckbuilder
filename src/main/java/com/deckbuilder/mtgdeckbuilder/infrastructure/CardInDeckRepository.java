@@ -23,6 +23,9 @@ public interface CardInDeckRepository extends JpaRepository<CardInDeckEntity, Lo
 
 	Optional<CardInDeckEntity> findByDeckIdAndCardIdAndSection(Long deckId, Long cardId, String section);
 
+	Optional<CardInDeckEntity> findByDeckIdAndCardIdAndSectionAndFinish(Long deckId, Long cardId, String section,
+			String finish);
+
 	/**
 	 * Newest non-land card in the main section, used for the derived cover.
 	 */
@@ -64,6 +67,12 @@ public interface CardInDeckRepository extends JpaRepository<CardInDeckEntity, Lo
 	void deleteByDeckIdAndCardIdAndSection(@Param("deckId") Long deckId, @Param("cardId") Long cardId,
 			@Param("section") String section);
 
+	@Modifying
+	@Query("DELETE FROM CardInDeckEntity c WHERE c.deckId = :deckId AND c.cardId = :cardId AND c.section = :section "
+			+ "AND c.finish = :finish")
+	void deleteByDeckIdAndCardIdAndSectionAndFinish(@Param("deckId") Long deckId, @Param("cardId") Long cardId,
+			@Param("section") String section, @Param("finish") String finish);
+
 	/**
 	 * Bulk delete. A JPQL statement is used instead of a derived delete because
 	 * the derived variant loads every row and relies on the persistence context
@@ -74,6 +83,8 @@ public interface CardInDeckRepository extends JpaRepository<CardInDeckEntity, Lo
 	void deleteByDeckId(@Param("deckId") Long deckId);
 
 	boolean existsByDeckIdAndCardIdAndSection(Long deckId, Long cardId, String section);
+
+	boolean existsByDeckIdAndCardIdAndSectionAndFinish(Long deckId, Long cardId, String section, String finish);
 
 	/**
 	 * Calculate total cards in a deck section, excluding a specific card

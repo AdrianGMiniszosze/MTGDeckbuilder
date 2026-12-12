@@ -470,7 +470,7 @@ class DeckControllerTest {
 		final Deck updated = this.testDeck.toBuilder().status(DeckStatus.DRAFT).build();
 		final DeckDTO dto = DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build();
 
-		when(this.deckService.addCard(1L, 100L, 4, "main")).thenReturn(updated);
+		when(this.deckService.addCard(1L, 100L, 4, "main", null)).thenReturn(updated);
 		when(this.deckService.validate(1L)).thenReturn(validation());
 		when(this.deckMapper.toDeckDTO(eq(updated), any(DeckValidationResult.class))).thenReturn(dto);
 
@@ -480,7 +480,7 @@ class DeckControllerTest {
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		assertThat(response.getBody()).isNotNull();
-		verify(this.deckService).addCard(1L, 100L, 4, "main");
+		verify(this.deckService).addCard(1L, 100L, 4, "main", null);
 		verify(this.deckService).validate(1L);
 	}
 
@@ -490,7 +490,7 @@ class DeckControllerTest {
 		// Given
 		final DeckCardRequestDTO request = DeckCardRequestDTO.builder().card_id(100).quantity(2).build();
 
-		when(this.deckService.addCard(1L, 100L, 2, "main")).thenReturn(this.testDeck);
+		when(this.deckService.addCard(1L, 100L, 2, "main", null)).thenReturn(this.testDeck);
 		when(this.deckService.validate(1L)).thenReturn(validation());
 		when(this.deckMapper.toDeckDTO(eq(this.testDeck), any(DeckValidationResult.class)))
 				.thenReturn(DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build());
@@ -499,7 +499,7 @@ class DeckControllerTest {
 		this.deckController.addCardToDeck(1, request);
 
 		// Then
-		verify(this.deckService).addCard(1L, 100L, 2, "main");
+		verify(this.deckService).addCard(1L, 100L, 2, "main", null);
 	}
 
 	@Test
@@ -509,33 +509,69 @@ class DeckControllerTest {
 		final Deck updated = this.testDeck.toBuilder().status(DeckStatus.DRAFT).build();
 		final DeckDTO dto = DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build();
 
-		when(this.deckService.removeCard(1L, 100L, 2, "sideboard")).thenReturn(updated);
+		when(this.deckService.removeCard(1L, 100L, 2, "sideboard", null)).thenReturn(updated);
 		when(this.deckService.validate(1L)).thenReturn(validation());
 		when(this.deckMapper.toDeckDTO(eq(updated), any(DeckValidationResult.class))).thenReturn(dto);
 
 		// When
-		final ResponseEntity<DeckDTO> response = this.deckController.removeCardFromDeck(1, 100, 2, "sideboard");
+		final ResponseEntity<DeckDTO> response = this.deckController.removeCardFromDeck(1, 100, 2, "sideboard", null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		verify(this.deckService).removeCard(1L, 100L, 2, "sideboard");
+		verify(this.deckService).removeCard(1L, 100L, 2, "sideboard", null);
 		verify(this.deckService).validate(1L);
+	}
+
+	@Test
+	@DisplayName("Should forward the card finish when adding")
+	void shouldAddCardWithFinish() {
+		// Given
+		final DeckCardRequestDTO request = DeckCardRequestDTO.builder()
+				.card_id(100).quantity(1).section(DeckCardRequestDTO.Section.MAIN)
+				.finish(DeckCardRequestDTO.Finish.FOIL).build();
+		final Deck updated = this.testDeck.toBuilder().status(DeckStatus.DRAFT).build();
+		when(this.deckService.addCard(1L, 100L, 1, "main", "foil")).thenReturn(updated);
+		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckMapper.toDeckDTO(eq(updated), any(DeckValidationResult.class)))
+				.thenReturn(DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build());
+
+		// When
+		this.deckController.addCardToDeck(1, request);
+
+		// Then
+		verify(this.deckService).addCard(1L, 100L, 1, "main", "foil");
+	}
+
+	@Test
+	@DisplayName("Should forward the card finish when removing")
+	void shouldRemoveCardWithFinish() {
+		// Given
+		when(this.deckService.removeCard(1L, 100L, 1, "main", "etched")).thenReturn(this.testDeck);
+		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckMapper.toDeckDTO(eq(this.testDeck), any(DeckValidationResult.class)))
+				.thenReturn(DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build());
+
+		// When
+		this.deckController.removeCardFromDeck(1, 100, 1, "main", "etched");
+
+		// Then
+		verify(this.deckService).removeCard(1L, 100L, 1, "main", "etched");
 	}
 
 	@Test
 	@DisplayName("Should default the removed card section to main")
 	void shouldDefaultRemovedSectionToMain() {
 		// Given
-		when(this.deckService.removeCard(eq(1L), eq(100L), eq(1), eq("main"))).thenReturn(this.testDeck);
+		when(this.deckService.removeCard(eq(1L), eq(100L), eq(1), eq("main"), isNull())).thenReturn(this.testDeck);
 		when(this.deckService.validate(1L)).thenReturn(validation());
 		when(this.deckMapper.toDeckDTO(eq(this.testDeck), any(DeckValidationResult.class)))
 				.thenReturn(DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build());
 
 		// When
-		this.deckController.removeCardFromDeck(1, 100, 1, null);
+		this.deckController.removeCardFromDeck(1, 100, 1, null, null);
 
 		// Then
-		verify(this.deckService).removeCard(1L, 100L, 1, "main");
+		verify(this.deckService).removeCard(1L, 100L, 1, "main", null);
 	}
 
 	@Test

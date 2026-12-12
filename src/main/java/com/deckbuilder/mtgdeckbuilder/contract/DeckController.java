@@ -186,20 +186,24 @@ public class DeckController implements DecksApi {
 		final String section = deckCardRequestDTO.getSection() != null
 				? deckCardRequestDTO.getSection().getValue()
 				: "main";
+		final String finish = deckCardRequestDTO.getFinish() != null
+				? deckCardRequestDTO.getFinish().getValue()
+				: null;
 		final var updated = this.deckService.addCard(id.longValue(),
-				deckCardRequestDTO.getCard_id().longValue(), deckCardRequestDTO.getQuantity(), section);
+				deckCardRequestDTO.getCard_id().longValue(), deckCardRequestDTO.getQuantity(), section, finish);
 		final var validation = this.deckService.validate(id.longValue());
 		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated, validation));
 	}
 
 	@Override
-	public ResponseEntity<DeckDTO> removeCardFromDeck(Integer id, Integer card_id, Integer quantity, String section) {
+	public ResponseEntity<DeckDTO> removeCardFromDeck(Integer id, Integer card_id, Integer quantity, String section,
+			@RequestParam(name = "finish", required = false) String finish) {
 		final Actor actor = this.currentActorProvider.currentActorOrNull();
 		final var existing = this.deckService.findById(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireWrite(existing, actor);
 		final var updated = this.deckService.removeCard(id.longValue(), card_id.longValue(), quantity,
-				section != null ? section : "main");
+				section != null ? section : "main", finish);
 		final var validation = this.deckService.validate(id.longValue());
 		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated, validation));
 	}

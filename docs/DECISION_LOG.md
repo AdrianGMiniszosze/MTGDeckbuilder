@@ -96,6 +96,7 @@ ni del historial de chat.
 | D-067 | 2026-12-08 | Poda de tests tautológicos y recalibrado de cobertura | Aceptada e implementada |
 | D-068 | 2026-12-08 | Modo `within` en el filtro de colores | Aceptada e implementada |
 | D-069 | 2026-12-09 | Términos AND en `text_contains` | Aceptada e implementada |
+| D-070 | 2026-12-12 | Acabado por fila en `card_deck` | Aceptada e implementada |
 
 ## 4. Entradas
 
@@ -1966,3 +1967,36 @@ ni del historial de chat.
   frontend separada.
 - **Revisar si:** se necesitan comillas o escape para buscar comas literales, se
   anade stemming/semantica, o el rendimiento de varios `LIKE` exige un indice.
+
+### D-070 - Acabado por fila en `card_deck`
+
+- **Fecha:** 2026-12-12
+- **Estado:** Aceptada e implementada
+- **Decision:** Cada fila de `card_deck` guarda `finish` (`nonfoil`, `foil` o
+  `etched`, default `nonfoil`). La identidad de fila pasa a
+  `(deck_id, card_id, section, finish)`; añadir o quitar acepta `finish` y
+  `CardDeck` lo devuelve. El límite de copias suma todas las filas y acabados
+  por `oracle_id` en main + sideboard. `deck_commander` sigue identificando la
+  carta por `card_id`, no por acabado. La UI no cambia en esta sesion.
+- **Contexto:** El modal de añadir ya ofrecia foil, pero `card_deck` no tenia
+  donde guardarlo y el aviso decia que no se persistia. La coleccion ya usa el
+  mismo vocabulario (`nonfoil`/`foil`/`etched`).
+- **Por que:** El acabado es una propiedad de la copia fisica, no de la carta:
+  debe vivir en la fila del mazo. `nonfoil` por defecto mantiene compatibles a
+  los clientes que no envian el campo. La identidad de cuatro columnas permite
+  dos filas de la misma carta y seccion con acabados distintos sin violar la
+  unique.
+- **Alternativas descartadas:** Guardar el acabado en `cards` (mezcla catalogo
+  con inventario); una tabla aparte por acabado (complica el editor y las
+  consultas); contar copias por fila (dos filas de 4 eludirian el limite);
+  `finish` obligatorio (rompe clientes actuales); acabado separado del
+  comandante (el comandante es la carta).
+- **Consecuencias:** `V18` añade la columna, el check y la unique de cuatro
+  columnas; las filas existentes quedan en `nonfoil`. La validacion no cambia
+  de formulas: suma cantidades de todas las filas. La portada sigue siendo
+  `cover_card_id` (carta, no fila). No hay precio ni identidad de comandante
+  por acabado; la coleccion no se acopla al mazo. El frontend tendra que
+  regenerar el contrato y anadir el selector en una tarea aparte.
+- **Revisar si:** se quiere precio o portada por acabado, mover cantidades
+  entre acabados, o la UI necesita distinguir visualmente filas del mismo
+  `card_id`/seccion.

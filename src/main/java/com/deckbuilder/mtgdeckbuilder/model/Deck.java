@@ -44,6 +44,7 @@ public class Deck {
 		private Long deckId;
 		private int quantity;
 		private String section;
+		private String finish;
 		private String cardName;
 		private String manaCost;
 		private Integer cmc;
@@ -66,6 +67,12 @@ public class Deck {
 			this.deckId = deckId;
 			this.quantity = quantity;
 			this.section = section;
+			this.finish = "nonfoil";
+		}
+
+		public CardInDeck(Long id, Long cardId, Long deckId, int quantity, String section, String finish) {
+			this(id, cardId, deckId, quantity, section);
+			this.finish = finish;
 		}
 	}
 }
