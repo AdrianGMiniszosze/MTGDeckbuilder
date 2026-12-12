@@ -227,6 +227,7 @@ function BoardColumn({
   issues,
   flat = false,
   splitGroups = false,
+  note,
 }: {
   boardKey: BoardKey;
   label: string;
@@ -238,6 +239,7 @@ function BoardColumn({
   issues: DeckIssue[];
   flat?: boolean;
   splitGroups?: boolean;
+  note?: ReactNode;
 }) {
   const { t } = useTranslation();
   if (cards.length === 0 && !empty) return null;
@@ -259,6 +261,7 @@ function BoardColumn({
         {' '}
         <span>({sumQuantities(cards)})</span>
       </h2>
+      {note ? <p className={styles.boardNote}>{note}</p> : null}
       {cards.length === 0 ? (
         <p className={styles.boardEmpty}>{t('deckPage.emptyBoard')}</p>
       ) : (
@@ -413,7 +416,7 @@ function DeckBody({
   const maybe = deck.maybe_board ?? [];
   const commanders = main.filter((card) => commanderIds.has(card.card_id));
   const restMain = main.filter((card) => !commanderIds.has(card.card_id));
-  const showSideboard = !isCommander;
+  const showSideboard = !isCommander || side.length > 0;
   const showSecondary = showSideboard || maybe.length > 0;
   const layoutClass = showSecondary
     ? styles.listLayout
@@ -468,6 +471,7 @@ function DeckBody({
                   onEdit={onEdit}
                   issues={issues}
                   flat
+                  note={isCommander ? t('deckPage.commanderSideboardNote') : undefined}
                 />
               ) : null}
               <BoardColumn
@@ -506,7 +510,7 @@ function DeckBody({
       label: t('decks.main'),
       section: 'main' as DeckSection,
     })),
-    ...(!isCommander && side.length > 0
+    ...(side.length > 0
       ? [
           {
             key: 'side-board',
@@ -686,6 +690,7 @@ export function DeckPage() {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(stats.averageMana);
+  const curveMax = Math.max(1, ...stats.curve);
   const commanderIds = new Set(data.commander_card_ids ?? []);
   const hasCards =
     data.main_board.length + (data.side_board?.length ?? 0) + (data.maybe_board?.length ?? 0) > 0;
@@ -911,6 +916,25 @@ export function DeckPage() {
                 ),
               )}
             </ul>
+            {stats.curve.some((count) => count > 0) ? (
+              <div className={styles.curve}>
+                <h3 className={styles.curveTitle}>{t('deckPage.manaCurve')}</h3>
+                <ol className={styles.curveBars}>
+                  {stats.curve.map((count, cmc) => (
+                    <li key={cmc} className={styles.curveBar}>
+                      <span className={styles.curveCount}>{count}</span>
+                      <span className={styles.curveTrack} aria-hidden="true">
+                        <span
+                          className={styles.curveFill}
+                          style={{ blockSize: `${Math.round((count / curveMax) * 100)}%` }}
+                        />
+                      </span>
+                      <span className={styles.curveLabel}>{cmc === 7 ? '7+' : cmc}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ) : null}
           </div>
         ) : null}
 

@@ -77,6 +77,8 @@ export function sumQuantities(cards: DeckCard[]): number {
 export interface DeckStats {
   total: number;
   categories: Record<DeckCategory, number>;
+  /** Nonland cards per converted mana cost, with 7 as "7 or more". */
+  curve: number[];
   averageMana: number;
   colors: Record<'W' | 'U' | 'B' | 'R' | 'G', number>;
 }
@@ -97,6 +99,7 @@ export function deckStats(cards: DeckCard[]): DeckStats {
     other: 0,
   };
   const colors = { W: 0, U: 0, B: 0, R: 0, G: 0 };
+  const curve = Array<number>(8).fill(0);
 
   for (const card of cards) {
     const quantity = card.quantity;
@@ -105,6 +108,7 @@ export function deckStats(cards: DeckCard[]): DeckStats {
     if (category === 'lands') continue;
     nonLands += quantity;
     manaSum += (card.cmc ?? 0) * quantity;
+    curve[Math.min(7, Math.max(0, Math.floor(card.cmc ?? 0)))] += quantity;
 
     const cost = card.mana_cost ?? '';
     for (const color of ['W', 'U', 'B', 'R', 'G'] as const) {
@@ -115,6 +119,7 @@ export function deckStats(cards: DeckCard[]): DeckStats {
   return {
     total: cards.reduce((total, card) => total + card.quantity, 0),
     categories,
+    curve,
     averageMana: nonLands > 0 ? manaSum / nonLands : 0,
     colors,
   };

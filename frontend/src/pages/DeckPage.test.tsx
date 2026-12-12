@@ -185,6 +185,7 @@ describe('DeckPage', () => {
     expect(panel?.textContent).toContain('Creatures');
     expect(panel?.textContent).toContain('Instants');
     expect(panel?.textContent).toContain('Lands');
+    expect(panel?.textContent).toContain('Mana curve');
     expect(host.textContent).toContain('Creatures');
     expect(host.textContent).toContain('Goblin Guide');
     expect(host.textContent).toContain('Lightning Bolt');
@@ -278,6 +279,31 @@ describe('DeckPage', () => {
     );
     expect(headers[0]).toContain('Commander');
     expect(headers).toContain('Main (24)');
+  });
+
+  it('shows a commander sideboard only when it has cards, with a warning', async () => {
+    stubFetch(() =>
+      json(
+        completeDeck({
+          format: 2,
+          commander_card_ids: [1],
+          side_board: [
+            card({
+              card_id: 9,
+              section: 'sideboard',
+              card_name: 'Old Sideboard Card',
+              type_line: 'Instant',
+            }),
+          ],
+        }),
+      ),
+    );
+
+    await render();
+    await settle();
+
+    expect(host.textContent).toContain('Sideboard');
+    expect(host.textContent).toContain('Commander has no sideboard');
   });
 
   it('adds a searched card and shows its stepper', async () => {

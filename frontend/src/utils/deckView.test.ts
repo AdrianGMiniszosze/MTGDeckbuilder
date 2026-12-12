@@ -66,6 +66,7 @@ describe('deckStats', () => {
     expect(stats.categories.instants).toBe(4);
     expect(stats.categories.artifacts).toBe(2);
     expect(stats.categories.lands).toBe(20);
+    expect(stats.curve).toEqual([0, 4, 4, 2, 0, 0, 0, 0]);
     expect(stats.averageMana).toBeCloseTo((4 * 1 + 4 * 2 + 2 * 3) / 10);
     expect(stats.colors).toEqual({ W: 0, U: 0, B: 0, R: 8, G: 0 });
   });

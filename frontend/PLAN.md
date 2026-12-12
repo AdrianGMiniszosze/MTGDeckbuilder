@@ -257,6 +257,8 @@ propio aviso con el motivo al pasar el ratón.
 - «Nuevo mazo» real: nombre, formato (`/formats`), descripción; privado y borrador por
   defecto. Si se crea dentro de una carpeta, se mueve allí al terminar.
 - Duplicar con `POST /decks/{id}/duplicate`; el servidor copia cartas y comandantes.
+  El diálogo propone `<nombre> (duplicado)` y bloquea el envío si el nombre queda vacío;
+  al terminar abre la copia en `/decks/:id`.
 - Renombrar y eliminar con confirmación que dice el nombre del mazo.
 - Buscador y filtros: como `/decks` pagina en servidor, se traen todas las páginas del
   usuario (100 por página) y se filtran en cliente. Así la búsqueda es correcta sobre
@@ -295,8 +297,13 @@ su stepper (sin volver a buscar); diagnóstico de legalidad compacto: `⚠ N` en
 estadísticas y un triángulo en cada fila afectada, con el motivo al pasar el ratón o al
 enfocar; deshacer al quitar; aviso de que editar un publicado lo devuelve a borrador.
 El diálogo también deja elegir el acabado (`nonfoil`, `foil`, `etched`) y las filas
-muestran una insignia cuando no es normal. Pendiente: arrastrar, importar/exportar,
-nombre/visibilidad, publicar, compartir y curva de maná.
+muestran una insignia cuando no es normal. La barra resume total de cartas y coste de
+maná medio; «Estadísticas» despliega el desglose por todos los tipos presentes y la
+curva de maná 0–7+. El comandante tiene su propio apartado, primero y sin repetir la
+etiqueta en la fila; los mazos Commander no muestran banquillo salvo que ya tenga cartas,
+y entonces explican que bloquea la publicación. Al pasar el ratón por una fila se ve la
+impresión completa junto al cursor. Pendiente: arrastrar, importar/exportar,
+nombre/visibilidad, publicar y compartir.
 
 **Conserva del mock:** nombre editable, buscador para añadir, guardar, visibilidad,
 publicar, pestañas Main/Sideboard/Maybe, lista/mosaico, orden tipo/coste/nombre,

@@ -197,7 +197,10 @@ export function DecksPage() {
   const duplicate = useMutation({
     mutationFn: ({ deck, name }: { deck: DeckSummary; name: string }) =>
       duplicateDeck(deck.id, name.trim() || undefined),
-    onSuccess: finish,
+    onSuccess: (copy) => {
+      finish();
+      if (copy.id != null) navigate(`/decks/${copy.id}`);
+    },
   });
 
   const move = useMutation({

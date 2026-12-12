@@ -347,6 +347,8 @@
     "cardCount_one": "{{count}} carta",
     "cardCount_other": "{{count}} cartas",
     "stats": "Estadísticas",
+    "manaCurve": "Curva de maná",
+    "commanderSideboardNote": "Commander no usa banquillo. Estas cartas no cuentan y bloquean la publicación: vacíalo para dejar el mazo legal.",
     "averageMana": "Coste de maná medio {{value}}",
     "averageManaHint": "Media del coste de maná convertido de las cartas no tierra del mazo principal. No incluye tierras, banquillo ni quizá, y las cartas con X cuentan como 0.",
     "commanderBoard_one": "Comandante",

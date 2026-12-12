@@ -347,6 +347,8 @@
     "cardCount_one": "{{count}} card",
     "cardCount_other": "{{count}} cards",
     "stats": "Statistics",
+    "manaCurve": "Mana curve",
+    "commanderSideboardNote": "Commander has no sideboard. These cards do not count and block publishing: empty it to make the deck legal.",
     "averageMana": "Average mana cost {{value}}",
     "averageManaHint": "Average converted mana cost of the nonland cards in the main deck. Lands, sideboard and maybeboard are excluded, and cards with X count as 0.",
     "commanderBoard_one": "Commander",
