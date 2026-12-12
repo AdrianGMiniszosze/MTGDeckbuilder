@@ -238,6 +238,10 @@ export function DecksPage() {
   const formatName = (id?: number) =>
     formats.data?.find((format) => format.id === id)?.format_name ?? (id != null ? `#${id}` : '—');
 
+  // Commander has no sideboard, so the summary omits that count entirely.
+  const isCommanderFormat = (id?: number) =>
+    formats.data?.some((format) => format.id === id && format.requires_commander) ?? false;
+
   const clearFilters = () => {
     setSearch('');
     setStatusFilter('all');
@@ -472,6 +476,7 @@ export function DecksPage() {
               key={deck.id}
               deck={deck}
               formatName={formatName(deck.format)}
+              isCommander={isCommanderFormat(deck.format)}
               folderLabel={
                 searching || (deck.folder_id ?? null) !== currentFolderId
                   ? folderName(foldersData, deck.folder_id)
@@ -869,6 +874,7 @@ function DeckCard({
   deck,
   formatName,
   folderLabel,
+  isCommander,
   onEdit,
   onDuplicate,
   onMove,
@@ -877,6 +883,7 @@ function DeckCard({
   deck: DeckSummary;
   formatName: string;
   folderLabel: string;
+  isCommander: boolean;
   onEdit: () => void;
   onDuplicate: () => void;
   onMove: () => void;
@@ -936,7 +943,13 @@ function DeckCard({
           {folderLabel ? <span>{t('decks.folderValue', { name: folderLabel })}</span> : null}
         </p>
         <p className={styles.counts}>
-          {t('decks.main')}: {deck.main_count} · {t('decks.sideboard')}: {deck.sideboard_count}
+          {t('decks.main')}: {deck.main_count}
+          {isCommander ? null : (
+            <>
+              {' · '}
+              {t('decks.sideboard')}: {deck.sideboard_count}
+            </>
+          )}
           {deck.maybeboard_count ? ` · ${t('decks.maybeboard')}: ${deck.maybeboard_count}` : ''}
         </p>
         {deck.last_modification ? (

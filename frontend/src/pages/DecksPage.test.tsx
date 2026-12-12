@@ -35,7 +35,10 @@ const PAGE_INFO = {
   has_previous_page: false,
 };
 
-const FORMATS = [{ id: 1, format_name: 'Standard', description: null }];
+const FORMATS = [
+  { id: 1, format_name: 'Standard', description: null },
+  { id: 2, format_name: 'Commander', description: null, requires_commander: true },
+];
 
 function summary(overrides: Record<string, unknown> = {}) {
   return {
@@ -168,6 +171,22 @@ describe('DecksPage', () => {
         (button) => button.textContent === 'Duplicate' && button.type === 'submit',
       )?.disabled,
     ).toBe(true);
+  });
+
+  it('hides the sideboard count for commander decks', async () => {
+    stubFetch(() =>
+      json({
+        decks: [summary({ id: 12, deck_name: 'Krenko', format: 2, main_count: 100, sideboard_count: 0 })],
+        total_count: 1,
+        page_info: PAGE_INFO,
+      }),
+    );
+
+    await render();
+    await settle();
+
+    expect(host.textContent).toContain('Main: 100');
+    expect(host.textContent).not.toContain('Sideboard: 0');
   });
 
   it('shows big folder cards and opens their decks', async () => {
