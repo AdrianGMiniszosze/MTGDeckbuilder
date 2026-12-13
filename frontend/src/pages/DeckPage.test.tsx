@@ -920,6 +920,79 @@ describe('DeckPage', () => {
     ).not.toBeNull();
   });
 
+  it('loads more search matches instead of stopping at the first page', async () => {
+    const firstPage = {
+      id: 99,
+      card_name: 'Sol Ring',
+      type_line: 'Artifact',
+      mana_cost: '{1}',
+      cmc: 1,
+      image_url: 'https://img.test/sol.jpg',
+      layout: 'normal',
+    };
+    const secondPage = {
+      id: 100,
+      card_name: 'Mana Crypt',
+      type_line: 'Artifact',
+      mana_cost: '{0}',
+      cmc: 0,
+      image_url: 'https://img.test/crypt.jpg',
+      layout: 'normal',
+    };
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const url = new URL(request.url);
+        const pathname = url.pathname;
+        if (pathname.endsWith('/formats')) return json(FORMATS);
+        if (pathname.endsWith('/folders')) return json([]);
+        if (pathname.endsWith('/cards/search')) {
+          const page = Number(url.searchParams.get('pagenumber') ?? '0');
+          return json({
+            cards: page === 0 ? [firstPage] : [secondPage],
+            total_count: 2,
+            page_info: {
+              current_page: page,
+              page_size: 20,
+              total_pages: 2,
+              has_next_page: page === 0,
+              has_previous_page: page > 0,
+            },
+          });
+        }
+        if (pathname.endsWith('/decks/10')) return json(completeDeck());
+        return json({});
+      }),
+    );
+
+    await render();
+    await settle();
+
+    const input = host.querySelector<HTMLInputElement>('input[placeholder="Card name…"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(input, 'sol');
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 320));
+    });
+    await settle();
+
+    expect(host.textContent).toContain('Showing 1 of 2 matches.');
+    const loadMore = Array.from(host.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Load more',
+    );
+    expect(loadMore).not.toBeUndefined();
+    await act(async () => loadMore?.click());
+    await settle();
+
+    expect(host.textContent).toContain('Mana Crypt');
+    expect(host.textContent).toContain('Showing 2 of 2 matches.');
+  });
+
   it('does not offer editing controls on another user deck', async () => {
     stubFetch(() => json(completeDeck({ user_id: 2 })));
 

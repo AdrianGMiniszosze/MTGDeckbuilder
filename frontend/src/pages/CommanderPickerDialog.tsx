@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { searchCards, getCard, type Card } from '../api/cards';
 import {
@@ -73,18 +73,24 @@ export function CommanderPickerDialog({
       })),
   );
 
-  const search = useQuery({
+  const search = useInfiniteQuery({
     queryKey: ['commander-search', query, partnerMode],
-    queryFn: ({ signal }) =>
+    queryFn: ({ pageParam, signal }) =>
       searchCards(
         {
           name: query,
           unique: true,
           commanderOnly: true,
-          pageSize: partnerMode ? 24 : 8,
+          pageSize: 24,
+          pageNumber: pageParam,
         },
         signal,
       ),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage) =>
+      lastPage.page_info?.has_next_page
+        ? lastPage.page_info.current_page + 1
+        : undefined,
     enabled: query.length >= 2,
   });
 
@@ -99,11 +105,13 @@ export function CommanderPickerDialog({
     : null;
   const firstCanPair = first != null && canHavePartner(first);
   const backgroundAlone = selected.length === 1 && needsPartner(selected[0]);
-  const visibleCards = (search.data?.cards ?? []).filter((card) => {
+  const loadedCards = search.data?.pages.flatMap((page) => page.cards) ?? [];
+  const visibleCards = loadedCards.filter((card) => {
     if (card.id == null) return false;
     if (!partnerMode || first == null) return true;
     return isCompatiblePartner(first, toPick(card));
   });
+  const total = search.data?.pages[0]?.total_count ?? 0;
 
   useEffect(() => {
     const element = dialogRef.current;
@@ -295,28 +303,59 @@ export function CommanderPickerDialog({
             ) : null}
             {search.data ? (
               visibleCards.length === 0 ? (
-                <p className={styles.hint}>
-                  {partnerMode && search.data.cards.length > 0
-                    ? t('deckPage.commanderNoPartnerMatch')
-                    : t('deckPage.commanderEmpty')}
-                </p>
+                <div>
+                  <p className={styles.hint}>
+                    {partnerMode && loadedCards.length > 0
+                      ? t('deckPage.commanderNoPartnerMatch')
+                      : t('deckPage.commanderEmpty')}
+                  </p>
+                  {search.hasNextPage ? (
+                    <button
+                      className={`button ghost ${styles.loadMore}`}
+                      type="button"
+                      disabled={search.isFetchingNextPage}
+                      onClick={() => void search.fetchNextPage()}
+                    >
+                      {search.isFetchingNextPage
+                        ? t('common.loading')
+                        : t('deckPage.addLoadMore')}
+                    </button>
+                  ) : null}
+                </div>
               ) : (
-                <ul className={styles.list}>
-                  {visibleCards.map((card) => {
-                    if (card.id == null) return null;
-                    const active = selected.some((item) => item.id === card.id);
-                    return (
-                      <li key={card.id}>
-                        <CommanderResult
-                          card={card}
-                          active={active}
-                          onToggle={() => toggle(card)}
-                          container={dialogEl}
-                        />
-                      </li>
-                    );
-                  })}
-                </ul>
+                <>
+                  <p className={styles.hint}>
+                    {t('deckPage.addMatches', { shown: visibleCards.length, total })}
+                  </p>
+                  <ul className={styles.list}>
+                    {visibleCards.map((card) => {
+                      if (card.id == null) return null;
+                      const active = selected.some((item) => item.id === card.id);
+                      return (
+                        <li key={card.id}>
+                          <CommanderResult
+                            card={card}
+                            active={active}
+                            onToggle={() => toggle(card)}
+                            container={dialogEl}
+                          />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {search.hasNextPage ? (
+                    <button
+                      className={`button ghost ${styles.loadMore}`}
+                      type="button"
+                      disabled={search.isFetchingNextPage}
+                      onClick={() => void search.fetchNextPage()}
+                    >
+                      {search.isFetchingNextPage
+                        ? t('common.loading')
+                        : t('deckPage.addLoadMore')}
+                    </button>
+                  ) : null}
+                </>
               )
             ) : null}
           </div>

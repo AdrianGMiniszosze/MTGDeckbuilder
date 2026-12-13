@@ -186,6 +186,11 @@
   gap: 0.5rem;
 }
 
+.loadMore {
+  inline-size: 100%;
+  margin-block-start: 0.35rem;
+}
+
 @media (max-width: 520px) {
   .dialog {
     inline-size: calc(100vw - 1rem);

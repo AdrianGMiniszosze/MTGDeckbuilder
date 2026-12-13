@@ -390,6 +390,8 @@
     "addPlaceholder": "Card name…",
     "addTo": "Add to",
     "addEmpty": "No cards match.",
+    "addMatches": "Showing {{shown}} of {{total}} matches.",
+    "addLoadMore": "Load more",
     "addHint": "Type at least 2 characters.",
     "editPublished": "Editing the deck returns it to draft.",
     "addCardTitle": "Add {{name}}",

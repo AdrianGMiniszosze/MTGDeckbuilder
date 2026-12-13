@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { searchCards, type Card } from '../api/cards';
 import type { DeckFinish, DeckSection } from '../api/decks';
@@ -37,12 +37,22 @@ export function DeckAddCards({
     ? SECTIONS.filter((option) => option !== 'sideboard')
     : SECTIONS;
 
-  const search = useQuery({
+  const search = useInfiniteQuery({
     queryKey: ['deck-add-search', query],
-    queryFn: ({ signal }) =>
-      searchCards({ name: query, unique: true, pageSize: 8 }, signal),
+    queryFn: ({ pageParam, signal }) =>
+      searchCards(
+        { name: query, unique: true, pageSize: 20, pageNumber: pageParam },
+        signal,
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage) =>
+      lastPage.page_info?.has_next_page
+        ? lastPage.page_info.current_page + 1
+        : undefined,
     enabled: query.length >= 2,
   });
+  const results = search.data?.pages.flatMap((page) => page.cards) ?? [];
+  const total = search.data?.pages[0]?.total_count ?? 0;
 
   return (
     <section className={`panel panel-inner ${styles.addPanel}`} aria-labelledby="deck-add-title">
@@ -83,35 +93,52 @@ export function DeckAddCards({
             {search.isPending ? <p className={styles.addNote}>{t('common.loading')}</p> : null}
             {search.isError ? <FormAlert tone="error">{messageFor(search.error)}</FormAlert> : null}
             {search.data ? (
-              search.data.cards.length === 0 ? (
+              results.length === 0 ? (
                 <p className={styles.addNote}>{t('deckPage.addEmpty')}</p>
               ) : (
-                <ul className={styles.addList}>
-                  {search.data.cards.map((card) => (
-                    <li key={card.id ?? card.card_name}>
-                      <button
-                        className={styles.addResult}
-                        type="button"
-                        disabled={disabled || card.id == null}
-                        onClick={() => setSelectedCard(card)}
-                      >
-                        <CardArtwork
-                          className={styles.addThumb}
-                          imageUrl={card.image_url}
-                          layout={card.layout}
-                          size="small"
-                          alt=""
-                          fallbackLabel={card.card_name?.slice(0, 1)}
-                        />
-                        <span className={styles.addText}>
-                          <span className={styles.addName}>{card.card_name}</span>
-                          <span className={styles.addType}>{card.type_line}</span>
-                        </span>
-                        <ManaCost value={card.mana_cost} className={styles.addMana} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  <p className={styles.addCount}>
+                    {t('deckPage.addMatches', { shown: results.length, total })}
+                  </p>
+                  <ul className={styles.addList}>
+                    {results.map((card) => (
+                      <li key={card.id ?? card.card_name}>
+                        <button
+                          className={styles.addResult}
+                          type="button"
+                          disabled={disabled || card.id == null}
+                          onClick={() => setSelectedCard(card)}
+                        >
+                          <CardArtwork
+                            className={styles.addThumb}
+                            imageUrl={card.image_url}
+                            layout={card.layout}
+                            size="small"
+                            alt=""
+                            fallbackLabel={card.card_name?.slice(0, 1)}
+                          />
+                          <span className={styles.addText}>
+                            <span className={styles.addName}>{card.card_name}</span>
+                            <span className={styles.addType}>{card.type_line}</span>
+                          </span>
+                          <ManaCost value={card.mana_cost} className={styles.addMana} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {search.hasNextPage ? (
+                    <button
+                      className={`button ghost ${styles.addMore}`}
+                      type="button"
+                      disabled={search.isFetchingNextPage}
+                      onClick={() => void search.fetchNextPage()}
+                    >
+                      {search.isFetchingNextPage
+                        ? t('common.loading')
+                        : t('deckPage.addLoadMore')}
+                    </button>
+                  ) : null}
+                </>
               )
             ) : null}
           </div>

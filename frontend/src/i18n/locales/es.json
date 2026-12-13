@@ -390,6 +390,8 @@
     "addPlaceholder": "Nombre de la carta…",
     "addTo": "Añadir a",
     "addEmpty": "No hay cartas que coincidan.",
+    "addMatches": "Mostrando {{shown}} de {{total}} coincidencias.",
+    "addLoadMore": "Cargar más",
     "addHint": "Escribe al menos 2 caracteres.",
     "editPublished": "Editar el mazo lo devolverá a borrador.",
     "addCardTitle": "Añadir {{name}}",

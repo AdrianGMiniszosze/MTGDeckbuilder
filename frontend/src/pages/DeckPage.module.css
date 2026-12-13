@@ -164,6 +164,18 @@
   box-shadow: var(--shadow-popover);
 }
 
+.addCount {
+  margin: 0 0 0.3rem;
+  padding-inline: 0.35rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.addMore {
+  inline-size: 100%;
+  margin-block-start: 0.35rem;
+}
+
 .addList {
   display: grid;
   gap: 0.25rem;
