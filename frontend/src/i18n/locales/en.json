@@ -261,6 +261,8 @@
     "name": "Deck name",
     "namePlaceholder": "e.g. Mono-red aggro",
     "format": "Format",
+    "descriptionLabel": "Description",
+    "descriptionPlaceholder": "Optional. What is the deck about?",
     "create": "Create deck",
     "creating": "Creating…",
     "filter": "Status",

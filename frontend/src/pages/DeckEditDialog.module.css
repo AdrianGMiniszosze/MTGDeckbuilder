@@ -71,6 +71,11 @@
   line-height: 1.45;
 }
 
+.description textarea {
+  min-block-size: 5rem;
+  resize: vertical;
+}
+
 .autoActive {
   margin: 0;
   color: var(--gold-soft);

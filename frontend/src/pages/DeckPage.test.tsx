@@ -703,6 +703,82 @@ describe('DeckPage', () => {
     expect(headers).toContain('Main (24)');
   });
 
+  it('edits the description and format and clears commanders when leaving Commander', async () => {
+    const deck = completeDeck({
+      format: 2,
+      commander_card_ids: [1],
+      description: 'A fast deck.',
+    });
+    const captured: Array<{
+      format?: number;
+      description?: string;
+      commander_card_ids?: number[];
+    }> = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const pathname = new URL(request.url).pathname;
+        if (pathname.endsWith('/formats')) return json(FORMATS);
+        if (pathname.endsWith('/folders')) return json([]);
+        if (pathname.endsWith('/decks/10') && request.method === 'PUT') {
+          captured.push(JSON.parse(await request.text()));
+          return json(
+            completeDeck({
+              format: 1,
+              commander_card_ids: [],
+              description: 'Updated description',
+            }),
+          );
+        }
+        if (pathname.endsWith('/decks/10')) return json(deck);
+        return json({});
+      }),
+    );
+
+    await render();
+    await settle();
+
+    const edit = Array.from(host.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Edit',
+    );
+    expect(edit).not.toBeUndefined();
+    await act(async () => edit?.click());
+    await settle();
+
+    const dialog = host.querySelector('dialog[open]');
+    expect(dialog).not.toBeNull();
+
+    const textarea = dialog?.querySelector('textarea');
+    const textSetter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )?.set;
+    await act(async () => {
+      textSetter?.call(textarea, 'Updated description');
+      textarea?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    const formatSelect = dialog?.querySelector('select');
+    await act(async () => {
+      if (formatSelect) {
+        formatSelect.value = '1';
+        formatSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+
+    const save = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      (button) => button.textContent === 'Save',
+    );
+    await act(async () => save?.click());
+    await settle();
+
+    expect(captured[0]?.description).toBe('Updated description');
+    expect(captured[0]?.format).toBe(1);
+    expect(captured[0]?.commander_card_ids).toEqual([]);
+  });
+
   it('makes a published deck read-only for its owner', async () => {
     stubFetch(() => json(completeDeck({ status: 'published' })));
 

@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getDeck, moveDeckToFolder, setDeckCover, updateDeck } from '../api/decks';
+import { listFormats } from '../api/formats';
 import { FormAlert } from '../components/FormAlert';
+import { SelectField } from '../components/SelectField';
 import { useErrorMessage } from '../i18n/useErrorMessage';
 import styles from './DeckEditDialog.module.css';
 
@@ -27,12 +30,20 @@ export function DeckEditDialog({
   const scrolledToCover = useRef(false);
   const selectedCoverRef = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [format, setFormat] = useState<number | null>(null);
   const [cover, setCover] = useState<number | null>(null);
   const [coverTouched, setCoverTouched] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
 
   const deck = useQuery({ queryKey: ['deck', deckId], queryFn: () => getDeck(deckId) });
+  const formats = useQuery({
+    queryKey: ['formats'],
+    queryFn: listFormats,
+    staleTime: 5 * 60_000,
+  });
+  const formatList = Array.isArray(formats.data) ? formats.data : [];
 
   useEffect(() => {
     const element = dialogRef.current;
@@ -45,6 +56,8 @@ export function DeckEditDialog({
     if (!deck.data || initialized.current) return;
     initialized.current = true;
     setName(deck.data.deck_name ?? '');
+    setDescription(deck.data.description ?? '');
+    setFormat(deck.data.format ?? null);
     setCover(deck.data.cover_card_id ?? null);
   }, [deck.data]);
 
@@ -75,22 +88,29 @@ export function DeckEditDialog({
   }, [deck.data, cover]);
 
   const validName = name.trim().length > 0;
+  const validFormat = format != null;
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     const data = deck.data;
-    if (!data || !validName || saving) return;
+    if (!data || !validName || !validFormat || saving) return;
     setSaving(true);
     setError(null);
     try {
-      if (data.format == null) throw new Error(t('decks.formatsError'));
-      if (name.trim() !== (data.deck_name ?? '')) {
+      const nameChanged = name.trim() !== (data.deck_name ?? '');
+      const descriptionChanged = description.trim() !== (data.description ?? '');
+      const formatChanged = format !== data.format;
+      if (nameChanged || descriptionChanged || formatChanged) {
+        const targetFormat = formatList.find((item) => item.id === format);
+        const clearsCommanders =
+          formatChanged && targetFormat != null && !targetFormat.requires_commander;
         await updateDeck(deckId, {
           deck_name: name.trim(),
-          format: data.format,
-          description: data.description ?? undefined,
+          format: format as number,
+          description: description.trim() || undefined,
           tournament: data.tournament ?? undefined,
           parent_deck_id: data.parent_deck_id ?? undefined,
+          ...(clearsCommanders ? { commander_card_ids: [] } : {}),
         });
         // The update mapper does not carry folder_id; restore it explicitly.
         if (data.folder_id != null) await moveDeckToFolder(deckId, data.folder_id);
@@ -133,6 +153,37 @@ export function DeckEditDialog({
               onChange={(event) => setName(event.target.value)}
               autoFocus
               required
+            />
+          </span>
+        </label>
+
+        <SelectField
+          label={t('decks.format')}
+          name="format"
+          value={format != null ? String(format) : ''}
+          disabled={formats.isPending}
+          onChange={(event) => setFormat(event.target.value ? Number(event.target.value) : null)}
+        >
+          {format != null && !formatList.some((item) => item.id === format) ? (
+            <option value={format}>#{format}</option>
+          ) : null}
+          {formatList.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.format_name}
+            </option>
+          ))}
+        </SelectField>
+        {formats.isError ? <FormAlert tone="error">{t('decks.formatsError')}</FormAlert> : null}
+
+        <label className={`filter-field ${styles.description}`}>
+          <span className="filter-label">{t('decks.descriptionLabel')}</span>
+          <span className="field">
+            <textarea
+              value={description}
+              maxLength={999}
+              rows={3}
+              placeholder={t('decks.descriptionPlaceholder')}
+              onChange={(event) => setDescription(event.target.value)}
             />
           </span>
         </label>
@@ -198,7 +249,7 @@ export function DeckEditDialog({
           <button
             className="button primary"
             type="submit"
-            disabled={saving || deck.isPending || !validName}
+            disabled={saving || deck.isPending || !validName || !validFormat}
           >
             {saving ? t('decks.saving') : t('common.save')}
           </button>

@@ -261,6 +261,8 @@
     "name": "Nombre del mazo",
     "namePlaceholder": "p. ej. Mono-rojo agresivo",
     "format": "Formato",
+    "descriptionLabel": "Descripción",
+    "descriptionPlaceholder": "Opcional. ¿De qué va el mazo?",
     "create": "Crear mazo",
     "creating": "Creando…",
     "filter": "Estado",
