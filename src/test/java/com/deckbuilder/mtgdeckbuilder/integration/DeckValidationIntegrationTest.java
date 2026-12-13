@@ -712,7 +712,7 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.deck_name").value("Copy of Test Deck"))
                 .andExpect(jsonPath("$.parent_deck_id").value(testDeck.getId().intValue()))
-                .andExpect(jsonPath("$.is_private").value(true))
+
                 .andExpect(jsonPath("$.status").value("draft"))
                 .andExpect(jsonPath("$.deck_contents[*].card_id", hasItem(lightningBolt.getId().intValue())))
                 .andExpect(jsonPath("$.deck_contents[*].quantity", hasItem(3)))
@@ -730,8 +730,8 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
         }
 
         @Test
-        @DisplayName("Should return a published deck to draft when a card is added")
-        void shouldReturnPublishedDeckToDraftWhenAddingCard() throws Exception {
+        @DisplayName("Should refuse to edit a published deck")
+        void shouldRefuseEditingPublishedDeck() throws Exception {
             // Given - casual format so it can be published
             FormatEntity casual = formatRepository.save(FormatEntity.builder()
                 .name("Casual Edit")
@@ -742,6 +742,7 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
             DeckEntity deck = createDeck(casual);
             deck.setStatus("published");
             deck.setPublishedAt(java.time.LocalDateTime.now());
+            deck.setIsPrivate(false);
             deckRepository.save(deck);
 
             String body = String.format("""
@@ -751,12 +752,11 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
             // When/Then
             mockMvc.perform(post("/decks/{id}/cards", deck.getId())
                     .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("draft"));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_DECK_COMPOSITION"));
 
             DeckEntity stored = deckRepository.findById(deck.getId()).orElseThrow();
-            assertThat(stored.getStatus()).isEqualTo("draft");
-            assertThat(stored.getPublishedAt()).isNull();
+            assertThat(stored.getStatus()).isEqualTo("published");
         }
 
         @Test

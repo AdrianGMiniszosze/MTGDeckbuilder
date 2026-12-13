@@ -58,11 +58,11 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(12);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(13);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
-                            "15", "16", "17", "18", "19", "20");
+                            "15", "16", "17", "18", "19", "20", "21");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -120,7 +120,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(3);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -311,7 +311,13 @@ class FlywayMigrationSmokeIntegrationTest {
                 "UPDATE decks SET status = 'published' WHERE id = " + deckId))
                 .isInstanceOf(SQLException.class);
 
-        execute(connection, "UPDATE decks SET status = 'published', published_at = now() WHERE id = " + deckId);
+        // Published decks cannot stay private.
+        assertThatThrownBy(() -> execute(connection,
+                "UPDATE decks SET status = 'published', published_at = now() WHERE id = " + deckId))
+                .isInstanceOf(SQLException.class);
+
+        execute(connection, "UPDATE decks SET status = 'published', published_at = now(), is_private = FALSE "
+                + "WHERE id = " + deckId);
         assertThat(readString(connection, "SELECT status FROM decks WHERE id = " + deckId)).isEqualTo("published");
 
         assertThatThrownBy(() -> execute(connection,

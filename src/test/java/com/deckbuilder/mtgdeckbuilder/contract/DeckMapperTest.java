@@ -210,7 +210,6 @@ class DeckMapperTest {
 		assertThat(dto.getDeck_name()).isEqualTo("Dragones de demo");
 		assertThat(dto.getFormat()).isEqualTo(1);
 		assertThat(dto.getStatus()).isEqualTo(DeckSummaryDTO.Status.DRAFT);
-		assertThat(dto.getIs_private()).isTrue();
 		assertThat(dto.getCreation_date()).isEqualTo(created);
 		assertThat(dto.getLast_modification()).isEqualTo(modified);
 		assertThat(dto.getMain_count()).isEqualTo(60);

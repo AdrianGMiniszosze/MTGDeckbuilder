@@ -91,7 +91,7 @@ class DeckControllerTest {
 
 
         this.testCompleteDeckDTO = CompleteDeckDTO.builder().id(1).deck_name("Test Deck").description("A test deck").user_id(1)
-				.format(1).is_private(false).creation_date(LocalDateTime.now())
+				.format(1).creation_date(LocalDateTime.now())
 				.last_modification(LocalDateTime.now()).build();
 	}
 
@@ -192,7 +192,7 @@ class DeckControllerTest {
 			.mainCount(60).sideboardCount(15).maybeboardCount(0).build();
 		final DeckSummaryDTO dto = DeckSummaryDTO.builder()
 			.id(12).user_id(3).deck_name("Dragones de demo").format(1)
-			.status(DeckSummaryDTO.Status.DRAFT).is_private(true)
+			.status(DeckSummaryDTO.Status.DRAFT)
 			.creation_date(created).last_modification(modified)
 			.main_count(60).sideboard_count(15).maybeboard_count(0).build();
 		when(this.deckService.getSummaryPage(20, 0, null, null, null, ACTOR))

@@ -252,6 +252,7 @@ public class DeckServiceImpl implements DeckService {
 	public Deck update(Long id, Deck deck) {
 		final DeckEntity existing = this.deckRepository.findById(id)
 				.orElseThrow(() -> new DeckNotFoundException(id));
+		requireEditable(existing);
 
 		final LocalDateTime now = LocalDateTime.now();
 		deck = deck.toBuilder().id(id).userId(existing.getUserId()).created(existing.getCreated()).modified(now)
@@ -383,6 +384,7 @@ public class DeckServiceImpl implements DeckService {
 	public Deck setCover(Long deckId, Long cardId) {
 		final DeckEntity deck = this.deckRepository.findById(deckId)
 			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		requireEditable(deck);
 		if (cardId == null) {
 			deck.setCoverManual(false);
 			deck.setCoverCardId(this.resolveCover(deckId));
@@ -403,6 +405,7 @@ public class DeckServiceImpl implements DeckService {
 		if (!this.deckRepository.existsById(deckId)) {
 			throw new DeckNotFoundException(deckId);
 		}
+		requireEditableStatus(this.deckRepository.findStatusById(deckId).orElse(null));
 
 		if (quantity <= 0) {
 			throw new InvalidDeckCompositionException("Quantity must be greater than 0");
@@ -450,6 +453,7 @@ public class DeckServiceImpl implements DeckService {
 		if (!this.deckRepository.existsById(deckId)) {
 			throw new DeckNotFoundException(deckId);
 		}
+		requireEditableStatus(this.deckRepository.findStatusById(deckId).orElse(null));
 
 		if (quantity <= 0) {
 			throw new InvalidDeckCompositionException("Quantity must be greater than 0");
@@ -741,6 +745,19 @@ public class DeckServiceImpl implements DeckService {
 		deck.setPublishedAt(null);
 		deck.setSubmittedAt(null);
 		this.applyCoverPolicy(deck);
+	}
+
+	/**
+	 * Published decks are immutable; duplicate them to make changes.
+	 */
+	private static void requireEditable(DeckEntity deck) {
+		requireEditableStatus(deck.getStatus());
+	}
+
+	private static void requireEditableStatus(String status) {
+		if (DeckStatus.PUBLISHED.getValue().equals(status)) {
+			throw new InvalidDeckCompositionException("Published decks are read-only");
+		}
 	}
 
 	/**

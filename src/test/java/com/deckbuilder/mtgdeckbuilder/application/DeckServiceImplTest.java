@@ -943,6 +943,36 @@ class DeckServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should refuse to edit a published deck")
+	void shouldRefuseEditingPublishedDeck() {
+		// Given
+		this.testDeckEntity.setStatus(DeckStatus.PUBLISHED.getValue());
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+
+		// When/Then
+		assertThatThrownBy(() -> this.deckService.update(1L, this.testDeck))
+				.isInstanceOf(InvalidDeckCompositionException.class)
+				.hasMessageContaining("read-only");
+		verify(this.deckRepository, never()).save(any());
+	}
+
+	@Test
+	@DisplayName("Should refuse to add or remove cards on a published deck")
+	void shouldRefuseCardChangesOnPublishedDeck() {
+		// Given
+		when(this.deckRepository.existsById(1L)).thenReturn(true);
+		when(this.deckRepository.findStatusById(1L)).thenReturn(Optional.of(DeckStatus.PUBLISHED.getValue()));
+
+		// When/Then
+		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 1, "main", null))
+				.isInstanceOf(InvalidDeckCompositionException.class)
+				.hasMessageContaining("read-only");
+		assertThatThrownBy(() -> this.deckService.removeCard(1L, 100L, 1, "main", null))
+				.isInstanceOf(InvalidDeckCompositionException.class)
+				.hasMessageContaining("read-only");
+	}
+
+	@Test
 	@DisplayName("Should submit a legal draft for review")
 	void shouldSubmitLegalDeck() {
 		// Given
@@ -1628,7 +1658,7 @@ class DeckServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should return a published deck to draft when updating it")
+	@DisplayName("Should refuse to update a published deck")
 	void shouldReturnDeckToDraft_WhenUpdating() {
 		// Given
 		this.testDeckEntity.setStatus(DeckStatus.PUBLISHED.getValue());
@@ -1636,17 +1666,12 @@ class DeckServiceImplTest {
 		final Deck updatedDeck = this.testDeck.toBuilder().name("Updated Deck").build();
 
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
-		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(updatedDeck);
 
-		// When
-		this.deckService.update(1L, updatedDeck);
-
-		// Then
-		final ArgumentCaptor<DeckEntity> captor = ArgumentCaptor.forClass(DeckEntity.class);
-		verify(this.deckRepository).save(captor.capture());
-		assertThat(captor.getValue().getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
-		assertThat(captor.getValue().getPublishedAt()).isNull();
+		// When/Then
+		assertThatThrownBy(() -> this.deckService.update(1L, updatedDeck))
+				.isInstanceOf(InvalidDeckCompositionException.class)
+				.hasMessageContaining("read-only");
+		verify(this.deckRepository, never()).save(any());
 	}
 
 	@Test
@@ -1674,26 +1699,17 @@ class DeckServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should return a published deck to draft when adding a card")
-	void shouldReturnToDraft_WhenAddingCardToPublishedDeck() {
+	@DisplayName("Should refuse to add cards to a published deck")
+	void shouldRefuseAddingCardsToPublishedDeck() {
 		// Given
-		this.testDeckEntity.setStatus(DeckStatus.PUBLISHED.getValue());
-		this.testDeckEntity.setPublishedAt(LocalDateTime.now());
-
 		when(this.deckRepository.existsById(1L)).thenReturn(true);
-		when(this.cardRepository.existsById(100L)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
-				.thenReturn(Optional.empty());
-		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(this.testCardInDeck);
-		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+		when(this.deckRepository.findStatusById(1L)).thenReturn(Optional.of(DeckStatus.PUBLISHED.getValue()));
 
-		// When
-		this.deckService.addCard(1L, 100L, 4, "main", null);
-
-		// Then
-		assertThat(this.testDeckEntity.getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
-		assertThat(this.testDeckEntity.getPublishedAt()).isNull();
+		// When/Then
+		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 4, "main", null))
+				.isInstanceOf(InvalidDeckCompositionException.class)
+				.hasMessageContaining("read-only");
+		verify(this.cardInDeckRepository, never()).save(any());
 	}
 
 	@Test

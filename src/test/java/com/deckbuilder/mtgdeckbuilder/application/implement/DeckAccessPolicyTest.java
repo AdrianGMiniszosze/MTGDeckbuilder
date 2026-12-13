@@ -26,7 +26,7 @@ class DeckAccessPolicyTest {
 	@DisplayName("Should treat a published non-private deck as public")
 	void shouldDetectPublicDeck() {
 		assertThat(this.policy.isPublic(deck(DeckStatus.PUBLISHED, false))).isTrue();
-		assertThat(this.policy.isPublic(deck(DeckStatus.PUBLISHED, true))).isFalse();
+		assertThat(this.policy.isPublic(deck(DeckStatus.PUBLISHED, true))).isTrue();
 		assertThat(this.policy.isPublic(deck(DeckStatus.DRAFT, false))).isFalse();
 		assertThat(this.policy.isPublic(deck(DeckStatus.DRAFT, null))).isFalse();
 	}

@@ -24,6 +24,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -83,14 +84,14 @@ class DeckSummariesHttpIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    @DisplayName("Should list only public published decks for anonymous callers")
+    @DisplayName("Should list every published deck for anonymous callers")
     void shouldListVisibleDecksAnonymously() throws Exception {
         this.mockMvc.perform(get("/decks/summaries"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.total_count").value(1))
-            .andExpect(jsonPath("$.decks", hasSize(1)))
-            .andExpect(jsonPath("$.decks[0].deck_name").value("Owner published"))
-            .andExpect(jsonPath("$.decks[0].cover_art_crop_url").value("https://example.test/cover-crop.jpg"));
+            .andExpect(jsonPath("$.total_count").value(2))
+            .andExpect(jsonPath("$.decks", hasSize(2)))
+            .andExpect(jsonPath("$.decks[*].deck_name",
+                containsInAnyOrder("Owner published", "Other private")));
     }
 
     @Test
@@ -105,7 +106,7 @@ class DeckSummariesHttpIntegrationTest extends PostgresIntegrationTest {
             .andExpect(jsonPath("$.total_count").value(1))
             .andExpect(jsonPath("$.decks[0].deck_name").value("Owner draft"))
             .andExpect(jsonPath("$.decks[0].status").value("draft"))
-            .andExpect(jsonPath("$.decks[0].is_private").value(true))
+
             .andExpect(jsonPath("$.decks[0].format").value(this.format.getId().intValue()))
             .andExpect(jsonPath("$.decks[0].main_count").value(4))
             .andExpect(jsonPath("$.decks[0].sideboard_count").value(2))

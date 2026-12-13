@@ -201,19 +201,21 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
                 null);
 
         // Then
-        assertThat(anonymous.getTotalCount()).isEqualTo(2);
+        assertThat(anonymous.getTotalCount()).isEqualTo(3);
         assertThat(anonymous.getDecks()).extracting(DeckSummary::getDeckName)
-            .containsExactlyInAnyOrder("Public published", "Other public published");
-        assertThat(owner.getTotalCount()).isEqualTo(3);
+            .containsExactlyInAnyOrder("Public published", "Other public published",
+                "Other private published");
+        assertThat(owner.getTotalCount()).isEqualTo(4);
         assertThat(owner.getDecks()).extracting(DeckSummary::getDeckName)
-            .containsExactlyInAnyOrder("Public published", "Own draft", "Other public published");
+            .containsExactlyInAnyOrder("Public published", "Own draft", "Other public published",
+                "Other private published");
         assertThat(admin.getTotalCount()).isEqualTo(4);
         assertThat(admin.getDecks()).extracting(DeckSummary::getDeckName)
             .containsExactlyInAnyOrder("Public published", "Own draft", "Other public published",
                 "Other private published");
-        assertThat(otherFiltered.getTotalCount()).isEqualTo(1);
+        assertThat(otherFiltered.getTotalCount()).isEqualTo(2);
         assertThat(otherFiltered.getDecks()).extracting(DeckSummary::getDeckName)
-            .containsExactly("Other public published");
+            .containsExactlyInAnyOrder("Other public published", "Other private published");
 
         final DeckSummary publicSummary = anonymous.getDecks().stream()
             .filter(deck -> deck.getDeckName().equals("Public published"))
@@ -548,24 +550,21 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    @DisplayName("Should return a published deck to draft when the last copy is removed")
-    void shouldReturnPublishedDeckToDraftWhenRemovingLastCopy() {
+    @DisplayName("Should refuse to edit a published deck")
+    void shouldRefuseEditingPublishedDeck() {
         // Given - a casual format lets the deck be published
         final Deck deck = createDeck(casualFormat());
         deckService.addCard(deck.getId(), testCard.getId(), 1, "main", null);
         deckService.submitForReview(deck.getId());
         assertThat(deckService.review(deck.getId(), DeckReviewDecision.APPROVE, null, 99L).getStatus())
                 .isEqualTo(DeckStatus.PUBLISHED);
-        markModifiedInThePast(deck.getId());
 
-        // When
-        final Deck updated = deckService.removeCard(deck.getId(), testCard.getId(), 1, "main", null);
-
-        // Then
-        assertThat(updated.getStatus()).isEqualTo(DeckStatus.DRAFT);
+        // When/Then
+        assertThatThrownBy(() -> deckService.removeCard(deck.getId(), testCard.getId(), 1, "main", null))
+                .isInstanceOf(InvalidDeckCompositionException.class)
+                .hasMessageContaining("read-only");
         final DeckEntity stored = deckRepository.findById(deck.getId()).orElseThrow();
-        assertThat(stored.getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
-        assertThat(stored.getPublishedAt()).isNull();
+        assertThat(stored.getStatus()).isEqualTo(DeckStatus.PUBLISHED.getValue());
     }
 
     @Test
@@ -871,28 +870,6 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         DeckEntity entity = deckRepository.findById(deck.getId()).orElseThrow();
         assertThat(entity.getStatus()).isEqualTo("draft");
         assertThat(entity.getPublishedAt()).isNull();
-    }
-
-    @Test
-    @DisplayName("Should clear an approval note when the deck is edited")
-    void shouldClearApprovalNoteOnEdit() {
-        // Given
-        Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 4, "main", null);
-        deckService.submitForReview(deck.getId());
-        deckService.review(deck.getId(), DeckReviewDecision.APPROVE, "Looks good", 99L);
-        assertThat(deckRepository.findById(deck.getId()).orElseThrow().getReviewNote())
-                .isEqualTo("Looks good");
-
-        // When
-        deckService.addCard(deck.getId(), testCard.getId(), 1, "sideboard", null);
-
-        // Then
-        DeckEntity stored = deckRepository.findById(deck.getId()).orElseThrow();
-        assertThat(stored.getStatus()).isEqualTo("draft");
-        assertThat(stored.getReviewNote()).isNull();
-        assertThat(stored.getReviewedAt()).isNull();
-        assertThat(stored.getReviewedBy()).isNull();
     }
 
     @Test

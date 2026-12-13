@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 public class DeckAccessPolicy {
 
 	public boolean isPublic(Deck deck) {
-		return Boolean.FALSE.equals(deck.getIsPrivate()) && deck.getStatus() == DeckStatus.PUBLISHED;
+		return deck.getStatus() == DeckStatus.PUBLISHED;
 	}
 
 	public void requireRead(Deck deck, Actor actor) {

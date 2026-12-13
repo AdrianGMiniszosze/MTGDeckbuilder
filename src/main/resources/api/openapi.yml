@@ -2905,9 +2905,6 @@ components:
         description:
           type: string
           maxLength: 999
-        is_private:
-          type: boolean
-          default: true
         tournament:
           type: string
           maxLength: 100
@@ -3043,9 +3040,6 @@ components:
         description:
           type: string
           maxLength: 999
-        is_private:
-          type: boolean
-          default: true
         tournament:
           type: string
           maxLength: 100
@@ -3365,9 +3359,6 @@ components:
           type: string
           enum: [draft, pending_review, published]
           readOnly: true
-        is_private:
-          type: boolean
-          default: true
         submitted_at:
           type: string
           format: date-time
