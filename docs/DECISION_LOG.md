@@ -2037,8 +2037,8 @@ ni del historial de chat.
 - **Decision:** Toda publicacion pasa por `draft -> pending_review -> published`.
   El dueño envia con `POST /decks/{id}/submit`, que valida y deja el mazo en
   `pending_review`. Un `ADMIN` decide con `POST /decks/{id}/review`
-  (`approve|reject`); aprobar publica, rechazar exige nota y devuelve el mazo a
-  `draft`. Nadie revisa su propio mazo. La validacion se repite al enviar y al
+  (`approve|reject`); aprobar publica y marca el mazo como público
+  (`is_private = false`), rechazar exige nota y devuelve el mazo a `draft`. Nadie revisa su propio mazo. La validacion se repite al enviar y al
   aprobar. Cualquier edicion vuelve a `draft` y limpia `submitted_at`. El
   rechazo guarda `review_note`, visible para el dueño. `POST /publish` se
   elimina; `POST /unpublish` retira un envio pendiente o despublica.
@@ -2053,9 +2053,11 @@ ni del historial de chat.
   enganoso); permitir autogestion del admin (conflicto de interes); guardar
   solo el ultimo rechazo en la notificacion sin nota en el mazo.
 - **Consecuencias:** `V20` amplia el check de estado, añade `submitted_at`,
-  `reviewed_at`, `reviewed_by`, `review_note` y `deck_notifications`. El mazo
-  pendiente sigue siendo privado. Se expone `User.role` de solo lectura. Los
-  mazos publicados antes de la migracion siguen publicados; no se re-revisan.
-  Las notificaciones son solo in-app (sin correo) y se marcan como leidas.
+  `reviewed_at`, `reviewed_by`, `review_note` y `deck_notifications`. Aprobar
+  hace público el mazo aunque fuera privado. El mazo pendiente sigue siendo
+  privado. Se expone `User.role` de solo lectura y `DeckSummary.owner_username`.
+  Los mazos publicados antes de la migracion siguen publicados; no se re-revisan.
+  Las notificaciones son solo in-app (sin correo), se abren en un panel junto a
+  la campana y se marcan como leidas.
 - **Revisar si:** se quiere historial completo de revisiones, notificaciones
   por correo, apelaciones, o que el admin pueda editar antes de aprobar.
