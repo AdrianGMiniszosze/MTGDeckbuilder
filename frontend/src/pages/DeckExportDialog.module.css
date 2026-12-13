@@ -100,6 +100,13 @@
   gap: 0.5rem;
 }
 
+.copyIcon {
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin-inline-end: 0.35rem;
+  vertical-align: -0.15rem;
+}
+
 @media (max-width: 520px) {
   .dialog {
     inline-size: calc(100vw - 1rem);

@@ -413,7 +413,7 @@
     "exportSimple": "Simple",
     "exportPreview": "List preview",
     "exportEmpty": "This deck has no cards to export yet.",
-    "exportCopy": "Copy",
+    "exportCopy": "Copy to clipboard",
     "exportCopied": "Copied",
     "exportDownload": "Download .txt",
     "quantity": "Copies",

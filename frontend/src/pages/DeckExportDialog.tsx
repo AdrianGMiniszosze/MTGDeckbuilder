@@ -135,12 +135,28 @@ export function DeckExportDialog({
             disabled={empty}
             onClick={() => void copy()}
           >
+            <svg
+              className={styles.copyIcon}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="9" y="9" width="11" height="11" rx="2" />
+              <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+            </svg>
             {copied ? t('deckPage.exportCopied') : t('deckPage.exportCopy')}
           </button>
           <button className="button primary" type="button" disabled={empty} onClick={download}>
             {t('deckPage.exportDownload')}
           </button>
         </div>
+        <span className="sr-only" role="status" aria-live="polite">
+          {copied ? t('deckPage.exportCopied') : ''}
+        </span>
       </div>
     </dialog>
   );
