@@ -2082,6 +2082,16 @@ paths:
             recently released printing that matches the filters; cards without
             an oracle_id are returned individually. total_count counts unique
             results.
+        - name: commander_only
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: >
+            Keep only cards that can be a commander: legendary creatures, cards
+            whose rules text says they can be your commander, and Backgrounds
+            (legal only as the second commander of a pair).
       responses:
         '200':
           description: List of cards matching the search criteria

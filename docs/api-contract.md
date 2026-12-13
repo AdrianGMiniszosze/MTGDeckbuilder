@@ -92,6 +92,9 @@ siempre cumple. Un valor desconocido devuelve `400 INVALID_PARAMETER`.
 frase (`draw a card`); los terminos vacios se ignoran; maximo 10 terminos
 distintos (mas devuelve `400 INVALID_PARAMETER`); `%`, `_` y `\` son literales.
 Ejemplo: `text_contains=target player, draw, discard`.
+`/cards/search` acepta `commander_only=true` para quedarse solo con cartas que
+pueden ser comandante: criaturas legendarias, cartas cuyo texto dice que pueden
+ser tu comandante y Backgrounds (solo validas como segundo comandante).
 
 ### `SetListResponse`
 `{ sets: Set[], total_count, page_info }`.

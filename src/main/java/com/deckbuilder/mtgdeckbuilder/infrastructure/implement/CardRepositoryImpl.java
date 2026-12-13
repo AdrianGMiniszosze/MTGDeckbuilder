@@ -131,6 +131,13 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
         if (!Boolean.TRUE.equals(criteria.getIncludeObsolete())) {
             conditions.add("c.is_obsolete = false");
         }
+        if (Boolean.TRUE.equals(criteria.getCommanderOnly())) {
+            conditions.add("""
+                    ((LOWER(c.type_line) LIKE '%legendary%' AND LOWER(c.type_line) LIKE '%creature%')
+                     OR LOWER(c.card_text) LIKE '%can be your commander%'
+                     OR (LOWER(c.type_line) LIKE '%enchantment%' AND LOWER(c.type_line) LIKE '%background%'))
+                    """.strip());
+        }
         if (hasText(criteria.getName())) {
             conditions.add("LOWER(c.card_name) LIKE ?");
             params.add("%" + criteria.getName().toLowerCase(Locale.ROOT) + "%");
@@ -415,6 +422,18 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
         // Obsolete cards are hidden unless the caller explicitly asks for them.
         if (!Boolean.TRUE.equals(criteria.getIncludeObsolete())) {
             predicates.add(cb.isFalse(cardRoot.get("isObsolete")));
+        }
+
+        // Commander-eligible cards: legendary creatures, cards that say they
+        // can be the commander, and Backgrounds for the second slot.
+        if (Boolean.TRUE.equals(criteria.getCommanderOnly())) {
+            final Expression<String> typeLine = cb.lower(cardRoot.get("typeLine"));
+            final Expression<String> cardText = cb.lower(cardRoot.get("cardText"));
+            predicates.add(cb.or(
+                cb.and(cb.like(typeLine, "%legendary%"), cb.like(typeLine, "%creature%")),
+                cb.like(cardText, "%can be your commander%"),
+                cb.and(cb.like(typeLine, "%enchantment%"), cb.like(typeLine, "%background%"))
+            ));
         }
 
         // Name filter (maps to card_name column)

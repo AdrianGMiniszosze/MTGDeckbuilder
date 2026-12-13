@@ -407,7 +407,7 @@ class CardControllerTest {
 			null, null, null, null,
 			null, null, null, null,
 			null, null
-		, null);
+		, null, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -435,13 +435,37 @@ class CardControllerTest {
 			null, null, null, null,
 			null, null, null, null,
 			null, null, null, null,
-			null, null, true
+			null, null, true, null
 		);
 
 		// Then
 		final ArgumentCaptor<CardSearchCriteria> criteriaCaptor = ArgumentCaptor.forClass(CardSearchCriteria.class);
 		verify(cardService).searchCardsWithCriteria(criteriaCaptor.capture(), eq(20), eq(0));
 		assertThat(criteriaCaptor.getValue().getUnique()).isTrue();
+	}
+
+	@Test
+	@DisplayName("Should forward the commander_only flag to the search criteria")
+	void shouldForwardCommanderOnlyFlag() {
+		// Given
+		when(cardService.searchCardsWithCriteria(any(CardSearchCriteria.class), eq(20), eq(0)))
+			.thenReturn(CardSearchResult.of(List.of(testCard), 1));
+		when(cardMapper.toDto(testCard)).thenReturn(testCardDTO);
+
+		// When
+		cardController.searchCards(
+			null, null, null, null, null,
+			null, null, null, null,
+			null, null, null, null,
+			null, null, null, null,
+			null, null, null, null,
+			null, null, null, true
+		);
+
+		// Then
+		final ArgumentCaptor<CardSearchCriteria> criteriaCaptor = ArgumentCaptor.forClass(CardSearchCriteria.class);
+		verify(cardService).searchCardsWithCriteria(criteriaCaptor.capture(), eq(20), eq(0));
+		assertThat(criteriaCaptor.getValue().getCommanderOnly()).isTrue();
 	}
 
 	@Test
@@ -460,7 +484,7 @@ class CardControllerTest {
 			null, null, null, null,
 			null, null, null, null,
 			null, null
-		, null);
+		, null, null);
 
 		// Then
 		final ArgumentCaptor<CardSearchCriteria> criteriaCaptor = ArgumentCaptor.forClass(CardSearchCriteria.class);
@@ -479,7 +503,7 @@ class CardControllerTest {
 			null, null, null, null,
 			null, null, null, null,
 			null, null
-		, null))
+		, null, null))
 			.isInstanceOf(InvalidQueryParameterException.class)
 			.hasMessageContaining("colors_match");
 	}
@@ -500,7 +524,7 @@ class CardControllerTest {
 			"draw, discard", null, null, null,
 			null, null, null, null,
 			null, null
-		, null);
+		, null, null);
 
 		// Then
 		final ArgumentCaptor<CardSearchCriteria> criteriaCaptor = ArgumentCaptor.forClass(CardSearchCriteria.class);
@@ -519,7 +543,7 @@ class CardControllerTest {
 			"a,b,c,d,e,f,g,h,i,j,k", null, null, null,
 			null, null, null, null,
 			null, null
-		, null))
+		, null, null))
 			.isInstanceOf(InvalidQueryParameterException.class)
 			.hasMessageContaining("at most 10");
 	}
@@ -542,7 +566,7 @@ class CardControllerTest {
 			null, null, null, null,
 			"damage", null, null, null,
 			"en", 10, 0, null, "name", "asc"
-		, null);
+		, null, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -572,7 +596,7 @@ class CardControllerTest {
 			null, null, null, null,
 			null, null, null, null,
 			null, 10, 1, null, null, null
-		, null);
+		, null, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -659,7 +683,7 @@ class CardControllerTest {
 			null, null, null, null,
 			null, null, null, null,
 			null, null, null, null, null, null
-		, null);
+		, null, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -688,7 +712,7 @@ class CardControllerTest {
 			null, null, null, null,
 			null, null, null, null,
 			null, null
-		, null);
+		, null, null);
 
 		// Then
 		final ArgumentCaptor<CardSearchCriteria> criteriaCaptor = ArgumentCaptor.forClass(CardSearchCriteria.class);
@@ -728,7 +752,7 @@ class CardControllerTest {
 			null, null, null, null,
 			null, null, null, null,
 			null, null, null, null, null, null
-		, null);
+		, null, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -830,6 +854,33 @@ class CardControllerTest {
 		assertThat(response.getBody().getItems().get(4).getRarity()).isEqualTo(CardPrintingDTO.Rarity.BONUS);
 		assertThat(response.getBody().getItems().get(5).getRarity()).isEqualTo(CardPrintingDTO.Rarity.SPECIAL);
 		verify(this.cardService).getCardPrintings(1L, 10, 0, null);
+	}
+
+	@Test
+	@DisplayName("Should map a printing without a set id")
+	void shouldMapPrintingWithoutSetId() {
+		// Given
+		final CardPrinting printing = CardPrinting.builder()
+			.id(7L)
+			.setId(null)
+			.setName(null)
+			.setCode(null)
+			.collectorNumber("007")
+			.releasedAt(LocalDate.of(2022, 9, 9))
+			.rarity("common")
+			.imageUrl("https://example.com/7.jpg")
+			.layout("normal")
+			.current(false)
+			.build();
+		when(this.cardService.getCardPrintings(1L, 10, 0, null))
+			.thenReturn(CardPrintingsResult.of(List.of(printing), 1));
+
+		// When
+		final ResponseEntity<CardPrintingsResponseDTO> response = this.cardController.getCardPrintings(1, 10, 0,
+				null);
+
+		// Then
+		assertThat(response.getBody().getItems().get(0).getSet_id()).isNull();
 	}
 
 	@Test

@@ -2072,3 +2072,14 @@ ni del historial de chat.
 - **Alternativas descartadas:** Mantener `is_private` independiente (publicado+privado ambiguo); permitir editar y volver a borrador (rompe la aprobacion); borrar el endpoint `unpublish` (se conserva para administracion futura); introducir `visibility` ahora (complejidad sin caso de uso).
 - **Consecuencias:** Los mazos publicados antiguos pasan a publicos en `V21`. Los intentos de editar un publicado responden `400 INVALID_DECK_COMPOSITION`. La UI oculta editar, anadir y despublicar cuando `status = published`. Si mas adelante se necesita “publicado no listado”, se añadira un `visibility` explicito.
 - **Revisar si:** se quiere permitir despublicar desde la UI, editar publicados con nueva revision, o un estado no listado.
+
+### D-074 - Filtro de cartas que pueden ser comandante
+
+- **Fecha:** 2026-12-13
+- **Estado:** Aceptada e implementada
+- **Decision:** `GET /cards/search` acepta `commander_only=true`. Devuelve solo criaturas legendarias, cartas cuyo texto dice que pueden ser tu comandante y Backgrounds. Se combina con el resto de filtros y se aplica antes de la deduplicacion `unique`.
+- **Contexto:** El selector de comandante buscaba en todo el catalogo y ofrecia cartas que el validador rechazaria despues. El filtro por `type` no servia porque `card_type` no incluye el supertipo legendario.
+- **Por que:** El comando es una propiedad de la carta que el backend ya conoce (`CommanderRules`); filtrar en SQL evita resultados inutiles y mantiene la pagina llena. Incluir Backgrounds permite las parejas legales.
+- **Alternativas descartadas:** Filtrar en el frontend sobre una pagina de resultados (oculta elegibles fuera de esa pagina); buscar por `type` (no distingue legendarias); crear un endpoint propio de comandantes (duplica el buscador).
+- **Consecuencias:** El selector del frontend envia `commander_only=true`. La UI avisa cuando no hay coincidencias elegibles. Los mazos siguen validando el comandante al enviar a revision.
+- **Revisar si:** se añaden otras formas de ser comandante (por ejemplo, reglas de formato futuras) o se quiere excluir Backgrounds del primer selector.

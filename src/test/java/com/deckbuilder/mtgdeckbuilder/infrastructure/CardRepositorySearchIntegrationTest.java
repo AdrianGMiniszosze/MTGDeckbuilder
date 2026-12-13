@@ -127,6 +127,52 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
     }
 
     @Nested
+    @DisplayName("Commander-only search")
+    class CommanderOnlySearchTests {
+
+        @Test
+        @DisplayName("Should keep legendary creatures, commander text and Backgrounds")
+        void shouldFilterCommanderEligibleCards() {
+            // Given
+            final CardEntity legendary = cardRepository.save(card("Commander Legend", "Legendary Creature — Goblin",
+                    "rare", 3, "R", "Haste.", "3", "3", 1L, false, false, "en"));
+            final CardEntity walker = cardRepository.save(card("Commander Walker", "Legendary Planeswalker — Teferi",
+                    "mythic", 4, "U", "Teferi can be your commander.", null, null, 1L, false, false, "en"));
+            final CardEntity background = cardRepository.save(card("Commander Background",
+                    "Legendary Enchantment — Background", "uncommon", 2, "W",
+                    "Commander creatures you own have partner.", null, null, 1L, false, false, "en"));
+            final CardEntity ordinary = cardRepository.save(card("Ordinary Creature", "Creature — Elf",
+                    "common", 1, "G", "Add one green mana.", "1", "1", 1L, false, false, "en"));
+            cardRepository.flush();
+
+            // When
+            final Page<CardEntity> result = search(CardSearchCriteria.builder().commanderOnly(true).build());
+
+            // Then
+            assertThat(names(result)).contains(legendary.getName(), walker.getName(), background.getName())
+                .doesNotContain(ordinary.getName(), "Lightning Bolt", "Mountain", "Serra Angel");
+        }
+
+        @Test
+        @DisplayName("Should apply commander_only before the unique dedupe")
+        void shouldFilterBeforeUniqueDedupe() {
+            // Given
+            final CardEntity legendary = cardRepository.save(card("Unique Commander Legend",
+                    "Legendary Creature — Goblin", "rare", 3, "R", "Haste.", "3", "3", 1L, false, false, "en"));
+            final CardEntity ordinary = cardRepository.save(card("Unique Ordinary Creature", "Creature — Elf",
+                    "common", 1, "G", "Add one green mana.", "1", "1", 1L, false, false, "en"));
+            cardRepository.flush();
+
+            // When
+            final Page<CardEntity> result = uniqueSearch(CardSearchCriteria.builder()
+                .commanderOnly(true).unique(true).build());
+
+            // Then
+            assertThat(names(result)).contains(legendary.getName()).doesNotContain(ordinary.getName());
+        }
+    }
+
+    @Nested
     @DisplayName("Unique search")
     class UniqueSearchTests {
 

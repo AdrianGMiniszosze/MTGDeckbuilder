@@ -34,4 +34,5 @@ public class CardSearchCriteria {
     private String sortOrder;
     private Boolean includeObsolete;
     private Boolean unique;
+    private Boolean commanderOnly;
 }
