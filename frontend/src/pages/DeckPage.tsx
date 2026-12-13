@@ -789,15 +789,13 @@ export function DeckPage() {
                     >
                       {t('decks.edit')}
                     </button>
-                    {isCommander ? (
+                    {isCommander && !needsCommander ? (
                       <button
                         className="button ghost"
                         type="button"
                         onClick={() => setCommanderOpen(true)}
                       >
-                        {needsCommander
-                          ? t('deckPage.chooseCommander')
-                          : t('deckPage.changeCommander')}
+                        {t('deckPage.changeCommander')}
                       </button>
                     ) : null}
                     {status === 'draft' && !needsCommander ? (

@@ -258,7 +258,10 @@ describe('DeckPage', () => {
     await settle();
 
     expect(host.textContent).toContain('First step: choose your commander');
-    expect(host.textContent).toContain('Choose commander');
+    const chooseButtons = Array.from(host.querySelectorAll('button')).filter(
+      (button) => button.textContent === 'Choose commander',
+    );
+    expect(chooseButtons).toHaveLength(1);
     expect(host.textContent).not.toContain('Add cards');
     expect(host.textContent).not.toContain('Submit for review');
   });
