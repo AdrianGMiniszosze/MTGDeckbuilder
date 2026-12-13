@@ -3834,6 +3834,8 @@ export interface operations {
                 sort_order?: "asc" | "desc";
                 /** @description Return one result per oracle_id. The representative is the most recently released printing that matches the filters; cards without an oracle_id are returned individually. total_count counts unique results. */
                 unique?: boolean;
+                /** @description Keep only cards that can be a commander: legendary creatures, cards whose rules text says they can be your commander, and Backgrounds (legal only as the second commander of a pair). */
+                commander_only?: boolean;
             };
             header?: never;
             path?: never;

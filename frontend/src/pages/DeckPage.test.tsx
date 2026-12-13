@@ -275,6 +275,7 @@ describe('DeckPage', () => {
       maybe_board: [],
     });
     const captured: Array<{ commander_card_ids?: number[] }> = [];
+    const searchUrls: string[] = [];
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -283,6 +284,7 @@ describe('DeckPage', () => {
         if (pathname.endsWith('/formats')) return json(FORMATS);
         if (pathname.endsWith('/folders')) return json([]);
         if (pathname.endsWith('/cards/search')) {
+          searchUrls.push(request.url);
           return json({
             cards: [
               {
@@ -349,6 +351,7 @@ describe('DeckPage', () => {
     await settle();
 
     expect(captured[0]?.commander_card_ids).toEqual([99]);
+    expect(searchUrls[0]).toContain('commander_only=true');
   });
 
   it('puts the commander in its own first section', async () => {

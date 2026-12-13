@@ -61,6 +61,8 @@ export interface SearchCardsOptions {
   sortBy?: CardSortBy;
   sortOrder?: 'asc' | 'desc';
   unique?: boolean;
+  /** Keep only cards that can be a commander (legendary creatures, commander text, Backgrounds). */
+  commanderOnly?: boolean;
   pageSize?: number;
   pageNumber?: number;
 }
@@ -99,6 +101,7 @@ export function searchCards(
           sort_by: options.sortBy,
           sort_order: options.sortOrder,
           unique: options.unique,
+          commander_only: options.commanderOnly,
           pagesize: options.pageSize,
           pagenumber: options.pageNumber,
         },

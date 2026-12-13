@@ -57,7 +57,8 @@ export function CommanderPickerDialog({
 
   const search = useQuery({
     queryKey: ['commander-search', query],
-    queryFn: ({ signal }) => searchCards({ name: query, unique: true, pageSize: 8 }, signal),
+    queryFn: ({ signal }) =>
+      searchCards({ name: query, unique: true, commanderOnly: true, pageSize: 8 }, signal),
     enabled: query.length >= 2,
   });
 
@@ -179,7 +180,7 @@ export function CommanderPickerDialog({
             ) : null}
             {search.data ? (
               search.data.cards.length === 0 ? (
-                <p className={styles.hint}>{t('deckPage.addEmpty')}</p>
+                <p className={styles.hint}>{t('deckPage.commanderEmpty')}</p>
               ) : (
                 <ul className={styles.list}>
                   {search.data.cards.map((card) => {
