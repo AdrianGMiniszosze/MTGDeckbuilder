@@ -991,6 +991,12 @@ describe('DeckPage', () => {
 
     expect(host.textContent).toContain('Mana Crypt');
     expect(host.textContent).toContain('Showing 2 of 2 matches.');
+
+    await act(async () => {
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    await settle();
+    expect(host.textContent).not.toContain('Mana Crypt');
   });
 
   it('does not offer editing controls on another user deck', async () => {

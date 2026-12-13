@@ -59,6 +59,17 @@ export function GlobalSearch() {
   }, [open]);
 
   useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      if (!dialog.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [open]);
+
+  useEffect(() => {
     if (onLanding) return;
 
     const onKeyDown = (event: KeyboardEvent) => {

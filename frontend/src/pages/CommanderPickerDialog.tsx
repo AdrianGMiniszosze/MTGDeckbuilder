@@ -218,7 +218,14 @@ export function CommanderPickerDialog({
   };
 
   return (
-    <dialog ref={dialogRef} className={styles.dialog} aria-labelledby="commander-picker-title">
+    <dialog
+      ref={dialogRef}
+      className={styles.dialog}
+      aria-labelledby="commander-picker-title"
+      onClick={(event) => {
+        if (event.target === dialogRef.current) onClose();
+      }}
+    >
       <form className={styles.body} onSubmit={save}>
         <div className={styles.head}>
           <h2 id="commander-picker-title">{t('deckPage.commanderPickerTitle')}</h2>

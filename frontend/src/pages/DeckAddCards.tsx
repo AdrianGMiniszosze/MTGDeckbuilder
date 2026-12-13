@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { searchCards, type Card } from '../api/cards';
@@ -32,10 +32,23 @@ export function DeckAddCards({
   const [term, setTerm] = useState('');
   const [section, setSection] = useState<DeckSection>('main');
   const [selectedCard, setSelectedCard] = useState<Card | null>(null);
+  const [resultsOpen, setResultsOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const query = useDebouncedValue(term.trim(), 250);
   const sections = isCommander
     ? SECTIONS.filter((option) => option !== 'sideboard')
     : SECTIONS;
+
+  useEffect(() => {
+    if (!resultsOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!wrapRef.current?.contains(event.target as Node)) {
+        setResultsOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [resultsOpen]);
 
   const search = useInfiniteQuery({
     queryKey: ['deck-add-search', query],
@@ -59,7 +72,7 @@ export function DeckAddCards({
       <h2 className={styles.addTitle} id="deck-add-title">
         {t('deckPage.addCards')}
       </h2>
-      <div className={styles.addBarWrap}>
+      <div className={styles.addBarWrap} ref={wrapRef}>
         <div className={styles.addBar}>
           <label className={`filter-field ${styles.addField}`}>
             <span className="filter-label">{t('deckPage.addSearch')}</span>
@@ -68,7 +81,13 @@ export function DeckAddCards({
                 type="search"
                 value={term}
                 placeholder={t('deckPage.addPlaceholder')}
-                onChange={(event) => setTerm(event.target.value)}
+                onChange={(event) => {
+                  setTerm(event.target.value);
+                  setResultsOpen(true);
+                }}
+                onFocus={() => {
+                  if (term.trim().length >= 2) setResultsOpen(true);
+                }}
                 autoComplete="off"
               />
             </span>
@@ -88,7 +107,7 @@ export function DeckAddCards({
           </div>
         </div>
 
-        {query.length >= 2 ? (
+        {query.length >= 2 && resultsOpen ? (
           <div className={styles.addResults} aria-live="polite">
             {search.isPending ? <p className={styles.addNote}>{t('common.loading')}</p> : null}
             {search.isError ? <FormAlert tone="error">{messageFor(search.error)}</FormAlert> : null}
@@ -107,7 +126,10 @@ export function DeckAddCards({
                           className={styles.addResult}
                           type="button"
                           disabled={disabled || card.id == null}
-                          onClick={() => setSelectedCard(card)}
+                          onClick={() => {
+                            setSelectedCard(card);
+                            setResultsOpen(false);
+                          }}
                         >
                           <CardArtwork
                             className={styles.addThumb}
