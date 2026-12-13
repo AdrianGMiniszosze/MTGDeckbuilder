@@ -633,10 +633,17 @@ describe('DeckPage', () => {
     await render();
     await settle();
 
-    const change = host.querySelector<HTMLButtonElement>(
-      'button[aria-label="Change printing of Goblin Guide"]',
+    const actions = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for Goblin Guide"]',
     );
-    expect(change).not.toBeNull();
+    expect(actions).not.toBeNull();
+    await act(async () => actions?.click());
+    await settle();
+
+    const change = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+      (button) => button.textContent === 'Change printing',
+    );
+    expect(change).toBeDefined();
     await act(async () => change?.click());
     await settle();
 
@@ -652,6 +659,88 @@ describe('DeckPage', () => {
     expect(captured[0]?.deck_contents).toEqual([
       { card_id: 2, quantity: 3, section: 'main', finish: 'nonfoil' },
     ]);
+  });
+
+  it('moves a card to another board from the row menu', async () => {
+    const deck = completeDeck();
+    const captured: Array<{
+      deck_contents?: Array<{
+        card_id: number;
+        quantity: number;
+        section: string;
+        finish: string;
+      }>;
+    }> = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const pathname = new URL(request.url).pathname;
+        if (pathname.endsWith('/formats')) return json(FORMATS);
+        if (pathname.endsWith('/folders')) return json([]);
+        if (pathname.endsWith('/decks/10') && request.method === 'PUT') {
+          captured.push(JSON.parse(await request.text()));
+          return json(completeDeck());
+        }
+        if (pathname.endsWith('/decks/10')) return json(deck);
+        return json({});
+      }),
+    );
+
+    await render();
+    await settle();
+
+    const actions = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for Goblin Guide"]',
+    );
+    expect(actions).not.toBeNull();
+    await act(async () => actions?.click());
+    await settle();
+
+    const sideboard = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ).find((button) => button.textContent === 'Sideboard');
+    expect(sideboard).toBeDefined();
+    await act(async () => sideboard?.click());
+    await settle();
+
+    const contents = captured[0]?.deck_contents ?? [];
+    expect(contents).toContainEqual({
+      card_id: 1,
+      quantity: 4,
+      section: 'sideboard',
+      finish: 'nonfoil',
+    });
+    expect(contents.filter((row) => row.card_id === 1 && row.section === 'main')).toHaveLength(0);
+  });
+
+  it('keeps commanders in main and hides the sideboard in Commander', async () => {
+    stubFetch(() => json(completeDeck({ format: 2, commander_card_ids: [1] })));
+
+    await render();
+    await settle();
+
+    const commanderActions = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for Goblin Guide"]',
+    );
+    await act(async () => commanderActions?.click());
+    await settle();
+    expect(document.body.textContent).toContain('The commander must stay in Main.');
+    expect(document.body.textContent).not.toContain('Move to');
+    await act(async () => commanderActions?.click());
+    await settle();
+
+    const otherActions = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for Lightning Bolt"]',
+    );
+    await act(async () => otherActions?.click());
+    await settle();
+    const items = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ).map((button) => button.textContent);
+    expect(items).toContain('Maybe');
+    expect(items).not.toContain('Sideboard');
   });
 
   it('puts the commander in its own first section', async () => {

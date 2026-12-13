@@ -401,6 +401,10 @@
     "changePrintingFor": "Change printing of {{name}}",
     "changePrintingTitle": "Change printing of {{name}}",
     "changePrintingHint": "Choose another edition; quantity, section and finish are kept.",
+    "cardActions": "Actions for {{name}}",
+    "moveTo": "Move to",
+    "commanderStaysMain": "The commander must stay in Main.",
+    "noMoveTargets": "No other section is available.",
     "quantity": "Copies",
     "finish": "Finish",
     "finishes": {

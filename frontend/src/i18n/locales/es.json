@@ -401,6 +401,10 @@
     "changePrintingFor": "Cambiar impresión de {{name}}",
     "changePrintingTitle": "Cambiar impresión de {{name}}",
     "changePrintingHint": "Elige otra edición; se conservan la cantidad, la sección y el acabado.",
+    "cardActions": "Acciones de {{name}}",
+    "moveTo": "Mover a",
+    "commanderStaysMain": "El comandante debe quedarse en el Principal.",
+    "noMoveTargets": "No hay otra sección disponible.",
     "quantity": "Copias",
     "finish": "Acabado",
     "finishes": {
