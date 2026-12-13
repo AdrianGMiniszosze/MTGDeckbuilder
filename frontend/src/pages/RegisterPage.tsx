@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { registerRequest } from '../api/auth';
 import { isApiError, validationMessagesByField } from '../api/errors';
 import { FormAlert } from '../components/FormAlert';
+import { CountrySelect } from '../components/CountrySelect';
 import { PasswordField } from '../components/PasswordField';
 import { TextField } from '../components/TextField';
 import { useErrorMessage } from '../i18n/useErrorMessage';
@@ -161,7 +162,7 @@ export function RegisterPage() {
           error={fieldErrors.email}
           onChange={setValue('email')}
         />
-        <TextField
+        <CountrySelect
           label={t('auth.fields.country')}
           name="country"
           autoComplete="country-name"

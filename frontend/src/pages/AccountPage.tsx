@@ -14,6 +14,7 @@ import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { PasswordField } from '../components/PasswordField';
 import { StatusBadge } from '../components/StatusBadge';
 import { TextField } from '../components/TextField';
+import { CountrySelect } from '../components/CountrySelect';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { useErrorMessage } from '../i18n/useErrorMessage';
 import { useSession } from '../session/SessionProvider';
@@ -413,7 +414,7 @@ export function AccountPage() {
             error={fieldErrors.username}
             onChange={setValue('username')}
           />
-          <TextField
+          <CountrySelect
             label={t('auth.fields.country')}
             name="country"
             autoComplete="country-name"
