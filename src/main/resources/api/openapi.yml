@@ -3374,6 +3374,16 @@ components:
           nullable: true
           readOnly: true
           description: When the owner submitted the deck for review.
+        error_count:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: Validation errors; only filled for pending review queues.
+        warning_count:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: Validation warnings; only filled for pending review queues.
         creation_date:
           type: string
           format: date-time

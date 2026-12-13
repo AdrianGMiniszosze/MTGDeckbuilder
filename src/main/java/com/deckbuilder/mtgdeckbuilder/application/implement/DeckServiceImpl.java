@@ -116,15 +116,20 @@ public class DeckServiceImpl implements DeckService {
 			.findAllById(entities.stream().map(DeckEntity::getUserId).distinct().toList())
 			.stream()
 			.collect(Collectors.toMap(user -> user.getId(), user -> user.getUsername()));
+		final Map<Long, DeckValidationResult> validations = status == DeckStatus.PENDING_REVIEW
+			? entities.stream().collect(Collectors.toMap(DeckEntity::getId,
+					entity -> this.deckValidationService.evaluate(entity.getId())))
+			: Map.of();
 
 		final List<DeckSummary> summaries = entities.stream()
 			.map(entity -> toDeckSummary(entity, countsByDeck.getOrDefault(entity.getId(), Map.of()),
-					usernames.get(entity.getUserId())))
+					usernames.get(entity.getUserId()), validations.get(entity.getId())))
 			.toList();
 		return DeckSummaryListResult.of(summaries, totalCount);
 	}
 
-	private static DeckSummary toDeckSummary(DeckEntity entity, Map<String, Integer> counts, String ownerUsername) {
+	private static DeckSummary toDeckSummary(DeckEntity entity, Map<String, Integer> counts, String ownerUsername,
+			DeckValidationResult validation) {
 		return DeckSummary.builder()
 			.id(entity.getId())
 			.userId(entity.getUserId())
@@ -134,6 +139,8 @@ public class DeckServiceImpl implements DeckService {
 			.status(DeckStatus.fromValue(entity.getStatus()))
 			.isPrivate(entity.getIsPrivate())
 			.submittedAt(entity.getSubmittedAt())
+			.errorCount(validation != null ? validation.getErrors().size() : null)
+			.warningCount(validation != null ? validation.getWarnings().size() : null)
 			.folderId(entity.getFolderId())
 			.coverCardId(entity.getCoverCardId())
 			.coverArtCropUrl(entity.getCoverCard() != null ? entity.getCoverCard().getArtCropUrl() : null)
@@ -258,7 +265,13 @@ public class DeckServiceImpl implements DeckService {
 
 		DeckEntity entity = existing;
 		this.deckEntityMapper.updateEntity(deck, entity);
-		// Editing a published deck returns it to draft (ADR-007).
+		// Editing a published or pending deck returns it to draft (ADR-007) and
+		// discards the previous review note so it cannot read as a rejection.
+		if (!DeckStatus.DRAFT.getValue().equals(existing.getStatus())) {
+			entity.setReviewNote(null);
+			entity.setReviewedAt(null);
+			entity.setReviewedBy(null);
+		}
 		entity.setStatus(DeckStatus.DRAFT.getValue());
 		entity.setPublishedAt(null);
 		entity.setSubmittedAt(null);
@@ -718,7 +731,12 @@ public class DeckServiceImpl implements DeckService {
 		final DeckEntity deck = this.deckRepository.findById(deckId)
 			.orElseThrow(() -> new DeckNotFoundException(deckId));
 		deck.setModified(LocalDateTime.now());
-		// Any card change invalidates a previous publication.
+		// Any card change invalidates a previous publication and its review note.
+		if (!DeckStatus.DRAFT.getValue().equals(deck.getStatus())) {
+			deck.setReviewNote(null);
+			deck.setReviewedAt(null);
+			deck.setReviewedBy(null);
+		}
 		deck.setStatus(DeckStatus.DRAFT.getValue());
 		deck.setPublishedAt(null);
 		deck.setSubmittedAt(null);

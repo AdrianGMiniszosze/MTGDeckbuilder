@@ -161,6 +161,8 @@ public interface DeckMapper {
 	@Mapping(source = "created", target = "creation_date")
 	@Mapping(source = "modified", target = "last_modification")
 	@Mapping(source = "submittedAt", target = "submitted_at")
+	@Mapping(source = "errorCount", target = "error_count")
+	@Mapping(source = "warningCount", target = "warning_count")
 	@Mapping(source = "mainCount", target = "main_count")
 	@Mapping(source = "sideboardCount", target = "sideboard_count")
 	@Mapping(source = "maybeboardCount", target = "maybeboard_count")

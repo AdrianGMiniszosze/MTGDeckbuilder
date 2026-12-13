@@ -26,6 +26,8 @@ public class DeckSummary {
 	private DeckStatus status;
 	private Boolean isPrivate;
 	private LocalDateTime submittedAt;
+	private Integer errorCount;
+	private Integer warningCount;
 	private LocalDateTime created;
 	private LocalDateTime modified;
 	private int mainCount;

@@ -246,6 +246,26 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("Should include validation counts in pending review summaries")
+    void shouldIncludeValidationCountsInPendingSummaries() {
+        // Given
+        final DeckEntity deck = createDeckEntity(testUser, "Pending invalid", "pending_review", true);
+        addCards(deck, 5, 0);
+        cardInDeckRepository.flush();
+
+        // When
+        final DeckSummaryListResult result = this.deckService.getSummaryPage(20, 0, null, null,
+                DeckStatus.PENDING_REVIEW, new Actor(1L, "admin", true));
+
+        // Then
+        final DeckSummary summary = result.getDecks().stream()
+                .filter(item -> item.getId().equals(deck.getId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(summary.getErrorCount()).isNotNull().isGreaterThan(0);
+    }
+
+    @Test
     @DisplayName("Should add cards to deck successfully")
     void shouldAddCardsToDeckSuccessfully() {
         // Given - Create a deck first
@@ -851,6 +871,28 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         DeckEntity entity = deckRepository.findById(deck.getId()).orElseThrow();
         assertThat(entity.getStatus()).isEqualTo("draft");
         assertThat(entity.getPublishedAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("Should clear an approval note when the deck is edited")
+    void shouldClearApprovalNoteOnEdit() {
+        // Given
+        Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 4, "main", null);
+        deckService.submitForReview(deck.getId());
+        deckService.review(deck.getId(), DeckReviewDecision.APPROVE, "Looks good", 99L);
+        assertThat(deckRepository.findById(deck.getId()).orElseThrow().getReviewNote())
+                .isEqualTo("Looks good");
+
+        // When
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "sideboard", null);
+
+        // Then
+        DeckEntity stored = deckRepository.findById(deck.getId()).orElseThrow();
+        assertThat(stored.getStatus()).isEqualTo("draft");
+        assertThat(stored.getReviewNote()).isNull();
+        assertThat(stored.getReviewedAt()).isNull();
+        assertThat(stored.getReviewedBy()).isNull();
     }
 
     @Test
