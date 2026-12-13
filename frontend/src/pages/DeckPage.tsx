@@ -9,12 +9,14 @@ import {
   removeCardFromDeck,
   submitDeck,
   unpublishDeck,
+  updateDeck,
   type CompleteDeck,
   type DeckCard,
   type DeckFinish,
   type DeckIssue,
   type DeckSection,
 } from '../api/decks';
+import type { CardPrinting } from '../api/cards';
 import { isApiError } from '../api/errors';
 import { listFolders } from '../api/folders';
 import { listFormats } from '../api/formats';
@@ -34,6 +36,7 @@ import {
 } from '../utils/deckView';
 import { DeckAddCards } from './DeckAddCards';
 import { DeckEditDialog } from './DeckEditDialog';
+import { DeckPrintingDialog } from './DeckPrintingDialog';
 import { DeckReviewButtons } from './DeckReviewButtons';
 import { CommanderPickerDialog } from './CommanderPickerDialog';
 import styles from './DeckPage.module.css';
@@ -151,6 +154,7 @@ function CardRow({
   pending,
   onAdd,
   onRemove,
+  onChangePrinting,
   issues,
 }: {
   card: DeckCard;
@@ -158,6 +162,7 @@ function CardRow({
   pending: boolean;
   onAdd: () => void;
   onRemove: () => void;
+  onChangePrinting?: () => void;
   issues: DeckIssue[];
 }) {
   const { t } = useTranslation();
@@ -214,6 +219,17 @@ function CardRow({
           <span className={styles.finishBadge}>{t(`deckPage.finishes.${finish}`)}</span>
         ) : null}
         <WarningBadge issues={issuesForCard(issues, card)} />
+        {onChangePrinting ? (
+          <button
+            className={styles.rowAction}
+            type="button"
+            aria-label={t('deckPage.changePrintingFor', { name })}
+            title={t('deckPage.changePrinting')}
+            onClick={onChangePrinting}
+          >
+            ⇄
+          </button>
+        ) : null}
       </span>
       <ManaCost value={card.mana_cost} className={styles.mana} />
       {preview.node}
@@ -229,6 +245,7 @@ function BoardColumn({
   editable,
   pendingKey,
   onEdit,
+  onChangePrinting,
   issues,
   flat = false,
   splitGroups = false,
@@ -241,6 +258,7 @@ function BoardColumn({
   editable: boolean;
   pendingKey: string | null;
   onEdit: (card: DeckCard, section: DeckSection, delta: 1 | -1) => void;
+  onChangePrinting: (card: DeckCard) => void;
   issues: DeckIssue[];
   flat?: boolean;
   splitGroups?: boolean;
@@ -292,6 +310,9 @@ function BoardColumn({
                     pending={pendingKey != null}
                     onAdd={() => onEdit(card, section, 1)}
                     onRemove={() => onEdit(card, section, -1)}
+                    onChangePrinting={
+                      editable ? () => onChangePrinting(card) : undefined
+                    }
                     issues={issues}
                   />
                 ))}
@@ -312,6 +333,7 @@ function VisualColumn({
   editable,
   pending,
   onEdit,
+  onChangePrinting,
   issues,
 }: {
   title: string;
@@ -321,6 +343,7 @@ function VisualColumn({
   editable: boolean;
   pending: boolean;
   onEdit: (card: DeckCard, section: DeckSection, delta: 1 | -1) => void;
+  onChangePrinting: (card: DeckCard) => void;
   issues: DeckIssue[];
 }) {
   const { t } = useTranslation();
@@ -387,6 +410,17 @@ function VisualColumn({
                   {card.quantity}
                 </span>
               )}
+              {editable ? (
+                <button
+                  className={styles.stackPrinting}
+                  type="button"
+                  aria-label={t('deckPage.changePrintingFor', { name })}
+                  title={t('deckPage.changePrinting')}
+                  onClick={() => onChangePrinting(card)}
+                >
+                  ⇄
+                </button>
+              ) : null}
               <WarningBadge issues={issuesForCard(issues, card)} variant="stack" />
             </div>
           );
@@ -403,6 +437,7 @@ function DeckBody({
   editable,
   pendingKey,
   onEdit,
+  onChangePrinting,
   issues,
   isCommander,
 }: {
@@ -412,6 +447,7 @@ function DeckBody({
   editable: boolean;
   pendingKey: string | null;
   onEdit: (card: DeckCard, section: DeckSection, delta: 1 | -1) => void;
+  onChangePrinting: (card: DeckCard) => void;
   issues: DeckIssue[];
   isCommander: boolean;
 }) {
@@ -447,6 +483,7 @@ function DeckBody({
               editable={editable}
               pendingKey={pendingKey}
               onEdit={onEdit}
+              onChangePrinting={onChangePrinting}
               issues={issues}
               flat
             />
@@ -460,6 +497,7 @@ function DeckBody({
             editable={editable}
             pendingKey={pendingKey}
             onEdit={onEdit}
+            onChangePrinting={onChangePrinting}
             issues={issues}
             splitGroups={isCommander && !showSecondary}
           />
@@ -474,6 +512,7 @@ function DeckBody({
                   editable={editable}
                   pendingKey={pendingKey}
                   onEdit={onEdit}
+                  onChangePrinting={onChangePrinting}
                   issues={issues}
                   flat
                   note={isCommander ? t('deckPage.commanderSideboardNote') : undefined}
@@ -486,6 +525,7 @@ function DeckBody({
                 editable={editable}
                 pendingKey={pendingKey}
                 onEdit={onEdit}
+                onChangePrinting={onChangePrinting}
                 issues={issues}
                 flat
               />
@@ -551,6 +591,7 @@ function DeckBody({
           editable={editable}
           pending={pendingKey != null}
           onEdit={onEdit}
+          onChangePrinting={onChangePrinting}
           issues={issues}
         />
       ))}
@@ -571,6 +612,7 @@ export function DeckPage() {
   const [statsOpen, setStatsOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [commanderOpen, setCommanderOpen] = useState(false);
+  const [printingCard, setPrintingCard] = useState<DeckCard | null>(null);
 
   const deck = useQuery({
     queryKey: ['deck', deckId],
@@ -642,6 +684,52 @@ export function DeckPage() {
       queryClient.setQueryData(['deck', deckId], completeDeckFrom(updated));
       void queryClient.invalidateQueries({ queryKey: ['decks'] });
       void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    },
+    onError: (error) => setEditError(error),
+  });
+
+  const changePrinting = useMutation({
+    mutationFn: ({ row, printing }: { row: DeckCard; printing: CardPrinting }) => {
+      const current = deck.data;
+      if (!current || current.format == null) {
+        return Promise.reject(new Error('Deck not loaded'));
+      }
+      const finish = row.finish ?? 'nonfoil';
+      const contents = [
+        ...current.main_board,
+        ...(current.side_board ?? []),
+        ...(current.maybe_board ?? []),
+      ].map((card) => ({
+        card_id: card.card_id,
+        quantity: card.quantity,
+        section: card.section,
+        finish: card.finish ?? 'nonfoil',
+      }));
+      const swapped = contents.map((card) =>
+        card.card_id === row.card_id &&
+        card.section === row.section &&
+        card.finish === finish
+          ? { ...card, card_id: printing.id }
+          : card,
+      );
+      const commanders = (current.commander_card_ids ?? []).map((id) =>
+        id === row.card_id ? printing.id : id,
+      );
+      return updateDeck(deckId, {
+        deck_name: current.deck_name,
+        format: current.format,
+        description: current.description ?? undefined,
+        tournament: current.tournament ?? undefined,
+        parent_deck_id: current.parent_deck_id ?? undefined,
+        commander_card_ids: commanders,
+        deck_contents: swapped,
+      });
+    },
+    onMutate: () => setEditError(null),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['deck', deckId], completeDeckFrom(updated));
+      void queryClient.invalidateQueries({ queryKey: ['decks'] });
+      setPrintingCard(null);
     },
     onError: (error) => setEditError(error),
   });
@@ -1041,6 +1129,7 @@ export function DeckPage() {
             editable={canEdit}
             pendingKey={pendingKey}
             onEdit={changeCard}
+            onChangePrinting={setPrintingCard}
             issues={issues}
             isCommander={isCommander}
           />
@@ -1057,6 +1146,16 @@ export function DeckPage() {
 
       {commanderOpen ? (
         <CommanderPickerDialog deck={data} onClose={() => setCommanderOpen(false)} />
+      ) : null}
+
+      {printingCard ? (
+        <DeckPrintingDialog
+          card={printingCard}
+          onClose={() => setPrintingCard(null)}
+          onSelect={(printing) =>
+            changePrinting.mutate({ row: printingCard, printing })
+          }
+        />
       ) : null}
     </section>
   );

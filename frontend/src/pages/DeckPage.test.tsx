@@ -354,6 +354,306 @@ describe('DeckPage', () => {
     expect(searchUrls[0]).toContain('commander_only=true');
   });
 
+  it('replaces the commander when the next card cannot partner', async () => {
+    const empty = completeDeck({
+      format: 2,
+      commander_card_ids: [],
+      main_board: [],
+      side_board: [],
+      maybe_board: [],
+    });
+    const captured: Array<{ commander_card_ids?: number[] }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const pathname = new URL(request.url).pathname;
+        if (pathname.endsWith('/formats')) return json(FORMATS);
+        if (pathname.endsWith('/folders')) return json([]);
+        if (pathname.endsWith('/cards/search')) {
+          return json({
+            cards: [
+              {
+                id: 99,
+                card_name: 'Krenko, Mob Boss',
+                type_line: 'Legendary Creature — Goblin Warrior',
+                card_text: 'Other Goblins get +1/+1.',
+                image_url: 'https://img.test/krenko.jpg',
+                layout: 'normal',
+              },
+              {
+                id: 100,
+                card_name: 'Krenko, Tin Street Kingpin',
+                type_line: 'Legendary Creature — Goblin',
+                card_text: 'Whenever Krenko attacks, create a Goblin.',
+                image_url: 'https://img.test/kingpin.jpg',
+                layout: 'normal',
+              },
+            ],
+          });
+        }
+        if (pathname.endsWith('/decks/10/cards')) return json(empty);
+        if (pathname.endsWith('/decks/10') && request.method === 'PUT') {
+          captured.push(JSON.parse(await request.text()));
+          return json({ ...empty, commander_card_ids: [100], deck_contents: [] });
+        }
+        if (pathname.endsWith('/decks/10')) return json(empty);
+        return json({});
+      }),
+    );
+
+    await render();
+    await settle();
+    await act(async () =>
+      Array.from(host.querySelectorAll('button'))
+        .find((button) => button.textContent === 'Choose commander')
+        ?.click(),
+    );
+    await settle();
+
+    const dialog = host.querySelector('dialog[open]');
+    const input = dialog?.querySelector<HTMLInputElement>('input[type="search"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(input, 'krenko');
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    await settle();
+
+    const results = Array.from(dialog?.querySelectorAll('button') ?? []);
+    await act(async () =>
+      results.find((button) => button.textContent?.includes('Krenko, Mob Boss'))?.click(),
+    );
+    await settle();
+    await act(async () =>
+      Array.from(dialog?.querySelectorAll('button') ?? [])
+        .find((button) => button.textContent?.includes('Krenko, Tin Street Kingpin'))
+        ?.click(),
+    );
+    await settle();
+
+    const chips = dialog?.querySelectorAll('button[class*="chip"]');
+    expect(chips).toHaveLength(1);
+    expect(chips?.[0]?.textContent).toContain('Krenko, Tin Street Kingpin');
+
+    await act(async () =>
+      Array.from(dialog?.querySelectorAll('button') ?? [])
+        .find((button) => button.textContent === 'Save commander')
+        ?.click(),
+    );
+    await settle();
+
+    expect(captured[0]?.commander_card_ids).toEqual([100]);
+  });
+
+  it('pairs two partner commanders', async () => {
+    const empty = completeDeck({
+      format: 2,
+      commander_card_ids: [],
+      main_board: [],
+      side_board: [],
+      maybe_board: [],
+    });
+    const captured: Array<{ commander_card_ids?: number[] }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const pathname = new URL(request.url).pathname;
+        if (pathname.endsWith('/formats')) return json(FORMATS);
+        if (pathname.endsWith('/folders')) return json([]);
+        if (pathname.endsWith('/cards/search')) {
+          return json({
+            cards: [
+              {
+                id: 99,
+                card_name: 'Krenko, Mob Boss',
+                type_line: 'Legendary Creature — Goblin Warrior',
+                card_text: 'Partner (You can have two commanders if both have partner.)',
+                image_url: 'https://img.test/krenko.jpg',
+                layout: 'normal',
+              },
+              {
+                id: 100,
+                card_name: 'Sakashima of a Thousand Faces',
+                type_line: 'Legendary Creature — Human Rogue',
+                card_text: 'Partner (You can have two commanders if both have partner.)',
+                image_url: 'https://img.test/sakashima.jpg',
+                layout: 'normal',
+              },
+            ],
+          });
+        }
+        if (pathname.endsWith('/decks/10/cards')) return json(empty);
+        if (pathname.endsWith('/decks/10') && request.method === 'PUT') {
+          captured.push(JSON.parse(await request.text()));
+          return json({ ...empty, commander_card_ids: [99, 100], deck_contents: [] });
+        }
+        if (pathname.endsWith('/decks/10')) return json(empty);
+        return json({});
+      }),
+    );
+
+    await render();
+    await settle();
+    await act(async () =>
+      Array.from(host.querySelectorAll('button'))
+        .find((button) => button.textContent === 'Choose commander')
+        ?.click(),
+    );
+    await settle();
+
+    const dialog = host.querySelector('dialog[open]');
+    const input = dialog?.querySelector<HTMLInputElement>('input[type="search"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(input, 'partner');
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    await settle();
+
+    await act(async () =>
+      Array.from(dialog?.querySelectorAll('button') ?? [])
+        .find((button) => button.textContent?.includes('Krenko, Mob Boss'))
+        ?.click(),
+    );
+    await settle();
+    await act(async () =>
+      Array.from(dialog?.querySelectorAll('button') ?? [])
+        .find((button) => button.textContent === 'Add partner')
+        ?.click(),
+    );
+    await settle();
+    await act(async () =>
+      Array.from(dialog?.querySelectorAll('button') ?? [])
+        .find((button) => button.textContent?.includes('Sakashima'))
+        ?.click(),
+    );
+    await settle();
+
+    expect(dialog?.querySelectorAll('button[class*="chip"]')).toHaveLength(2);
+
+    await act(async () =>
+      Array.from(dialog?.querySelectorAll('button') ?? [])
+        .find((button) => button.textContent === 'Save commander')
+        ?.click(),
+    );
+    await settle();
+
+    expect(captured[0]?.commander_card_ids).toEqual([99, 100]);
+  });
+
+  it('changes the printing of a deck row and keeps quantity and section', async () => {
+    const deck = completeDeck({
+      main_board: [
+        card({
+          card_id: 1,
+          quantity: 3,
+          card_name: 'Goblin Guide',
+          type_line: 'Creature — Goblin Scout',
+          mana_cost: '{R}',
+          cmc: 1,
+          image_url: 'https://img.test/goblin.jpg',
+        }),
+      ],
+      side_board: [],
+      maybe_board: [],
+    });
+    const detail = {
+      id: 1,
+      oracle_id: '11111111-1111-1111-1111-111111111111',
+      card_name: 'Goblin Guide',
+      type_line: 'Creature — Goblin Scout',
+      card_type: 'Creature',
+      card_text: 'Haste.',
+      mana_cost: '{R}',
+      cmc: 1,
+      rarity: 'rare',
+      image_url: 'https://img.test/goblin.jpg',
+      language: 'en',
+      layout: 'normal',
+      set_name: 'Old Set',
+      set_code: 'OLD',
+      collector_number: '1',
+      card_faces: [],
+    };
+    const captured: Array<{ deck_contents?: unknown[] }> = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const pathname = new URL(request.url).pathname;
+        if (pathname.endsWith('/formats')) return json(FORMATS);
+        if (pathname.endsWith('/folders')) return json([]);
+        if (pathname.endsWith('/cards/1/printings')) {
+          return json({
+            items: [
+              {
+                id: 2,
+                set_name: 'New Set',
+                set_code: 'NEW',
+                collector_number: '2',
+                rarity: 'rare',
+                image_url: 'https://img.test/goblin-new.jpg',
+                layout: 'normal',
+              },
+            ],
+            total_count: 2,
+            page_info: {},
+          });
+        }
+        if (pathname.endsWith('/cards/1')) return json(detail);
+        if (pathname.endsWith('/decks/10') && request.method === 'PUT') {
+          captured.push(JSON.parse(await request.text()));
+          return json({
+            ...deck,
+            deck_contents: [
+              {
+                card_id: 2,
+                quantity: 3,
+                section: 'main',
+                finish: 'nonfoil',
+                card_name: 'Goblin Guide',
+              },
+            ],
+          });
+        }
+        if (pathname.endsWith('/decks/10')) return json(deck);
+        return json({});
+      }),
+    );
+
+    await render();
+    await settle();
+
+    const change = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Change printing of Goblin Guide"]',
+    );
+    expect(change).not.toBeNull();
+    await act(async () => change?.click());
+    await settle();
+
+    const dialog = host.querySelector('dialog[open]');
+    expect(dialog?.textContent).toContain('Change printing of Goblin Guide');
+    const tile = Array.from(dialog?.querySelectorAll('button') ?? []).find((button) =>
+      button.title.includes('New Set'),
+    );
+    expect(tile).toBeDefined();
+    await act(async () => tile?.click());
+    await settle();
+
+    expect(captured[0]?.deck_contents).toEqual([
+      { card_id: 2, quantity: 3, section: 'main', finish: 'nonfoil' },
+    ]);
+  });
+
   it('puts the commander in its own first section', async () => {
     stubFetch(() =>
       json(

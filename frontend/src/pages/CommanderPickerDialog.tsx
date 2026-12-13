@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { searchCards, type Card } from '../api/cards';
+import { searchCards, getCard, type Card } from '../api/cards';
 import {
   addCardToDeck,
   moveDeckToFolder,
@@ -14,15 +14,31 @@ import { ManaCost } from '../components/ManaCost';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useCardHoverPreview } from '../hooks/useCardHoverPreview';
 import { useErrorMessage } from '../i18n/useErrorMessage';
+import {
+  canHavePartner,
+  isCompatiblePartner,
+  needsPartner,
+  partnerWithName,
+  type CommanderCandidate,
+} from './commanderPairing';
 import styles from './CommanderPickerDialog.module.css';
 
-interface CommanderPick {
-  id: number;
-  name: string;
+interface CommanderPick extends CommanderCandidate {
   imageUrl?: string | null;
   layout?: string | null;
   manaCost?: string | null;
-  typeLine?: string | null;
+}
+
+function toPick(card: Card): CommanderPick {
+  return {
+    id: card.id as number,
+    name: card.card_name ?? `#${card.id}`,
+    imageUrl: card.image_url,
+    layout: card.layout,
+    manaCost: card.mana_cost,
+    typeLine: card.type_line,
+    cardText: card.card_text,
+  };
 }
 
 export function CommanderPickerDialog({
@@ -41,6 +57,8 @@ export function CommanderPickerDialog({
   const query = useDebouncedValue(term.trim(), 250);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [partnerMode, setPartnerMode] = useState(false);
+  const [pairingError, setPairingError] = useState<string | null>(null);
   const [selected, setSelected] = useState<CommanderPick[]>(() =>
     (deck.commander_card_ids ?? [])
       .map((id) => deck.main_board.find((card) => card.card_id === id))
@@ -56,10 +74,35 @@ export function CommanderPickerDialog({
   );
 
   const search = useQuery({
-    queryKey: ['commander-search', query],
+    queryKey: ['commander-search', query, partnerMode],
     queryFn: ({ signal }) =>
-      searchCards({ name: query, unique: true, commanderOnly: true, pageSize: 8 }, signal),
+      searchCards(
+        {
+          name: query,
+          unique: true,
+          commanderOnly: true,
+          pageSize: partnerMode ? 24 : 8,
+        },
+        signal,
+      ),
     enabled: query.length >= 2,
+  });
+
+  const firstId = selected[0]?.id ?? null;
+  const firstDetail = useQuery({
+    queryKey: ['card', firstId],
+    queryFn: () => getCard(firstId as number),
+    enabled: firstId != null && selected[0]?.cardText == null,
+  });
+  const first = selected[0]
+    ? { ...selected[0], cardText: selected[0].cardText ?? firstDetail.data?.card_text }
+    : null;
+  const firstCanPair = first != null && canHavePartner(first);
+  const backgroundAlone = selected.length === 1 && needsPartner(selected[0]);
+  const visibleCards = (search.data?.cards ?? []).filter((card) => {
+    if (card.id == null) return false;
+    if (!partnerMode || first == null) return true;
+    return isCompatiblePartner(first, toPick(card));
   });
 
   useEffect(() => {
@@ -72,26 +115,68 @@ export function CommanderPickerDialog({
 
   const toggle = (card: Card) => {
     if (card.id == null) return;
-    const pick: CommanderPick = {
-      id: card.id,
-      name: card.card_name ?? `#${card.id}`,
-      imageUrl: card.image_url,
-      layout: card.layout,
-      manaCost: card.mana_cost,
-      typeLine: card.type_line,
-    };
-    setSelected((current) => {
-      if (current.some((item) => item.id === pick.id)) {
-        return current.filter((item) => item.id !== pick.id);
+    const pick = toPick(card);
+    setPairingError(null);
+
+    const existing = selected.find((item) => item.id === pick.id);
+    if (existing) {
+      const next = selected.filter((item) => item.id !== pick.id);
+      setSelected(next);
+      if (next.length < 2) setPartnerMode(false);
+      return;
+    }
+
+    if (selected.length === 0) {
+      setSelected([pick]);
+      return;
+    }
+
+    if (selected.length === 1) {
+      const current = selected[0];
+      if (partnerMode) {
+        if (isCompatiblePartner(current, pick)) {
+          setSelected([current, pick]);
+        } else {
+          setPairingError(
+            t('deckPage.commanderPairInvalid', {
+              first: current.name,
+              second: pick.name,
+            }),
+          );
+        }
+        return;
       }
-      if (current.length >= 2) return current;
-      return [...current, pick];
-    });
+      setSelected([pick]);
+      return;
+    }
+
+    setPairingError(t('deckPage.commanderPairFull'));
+  };
+
+  const startPartner = () => {
+    if (first == null) return;
+    setPairingError(null);
+    setPartnerMode(true);
+    const target = partnerWithName(first);
+    if (target != null) setTerm(target);
+  };
+
+  const stopPartner = () => {
+    setPairingError(null);
+    setPartnerMode(false);
   };
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (saving || selected.length === 0 || deck.id == null || deck.format == null) return;
+    if (
+      saving ||
+      selected.length === 0 ||
+      backgroundAlone ||
+      deck.id == null ||
+      deck.format == null
+    ) {
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -163,12 +248,42 @@ export function CommanderPickerDialog({
                   key={pick.id}
                   className={styles.chip}
                   type="button"
-                  onClick={() => setSelected((current) => current.filter((item) => item.id !== pick.id))}
+                  onClick={() => {
+                    const next = selected.filter((item) => item.id !== pick.id);
+                    setSelected(next);
+                    if (next.length < 2) setPartnerMode(false);
+                  }}
                 >
                   {pick.name} <span aria-hidden="true">×</span>
                 </button>
               ))}
             </div>
+
+            {selected.length === 1 ? (
+              <div className={styles.partnerRow}>
+                {firstCanPair ? (
+                  partnerMode ? (
+                    <button className="button ghost" type="button" onClick={stopPartner}>
+                      {t('deckPage.commanderPartnerCancel')}
+                    </button>
+                  ) : (
+                    <button className="button ghost" type="button" onClick={startPartner}>
+                      {t('deckPage.commanderAddPartner')}
+                    </button>
+                  )
+                ) : null}
+                {partnerMode ? (
+                  <p className={styles.hint}>
+                    {t('deckPage.commanderPartnerHint', { name: first?.name ?? '' })}
+                  </p>
+                ) : null}
+                {backgroundAlone ? (
+                  <p className={styles.hint}>{t('deckPage.commanderBackgroundNeedsPartner')}</p>
+                ) : null}
+              </div>
+            ) : (
+              <p className={styles.hint}>{t('deckPage.commanderPairComplete')}</p>
+            )}
           </div>
         ) : null}
 
@@ -179,11 +294,15 @@ export function CommanderPickerDialog({
               <FormAlert tone="error">{messageFor(search.error)}</FormAlert>
             ) : null}
             {search.data ? (
-              search.data.cards.length === 0 ? (
-                <p className={styles.hint}>{t('deckPage.commanderEmpty')}</p>
+              visibleCards.length === 0 ? (
+                <p className={styles.hint}>
+                  {partnerMode && search.data.cards.length > 0
+                    ? t('deckPage.commanderNoPartnerMatch')
+                    : t('deckPage.commanderEmpty')}
+                </p>
               ) : (
                 <ul className={styles.list}>
-                  {search.data.cards.map((card) => {
+                  {visibleCards.map((card) => {
                     if (card.id == null) return null;
                     const active = selected.some((item) => item.id === card.id);
                     return (
@@ -205,9 +324,7 @@ export function CommanderPickerDialog({
           <p className={styles.hint}>{t('deckPage.addHint')}</p>
         )}
 
-        {selected.length >= 2 ? (
-          <p className={styles.hint}>{t('deckPage.commanderLimit')}</p>
-        ) : null}
+        {pairingError ? <FormAlert tone="error">{pairingError}</FormAlert> : null}
         {error ? <FormAlert tone="error">{messageFor(error)}</FormAlert> : null}
 
         <div className={styles.actions}>
@@ -217,7 +334,7 @@ export function CommanderPickerDialog({
           <button
             className="button primary"
             type="submit"
-            disabled={saving || selected.length === 0}
+            disabled={saving || selected.length === 0 || backgroundAlone}
           >
             {saving ? t('decks.saving') : t('deckPage.saveCommander')}
           </button>

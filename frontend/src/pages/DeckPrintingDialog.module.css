@@ -1,0 +1,70 @@
+.dialog {
+  inline-size: min(720px, calc(100vw - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 0.55);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.62);
+}
+
+.body {
+  display: grid;
+  gap: 0.9rem;
+  max-block-size: calc(100dvh - 2rem);
+  padding: 1.1rem;
+  overflow-y: auto;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block-end: 0.6rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.head h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+.hint {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.close {
+  display: grid;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.close:hover {
+  border-color: var(--line-hover);
+  color: var(--text);
+}
+
+@media (max-width: 520px) {
+  .dialog {
+    inline-size: calc(100vw - 1rem);
+  }
+}

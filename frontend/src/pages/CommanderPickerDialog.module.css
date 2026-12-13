@@ -82,6 +82,17 @@
   gap: 0.3rem;
 }
 
+.partnerRow {
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+}
+
+.partnerRow .button {
+  padding: 0.25rem 0.7rem;
+  font-size: 0.78rem;
+}
+
 .chip {
   padding: 0.15rem 0.55rem;
   border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--line));
