@@ -80,3 +80,66 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+.diagnostics {
+  flex-basis: 100%;
+  min-inline-size: 0;
+}
+
+.diagnostics summary {
+  color: var(--muted);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.diagnostics summary:hover {
+  color: var(--text);
+}
+
+.diagnosticsBody {
+  margin-block-start: 0.5rem;
+  padding-block-start: 0.5rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.issues {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issue {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.35rem 0.55rem;
+  border-inline-start: 3px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel-2);
+  font-size: 0.78rem;
+}
+
+.issue[data-severity="error"] {
+  border-inline-start-color: var(--crimson);
+}
+
+.issue[data-severity="warning"] {
+  border-inline-start-color: var(--amber);
+}
+
+.issueLabel {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.issueMessage {
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.noIssues {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}

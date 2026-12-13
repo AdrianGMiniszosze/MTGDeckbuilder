@@ -61,6 +61,14 @@ export async function listAllDeckSummaries(userId: number): Promise<DeckSummary[
   return decks;
 }
 
+export type DeckValidation = components['schemas']['DeckValidation'];
+
+export function getDeckValidation(deckId: number): Promise<DeckValidation> {
+  return client
+    .GET('/decks/{id}/validation', { params: { path: { id: deckId } } })
+    .then(unwrap);
+}
+
 export function getDeck(deckId: number): Promise<CompleteDeck> {
   return client
     .GET('/decks/{id}', { params: { path: { id: deckId } } })

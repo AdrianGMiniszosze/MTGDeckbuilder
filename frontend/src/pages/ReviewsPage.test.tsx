@@ -68,6 +68,25 @@ describe('ReviewsPage', () => {
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const request = toRequest(input, init);
         const pathname = new URL(request.url).pathname;
+        if (pathname.endsWith('/decks/10/validation')) {
+          return json({
+            deck_id: 10,
+            status: 'pending_review',
+            validation_status: 'illegal',
+            issues: [
+              {
+                severity: 'error',
+                code: 'MAX_COPIES_EXCEEDED',
+                message: 'Lightning Bolt: 5 copies exceed the limit of 4.',
+              },
+              {
+                severity: 'warning',
+                code: 'LEGALITY_UNKNOWN',
+                message: 'Some cards have no legality data.',
+              },
+            ],
+          });
+        }
         if (request.method === 'POST' && pathname.endsWith('/decks/10/review')) {
           approved = true;
           return json({ id: 10, deck_name: 'Krenko', status: 'published' });
@@ -117,6 +136,16 @@ describe('ReviewsPage', () => {
     expect(host.textContent).toContain('Commander');
     expect(host.textContent).toContain('2 errors');
     expect(host.textContent).toContain('1 warning');
+
+    const details = host.querySelector<HTMLDetailsElement>('details');
+    expect(details).not.toBeNull();
+    await act(async () => {
+      details?.querySelector<HTMLElement>('summary')?.click();
+    });
+    await settle();
+    expect(host.textContent).toContain('You exceed the maximum number of copies allowed.');
+    expect(host.textContent).toContain('5 copies exceed the limit');
+    expect(host.textContent).toContain('There is no legality data for this card');
     expect(host.querySelector('a[href="/decks/10?from=reviews"]')).not.toBeNull();
 
     const approve = Array.from(host.querySelectorAll('button')).find(

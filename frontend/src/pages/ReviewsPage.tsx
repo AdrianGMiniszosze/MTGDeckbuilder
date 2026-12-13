@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate } from 'react-router';
-import { listDeckSummaries } from '../api/decks';
+import { getDeckValidation, listDeckSummaries } from '../api/decks';
 import { listFormats } from '../api/formats';
 import { FormAlert } from '../components/FormAlert';
 import { formatRelativeDate } from '../i18n/format';
@@ -84,11 +85,60 @@ export function ReviewsPage() {
                   </Link>
                   <DeckReviewButtons deckId={deck.id} />
                 </div>
+                <ReviewDiagnostics deckId={deck.id} />
               </li>
             );
           })}
         </ul>
       ) : null}
     </section>
+  );
+}
+
+function ReviewDiagnostics({ deckId }: { deckId: number }) {
+  const { t } = useTranslation();
+  const messageFor = useErrorMessage();
+  const [open, setOpen] = useState(false);
+  const validation = useQuery({
+    queryKey: ['deck-validation', deckId],
+    queryFn: () => getDeckValidation(deckId),
+    enabled: open,
+  });
+
+  return (
+    <details
+      className={styles.diagnostics}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>{open ? t('reviews.hideDiagnostics') : t('reviews.showDiagnostics')}</summary>
+      {open ? (
+        <div className={styles.diagnosticsBody}>
+          {validation.isPending ? <p className="lede">{t('common.loading')}</p> : null}
+          {validation.isError ? (
+            <FormAlert tone="error">{messageFor(validation.error)}</FormAlert>
+          ) : null}
+          {validation.data ? (
+            validation.data.issues.length === 0 ? (
+              <p className={styles.noIssues}>{t('reviews.noIssues')}</p>
+            ) : (
+              <ul className={styles.issues}>
+                {validation.data.issues.map((issue, index) => (
+                  <li
+                    key={`${issue.code}-${issue.deck_content_id ?? issue.card_id ?? index}`}
+                    className={styles.issue}
+                    data-severity={issue.severity}
+                  >
+                    <span className={styles.issueLabel}>
+                      {t(`issues.${issue.code}`, { defaultValue: issue.code })}
+                    </span>
+                    <span className={styles.issueMessage}>{issue.message}</span>
+                  </li>
+                ))}
+              </ul>
+            )
+          ) : null}
+        </div>
+      ) : null}
+    </details>
   );
 }
