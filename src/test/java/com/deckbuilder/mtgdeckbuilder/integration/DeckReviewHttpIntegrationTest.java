@@ -105,6 +105,8 @@ class DeckReviewHttpIntegrationTest extends PostgresIntegrationTest {
 	@Test
 	@DisplayName("Should submit, approve and notify the owner")
 	void shouldSubmitApproveAndNotify() throws Exception {
+		this.deck.setIsPrivate(false);
+		this.deckRepository.save(this.deck);
 		this.mockMvc.perform(post("/decks/{id}/submit", this.deck.getId())
 				.header("Authorization", bearer(this.owner)))
 			.andExpect(status().isOk())
@@ -117,6 +119,16 @@ class DeckReviewHttpIntegrationTest extends PostgresIntegrationTest {
 				.content("{\"decision\":\"approve\",\"note\":\"Nice\"}"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("published"))
+			.andExpect(jsonPath("$.review_note").value("Nice"));
+
+		this.mockMvc.perform(get("/decks/{id}", this.deck.getId()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("published"))
+			.andExpect(jsonPath("$.review_note").doesNotExist());
+
+		this.mockMvc.perform(get("/decks/{id}", this.deck.getId())
+				.header("Authorization", bearer(this.owner)))
+			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.review_note").value("Nice"));
 
 		this.mockMvc.perform(get("/notifications")

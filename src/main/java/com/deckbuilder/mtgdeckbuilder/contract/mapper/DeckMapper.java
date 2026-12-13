@@ -101,10 +101,10 @@ public interface DeckMapper {
 	@Mapping(source = "commanderCardIds", target = "commander_card_ids")
 	@Mapping(source = "submittedAt", target = "submitted_at")
 	@Mapping(source = "reviewedAt", target = "reviewed_at")
-	@Mapping(source = "reviewNote", target = "review_note")
 	@Mapping(target = "validation_status", ignore = true)
 	@Mapping(target = "issue_count", ignore = true)
 	@Mapping(target = "issues", ignore = true)
+	@Mapping(target = "review_note", ignore = true)
 	@Mapping(target = "main_board", expression = "java(getCardsBySection(deck.getCards(), \"main\"))")
 	@Mapping(target = "side_board", expression = "java(getCardsBySection(deck.getCards(), \"sideboard\"))")
 	@Mapping(target = "maybe_board", expression = "java(getCardsBySection(deck.getCards(), \"maybeboard\"))")
@@ -128,14 +128,14 @@ public interface DeckMapper {
 	@Mapping(source = "deck.status", target = "status")
 	@Mapping(source = "deck.submittedAt", target = "submitted_at")
 	@Mapping(source = "deck.reviewedAt", target = "reviewed_at")
-	@Mapping(source = "deck.reviewNote", target = "review_note")
+	@Mapping(target = "review_note", expression = "java(includeReviewNote ? deck.getReviewNote() : null)")
 	@Mapping(source = "validation.validationStatus", target = "validation_status")
 	@Mapping(source = "validation.issues", target = "issues")
 	@Mapping(target = "issue_count", expression = "java(issueCount(validation))")
 	@Mapping(target = "main_board", expression = "java(getCardsBySection(deck.getCards(), \"main\"))")
 	@Mapping(target = "side_board", expression = "java(getCardsBySection(deck.getCards(), \"sideboard\"))")
 	@Mapping(target = "maybe_board", expression = "java(getCardsBySection(deck.getCards(), \"maybeboard\"))")
-	CompleteDeckDTO toCompleteDeckDTO(Deck deck, DeckValidationResult validation);
+	CompleteDeckDTO toCompleteDeckDTO(Deck deck, DeckValidationResult validation, boolean includeReviewNote);
 
 	/**
 	 * Counts issues for the summary. Null validation yields no counts.

@@ -53,6 +53,18 @@ class DeckMapperTest {
 	}
 
 	@Test
+	@DisplayName("Should hide the review note from lists and anonymous detail")
+	void hidesReviewNoteFromPublicPayloads() {
+		final Deck deck = Deck.builder().id(1L).name("Published").userId(2L).formatId(3L)
+			.status(DeckStatus.PUBLISHED).reviewNote("Owner only").build();
+
+		assertThat(this.mapper.toCompleteDeckDTO(deck, null, true).getReview_note())
+			.isEqualTo("Owner only");
+		assertThat(this.mapper.toCompleteDeckDTO(deck, null, false).getReview_note()).isNull();
+		assertThat(this.mapper.toCompleteDecksDTO(List.of(deck)).getFirst().getReview_note()).isNull();
+	}
+
+	@Test
 	@DisplayName("Should map commander ids into every deck response")
 	void mapsCommanderIdsIntoCompleteDeckAndList() {
 		final Deck deck = Deck.builder().id(1L).name("Commander Deck").userId(2L).formatId(3L)
@@ -60,7 +72,7 @@ class DeckMapperTest {
 
 		assertThat(this.mapper.toDeckDTO(deck).getCommander_card_ids()).containsExactly(7);
 		assertThat(this.mapper.toCompleteDeckDTO(deck).getCommander_card_ids()).containsExactly(7);
-		assertThat(this.mapper.toCompleteDeckDTO(deck, null).getCommander_card_ids()).containsExactly(7);
+		assertThat(this.mapper.toCompleteDeckDTO(deck, null, true).getCommander_card_ids()).containsExactly(7);
 	}
 
 	@Test
@@ -127,7 +139,7 @@ class DeckMapperTest {
 				new CardInDeck(11L, 101L, 1L, 2, "sideboard")))
 			.build();
 
-		final CompleteDeckDTO dto = this.mapper.toCompleteDeckDTO(deck, illegalResult());
+		final CompleteDeckDTO dto = this.mapper.toCompleteDeckDTO(deck, illegalResult(), true);
 
 		assertThat(dto.getStatus()).isEqualTo(CompleteDeckDTO.Status.DRAFT);
 		assertThat(dto.getValidation_status()).isEqualTo(CompleteDeckDTO.Validation_status.ILLEGAL);

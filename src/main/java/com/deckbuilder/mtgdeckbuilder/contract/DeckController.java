@@ -105,7 +105,10 @@ public class DeckController implements DecksApi {
 		final var result = this.deckService.findWithValidation(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireRead(result.deck(), actor);
-		return ResponseEntity.ok(this.deckMapper.toCompleteDeckDTO(result.deck(), result.validation()));
+		final boolean includeReviewNote = actor != null
+				&& (actor.admin() || actor.userId().equals(result.deck().getUserId()));
+		return ResponseEntity.ok(this.deckMapper.toCompleteDeckDTO(result.deck(), result.validation(),
+				includeReviewNote));
 	}
 
 	@Override

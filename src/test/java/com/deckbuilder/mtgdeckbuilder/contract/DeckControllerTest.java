@@ -249,7 +249,8 @@ class DeckControllerTest {
 		final DeckValidationResult validation = validation();
 		when(this.deckService.findWithValidation(1L))
 				.thenReturn(Optional.of(new DeckService.DeckWithValidation(this.testDeck, validation)));
-		when(this.deckMapper.toCompleteDeckDTO(this.testDeck, validation)).thenReturn(this.testCompleteDeckDTO);
+		when(this.deckMapper.toCompleteDeckDTO(this.testDeck, validation, true))
+				.thenReturn(this.testCompleteDeckDTO);
 
 		// When
 		final ResponseEntity<CompleteDeckDTO> response = this.deckController.getDeckById(1);

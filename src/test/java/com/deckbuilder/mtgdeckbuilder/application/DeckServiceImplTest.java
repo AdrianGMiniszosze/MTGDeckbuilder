@@ -1059,6 +1059,48 @@ class DeckServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should reject an illegal pending deck instead of blocking the queue")
+	void shouldRejectIllegalPendingDeck() {
+		// Given
+		final DeckIssue error = DeckIssue.builder()
+				.severity(IssueSeverity.ERROR)
+				.code(DeckIssueCode.CARD_BANNED)
+				.message("Banned card")
+				.build();
+		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
+		when(this.deckValidationService.evaluate(1L)).thenReturn(validationResult(error));
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+
+		// When
+		this.deckService.review(1L, DeckReviewDecision.REJECT, "Illegal", 7L);
+
+		// Then
+		assertThat(this.testDeckEntity.getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
+		verify(this.notificationService).notifyReview(1L, 1L, DeckReviewDecision.REJECT, "Illegal");
+	}
+
+	@Test
+	@DisplayName("Should refuse to approve an illegal pending deck")
+	void shouldRefuseApprovingIllegalPendingDeck() {
+		// Given
+		final DeckIssue error = DeckIssue.builder()
+				.severity(IssueSeverity.ERROR)
+				.code(DeckIssueCode.CARD_BANNED)
+				.message("Banned card")
+				.build();
+		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
+		when(this.deckValidationService.evaluate(1L)).thenReturn(validationResult(error));
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+
+		// When/Then
+		assertThatThrownBy(() -> this.deckService.review(1L, DeckReviewDecision.APPROVE, null, 7L))
+				.isInstanceOf(DeckNotLegalException.class);
+		verify(this.notificationService, never()).notifyReview(any(), any(), any(), any());
+	}
+
+	@Test
 	@DisplayName("Should require a note when rejecting")
 	void shouldRequireNoteWhenRejecting() {
 		// Given

@@ -311,7 +311,7 @@ public class DeckServiceImpl implements DeckService {
 			throw new InvalidDeckCompositionException("A rejection note is required");
 		}
 		final DeckValidationResult validation = this.deckValidationService.evaluate(deckId);
-		if (validation.hasErrors()) {
+		if (decision == DeckReviewDecision.APPROVE && validation.hasErrors()) {
 			throw new DeckNotLegalException(deckId, validation);
 		}
 		if (decision == DeckReviewDecision.APPROVE) {
