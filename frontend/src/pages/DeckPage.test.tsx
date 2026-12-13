@@ -8,7 +8,7 @@ import i18n from '../i18n';
 const session = vi.hoisted(() => ({
   status: 'authenticated' as 'loading' | 'anonymous' | 'authenticated',
   user: { id: 1, username: 'demo', name: 'Demo', email: 'demo@example.com' } as
-    | { id: number; username: string; name: string; email: string }
+    | { id: number; username: string; name: string; email: string; role?: string }
     | null,
 }));
 
@@ -279,6 +279,25 @@ describe('DeckPage', () => {
     );
     expect(headers[0]).toContain('Commander');
     expect(headers).toContain('Main (24)');
+  });
+
+  it('shows review actions but not edit to an admin who does not own the deck', async () => {
+    session.user = {
+      id: 2,
+      username: 'reviewer',
+      name: 'Reviewer',
+      email: 'reviewer@example.com',
+      role: 'ADMIN',
+    };
+    stubFetch(() => json(completeDeck({ user_id: 1, status: 'pending_review' })));
+
+    await render();
+    await settle();
+
+    const buttons = Array.from(host.querySelectorAll('button')).map((button) => button.textContent);
+    expect(buttons).toContain('Approve');
+    expect(buttons).toContain('Reject');
+    expect(buttons).not.toContain('Edit');
   });
 
   it('submits a draft for review and shows the pending state', async () => {

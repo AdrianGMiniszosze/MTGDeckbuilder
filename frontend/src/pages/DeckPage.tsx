@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import {
   addCardToDeck,
   completeDeckFrom,
@@ -34,6 +34,7 @@ import {
 } from '../utils/deckView';
 import { DeckAddCards } from './DeckAddCards';
 import { DeckEditDialog } from './DeckEditDialog';
+import { DeckReviewButtons } from './DeckReviewButtons';
 import styles from './DeckPage.module.css';
 
 type View = 'list' | 'visual';
@@ -560,6 +561,8 @@ export function DeckPage() {
   const { t, i18n } = useTranslation();
   const messageFor = useErrorMessage();
   const params = useParams();
+  const [searchParams] = useSearchParams();
+  const fromReviews = searchParams.get('from') === 'reviews';
   const { status: sessionStatus, user } = useSession();
   const deckId = Number(params.id);
   const valid = Number.isInteger(deckId) && deckId > 0;
@@ -646,9 +649,9 @@ export function DeckPage() {
     return isApiError(error) && error.status === 404;
   }, [deck.error]);
 
-  const back = (to = '/decks') => (
+  const back = (to = fromReviews ? '/reviews' : '/decks') => (
     <Link className={styles.back} to={to}>
-      <span aria-hidden="true">←</span> {t('deckPage.back')}
+      <span aria-hidden="true">←</span> {fromReviews ? t('reviews.back') : t('deckPage.back')}
     </Link>
   );
   const pageClass = 'page';
@@ -717,6 +720,7 @@ export function DeckPage() {
     : '';
   const canEdit =
     sessionStatus === 'authenticated' && user?.id != null && user.id === data.user_id;
+  const isAdmin = user?.role === 'ADMIN';
   const issues = data.issues ?? [];
   const hasErrors = issues.some((issue) => issue.severity === 'error');
   const issueLabels = issues.map((issue) =>
@@ -765,51 +769,58 @@ export function DeckPage() {
   return (
     <section className={pageClass}>
       <div className={styles.deckPage}>
-        {back(data.folder_id != null ? `/decks?folder=${data.folder_id}` : '/decks')}
+        {back(fromReviews ? '/reviews' : data.folder_id != null ? `/decks?folder=${data.folder_id}` : '/decks')}
 
         <header className={styles.head}>
           <div className={styles.titleRow}>
             <h1 className={styles.title}>{data.deck_name}</h1>
-            {canEdit ? (
+            {canEdit || (isAdmin && status === 'pending_review' && user?.id !== data.user_id) ? (
               <div className={styles.headActions}>
-                <button
-                  className="button ghost"
-                  type="button"
-                  onClick={() => setEditOpen(true)}
-                >
-                  {t('decks.edit')}
-                </button>
-                {status === 'draft' ? (
-                  <button
-                    className="button primary"
-                    type="button"
-                    disabled={lifecycle.isPending}
-                    onClick={() => lifecycle.mutate('submit')}
-                  >
-                    {lifecycle.isPending && lifecycle.variables === 'submit'
-                      ? t('deckPage.submitting')
-                      : t('deckPage.submitReview')}
-                  </button>
+                {canEdit ? (
+                  <>
+                    <button
+                      className="button ghost"
+                      type="button"
+                      onClick={() => setEditOpen(true)}
+                    >
+                      {t('decks.edit')}
+                    </button>
+                    {status === 'draft' ? (
+                      <button
+                        className="button primary"
+                        type="button"
+                        disabled={lifecycle.isPending}
+                        onClick={() => lifecycle.mutate('submit')}
+                      >
+                        {lifecycle.isPending && lifecycle.variables === 'submit'
+                          ? t('deckPage.submitting')
+                          : t('deckPage.submitReview')}
+                      </button>
+                    ) : null}
+                    {status === 'pending_review' ? (
+                      <button
+                        className="button ghost"
+                        type="button"
+                        disabled={lifecycle.isPending}
+                        onClick={() => lifecycle.mutate('unpublish')}
+                      >
+                        {t('deckPage.cancelSubmission')}
+                      </button>
+                    ) : null}
+                    {status === 'published' ? (
+                      <button
+                        className="button ghost"
+                        type="button"
+                        disabled={lifecycle.isPending}
+                        onClick={() => lifecycle.mutate('unpublish')}
+                      >
+                        {t('deckPage.unpublish')}
+                      </button>
+                    ) : null}
+                  </>
                 ) : null}
-                {status === 'pending_review' ? (
-                  <button
-                    className="button ghost"
-                    type="button"
-                    disabled={lifecycle.isPending}
-                    onClick={() => lifecycle.mutate('unpublish')}
-                  >
-                    {t('deckPage.cancelSubmission')}
-                  </button>
-                ) : null}
-                {status === 'published' ? (
-                  <button
-                    className="button ghost"
-                    type="button"
-                    disabled={lifecycle.isPending}
-                    onClick={() => lifecycle.mutate('unpublish')}
-                  >
-                    {t('deckPage.unpublish')}
-                  </button>
+                {isAdmin && status === 'pending_review' && user?.id !== data.user_id ? (
+                  <DeckReviewButtons deckId={deckId} />
                 ) : null}
               </div>
             ) : null}

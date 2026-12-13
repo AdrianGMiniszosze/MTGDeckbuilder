@@ -1,3 +1,7 @@
+.wrap {
+  position: relative;
+}
+
 .bell {
   position: relative;
   display: grid;
@@ -8,6 +12,12 @@
   border-radius: 50%;
   background: var(--panel-2);
   color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.bell::-webkit-details-marker {
+  display: none;
 }
 
 .bell:hover {
@@ -33,4 +43,99 @@
   font-weight: 800;
   line-height: 1.05rem;
   text-align: center;
+}
+
+.panel {
+  position: absolute;
+  inset-block-start: calc(100% + 0.45rem);
+  inset-inline-end: 0;
+  z-index: 50;
+  display: grid;
+  gap: 0.4rem;
+  inline-size: min(22rem, calc(100vw - 1rem));
+  max-block-size: min(26rem, 70vh);
+  padding: 0.7rem;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  box-shadow: var(--shadow-popover);
+}
+
+.panelHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block-end: 0.35rem;
+  border-block-end: 1px solid var(--line);
+  font-size: 0.82rem;
+}
+
+.markAll {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.74rem;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.markAll:hover {
+  color: var(--text);
+}
+
+.list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.55rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.item:hover {
+  border-color: var(--line-hover);
+  background: var(--panel-2);
+}
+
+.unread {
+  border-color: color-mix(in srgb, var(--gold) 35%, var(--line));
+  background: color-mix(in srgb, var(--gold) 7%, var(--panel));
+}
+
+.type {
+  color: var(--gold-soft);
+  font-size: 0.62rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.deck {
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+
+.date {
+  color: var(--muted);
+  font-size: 0.68rem;
 }

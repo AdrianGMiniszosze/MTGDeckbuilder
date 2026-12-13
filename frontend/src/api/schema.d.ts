@@ -1362,6 +1362,8 @@ export interface components {
         DeckSummary: {
             readonly id: number;
             user_id: number;
+            /** @description Username of the deck owner, for the admin review queue. */
+            readonly owner_username?: string;
             /** @example My Summary Deck */
             deck_name: string;
             format?: number;

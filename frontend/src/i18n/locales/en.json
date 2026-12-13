@@ -643,8 +643,18 @@
     "approve": "Approve",
     "reject": "Reject",
     "rejectTitle": "Reject deck",
-    "rejectHelp": "“{{name}}” will return to draft and the owner will see the note.",
-    "note": "Rejection reason"
+    "rejectHelp": "The deck will return to draft and the owner will see the note.",
+    "note": "Rejection reason",
+    "suggestionsLabel": "Suggested reasons",
+    "suggestions": [
+      "The deck does not reach the format's minimum size.",
+      "A card has more copies than allowed.",
+      "Some cards are not legal in this format.",
+      "The commander is missing or breaks the colour identity.",
+      "Some cards have no legality data.",
+      "Check the deck name or description."
+    ],
+    "back": "Back to reviews"
   },
   "notifications": {
     "title": "Notifications",

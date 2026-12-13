@@ -52,49 +52,51 @@ async function settle() {
   });
 }
 
-describe('NotificationsPage', () => {
-  it('lists review decisions and marks one read when opened', async () => {
+describe('NotificationBell', () => {
+  it('shows unread decisions and marks one read when opened', async () => {
     let marked = false;
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = toRequest(input, init);
-      const pathname = new URL(request.url).pathname;
-      if (request.method === 'POST' && pathname.endsWith('/notifications/5/read')) {
-        marked = true;
-        return new Response(null, { status: 204 });
-      }
-      if (pathname.endsWith('/notifications')) {
-        return json([
-          {
-            id: 5,
-            deck_id: 10,
-            deck_name: 'Krenko',
-            type: 'deck_approved',
-            note: 'Nice',
-            created_at: '2026-12-13T10:00:00',
-            read_at: null,
-          },
-        ]);
-      }
-      return json({});
-    });
-    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const pathname = new URL(request.url).pathname;
+        if (request.method === 'POST' && pathname.endsWith('/notifications/5/read')) {
+          marked = true;
+          return new Response(null, { status: 204 });
+        }
+        if (pathname.endsWith('/notifications')) {
+          return json([
+            {
+              id: 5,
+              deck_id: 10,
+              deck_name: 'Krenko',
+              type: 'deck_approved',
+              note: 'Nice',
+              created_at: '2026-12-13T10:00:00',
+              read_at: null,
+            },
+          ]);
+        }
+        return json({});
+      }),
+    );
 
-    const { NotificationsPage } = await import('./NotificationsPage');
+    const { NotificationBell } = await import('./NotificationBell');
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     await act(async () => {
       root.render(
         <QueryClientProvider client={queryClient}>
           <MemoryRouter>
-            <NotificationsPage />
+            <NotificationBell />
           </MemoryRouter>
         </QueryClientProvider>,
       );
     });
     await settle();
 
+    expect(host.textContent).toContain('1');
     expect(host.textContent).toContain('Deck approved');
     expect(host.textContent).toContain('Krenko');
-    expect(host.textContent).toContain('Nice');
 
     const link = host.querySelector<HTMLAnchorElement>('a[href="/decks/10"]');
     expect(link).not.toBeNull();

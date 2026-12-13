@@ -483,6 +483,7 @@ export function DecksPage() {
                   : ''
               }
               onEdit={() => openEdit(deck)}
+              canManage={user?.id === deck.user_id}
               onDuplicate={() => openDuplicate(deck)}
               onMove={() => openMove(deck)}
               onDelete={() => setDialog({ kind: 'delete', deck })}
@@ -872,6 +873,7 @@ function DeckCard({
   formatName,
   folderLabel,
   isCommander,
+  canManage,
   onEdit,
   onDuplicate,
   onMove,
@@ -881,6 +883,7 @@ function DeckCard({
   formatName: string;
   folderLabel: string;
   isCommander: boolean;
+  canManage: boolean;
   onEdit: () => void;
   onDuplicate: () => void;
   onMove: () => void;
@@ -917,18 +920,28 @@ function DeckCard({
               ⋯
             </summary>
             <div className={styles.menu}>
-              <button type="button" onClick={closeMenuAnd(onEdit)}>
-                {t('decks.edit')}
-              </button>
+              {canManage ? (
+                <button type="button" onClick={closeMenuAnd(onEdit)}>
+                  {t('decks.edit')}
+                </button>
+              ) : null}
               <button type="button" onClick={closeMenuAnd(onDuplicate)}>
                 {t('decks.duplicate')}
               </button>
-              <button type="button" onClick={closeMenuAnd(onMove)}>
-                {t('decks.move')}
-              </button>
-              <button type="button" className={styles.menuDanger} onClick={closeMenuAnd(onDelete)}>
-                {t('decks.delete')}
-              </button>
+              {canManage ? (
+                <>
+                  <button type="button" onClick={closeMenuAnd(onMove)}>
+                    {t('decks.move')}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.menuDanger}
+                    onClick={closeMenuAnd(onDelete)}
+                  >
+                    {t('decks.delete')}
+                  </button>
+                </>
+              ) : null}
             </div>
           </details>
         </div>

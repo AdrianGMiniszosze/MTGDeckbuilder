@@ -644,8 +644,18 @@
     "approve": "Aprobar",
     "reject": "Rechazar",
     "rejectTitle": "Rechazar mazo",
-    "rejectHelp": "«{{name}}» volverá a borrador y el dueño verá la nota.",
-    "note": "Motivo del rechazo"
+    "rejectHelp": "El mazo volverá a borrador y el dueño verá la nota.",
+    "note": "Motivo del rechazo",
+    "suggestionsLabel": "Motivos sugeridos",
+    "suggestions": [
+      "El mazo no alcanza el tamaño mínimo del formato.",
+      "Hay más copias de una carta de las permitidas.",
+      "Hay cartas que no son legales en este formato.",
+      "Falta el comandante o no cumple la identidad de color.",
+      "Faltan datos de legalidad para algunas cartas.",
+      "Revisa el nombre o la descripción del mazo."
+    ],
+    "back": "Volver a revisiones"
   },
   "notifications": {
     "title": "Notificaciones",

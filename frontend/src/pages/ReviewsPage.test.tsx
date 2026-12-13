@@ -113,7 +113,7 @@ describe('ReviewsPage', () => {
 
     expect(host.textContent).toContain('Krenko');
     expect(host.textContent).toContain('Commander');
-    expect(host.querySelector('a[href="/decks/10"]')).not.toBeNull();
+    expect(host.querySelector('a[href="/decks/10?from=reviews"]')).not.toBeNull();
 
     const approve = Array.from(host.querySelectorAll('button')).find(
       (button) => button.textContent === 'Approve',
