@@ -3,6 +3,7 @@ package com.deckbuilder.mtgdeckbuilder.application;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
+import com.deckbuilder.mtgdeckbuilder.model.DeckReviewDecision;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import com.deckbuilder.mtgdeckbuilder.model.DeckSummaryListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
@@ -29,9 +30,10 @@ public interface DeckService {
 	Deck update(Long id, Deck deck);
 	boolean deleteById(Long id);
 
-	// Lifecycle: draft -> published -> draft
+	// Lifecycle: draft -> pending_review -> published, with rejection back to draft
 	DeckValidationResult validate(Long deckId);
-	Deck publish(Long deckId);
+	Deck submitForReview(Long deckId);
+	Deck review(Long deckId, DeckReviewDecision decision, String note, Long reviewerId);
 	Deck unpublish(Long deckId);
 
 	// Card management

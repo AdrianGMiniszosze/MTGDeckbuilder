@@ -357,14 +357,14 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
             addCard(testDeck.getId(), lightningBolt.getId(), 4, "main");
 
             // When/Then
-            mockMvc.perform(post("/decks/{id}/publish", testDeck.getId()))
+            mockMvc.perform(post("/decks/{id}/submit", testDeck.getId()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("DECK_NOT_LEGAL"))
                 .andExpect(jsonPath("$.issues[*].code", hasItem("DECK_TOO_SMALL")));
         }
 
         @Test
-        @DisplayName("Should publish and unpublish a legal deck over HTTP")
+        @DisplayName("Should submit and withdraw a legal deck over HTTP")
         void shouldPublishAndUnpublishOverHttp() throws Exception {
             // Given - casual format, no legality or size rules
             FormatEntity casual = formatRepository.save(FormatEntity.builder()
@@ -381,14 +381,14 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
                 .section("main")
                 .build());
 
-            // When/Then - publish
-            mockMvc.perform(post("/decks/{id}/publish", deck.getId()))
+            // When/Then - submit
+            mockMvc.perform(post("/decks/{id}/submit", deck.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(deck.getId()))
-                .andExpect(jsonPath("$.status").value("published"))
+                .andExpect(jsonPath("$.status").value("pending_review"))
                 .andExpect(jsonPath("$.validation_status").value("legal"));
 
-            // When/Then - unpublish
+            // When/Then - withdraw
             mockMvc.perform(post("/decks/{id}/unpublish", deck.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(deck.getId()))
@@ -740,9 +740,9 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
                 .tracksLegality(false)
                 .build());
             DeckEntity deck = createDeck(casual);
-            mockMvc.perform(post("/decks/{id}/publish", deck.getId()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("published"));
+            deck.setStatus("published");
+            deck.setPublishedAt(java.time.LocalDateTime.now());
+            deckRepository.save(deck);
 
             String body = String.format("""
                 {"card_id": %d, "quantity": 1}

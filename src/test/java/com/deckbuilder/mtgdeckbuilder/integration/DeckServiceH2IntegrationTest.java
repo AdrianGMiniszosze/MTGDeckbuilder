@@ -18,6 +18,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckIssueCode;
+import com.deckbuilder.mtgdeckbuilder.model.DeckReviewDecision;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import com.deckbuilder.mtgdeckbuilder.model.DeckSummary;
 import com.deckbuilder.mtgdeckbuilder.model.DeckSummaryListResult;
@@ -532,7 +533,9 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         // Given - a casual format lets the deck be published
         final Deck deck = createDeck(casualFormat());
         deckService.addCard(deck.getId(), testCard.getId(), 1, "main", null);
-        assertThat(deckService.publish(deck.getId()).getStatus()).isEqualTo(DeckStatus.PUBLISHED);
+        deckService.submitForReview(deck.getId());
+        assertThat(deckService.review(deck.getId(), DeckReviewDecision.APPROVE, null, 99L).getStatus())
+                .isEqualTo(DeckStatus.PUBLISHED);
         markModifiedInThePast(deck.getId());
 
         // When
@@ -792,7 +795,7 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    @DisplayName("Should publish a legal deck and return it to draft")
+    @DisplayName("Should submit, approve and return a deck to draft")
     void shouldPublishAndUnpublishDeck() {
         // Given - casual format: no legality, no size rules, 4 copies max
         Deck deck = createDeck(casualFormat());
@@ -800,13 +803,22 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         deckService.addCard(deck.getId(), testCard.getId(), 4, "main", null);
 
         // When
-        Deck published = deckService.publish(deck.getId());
+        Deck submitted = deckService.submitForReview(deck.getId());
+
+        // Then
+        assertThat(submitted.getStatus()).isEqualTo(DeckStatus.PENDING_REVIEW);
+        assertThat(submitted.getSubmittedAt()).isNotNull();
+
+        // When
+        Deck published = deckService.review(deck.getId(), DeckReviewDecision.APPROVE, "Fine", 99L);
 
         // Then
         assertThat(published.getStatus()).isEqualTo(DeckStatus.PUBLISHED);
         DeckEntity publishedEntity = deckRepository.findById(deck.getId()).orElseThrow();
         assertThat(publishedEntity.getStatus()).isEqualTo("published");
         assertThat(publishedEntity.getPublishedAt()).isNotNull();
+        assertThat(publishedEntity.getSubmittedAt()).isNull();
+        assertThat(publishedEntity.getReviewedBy()).isEqualTo(99L);
 
         // When
         Deck draft = deckService.unpublish(deck.getId());
@@ -819,14 +831,14 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    @DisplayName("Should reject publishing an illegal deck and keep it draft")
+    @DisplayName("Should reject submitting an illegal deck and keep it draft")
     void shouldRejectPublishingIllegalDeck() {
         // Given - 5 copies exceed the format's 4-copy limit
         Deck deck = createDeck(casualFormat());
         deckService.addCard(deck.getId(), testCard.getId(), 5, "main", null);
 
         // When/Then
-        assertThatThrownBy(() -> deckService.publish(deck.getId()))
+        assertThatThrownBy(() -> deckService.submitForReview(deck.getId()))
                 .isInstanceOf(DeckNotLegalException.class)
                 .satisfies(exception -> {
                     DeckValidationResult validation = ((DeckNotLegalException) exception).getValidation();
@@ -838,6 +850,24 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         DeckEntity entity = deckRepository.findById(deck.getId()).orElseThrow();
         assertThat(entity.getStatus()).isEqualTo("draft");
         assertThat(entity.getPublishedAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("Should reject a pending deck and return it to draft with the note")
+    void shouldRejectPendingDeck() {
+        // Given
+        Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 4, "main", null);
+        deckService.submitForReview(deck.getId());
+
+        // When
+        Deck rejected = deckService.review(deck.getId(), DeckReviewDecision.REJECT, "Mana base", 99L);
+
+        // Then
+        assertThat(rejected.getStatus()).isEqualTo(DeckStatus.DRAFT);
+        assertThat(rejected.getReviewNote()).isEqualTo("Mana base");
+        assertThat(rejected.getSubmittedAt()).isNull();
+        assertThat(deckRepository.findById(deck.getId()).orElseThrow().getPublishedAt()).isNull();
     }
 
     @Test

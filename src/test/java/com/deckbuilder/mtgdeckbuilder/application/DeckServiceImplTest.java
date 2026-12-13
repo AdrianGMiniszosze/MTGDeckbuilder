@@ -22,6 +22,7 @@ import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckIssue;
 import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckIssueCode;
+import com.deckbuilder.mtgdeckbuilder.model.DeckReviewDecision;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import com.deckbuilder.mtgdeckbuilder.model.DeckSummary;
 import com.deckbuilder.mtgdeckbuilder.model.DeckSummaryListResult;
@@ -81,6 +82,9 @@ class DeckServiceImplTest {
 
 	@Mock
 	private DeckFolderRepository deckFolderRepository;
+
+	@Mock
+	private NotificationService notificationService;
 
 	@InjectMocks
 	private DeckServiceImpl deckService;
@@ -935,49 +939,52 @@ class DeckServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should publish a legal deck")
-	void shouldPublishLegalDeck() {
+	@DisplayName("Should submit a legal draft for review")
+	void shouldSubmitLegalDeck() {
 		// Given
+		this.testDeckEntity.setStatus(DeckStatus.DRAFT.getValue());
 		when(this.deckValidationService.evaluate(1L)).thenReturn(validationResult());
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
-		this.deckService.publish(1L);
+		this.deckService.submitForReview(1L);
 
 		// Then
 		final ArgumentCaptor<DeckEntity> captor = ArgumentCaptor.forClass(DeckEntity.class);
 		verify(this.deckRepository).save(captor.capture());
-		assertThat(captor.getValue().getStatus()).isEqualTo(DeckStatus.PUBLISHED.getValue());
-		assertThat(captor.getValue().getPublishedAt()).isNotNull();
+		assertThat(captor.getValue().getStatus()).isEqualTo(DeckStatus.PENDING_REVIEW.getValue());
+		assertThat(captor.getValue().getSubmittedAt()).isNotNull();
+		assertThat(captor.getValue().getPublishedAt()).isNull();
 	}
 
 	@Test
-	@DisplayName("Should publish a deck that only has warnings")
-	void shouldPublishDeckWithWarnings() {
+	@DisplayName("Should submit a deck that only has warnings")
+	void shouldSubmitDeckWithWarnings() {
 		// Given
 		final DeckIssue warning = DeckIssue.builder()
 				.severity(IssueSeverity.WARNING)
 				.code(DeckIssueCode.LEGALITY_UNKNOWN)
 				.message("Unknown legality")
 				.build();
+		this.testDeckEntity.setStatus(DeckStatus.DRAFT.getValue());
 		when(this.deckValidationService.evaluate(1L)).thenReturn(validationResult(warning));
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
 		// When
-		this.deckService.publish(1L);
+		this.deckService.submitForReview(1L);
 
 		// Then
-		assertThat(this.testDeckEntity.getStatus()).isEqualTo(DeckStatus.PUBLISHED.getValue());
+		assertThat(this.testDeckEntity.getStatus()).isEqualTo(DeckStatus.PENDING_REVIEW.getValue());
 		verify(this.deckRepository).save(any(DeckEntity.class));
 	}
 
 	@Test
-	@DisplayName("Should reject publishing a deck with errors")
-	void shouldRejectPublishingIllegalDeck() {
+	@DisplayName("Should reject submitting a deck with errors")
+	void shouldRejectSubmittingIllegalDeck() {
 		// Given
 		final DeckIssue error = DeckIssue.builder()
 				.severity(IssueSeverity.ERROR)
@@ -985,21 +992,105 @@ class DeckServiceImplTest {
 				.message("Black Lotus is banned")
 				.build();
 		final DeckValidationResult illegal = validationResult(error);
+		this.testDeckEntity.setStatus(DeckStatus.DRAFT.getValue());
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckValidationService.evaluate(1L)).thenReturn(illegal);
 
 		// When/Then
-		assertThatThrownBy(() -> this.deckService.publish(1L))
+		assertThatThrownBy(() -> this.deckService.submitForReview(1L))
 				.isInstanceOf(DeckNotLegalException.class)
 				.hasMessageContaining("1 blocking issue");
 		verify(this.deckRepository, never()).save(any());
 	}
 
 	@Test
-	@DisplayName("Should return a published deck to draft")
+	@DisplayName("Should refuse to submit a deck that is not draft")
+	void shouldRefuseSubmittingNonDraftDeck() {
+		// Given
+		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+
+		// When/Then
+		assertThatThrownBy(() -> this.deckService.submitForReview(1L))
+				.isInstanceOf(InvalidDeckCompositionException.class)
+				.hasMessageContaining("Only draft decks");
+	}
+
+	@Test
+	@DisplayName("Should approve a pending deck and notify the owner")
+	void shouldApprovePendingDeck() {
+		// Given
+		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
+		this.testDeckEntity.setSubmittedAt(LocalDateTime.now());
+		when(this.deckValidationService.evaluate(1L)).thenReturn(validationResult());
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+
+		// When
+		this.deckService.review(1L, DeckReviewDecision.APPROVE, "Looks good", 7L);
+
+		// Then
+		assertThat(this.testDeckEntity.getStatus()).isEqualTo(DeckStatus.PUBLISHED.getValue());
+		assertThat(this.testDeckEntity.getPublishedAt()).isNotNull();
+		assertThat(this.testDeckEntity.getSubmittedAt()).isNull();
+		assertThat(this.testDeckEntity.getReviewedBy()).isEqualTo(7L);
+		verify(this.notificationService).notifyReview(1L, 1L, DeckReviewDecision.APPROVE, "Looks good");
+	}
+
+	@Test
+	@DisplayName("Should reject a pending deck with a note and notify the owner")
+	void shouldRejectPendingDeck() {
+		// Given
+		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
+		when(this.deckValidationService.evaluate(1L)).thenReturn(validationResult());
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+
+		// When
+		this.deckService.review(1L, DeckReviewDecision.REJECT, "  Fix the mana base  ", 7L);
+
+		// Then
+		assertThat(this.testDeckEntity.getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
+		assertThat(this.testDeckEntity.getPublishedAt()).isNull();
+		assertThat(this.testDeckEntity.getReviewNote()).isEqualTo("Fix the mana base");
+		verify(this.notificationService).notifyReview(1L, 1L, DeckReviewDecision.REJECT, "Fix the mana base");
+	}
+
+	@Test
+	@DisplayName("Should require a note when rejecting")
+	void shouldRequireNoteWhenRejecting() {
+		// Given
+		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+
+		// When/Then
+		assertThatThrownBy(() -> this.deckService.review(1L, DeckReviewDecision.REJECT, "   ", 7L))
+				.isInstanceOf(InvalidDeckCompositionException.class)
+				.hasMessageContaining("rejection note");
+		verify(this.notificationService, never()).notifyReview(any(), any(), any(), any());
+	}
+
+	@Test
+	@DisplayName("Should refuse to review a deck that is not pending")
+	void shouldRefuseReviewingNonPendingDeck() {
+		// Given
+		this.testDeckEntity.setStatus(DeckStatus.DRAFT.getValue());
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+
+		// When/Then
+		assertThatThrownBy(() -> this.deckService.review(1L, DeckReviewDecision.APPROVE, null, 7L))
+				.isInstanceOf(InvalidDeckCompositionException.class)
+				.hasMessageContaining("not pending review");
+	}
+
+	@Test
+	@DisplayName("Should return a pending deck to draft")
 	void shouldUnpublishDeck() {
 		// Given
-		this.testDeckEntity.setStatus(DeckStatus.PUBLISHED.getValue());
-		this.testDeckEntity.setPublishedAt(LocalDateTime.now());
+		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
+		this.testDeckEntity.setSubmittedAt(LocalDateTime.now());
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
@@ -1012,17 +1103,17 @@ class DeckServiceImplTest {
 		verify(this.deckRepository).save(captor.capture());
 		assertThat(captor.getValue().getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
 		assertThat(captor.getValue().getPublishedAt()).isNull();
+		assertThat(captor.getValue().getSubmittedAt()).isNull();
 	}
 
 	@Test
-	@DisplayName("Should throw when publishing a non-existent deck")
-	void shouldThrowWhenPublishingNonExistentDeck() {
+	@DisplayName("Should throw when submitting a non-existent deck")
+	void shouldThrowWhenSubmittingNonExistentDeck() {
 		// Given
-		when(this.deckValidationService.evaluate(999L))
-				.thenThrow(new DeckNotFoundException(999L));
+		when(this.deckRepository.findById(999L)).thenReturn(Optional.empty());
 
 		// When/Then
-		assertThatThrownBy(() -> this.deckService.publish(999L))
+		assertThatThrownBy(() -> this.deckService.submitForReview(999L))
 				.isInstanceOf(DeckNotFoundException.class);
 		verify(this.deckRepository, never()).save(any());
 	}

@@ -67,6 +67,18 @@ public class DeckEntity {
 	@Column(name = "published_at")
 	private LocalDateTime publishedAt;
 
+	@Column(name = "submitted_at")
+	private LocalDateTime submittedAt;
+
+	@Column(name = "reviewed_at")
+	private LocalDateTime reviewedAt;
+
+	@Column(name = "reviewed_by")
+	private Long reviewedBy;
+
+	@Column(name = "review_note")
+	private String reviewNote;
+
 	@OneToMany(mappedBy = "deck", cascade = CascadeType.ALL, orphanRemoval = true)
 	private List<CardInDeckEntity> cards = new ArrayList<>();
 

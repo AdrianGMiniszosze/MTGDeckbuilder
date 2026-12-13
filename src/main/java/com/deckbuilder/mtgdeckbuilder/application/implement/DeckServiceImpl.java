@@ -2,6 +2,7 @@ package com.deckbuilder.mtgdeckbuilder.application.implement;
 
 import com.deckbuilder.mtgdeckbuilder.application.DeckService;
 import com.deckbuilder.mtgdeckbuilder.application.DeckValidationService;
+import com.deckbuilder.mtgdeckbuilder.application.NotificationService;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardInDeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckCommanderRepository;
@@ -22,6 +23,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.SetEntity;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
+import com.deckbuilder.mtgdeckbuilder.model.DeckReviewDecision;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import com.deckbuilder.mtgdeckbuilder.model.DeckSummary;
 import com.deckbuilder.mtgdeckbuilder.model.DeckSummaryListResult;
@@ -61,6 +63,7 @@ public class DeckServiceImpl implements DeckService {
 	private final DeckValidationService deckValidationService;
 	private final DeckCommanderRepository deckCommanderRepository;
 	private final DeckFolderRepository deckFolderRepository;
+	private final NotificationService notificationService;
 
 	@Override
 	public List<Deck> getAll(int pageSize, int pageNumber, Long userId, Long formatId, DeckStatus status,
@@ -121,6 +124,7 @@ public class DeckServiceImpl implements DeckService {
 			.formatId(entity.getFormatId())
 			.status(DeckStatus.fromValue(entity.getStatus()))
 			.isPrivate(entity.getIsPrivate())
+			.submittedAt(entity.getSubmittedAt())
 			.folderId(entity.getFolderId())
 			.coverCardId(entity.getCoverCardId())
 			.coverArtCropUrl(entity.getCoverCard() != null ? entity.getCoverCard().getArtCropUrl() : null)
@@ -248,6 +252,7 @@ public class DeckServiceImpl implements DeckService {
 		// Editing a published deck returns it to draft (ADR-007).
 		entity.setStatus(DeckStatus.DRAFT.getValue());
 		entity.setPublishedAt(null);
+		entity.setSubmittedAt(null);
 		entity = this.deckRepository.save(entity);
 
 		this.replaceDeckCards(id, deck.getCards());
@@ -275,26 +280,64 @@ public class DeckServiceImpl implements DeckService {
 
 	@Override
 	@Transactional
-	public Deck publish(Long deckId) {
+	public Deck submitForReview(Long deckId) {
+		final DeckEntity entity = this.deckRepository.findById(deckId)
+			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		if (!DeckStatus.DRAFT.getValue().equals(entity.getStatus())) {
+			throw new InvalidDeckCompositionException("Only draft decks can be submitted for review");
+		}
 		final DeckValidationResult validation = this.deckValidationService.evaluate(deckId);
 		if (validation.hasErrors()) {
 			throw new DeckNotLegalException(deckId, validation);
 		}
-
-		final DeckEntity entity = this.deckRepository.findById(deckId)
-				.orElseThrow(() -> new DeckNotFoundException(deckId));
-		entity.setStatus(DeckStatus.PUBLISHED.getValue());
-		entity.setPublishedAt(LocalDateTime.now());
+		entity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
+		entity.setSubmittedAt(LocalDateTime.now());
+		entity.setPublishedAt(null);
+		entity.setReviewedAt(null);
+		entity.setReviewedBy(null);
+		entity.setReviewNote(null);
 		return this.buildDeckWithCards(this.deckRepository.save(entity));
+	}
+
+	@Override
+	@Transactional
+	public Deck review(Long deckId, DeckReviewDecision decision, String note, Long reviewerId) {
+		final DeckEntity entity = this.deckRepository.findById(deckId)
+			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		if (!DeckStatus.PENDING_REVIEW.getValue().equals(entity.getStatus())) {
+			throw new InvalidDeckCompositionException("Deck is not pending review");
+		}
+		if (decision == DeckReviewDecision.REJECT && (note == null || note.isBlank())) {
+			throw new InvalidDeckCompositionException("A rejection note is required");
+		}
+		final DeckValidationResult validation = this.deckValidationService.evaluate(deckId);
+		if (validation.hasErrors()) {
+			throw new DeckNotLegalException(deckId, validation);
+		}
+		if (decision == DeckReviewDecision.APPROVE) {
+			entity.setStatus(DeckStatus.PUBLISHED.getValue());
+			entity.setPublishedAt(LocalDateTime.now());
+		} else {
+			entity.setStatus(DeckStatus.DRAFT.getValue());
+			entity.setPublishedAt(null);
+		}
+		entity.setSubmittedAt(null);
+		entity.setReviewedAt(LocalDateTime.now());
+		entity.setReviewedBy(reviewerId);
+		entity.setReviewNote(note == null || note.isBlank() ? null : note.trim());
+		final Deck saved = this.buildDeckWithCards(this.deckRepository.save(entity));
+		this.notificationService.notifyReview(entity.getUserId(), deckId, decision, entity.getReviewNote());
+		return saved;
 	}
 
 	@Override
 	@Transactional
 	public Deck unpublish(Long deckId) {
 		final DeckEntity entity = this.deckRepository.findById(deckId)
-				.orElseThrow(() -> new DeckNotFoundException(deckId));
+			.orElseThrow(() -> new DeckNotFoundException(deckId));
 		entity.setStatus(DeckStatus.DRAFT.getValue());
 		entity.setPublishedAt(null);
+		entity.setSubmittedAt(null);
 		return this.buildDeckWithCards(this.deckRepository.save(entity));
 	}
 
@@ -668,6 +711,7 @@ public class DeckServiceImpl implements DeckService {
 		// Any card change invalidates a previous publication.
 		deck.setStatus(DeckStatus.DRAFT.getValue());
 		deck.setPublishedAt(null);
+		deck.setSubmittedAt(null);
 		this.applyCoverPolicy(deck);
 	}
 

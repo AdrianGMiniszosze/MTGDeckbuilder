@@ -10,6 +10,7 @@ import com.deckbuilder.apigenerator.openapi.api.model.DeckCardRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCopyRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCoverRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckFolderRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckReviewRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.PageInfoDTO;
 import com.deckbuilder.mtgdeckbuilder.application.DeckService;
 import com.deckbuilder.mtgdeckbuilder.application.implement.DeckAccessPolicy;
@@ -17,11 +18,13 @@ import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckValidationMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ForbiddenOperationException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
+import com.deckbuilder.mtgdeckbuilder.model.DeckReviewDecision;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -89,9 +92,10 @@ public class DeckController implements DecksApi {
 		}
 		return switch (status.toLowerCase(Locale.ROOT)) {
 			case "draft" -> DeckStatus.DRAFT;
+			case "pending_review" -> DeckStatus.PENDING_REVIEW;
 			case "published" -> DeckStatus.PUBLISHED;
 			default -> throw new InvalidDeckCompositionException(
-					"Invalid status. Must be 'draft' or 'published'");
+					"Invalid status. Must be 'draft', 'pending_review' or 'published'");
 		};
 	}
 
@@ -157,14 +161,33 @@ public class DeckController implements DecksApi {
 	}
 
 	@Override
-	public ResponseEntity<DeckDTO> publishDeck(Integer id) {
+	public ResponseEntity<DeckDTO> submitDeck(Integer id) {
 		final Actor actor = this.currentActorProvider.currentActorOrNull();
 		final var existing = this.deckService.findById(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireWrite(existing, actor);
-		final var published = this.deckService.publish(id.longValue());
+		final var submitted = this.deckService.submitForReview(id.longValue());
 		final var validation = this.deckService.validate(id.longValue());
-		return ResponseEntity.ok(this.deckMapper.toDeckDTO(published, validation));
+		return ResponseEntity.ok(this.deckMapper.toDeckDTO(submitted, validation));
+	}
+
+	@Override
+	public ResponseEntity<DeckDTO> reviewDeck(Integer id, @Valid DeckReviewRequestDTO deckReviewRequestDTO) {
+		final Actor actor = this.currentActorProvider.currentActorOrNull();
+		this.deckAccessPolicy.requireAdmin(actor);
+		final var existing = this.deckService.findById(id.longValue())
+				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
+		if (actor.userId().equals(existing.getUserId())) {
+			throw new ForbiddenOperationException("You cannot review your own deck");
+		}
+		final DeckReviewDecision decision = deckReviewRequestDTO != null
+				&& deckReviewRequestDTO.getDecision() == DeckReviewRequestDTO.Decision.REJECT
+			? DeckReviewDecision.REJECT
+			: DeckReviewDecision.APPROVE;
+		final String note = deckReviewRequestDTO != null ? deckReviewRequestDTO.getNote() : null;
+		final var reviewed = this.deckService.review(id.longValue(), decision, note, actor.userId());
+		final var validation = this.deckService.validate(id.longValue());
+		return ResponseEntity.ok(this.deckMapper.toDeckDTO(reviewed, validation));
 	}
 
 	@Override

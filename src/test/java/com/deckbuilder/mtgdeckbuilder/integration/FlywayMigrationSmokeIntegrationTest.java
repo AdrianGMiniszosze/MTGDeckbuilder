@@ -58,11 +58,11 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(11);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(12);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
-                            "15", "16", "17", "18", "19");
+                            "15", "16", "17", "18", "19", "20");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -120,7 +120,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(3);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -142,7 +142,7 @@ class FlywayMigrationSmokeIntegrationTest {
                 "card_faces", "card_rulings", "formats", "card_legality", "decks",
                 "card_deck", "deck_commander", "tags", "card_tag", "card_relationships",
                 "import_seen", "import_ruling", "refresh_tokens", "auth_rate_limit_buckets",
-                "account_action_tokens", "collection_entries", "deck_folders"}) {
+                "account_action_tokens", "collection_entries", "deck_folders", "deck_notifications"}) {
             assertThat(hasTable(connection, table)).as("table %s", table).isTrue();
         }
     }
@@ -168,6 +168,10 @@ class FlywayMigrationSmokeIntegrationTest {
         assertThat(hasColumn(connection, "decks", "folder_id")).isTrue();
         assertThat(hasColumn(connection, "decks", "cover_card_id")).isTrue();
         assertThat(hasColumn(connection, "decks", "cover_manual")).isTrue();
+        assertThat(hasColumn(connection, "decks", "submitted_at")).isTrue();
+        assertThat(hasColumn(connection, "decks", "reviewed_at")).isTrue();
+        assertThat(hasColumn(connection, "decks", "reviewed_by")).isTrue();
+        assertThat(hasColumn(connection, "decks", "review_note")).isTrue();
         assertThat(hasColumn(connection, "card_deck", "added_at")).isTrue();
         assertThat(hasColumn(connection, "card_deck", "finish")).isTrue();
         assertThat(hasIndex(connection, "idx_decks_cover")).isTrue();

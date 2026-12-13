@@ -1039,7 +1039,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [draft, published]
+            enum: [draft, pending_review, published]
           description: Only return decks in this lifecycle state
       responses:
         '200':
@@ -1112,7 +1112,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [draft, published]
+            enum: [draft, pending_review, published]
           description: Only return decks in this lifecycle state
       responses:
         '200':
@@ -1247,13 +1247,14 @@ paths:
         '404':
           description: Deck or format not found
 
-  /decks/{id}/publish:
+  /decks/{id}/submit:
     post:
-      summary: Publish a deck after validating it
+      summary: Submit a draft deck for admin review
       description: >
-        Evaluates the deck and publishes it when there are no errors. Warnings
-        do not block publishing.
-      operationId: publishDeck
+        Evaluates the deck and moves it to pending_review when there are no
+        errors. Warnings do not block submission. Only draft decks can be
+        submitted.
+      operationId: submitDeck
       tags:
         - Decks
       parameters:
@@ -1265,15 +1266,59 @@ paths:
             minimum: 1
       responses:
         '200':
-          description: Deck published
+          description: Deck submitted for review
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Deck'
+        '400':
+          description: Deck is not a draft
         '404':
           description: Deck or format not found
         '409':
-          description: Deck has blocking issues and cannot be published
+          description: Deck has blocking issues and cannot be submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeckNotLegalError'
+
+  /decks/{id}/review:
+    post:
+      summary: Approve or reject a pending deck (admin only)
+      description: >
+        Revalidates the deck. Approval publishes it; rejection returns it to
+        draft and requires a note. Administrators cannot review their own decks.
+      operationId: reviewDeck
+      tags:
+        - Decks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeckReviewRequest'
+      responses:
+        '200':
+          description: Review applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deck'
+        '400':
+          description: Deck is not pending review or the rejection note is missing
+        '403':
+          description: The caller is not an administrator or is reviewing their own deck
+        '404':
+          description: Deck not found
+        '409':
+          description: Deck has blocking issues and cannot be approved
           content:
             application/json:
               schema:
@@ -1281,8 +1326,10 @@ paths:
 
   /decks/{id}/unpublish:
     post:
-      summary: Return a published deck to draft
-      description: Does not validate the deck; drafts are always allowed.
+      summary: Withdraw a pending submission or unpublish a deck
+      description: >
+        Returns a pending or published deck to draft. Does not validate the
+        deck; drafts are always allowed.
       operationId: unpublishDeck
       tags:
         - Decks
@@ -2299,6 +2346,49 @@ paths:
         '404':
           description: Collection entry not found for this user
 
+  /notifications:
+    get:
+      summary: List the caller's in-app notifications
+      operationId: listNotifications
+      tags:
+        - Notifications
+      responses:
+        '200':
+          description: Newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notification'
+
+  /notifications/{id}/read:
+    post:
+      summary: Mark one of the caller's notifications as read
+      operationId: markNotificationRead
+      tags:
+        - Notifications
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '204':
+          description: Marked read, or already read
+
+  /notifications/read-all:
+    post:
+      summary: Mark every notification of the caller as read
+      operationId: markAllNotificationsRead
+      tags:
+        - Notifications
+      responses:
+        '204':
+          description: Marked read
+
 components:
   schemas:
     Set:
@@ -2583,6 +2673,11 @@ components:
           type: boolean
           readOnly: true
           description: True after the user verifies control of the current email.
+        role:
+          type: string
+          readOnly: true
+          enum: [USER, ADMIN]
+          description: Server-managed role; used by the UI to show admin screens.
         hashed_password:
           type: string
           writeOnly: true
@@ -2729,6 +2824,53 @@ components:
           nullable: true
           description: Card in the deck used as cover; null restores the derived cover.
 
+    DeckReviewRequest:
+      type: object
+      required:
+        - decision
+      properties:
+        decision:
+          type: string
+          enum: [approve, reject]
+        note:
+          type: string
+          maxLength: 999
+          description: Required when rejecting; optional when approving.
+
+    Notification:
+      type: object
+      required:
+        - id
+        - type
+        - created_at
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        deck_id:
+          type: integer
+          nullable: true
+          readOnly: true
+        deck_name:
+          type: string
+          nullable: true
+          readOnly: true
+        type:
+          type: string
+          enum: [deck_approved, deck_rejected]
+        note:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        read_at:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+
     DeckCopyRequest:
       type: object
       properties:
@@ -2819,9 +2961,27 @@ components:
           maxItems: 250
         status:
           type: string
-          enum: [draft, published]
+          enum: [draft, pending_review, published]
           readOnly: true
           description: Lifecycle state; editing a published deck returns it to draft
+        submitted_at:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+          description: When the owner submitted the deck for review.
+        reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+          description: When an administrator approved or rejected the deck.
+        review_note:
+          type: string
+          nullable: true
+          readOnly: true
+          maxLength: 999
+          description: Reviewer note, visible to the owner after a rejection.
         validation_status:
           type: string
           nullable: true
@@ -2929,8 +3089,23 @@ components:
             commander.
         status:
           type: string
-          enum: [draft, published]
+          enum: [draft, pending_review, published]
           readOnly: true
+        submitted_at:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+        reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+        review_note:
+          type: string
+          nullable: true
+          readOnly: true
+          maxLength: 999
         validation_status:
           type: string
           nullable: true
@@ -3184,11 +3359,17 @@ components:
           description: Art crop URL of the cover card.
         status:
           type: string
-          enum: [draft, published]
+          enum: [draft, pending_review, published]
           readOnly: true
         is_private:
           type: boolean
           default: true
+        submitted_at:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+          description: When the owner submitted the deck for review.
         creation_date:
           type: string
           format: date-time
@@ -3300,7 +3481,7 @@ components:
           type: integer
         status:
           type: string
-          enum: [draft, published]
+          enum: [draft, pending_review, published]
         validation_status:
           type: string
           enum: [legal, illegal, unknown]

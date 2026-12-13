@@ -50,6 +50,15 @@ public class DeckAccessPolicy {
 		}
 	}
 
+	public void requireAdmin(Actor actor) {
+		if (actor == null) {
+			throw new UnauthenticatedException();
+		}
+		if (!actor.admin()) {
+			throw new ForbiddenOperationException("Only administrators can review decks");
+		}
+	}
+
 	private static boolean canManage(Deck deck, Actor actor) {
 		return actor != null && (actor.admin() || actor.userId().equals(deck.getUserId()));
 	}

@@ -7,6 +7,7 @@ import com.deckbuilder.apigenerator.openapi.api.model.DeckSummaryDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckSummaryListResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCardRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCopyRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckReviewRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckValidationDTO;
 import com.deckbuilder.mtgdeckbuilder.application.DeckService;
 import com.deckbuilder.mtgdeckbuilder.application.implement.DeckAccessPolicy;
@@ -14,11 +15,13 @@ import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckValidationMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ForbiddenOperationException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
+import com.deckbuilder.mtgdeckbuilder.model.DeckReviewDecision;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import com.deckbuilder.mtgdeckbuilder.model.DeckSummary;
 import com.deckbuilder.mtgdeckbuilder.model.DeckSummaryListResult;
@@ -419,25 +422,76 @@ class DeckControllerTest {
 	}
 
 	@Test
-	@DisplayName("Should publish a deck")
-	void shouldPublishDeck() {
+	@DisplayName("Should submit a deck for review")
+	void shouldSubmitDeck() {
 		// Given
-		final Deck published = this.testDeck.toBuilder().status(DeckStatus.PUBLISHED).build();
-		final DeckDTO publishedDTO = DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build();
+		final Deck pending = this.testDeck.toBuilder().status(DeckStatus.PENDING_REVIEW).build();
+		final DeckDTO pendingDTO = DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build();
 
-		when(this.deckService.publish(1L)).thenReturn(published);
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
+		when(this.deckService.findById(1L)).thenReturn(Optional.of(this.testDeck));
+		when(this.deckService.submitForReview(1L)).thenReturn(pending);
 		when(this.deckService.validate(1L)).thenReturn(validation());
-		when(this.deckMapper.toDeckDTO(eq(published), any(DeckValidationResult.class))).thenReturn(publishedDTO);
+		when(this.deckMapper.toDeckDTO(eq(pending), any(DeckValidationResult.class))).thenReturn(pendingDTO);
 
 		// When
-		final ResponseEntity<DeckDTO> response = this.deckController.publishDeck(1);
+		final ResponseEntity<DeckDTO> response = this.deckController.submitDeck(1);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		assertThat(response.getBody()).isNotNull();
 		assertThat(response.getBody().getId()).isEqualTo(1);
-		verify(this.deckService).publish(1L);
+		verify(this.deckAccessPolicy).requireWrite(this.testDeck, ACTOR);
+		verify(this.deckService).submitForReview(1L);
 		verify(this.deckService).validate(1L);
+	}
+
+	@Test
+	@DisplayName("Should approve a pending deck as an admin")
+	void shouldReviewDeck() {
+		// Given
+		final Actor admin = new Actor(9L, "admin", true);
+		final Deck pending = this.testDeck.toBuilder().status(DeckStatus.PENDING_REVIEW).build();
+		final Deck published = this.testDeck.toBuilder().status(DeckStatus.PUBLISHED).build();
+		final DeckDTO publishedDTO = DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build();
+		final DeckReviewRequestDTO request = DeckReviewRequestDTO.builder()
+				.decision(DeckReviewRequestDTO.Decision.APPROVE)
+				.note("Looks good")
+				.build();
+
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(admin);
+		when(this.deckService.findById(1L)).thenReturn(Optional.of(pending));
+		when(this.deckService.review(1L, DeckReviewDecision.APPROVE, "Looks good", 9L)).thenReturn(published);
+		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckMapper.toDeckDTO(eq(published), any(DeckValidationResult.class))).thenReturn(publishedDTO);
+
+		// When
+		final ResponseEntity<DeckDTO> response = this.deckController.reviewDeck(1, request);
+
+		// Then
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		verify(this.deckAccessPolicy).requireAdmin(admin);
+		verify(this.deckService).review(1L, DeckReviewDecision.APPROVE, "Looks good", 9L);
+	}
+
+	@Test
+	@DisplayName("Should refuse an admin reviewing their own deck")
+	void shouldRefuseSelfReview() {
+		// Given
+		final Actor admin = new Actor(1L, "admin", true);
+		final Deck pending = this.testDeck.toBuilder().status(DeckStatus.PENDING_REVIEW).build();
+		final DeckReviewRequestDTO request = DeckReviewRequestDTO.builder()
+				.decision(DeckReviewRequestDTO.Decision.APPROVE)
+				.build();
+
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(admin);
+		when(this.deckService.findById(1L)).thenReturn(Optional.of(pending));
+
+		// When/Then
+		assertThatThrownBy(() -> this.deckController.reviewDeck(1, request))
+				.isInstanceOf(ForbiddenOperationException.class)
+				.hasMessageContaining("own deck");
+		verify(this.deckService, never()).review(any(), any(), any(), any());
 	}
 
 	@Test

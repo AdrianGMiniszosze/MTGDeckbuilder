@@ -32,6 +32,10 @@ public class Deck {
 	private List<Long> commanderCardIds;
 	private DeckStatus status;
 	private LocalDateTime publishedAt;
+	private LocalDateTime submittedAt;
+	private LocalDateTime reviewedAt;
+	private Long reviewedBy;
+	private String reviewNote;
 	private List<CardInDeck> cards;
 
 	@Data

@@ -12,6 +12,7 @@ import java.util.Arrays;
  */
 public enum DeckStatus {
 	DRAFT("draft"),
+	PENDING_REVIEW("pending_review"),
 	PUBLISHED("published");
 
 	private final String value;

@@ -24,6 +24,7 @@ public class DeckSummary {
 	private String coverArtCropUrl;
 	private DeckStatus status;
 	private Boolean isPrivate;
+	private LocalDateTime submittedAt;
 	private LocalDateTime created;
 	private LocalDateTime modified;
 	private int mainCount;
