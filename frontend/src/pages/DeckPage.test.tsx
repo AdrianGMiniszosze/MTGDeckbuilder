@@ -281,6 +281,56 @@ describe('DeckPage', () => {
     expect(headers).toContain('Main (24)');
   });
 
+  it('submits a draft for review and shows the pending state', async () => {
+    const deck = completeDeck();
+    const submitted = {
+      ...deck,
+      status: 'pending_review',
+      submitted_at: '2026-12-13T10:00:00',
+      deck_contents: [],
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const request = toRequest(input);
+      const pathname = new URL(request.url).pathname;
+      if (pathname.endsWith('/formats')) return json(FORMATS);
+      if (pathname.endsWith('/folders')) return json([]);
+      if (pathname.endsWith('/decks/10/submit')) return json(submitted);
+      if (pathname.endsWith('/decks/10')) return json(deck);
+      return json({});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await render();
+    await settle();
+
+    const submit = Array.from(host.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Submit for review',
+    );
+    expect(submit).not.toBeUndefined();
+    await act(async () => submit?.click());
+    await settle();
+
+    expect(host.textContent).toContain('In review');
+    expect(host.textContent).toContain('Cancel submission');
+  });
+
+  it('shows the review note on a rejected draft', async () => {
+    stubFetch(() =>
+      json(
+        completeDeck({
+          status: 'draft',
+          review_note: 'Fix the mana base',
+        }),
+      ),
+    );
+
+    await render();
+    await settle();
+
+    expect(host.textContent).toContain('Review note');
+    expect(host.textContent).toContain('Fix the mana base');
+  });
+
   it('shows a commander sideboard only when it has cards, with a warning', async () => {
     stubFetch(() =>
       json(

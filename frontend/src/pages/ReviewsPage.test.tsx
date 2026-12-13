@@ -1,0 +1,125 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n from '../i18n';
+
+const session = vi.hoisted(() => ({
+  status: 'authenticated' as 'loading' | 'anonymous' | 'authenticated',
+  user: { id: 1, username: 'admin', name: 'Admin', email: 'admin@example.com', role: 'ADMIN' },
+}));
+
+vi.mock('../session/SessionProvider', () => ({ useSession: () => session }));
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function toRequest(input: RequestInfo | URL, init?: RequestInit): Request {
+  return input instanceof Request ? input : new Request(input, init);
+}
+
+const PAGE_INFO = {
+  current_page: 0,
+  page_size: 100,
+  total_pages: 1,
+  has_next_page: false,
+  has_previous_page: false,
+};
+
+let host: HTMLDivElement;
+let root: Root;
+
+beforeEach(async () => {
+  await i18n.changeLanguage('en');
+  vi.stubEnv('VITE_API_BASE_URL', 'http://localhost/api');
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  delete (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
+});
+
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+describe('ReviewsPage', () => {
+  it('lists pending decks and approves one', async () => {
+    let approved = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const pathname = new URL(request.url).pathname;
+        if (request.method === 'POST' && pathname.endsWith('/decks/10/review')) {
+          approved = true;
+          return json({ id: 10, deck_name: 'Krenko', status: 'published' });
+        }
+        if (pathname.endsWith('/decks/summaries')) {
+          return json({
+            decks: [
+              {
+                id: 10,
+                user_id: 2,
+                deck_name: 'Krenko',
+                format: 2,
+                status: 'pending_review',
+                main_count: 100,
+                sideboard_count: 0,
+                maybeboard_count: 0,
+                submitted_at: '2026-12-13T10:00:00',
+              },
+            ],
+            total_count: 1,
+            page_info: PAGE_INFO,
+          });
+        }
+        if (pathname.endsWith('/formats')) {
+          return json([{ id: 2, format_name: 'Commander', description: null }]);
+        }
+        return json({});
+      }),
+    );
+
+    const { ReviewsPage } = await import('./ReviewsPage');
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter>
+            <ReviewsPage />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+    await settle();
+
+    expect(host.textContent).toContain('Krenko');
+    expect(host.textContent).toContain('Commander');
+    expect(host.querySelector('a[href="/decks/10"]')).not.toBeNull();
+
+    const approve = Array.from(host.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Approve',
+    );
+    await act(async () => approve?.click());
+    await settle();
+    expect(approved).toBe(true);
+  });
+});

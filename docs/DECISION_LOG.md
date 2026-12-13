@@ -2029,3 +2029,33 @@ ni del historial de chat.
   propias, o elegir portada desde fuera del mazo (por ejemplo, arte de otra
   impresion).
 
+
+### D-072 - Publicacion con revision de administrador
+
+- **Fecha:** 2026-12-13
+- **Estado:** Aceptada e implementada
+- **Decision:** Toda publicacion pasa por `draft -> pending_review -> published`.
+  El dueño envia con `POST /decks/{id}/submit`, que valida y deja el mazo en
+  `pending_review`. Un `ADMIN` decide con `POST /decks/{id}/review`
+  (`approve|reject`); aprobar publica, rechazar exige nota y devuelve el mazo a
+  `draft`. Nadie revisa su propio mazo. La validacion se repite al enviar y al
+  aprobar. Cualquier edicion vuelve a `draft` y limpia `submitted_at`. El
+  rechazo guarda `review_note`, visible para el dueño. `POST /publish` se
+  elimina; `POST /unpublish` retira un envio pendiente o despublica.
+- **Contexto:** Publicar era una accion directa del dueño y no habia cola de
+  revision ni aviso al autor. El producto quiere moderacion previa.
+- **Por que:** Un estado explicito y dos endpoints separan responsabilidades
+  (dueño envia, admin decide) y permiten filtrar la cola con el listado
+  existente (`status=pending_review`). La revalidacion en ambos pasos evita
+  aprobar un mazo que cambio entre el envio y la revision.
+- **Alternativas descartadas:** Un flag `approved` sobre `published` (mezcla
+  visibilidad y ciclo de vida); reutilizar `/publish` como envio (nombre
+  enganoso); permitir autogestion del admin (conflicto de interes); guardar
+  solo el ultimo rechazo en la notificacion sin nota en el mazo.
+- **Consecuencias:** `V20` amplia el check de estado, añade `submitted_at`,
+  `reviewed_at`, `reviewed_by`, `review_note` y `deck_notifications`. El mazo
+  pendiente sigue siendo privado. Se expone `User.role` de solo lectura. Los
+  mazos publicados antes de la migracion siguen publicados; no se re-revisan.
+  Las notificaciones son solo in-app (sin correo) y se marcan como leidas.
+- **Revisar si:** se quiere historial completo de revisiones, notificaciones
+  por correo, apelaciones, o que el admin pueda editar antes de aprobar.

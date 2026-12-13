@@ -19,6 +19,7 @@
     "home": "Inicio",
     "explore": "Explorar",
     "decks": "Mazos",
+    "reviews": "Revisiones",
     "account": "Cuenta",
     "login": "Iniciar sesión",
     "design": "Sistema de diseño"
@@ -265,6 +266,7 @@
     "filter": "Estado",
     "all": "Todos",
     "draft": "Borrador",
+    "pending_review": "En revisión",
     "published": "Publicado",
     "main": "Principal",
     "sideboard": "Banquillo",
@@ -355,6 +357,11 @@
     "stats": "Estadísticas",
     "manaCurve": "Curva de maná",
     "commanderSideboardNote": "Commander no usa banquillo. Estas cartas no cuentan y bloquean la publicación: vacíalo para dejar el mazo legal.",
+    "submitReview": "Enviar a revisión",
+    "submitting": "Enviando…",
+    "cancelSubmission": "Cancelar envío",
+    "unpublish": "Despublicar",
+    "reviewNote": "Nota de revisión",
     "averageMana": "Coste de maná medio {{value}}",
     "averageManaHint": "Media del coste de maná convertido de las cartas no tierra del mazo principal. No incluye tierras, banquillo ni quizá, y las cartas con X cuentan como 0.",
     "commanderBoard_one": "Comandante",
@@ -626,5 +633,29 @@
     "COLOR_IDENTITY_VIOLATION": "Hay cartas fuera de la identidad de color del comandante.",
     "COMPANION_RULE_VIOLATION": "El compañero incumple su regla.",
     "LEGALITY_UNKNOWN": "No hay datos de legalidad para esta carta en el formato."
+  },
+  "reviews": {
+    "title": "Revisiones de mazos",
+    "lede": "Mazos enviados por los usuarios que esperan aprobación.",
+    "empty": "No hay mazos pendientes de revisión.",
+    "owner": "Usuario #{{id}}",
+    "submitted": "Enviado {{date}}",
+    "open": "Ver mazo",
+    "approve": "Aprobar",
+    "reject": "Rechazar",
+    "rejectTitle": "Rechazar mazo",
+    "rejectHelp": "«{{name}}» volverá a borrador y el dueño verá la nota.",
+    "note": "Motivo del rechazo"
+  },
+  "notifications": {
+    "title": "Notificaciones",
+    "lede": "Decisiones sobre tus mazos.",
+    "empty": "No tienes notificaciones.",
+    "approved": "Mazo aprobado",
+    "rejected": "Mazo rechazado",
+    "markAll": "Marcar todas como leídas",
+    "bell": "Notificaciones",
+    "bellUnread": "Notificaciones, {{count}} sin leer",
+    "signIn": "Inicia sesión para ver tus notificaciones."
   }
 }

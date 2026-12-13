@@ -3,11 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { useSession } from '../session/SessionProvider';
 import { GlobalSearch } from './GlobalSearch';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { NotificationBell } from './NotificationBell';
 import { ThemeSwitcher } from './ThemeSwitcher';
 
 const NAV_ITEMS = [
   { to: '/explore', label: 'nav.explore' },
   { to: '/decks', label: 'nav.decks' },
+  { to: '/reviews', label: 'nav.reviews', admin: true },
   { to: '/account', label: 'nav.account' },
 ] as const;
 
@@ -41,7 +43,9 @@ export function AppShell() {
             <GlobalSearch />
             <ul className="site-menu">
               {NAV_ITEMS.filter(
-                (item) => !(onAuthRoute && item.to === '/account'),
+                (item) =>
+                  !(onAuthRoute && item.to === '/account') &&
+                  !('admin' in item && item.admin && user?.role !== 'ADMIN'),
               ).map((item) => (
                 <li key={item.to}>
                   <NavLink to={item.to}>{t(item.label)}</NavLink>
@@ -56,6 +60,7 @@ export function AppShell() {
 
             <ThemeSwitcher />
             <LanguageSwitcher />
+            <NotificationBell />
 
             {status === 'authenticated' && user ? (
               <NavLink

@@ -19,6 +19,7 @@
     "home": "Home",
     "explore": "Explore",
     "decks": "Decks",
+    "reviews": "Reviews",
     "account": "Account",
     "login": "Sign in",
     "design": "Design system"
@@ -265,6 +266,7 @@
     "filter": "Status",
     "all": "All",
     "draft": "Draft",
+    "pending_review": "In review",
     "published": "Published",
     "main": "Main",
     "sideboard": "Sideboard",
@@ -355,6 +357,11 @@
     "stats": "Statistics",
     "manaCurve": "Mana curve",
     "commanderSideboardNote": "Commander has no sideboard. These cards do not count and block publishing: empty it to make the deck legal.",
+    "submitReview": "Submit for review",
+    "submitting": "Submitting…",
+    "cancelSubmission": "Cancel submission",
+    "unpublish": "Unpublish",
+    "reviewNote": "Review note",
     "averageMana": "Average mana cost {{value}}",
     "averageManaHint": "Average converted mana cost of the nonland cards in the main deck. Lands, sideboard and maybeboard are excluded, and cards with X count as 0.",
     "commanderBoard_one": "Commander",
@@ -625,5 +632,29 @@
     "COLOR_IDENTITY_VIOLATION": "Some cards fall outside the commander's colour identity.",
     "COMPANION_RULE_VIOLATION": "The companion breaks its rule.",
     "LEGALITY_UNKNOWN": "There is no legality data for this card in the format."
+  },
+  "reviews": {
+    "title": "Deck reviews",
+    "lede": "Decks submitted by users and waiting for approval.",
+    "empty": "No decks are waiting for review.",
+    "owner": "User #{{id}}",
+    "submitted": "Submitted {{date}}",
+    "open": "Open deck",
+    "approve": "Approve",
+    "reject": "Reject",
+    "rejectTitle": "Reject deck",
+    "rejectHelp": "“{{name}}” will return to draft and the owner will see the note.",
+    "note": "Rejection reason"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "lede": "Decisions about your decks.",
+    "empty": "You have no notifications.",
+    "approved": "Deck approved",
+    "rejected": "Deck rejected",
+    "markAll": "Mark all as read",
+    "bell": "Notifications",
+    "bellUnread": "Notifications, {{count}} unread",
+    "signIn": "Sign in to see your notifications."
   }
 }

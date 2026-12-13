@@ -7,6 +7,8 @@ import {
   completeDeckFrom,
   getDeck,
   removeCardFromDeck,
+  submitDeck,
+  unpublishDeck,
   type CompleteDeck,
   type DeckCard,
   type DeckFinish,
@@ -627,6 +629,18 @@ export function DeckPage() {
     onSettled: () => setPendingKey(null),
   });
 
+  const lifecycle = useMutation({
+    mutationFn: (action: 'submit' | 'unpublish') =>
+      action === 'submit' ? submitDeck(deckId) : unpublishDeck(deckId),
+    onMutate: () => setEditError(null),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['deck', deckId], completeDeckFrom(updated));
+      void queryClient.invalidateQueries({ queryKey: ['decks'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    },
+    onError: (error) => setEditError(error),
+  });
+
   const notFound = useMemo(() => {
     const error = deck.error;
     return isApiError(error) && error.status === 404;
@@ -757,13 +771,47 @@ export function DeckPage() {
           <div className={styles.titleRow}>
             <h1 className={styles.title}>{data.deck_name}</h1>
             {canEdit ? (
-              <button
-                className="button ghost"
-                type="button"
-                onClick={() => setEditOpen(true)}
-              >
-                {t('decks.edit')}
-              </button>
+              <div className={styles.headActions}>
+                <button
+                  className="button ghost"
+                  type="button"
+                  onClick={() => setEditOpen(true)}
+                >
+                  {t('decks.edit')}
+                </button>
+                {status === 'draft' ? (
+                  <button
+                    className="button primary"
+                    type="button"
+                    disabled={lifecycle.isPending}
+                    onClick={() => lifecycle.mutate('submit')}
+                  >
+                    {lifecycle.isPending && lifecycle.variables === 'submit'
+                      ? t('deckPage.submitting')
+                      : t('deckPage.submitReview')}
+                  </button>
+                ) : null}
+                {status === 'pending_review' ? (
+                  <button
+                    className="button ghost"
+                    type="button"
+                    disabled={lifecycle.isPending}
+                    onClick={() => lifecycle.mutate('unpublish')}
+                  >
+                    {t('deckPage.cancelSubmission')}
+                  </button>
+                ) : null}
+                {status === 'published' ? (
+                  <button
+                    className="button ghost"
+                    type="button"
+                    disabled={lifecycle.isPending}
+                    onClick={() => lifecycle.mutate('unpublish')}
+                  >
+                    {t('deckPage.unpublish')}
+                  </button>
+                ) : null}
+              </div>
             ) : null}
           </div>
           <div className={styles.meta}>
@@ -779,6 +827,12 @@ export function DeckPage() {
               </span>
             ) : null}
           </div>
+          {data.review_note && status === 'draft' ? (
+            <div className={styles.reviewNote}>
+              <strong>{t('deckPage.reviewNote')}</strong>
+              <p>{data.review_note}</p>
+            </div>
+          ) : null}
           {data.description ? (
             <div className={styles.descriptionBlock}>
               <span className={styles.descriptionLabel}>{t('decks.description')}</span>

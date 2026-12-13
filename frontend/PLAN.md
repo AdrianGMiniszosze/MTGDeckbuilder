@@ -303,8 +303,11 @@ maná medio; «Estadísticas» despliega el desglose por todos los tipos present
 curva de maná 0–7+. El comandante tiene su propio apartado, primero y sin repetir la
 etiqueta en la fila; los mazos Commander no muestran banquillo salvo que ya tenga cartas,
 y entonces explican que bloquea la publicación. Al pasar el ratón por una fila se ve la
-impresión completa junto al cursor. Pendiente: arrastrar, importar/exportar,
-nombre/visibilidad, publicar y compartir.
+impresión completa junto al cursor. La publicación pasa por revisión: el dueño envía
+(`draft → pending_review`), un admin aprueba o rechaza con nota en `/reviews`, y el
+resultado llega como notificación in-app con campana y página propia. Un rechazo vuelve
+a borrador y muestra la nota en la ficha. Pendiente: arrastrar, importar/exportar,
+visibilidad y compartir.
 
 **Conserva del mock:** nombre editable, buscador para añadir, guardar, visibilidad,
 publicar, pestañas Main/Sideboard/Maybe, lista/mosaico, orden tipo/coste/nombre,

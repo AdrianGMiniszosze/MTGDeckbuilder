@@ -15,7 +15,7 @@ export type DeckSection = DeckCardRequest['section'];
 export interface DeckSummaryOptions {
   userId?: number;
   formatId?: number;
-  status?: 'draft' | 'published';
+  status?: 'draft' | 'pending_review' | 'published';
   pageSize?: number;
   pageNumber?: number;
 }
@@ -91,6 +91,31 @@ export function deleteDeck(deckId: number): Promise<void> {
   return client
     .DELETE('/decks/{id}', { params: { path: { id: deckId } } })
     .then(unwrapVoid);
+}
+
+export function submitDeck(deckId: number): Promise<Deck> {
+  return client
+    .POST('/decks/{id}/submit', { params: { path: { id: deckId } } })
+    .then(unwrap);
+}
+
+export function reviewDeck(
+  deckId: number,
+  decision: 'approve' | 'reject',
+  note?: string,
+): Promise<Deck> {
+  return client
+    .POST('/decks/{id}/review', {
+      params: { path: { id: deckId } },
+      body: { decision, note: note?.trim() || undefined },
+    })
+    .then(unwrap);
+}
+
+export function unpublishDeck(deckId: number): Promise<Deck> {
+  return client
+    .POST('/decks/{id}/unpublish', { params: { path: { id: deckId } } })
+    .then(unwrap);
 }
 
 export function duplicateDeck(deckId: number, deckName?: string): Promise<Deck> {

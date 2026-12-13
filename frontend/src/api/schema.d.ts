@@ -548,7 +548,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/decks/{id}/publish": {
+    "/decks/{id}/submit": {
         parameters: {
             query?: never;
             header?: never;
@@ -558,10 +558,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Publish a deck after validating it
-         * @description Evaluates the deck and publishes it when there are no errors. Warnings do not block publishing.
+         * Submit a draft deck for admin review
+         * @description Evaluates the deck and moves it to pending_review when there are no errors. Warnings do not block submission. Only draft decks can be submitted.
          */
-        post: operations["publishDeck"];
+        post: operations["submitDeck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/decks/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or reject a pending deck (admin only)
+         * @description Revalidates the deck. Approval publishes it; rejection returns it to draft and requires a note. Administrators cannot review their own decks.
+         */
+        post: operations["reviewDeck"];
         delete?: never;
         options?: never;
         head?: never;
@@ -578,8 +598,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Return a published deck to draft
-         * @description Does not validate the deck; drafts are always allowed.
+         * Withdraw a pending submission or unpublish a deck
+         * @description Returns a pending or published deck to draft. Does not validate the deck; drafts are always allowed.
          */
         post: operations["unpublishDeck"];
         delete?: never;
@@ -876,6 +896,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the caller's in-app notifications */
+        get: operations["listNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark one of the caller's notifications as read */
+        post: operations["markNotificationRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark every notification of the caller as read */
+        post: operations["markAllNotificationsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1018,6 +1089,11 @@ export interface components {
             readonly registration_date?: string;
             /** @description True after the user verifies control of the current email. */
             readonly email_verified?: boolean;
+            /**
+             * @description Server-managed role; used by the UI to show admin screens.
+             * @enum {string}
+             */
+            readonly role?: "USER" | "ADMIN";
             /** @description Raw password on input; stored and never returned as a BCrypt hash. At most 72 bytes (UTF-8). */
             hashed_password?: string;
             /**
@@ -1091,6 +1167,24 @@ export interface components {
             /** @description Card in the deck used as cover; null restores the derived cover. */
             card_id?: number | null;
         };
+        DeckReviewRequest: {
+            /** @enum {string} */
+            decision: "approve" | "reject";
+            /** @description Required when rejecting; optional when approving. */
+            note?: string;
+        };
+        Notification: {
+            readonly id: number;
+            readonly deck_id?: number | null;
+            readonly deck_name?: string | null;
+            /** @enum {string} */
+            type: "deck_approved" | "deck_rejected";
+            note?: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly read_at?: string | null;
+        };
         DeckCopyRequest: {
             /** @description Optional name for the copy; defaults to "Copy of <source name>". */
             deck_name?: string;
@@ -1126,7 +1220,19 @@ export interface components {
              * @description Lifecycle state; editing a published deck returns it to draft
              * @enum {string}
              */
-            readonly status?: "draft" | "published";
+            readonly status?: "draft" | "pending_review" | "published";
+            /**
+             * Format: date-time
+             * @description When the owner submitted the deck for review.
+             */
+            readonly submitted_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When an administrator approved or rejected the deck.
+             */
+            readonly reviewed_at?: string | null;
+            /** @description Reviewer note, visible to the owner after a rejection. */
+            readonly review_note?: string | null;
             /**
              * @description Calculated diagnosis; null on list responses
              * @enum {string|null}
@@ -1165,7 +1271,12 @@ export interface components {
             /** @description Cards from main_board that act as the deck's commander. At most two, for partner pairs. Ignored by formats that do not require a commander. */
             commander_card_ids?: number[];
             /** @enum {string} */
-            readonly status?: "draft" | "published";
+            readonly status?: "draft" | "pending_review" | "published";
+            /** Format: date-time */
+            readonly submitted_at?: string | null;
+            /** Format: date-time */
+            readonly reviewed_at?: string | null;
+            readonly review_note?: string | null;
             /** @enum {string|null} */
             readonly validation_status?: "legal" | "illegal" | "unknown" | null;
             issue_count?: components["schemas"]["IssueCount"];
@@ -1261,9 +1372,14 @@ export interface components {
             /** @description Art crop URL of the cover card. */
             readonly cover_art_crop_url?: string | null;
             /** @enum {string} */
-            readonly status?: "draft" | "published";
+            readonly status?: "draft" | "pending_review" | "published";
             /** @default true */
             is_private: boolean;
+            /**
+             * Format: date-time
+             * @description When the owner submitted the deck for review.
+             */
+            readonly submitted_at?: string | null;
             /** Format: date-time */
             readonly creation_date?: string;
             /** Format: date-time */
@@ -1315,7 +1431,7 @@ export interface components {
         DeckValidation: {
             deck_id: number;
             /** @enum {string} */
-            status: "draft" | "published";
+            status: "draft" | "pending_review" | "published";
             /** @enum {string} */
             validation_status: "legal" | "illegal" | "unknown";
             issues: components["schemas"]["DeckIssue"][];
@@ -2708,7 +2824,7 @@ export interface operations {
                 /** @description Only return decks for this format */
                 format?: number;
                 /** @description Only return decks in this lifecycle state */
-                status?: "draft" | "published";
+                status?: "draft" | "pending_review" | "published";
             };
             header?: never;
             path?: never;
@@ -2761,7 +2877,7 @@ export interface operations {
                 /** @description Only return decks for this format */
                 format?: number;
                 /** @description Only return decks in this lifecycle state */
-                status?: "draft" | "published";
+                status?: "draft" | "pending_review" | "published";
             };
             header?: never;
             path?: never;
@@ -2917,7 +3033,7 @@ export interface operations {
             };
         };
     };
-    publishDeck: {
+    submitDeck: {
         parameters: {
             query?: never;
             header?: never;
@@ -2928,7 +3044,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Deck published */
+            /** @description Deck submitted for review */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2937,6 +3053,13 @@ export interface operations {
                     "application/json": components["schemas"]["Deck"];
                 };
             };
+            /** @description Deck is not a draft */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Deck or format not found */
             404: {
                 headers: {
@@ -2944,7 +3067,63 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Deck has blocking issues and cannot be published */
+            /** @description Deck has blocking issues and cannot be submitted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckNotLegalError"];
+                };
+            };
+        };
+    };
+    reviewDeck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeckReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Review applied */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deck"];
+                };
+            };
+            /** @description Deck is not pending review or the rejection note is missing */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The caller is not an administrator or is reviewing their own deck */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deck not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deck has blocking issues and cannot be approved */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3871,6 +4050,64 @@ export interface operations {
             };
             /** @description Collection entry not found for this user */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notification"][];
+                };
+            };
+        };
+    };
+    markNotificationRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked read, or already read */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    markAllNotificationsRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked read */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
