@@ -2,11 +2,13 @@ package com.deckbuilder.mtgdeckbuilder.integration;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -22,21 +24,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = {
 		"app.security.rate-limit.enabled=true",
 		"app.security.rate-limit.login-limit=2",
-		"app.security.rate-limit.login-window=PT1M",
+		"app.security.rate-limit.login-window=PT1H",
 		"app.security.rate-limit.register-limit=1",
-		"app.security.rate-limit.register-window=PT1M",
+		"app.security.rate-limit.register-window=PT1H",
 		"app.security.rate-limit.refresh-limit=2",
-		"app.security.rate-limit.refresh-window=PT1M",
+		"app.security.rate-limit.refresh-window=PT1H",
 		"app.security.rate-limit.logout-limit=2",
-		"app.security.rate-limit.logout-window=PT1M",
+		"app.security.rate-limit.logout-window=PT1H",
 		"app.security.rate-limit.email-verify-limit=1",
-		"app.security.rate-limit.email-verify-window=PT1M",
+		"app.security.rate-limit.email-verify-window=PT1H",
 		"app.security.rate-limit.email-resend-limit=1",
-		"app.security.rate-limit.email-resend-window=PT1M",
+		"app.security.rate-limit.email-resend-window=PT1H",
 		"app.security.rate-limit.password-reset-request-limit=1",
-		"app.security.rate-limit.password-reset-request-window=PT1M",
+		"app.security.rate-limit.password-reset-request-window=PT1H",
 		"app.security.rate-limit.password-reset-limit=1",
-		"app.security.rate-limit.password-reset-window=PT1M"
+		"app.security.rate-limit.password-reset-window=PT1H"
 })
 class AuthRateLimitIntegrationTest extends PostgresIntegrationTest {
 
@@ -45,6 +47,16 @@ class AuthRateLimitIntegrationTest extends PostgresIntegrationTest {
 
 	@Autowired
 	private MeterRegistry meterRegistry;
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
+
+	@BeforeEach
+	void clearRateLimitBuckets() {
+		// The limiter is shared through PostgreSQL and survives reruns; a fixed
+		// window inherited from a previous run would make the first request 429.
+		this.jdbcTemplate.update("DELETE FROM auth_rate_limit_buckets");
+	}
 
 	@Test
 	@DisplayName("Should throttle login with 429 and Retry-After without exposing identity")
