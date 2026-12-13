@@ -35,6 +35,7 @@ import {
 import { DeckAddCards } from './DeckAddCards';
 import { DeckEditDialog } from './DeckEditDialog';
 import { DeckReviewButtons } from './DeckReviewButtons';
+import { CommanderPickerDialog } from './CommanderPickerDialog';
 import styles from './DeckPage.module.css';
 
 type View = 'list' | 'visual';
@@ -569,6 +570,7 @@ export function DeckPage() {
   const [view, setView] = useState<View>('list');
   const [statsOpen, setStatsOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [commanderOpen, setCommanderOpen] = useState(false);
 
   const deck = useQuery({
     queryKey: ['deck', deckId],
@@ -722,6 +724,7 @@ export function DeckPage() {
     sessionStatus === 'authenticated' && user?.id != null && user.id === data.user_id
     && status !== 'published';
   const isAdmin = user?.role === 'ADMIN';
+  const needsCommander = isCommander && commanderIds.size === 0;
   const issues = data.issues ?? [];
   const hasErrors = issues.some((issue) => issue.severity === 'error');
   const issueLabels = issues.map((issue) =>
@@ -786,6 +789,17 @@ export function DeckPage() {
                     >
                       {t('decks.edit')}
                     </button>
+                    {isCommander ? (
+                      <button
+                        className="button ghost"
+                        type="button"
+                        onClick={() => setCommanderOpen(true)}
+                      >
+                        {needsCommander
+                          ? t('deckPage.chooseCommander')
+                          : t('deckPage.changeCommander')}
+                      </button>
+                    ) : null}
                     {status === 'draft' ? (
                       <button
                         className="button primary"
@@ -842,7 +856,23 @@ export function DeckPage() {
           ) : null}
         </header>
 
-        {canEdit ? (
+        {canEdit && needsCommander ? (
+          <section className={`panel panel-inner ${styles.commanderOnboarding}`}>
+            <h2 className={styles.commanderOnboardingTitle}>
+              {t('deckPage.commanderOnboardingTitle')}
+            </h2>
+            <p className="lede">{t('deckPage.commanderOnboardingText')}</p>
+            <button
+              className="button primary"
+              type="button"
+              onClick={() => setCommanderOpen(true)}
+            >
+              {t('deckPage.chooseCommander')}
+            </button>
+          </section>
+        ) : null}
+
+        {canEdit && !needsCommander ? (
           <DeckAddCards
             disabled={pendingKey != null}
             isCommander={isCommander}
@@ -1005,16 +1035,18 @@ export function DeckPage() {
           </div>
         ) : null}
 
-        <DeckBody
-          deck={data}
-          view={view}
-          commanderIds={commanderIds}
-          editable={canEdit}
-          pendingKey={pendingKey}
-          onEdit={changeCard}
-          issues={issues}
-          isCommander={isCommander}
-        />
+        {needsCommander ? null : (
+          <DeckBody
+            deck={data}
+            view={view}
+            commanderIds={commanderIds}
+            editable={canEdit}
+            pendingKey={pendingKey}
+            onEdit={changeCard}
+            issues={issues}
+            isCommander={isCommander}
+          />
+        )}
       </div>
 
       {editOpen ? (
@@ -1023,6 +1055,10 @@ export function DeckPage() {
           onClose={() => setEditOpen(false)}
           onSaved={() => void queryClient.invalidateQueries({ queryKey: ['deck', deckId] })}
         />
+      ) : null}
+
+      {commanderOpen ? (
+        <CommanderPickerDialog deck={data} onClose={() => setCommanderOpen(false)} />
       ) : null}
     </section>
   );

@@ -27,7 +27,10 @@ function toRequest(input: RequestInfo | URL, init?: RequestInit): Request {
   return input instanceof Request ? input : new Request(input, init);
 }
 
-const FORMATS = [{ id: 1, format_name: 'Standard', description: null }];
+const FORMATS = [
+  { id: 1, format_name: 'Standard', description: null },
+  { id: 2, format_name: 'Commander', description: null, requires_commander: true },
+];
 
 function card(overrides: Record<string, unknown>) {
   return {
@@ -107,6 +110,12 @@ beforeEach(async () => {
   session.status = 'authenticated';
   session.user = { id: 1, username: 'demo', name: 'Demo', email: 'demo@example.com' };
   vi.stubEnv('VITE_API_BASE_URL', 'http://localhost/api');
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.removeAttribute('open');
+  };
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -230,6 +239,101 @@ describe('DeckPage', () => {
     expect(host.querySelector('[class*="issueBadge"]')).not.toBeNull();
     expect(host.querySelector('[class*="rowWarning"]')).not.toBeNull();
     expect(host.textContent).toContain('Legality issues (1)');
+  });
+
+  it('asks for a commander before showing the editor on a new Commander deck', async () => {
+    stubFetch(() =>
+      json(
+        completeDeck({
+          format: 2,
+          commander_card_ids: [],
+          main_board: [],
+          side_board: [],
+          maybe_board: [],
+        }),
+      ),
+    );
+
+    await render();
+    await settle();
+
+    expect(host.textContent).toContain('First step: choose your commander');
+    expect(host.textContent).toContain('Choose commander');
+    expect(host.textContent).not.toContain('Add cards');
+  });
+
+  it('adds the chosen commander and saves it', async () => {
+    const empty = completeDeck({
+      format: 2,
+      commander_card_ids: [],
+      main_board: [],
+      side_board: [],
+      maybe_board: [],
+    });
+    const captured: Array<{ commander_card_ids?: number[] }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const pathname = new URL(request.url).pathname;
+        if (pathname.endsWith('/formats')) return json(FORMATS);
+        if (pathname.endsWith('/folders')) return json([]);
+        if (pathname.endsWith('/cards/search')) {
+          return json({
+            cards: [
+              {
+                id: 99,
+                card_name: 'Krenko, Mob Boss',
+                type_line: 'Legendary Creature — Goblin',
+                mana_cost: '{2}{R}{R}',
+                image_url: 'https://img.test/krenko.jpg',
+                layout: 'normal',
+              },
+            ],
+          });
+        }
+        if (pathname.endsWith('/decks/10/cards')) return json(empty);
+        if (pathname.endsWith('/decks/10') && request.method === 'PUT') {
+          captured.push(JSON.parse(await request.text()));
+          return json({ ...empty, commander_card_ids: [99] });
+        }
+        if (pathname.endsWith('/decks/10')) return json(empty);
+        return json({});
+      }),
+    );
+
+    await render();
+    await settle();
+
+    const choose = Array.from(host.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Choose commander',
+    );
+    await act(async () => choose?.click());
+    await settle();
+
+    const dialog = host.querySelector('dialog[open]');
+    const input = dialog?.querySelector<HTMLInputElement>('input[type="search"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(input, 'krenko');
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    await settle();
+
+    const result = Array.from(dialog?.querySelectorAll('button') ?? []).find((button) =>
+      button.textContent?.includes('Krenko, Mob Boss'),
+    );
+    await act(async () => result?.click());
+    const save = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      (button) => button.textContent === 'Save commander',
+    );
+    await act(async () => save?.click());
+    await settle();
+
+    expect(captured[0]?.commander_card_ids).toEqual([99]);
   });
 
   it('puts the commander in its own first section', async () => {

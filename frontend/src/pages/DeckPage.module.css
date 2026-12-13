@@ -66,6 +66,22 @@
   margin: 0;
 }
 
+.commanderOnboarding {
+  margin-block-start: 0.75rem;
+  border-color: color-mix(in srgb, var(--gold) 35%, var(--line));
+}
+
+.commanderOnboardingTitle {
+  margin: 0 0 0.35rem;
+  font-family: var(--font-serif);
+  font-size: 1.2rem;
+  font-weight: 500;
+}
+
+.commanderOnboarding .button {
+  margin-block-start: 0.75rem;
+}
+
 .meta {
   display: flex;
   flex-wrap: wrap;

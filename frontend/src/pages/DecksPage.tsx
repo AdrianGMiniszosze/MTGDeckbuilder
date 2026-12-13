@@ -167,7 +167,10 @@ export function DecksPage() {
       }
       return deck;
     },
-    onSuccess: finish,
+    onSuccess: (deck) => {
+      finish();
+      if (deck.id != null) navigate(`/decks/${deck.id}`);
+    },
   });
 
   const duplicate = useMutation({
