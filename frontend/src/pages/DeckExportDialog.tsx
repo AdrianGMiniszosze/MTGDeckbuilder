@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CompleteDeck } from '../api/decks';
-import { buildDeckExport, type DeckExportFormat } from '../utils/deckExport';
+import { buildDeckExport, type DeckExportStyle } from '../utils/deckExport';
 import styles from './DeckExportDialog.module.css';
 
-const FORMATS: DeckExportFormat[] = ['moxfield', 'arena'];
+const FORMATS: DeckExportStyle[] = ['detailed', 'simple'];
 
 function fileSlug(name: string): string {
   const slug = name
@@ -17,17 +17,22 @@ function fileSlug(name: string): string {
 
 export function DeckExportDialog({
   deck,
+  commander,
   onClose,
 }: {
   deck: CompleteDeck;
+  commander: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [format, setFormat] = useState<DeckExportFormat>('moxfield');
+  const [format, setFormat] = useState<DeckExportStyle>('detailed');
   const [copied, setCopied] = useState(false);
-  const text = useMemo(() => buildDeckExport(deck, format), [deck, format]);
+  const text = useMemo(
+    () => buildDeckExport(deck, format, commander),
+    [deck, format, commander],
+  );
   const empty = text.trim().length === 0;
 
   useEffect(() => {
@@ -98,7 +103,9 @@ export function DeckExportDialog({
                 aria-pressed={format === option}
                 onClick={() => setFormat(option)}
               >
-                {option === 'moxfield' ? 'Moxfield' : 'Arena'}
+                {option === 'detailed'
+                  ? t('deckPage.exportDetailed')
+                  : t('deckPage.exportSimple')}
               </button>
             ))}
           </div>

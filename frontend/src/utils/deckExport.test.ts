@@ -28,7 +28,7 @@ function deck(overrides: Partial<CompleteDeck> = {}): CompleteDeck {
 }
 
 describe('buildDeckExport', () => {
-  it('exports commanders, deck, sideboard and maybe in Moxfield format', () => {
+  it('exports a Commander deck with Commander and Deck sections in detail', () => {
     const text = buildDeckExport(
       deck({
         commander_card_ids: [1],
@@ -36,10 +36,10 @@ describe('buildDeckExport', () => {
           card({ card_id: 1, quantity: 1, card_name: 'Krenko, Mob Boss', set_code: 'dmu', collector_number: '123' }),
           card({ card_id: 2, quantity: 4, card_name: 'Lightning Bolt', set_code: '2x2', collector_number: '117', finish: 'foil' }),
         ],
-        side_board: [card({ card_id: 3, quantity: 2, card_name: 'Red Elemental Blast', section: 'sideboard' })],
-        maybe_board: [card({ card_id: 4, quantity: 1, card_name: 'Mana Crypt', section: 'maybeboard' })],
+        side_board: [card({ card_id: 3, quantity: 2, card_name: 'Legacy Sideboard', section: 'sideboard' })],
       }),
-      'moxfield',
+      'detailed',
+      true,
     );
 
     expect(text).toBe(
@@ -50,31 +50,48 @@ describe('buildDeckExport', () => {
         'Deck',
         '4 Lightning Bolt (2X2) 117 *F*',
         '',
+      ].join('\n'),
+    );
+    expect(text).not.toContain('Sideboard');
+  });
+
+  it('exports a 1v1 deck with Maindeck and Sideboard sections', () => {
+    const text = buildDeckExport(
+      deck({
+        main_board: [card({ card_id: 1, quantity: 4, card_name: 'Lightning Bolt' })],
+        side_board: [
+          card({ card_id: 2, quantity: 2, card_name: 'Red Elemental Blast', section: 'sideboard' }),
+        ],
+      }),
+      'detailed',
+      false,
+    );
+
+    expect(text).toBe(
+      [
+        'Maindeck',
+        '4 Lightning Bolt (TST) 1',
+        '',
         'Sideboard',
         '2 Red Elemental Blast (TST) 1',
-        '',
-        'Maybeboard',
-        '1 Mana Crypt (TST) 1',
         '',
       ].join('\n'),
     );
   });
 
-  it('omits finish markers for Arena and skips empty sections', () => {
+  it('exports only quantity and name in simple mode', () => {
     const text = buildDeckExport(
       deck({
         main_board: [
-          card({ card_id: 1, quantity: 1, card_name: 'Mox Diamond', finish: 'etched' }),
+          card({ card_id: 1, quantity: 4, card_name: 'Lightning Bolt', finish: 'etched' }),
         ],
+        side_board: [card({ card_id: 2, quantity: 2, card_name: 'Pyroblast', section: 'sideboard' })],
       }),
-      'arena',
+      'simple',
+      false,
     );
 
-    expect(text).toBe('Deck\n1 Mox Diamond (TST) 1\n');
-  });
-
-  it('returns a single newline for an empty deck', () => {
-    expect(buildDeckExport(deck(), 'arena')).toBe('\n');
+    expect(text).toBe('Maindeck\n4 Lightning Bolt\n\nSideboard\n2 Pyroblast\n');
   });
 
   it('omits the printing when set or collector is missing', () => {
@@ -84,8 +101,13 @@ describe('buildDeckExport', () => {
           card({ card_id: 1, quantity: 2, card_name: 'Unknown', set_code: null, collector_number: null }),
         ],
       }),
-      'moxfield',
+      'detailed',
+      false,
     );
     expect(text).toContain('2 Unknown\n');
+  });
+
+  it('returns a single newline for an empty deck', () => {
+    expect(buildDeckExport(deck(), 'simple', false)).toBe('\n');
   });
 });

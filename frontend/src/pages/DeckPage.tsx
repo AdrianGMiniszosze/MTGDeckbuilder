@@ -1252,7 +1252,7 @@ export function DeckPage() {
       ) : null}
 
       {exportOpen ? (
-        <DeckExportDialog deck={data} onClose={() => setExportOpen(false)} />
+        <DeckExportDialog deck={data} commander={isCommander} onClose={() => setExportOpen(false)} />
       ) : null}
     </section>
   );

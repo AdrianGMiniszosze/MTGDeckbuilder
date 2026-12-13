@@ -758,7 +758,7 @@ describe('DeckPage', () => {
 
     const dialog = host.querySelector('dialog[open]');
     const output = dialog?.querySelector('textarea');
-    expect(output?.value).toContain('Deck');
+    expect(output?.value).toContain('Maindeck');
     expect(output?.value).toContain('4 Goblin Guide');
     expect(output?.value).toContain('Sideboard');
     expect(output?.value).toContain('2 Red Elemental Blast');
