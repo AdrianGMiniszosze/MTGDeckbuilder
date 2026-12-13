@@ -1,7 +1,7 @@
 # API contract - resumen para frontend
 
 - **Fuente de verdad:** `src/main/resources/api/openapi.yml`.
-- **Actualizado:** 2026-12-08.
+- **Actualizado:** 2026-12-14.
 - **Uso:** resumen operativo para el frontend. Si hay conflicto, manda `openapi.yml`.
 - **Generacion:** tras cambiar el contrato, `.\mvnw.cmd generate-sources` y, en
   `frontend/`, `npm run codegen`. No editar `frontend/src/api/schema.d.ts`.
@@ -60,6 +60,7 @@
 | POST | `/decks/{id}/cards` | dueno/admin | 200 `Deck` |
 | DELETE | `/decks/{id}/cards/{card_id}?quantity=&section=&finish=` | dueno/admin | 200 `Deck` |
 | POST | `/decks/{id}/duplicate` | lector del mazo | 201 `Deck` |
+| POST | `/decks/{id}/import` | dueno/admin | 200 `DeckImportResponse` |
 | PUT | `/decks/{id}/folder` | dueno/admin | 200 `Deck` |
 | GET | `/folders` | bearer | `Folder[]` |
 | POST | `/folders` | bearer | 201 `Folder` |
@@ -125,6 +126,17 @@ copias suma todos los acabados por `oracle_id`.
 `cover_art_crop_url`, `status`, `is_private`, `creation_date`,
 `last_modification`, `main_count`, `sideboard_count`, `maybeboard_count`.
 
+### `DeckImportRequest` / `DeckImportResponse`
+Request: `{ text, mode: merge|replace, dry_run? }`. `text` es obligatorio
+(maximo 100000 caracteres y 1000 lineas no vacias) y `mode` es obligatorio;
+`dry_run` es `false` por defecto. Respuesta: `dry_run`, `summary`
+(`lines`, `resolved`, `unresolved`, `ignored`), `issues[]`
+(`{ line, text, code, message }`) y `deck` (`CompleteDeck`) solo cuando
+`dry_run=false`. Los codigos por linea son `INVALID_LINE`,
+`INVALID_QUANTITY`, `QUANTITY_LIMIT`, `CARD_NOT_FOUND`,
+`PRINTING_NOT_FOUND`, `TOO_MANY_COMMANDERS`, `COMMANDERS_NOT_ALLOWED`,
+`SIDEBOARD_NOT_ALLOWED` y `UNSUPPORTED_SECTION`.
+
 ### `CollectionEntry`
 `id`, `card_id`, `quantity`, `finish`, `condition`, `language`, `card` (resumen),
 `created`, `modified`. Cantidad maxima por fila 9999.
@@ -145,7 +157,10 @@ copias suma todos los acabados por `oracle_id`.
 | `FORMAT_NOT_FOUND` | 404 | Formato inexistente |
 | `DECK_NOT_FOUND` | 404 | Mazo inexistente u oculto |
 | `DECK_NOT_LEGAL` | 409 | Publicar con errores bloqueantes |
-| `INVALID_DECK_COMPOSITION` | 400 | Seccion/cantidad/carta invalida |
+| `INVALID_DECK_COMPOSITION` | 400 | Seccion/cantidad/carta invalida o mazo publicado |
+| `INVALID_IMPORT_TEXT` | 400 | Texto vacio, demasiado largo o con demasiadas lineas |
+| `DECK_TOO_LARGE` | 400 | Mas de 250 filas importadas en un tablero |
+| `IMPORT_HAS_UNRESOLVED` | 400 | `replace` con lineas de carta sin resolver; no escribe |
 | `DUPLICATE_CARD_LIMIT_EXCEEDED` | 400 | Limite de copias |
 | `FORMAT_VIOLATION` | 400 | Regla de formato |
 | `COLLECTION_ENTRY_NOT_FOUND` | 404 | Fila de coleccion ajena/inexistente |
@@ -182,5 +197,15 @@ copias suma todos los acabados por `oracle_id`.
   una carpeta no borra mazos: se rechaza si no esta vacia.
 - La portada es derivada (ultima carta no tierra de `main`, si no la primera) y
   se guarda en `decks.cover_card_id`; `art_crop_url` viaja en `Card` y `CardDeck`.
-- Pendiente de Fase 17: import/export de texto, enlace publico y "importar copia"
+- La importacion solo cambia el contenido del mazo: no renombra, no cambia
+  formato, descripcion ni carpeta. Un mazo publicado sigue siendo inmutable.
+  `merge` conserva las filas y suma por `(card_id, section, finish)`; `replace`
+  sustituye todo y no escribe si hay lineas de carta sin resolver. La resolucion
+  es exacta por nombre ingles (nombre completo o cara frontal), incluye
+  obsoletas; `(SET) numero` exige esa impresion y un nombre sin set/collector
+  usa la impresion representativa mas reciente. Los comandantes solo se aceptan
+  si el formato los requiere, maximo dos, cantidad 1 y deduplicados;
+  `sideboard` se rechaza en Commander y `maybeboard` siempre vale. El texto de
+  la lista nunca se registra en logs.
+- Pendiente de Fase 17: export de texto, enlace publico y "importar copia"
   desde un enlace.

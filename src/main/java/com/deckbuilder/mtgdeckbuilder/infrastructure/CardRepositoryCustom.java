@@ -5,6 +5,7 @@ import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -27,4 +28,17 @@ public interface CardRepositoryCustom {
      * Random card selection with optional filters using EntityManager
      */
     List<CardEntity> findRandomCards(int count, String type, String rarity, Long formatId);
+
+    /**
+     * Every printing whose exact English name (or front face) matches one of
+     * the normalized names. Obsolete printings are included on purpose.
+     */
+    List<CardPrintingCandidate> findPrintingsByNames(Collection<String> normalizedNames);
+
+    /**
+     * Printings in the given sets and collector numbers, used by the exact
+     * {@code (SET) number} resolution path.
+     */
+    List<CardPrintingCandidate> findPrintingsBySetCodes(Collection<String> normalizedSetCodes,
+            Collection<String> normalizedCollectorNumbers);
 }

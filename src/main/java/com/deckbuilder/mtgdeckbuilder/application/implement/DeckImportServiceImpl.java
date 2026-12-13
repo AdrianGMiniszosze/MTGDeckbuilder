@@ -1,0 +1,442 @@
+package com.deckbuilder.mtgdeckbuilder.application.implement;
+
+import com.deckbuilder.mtgdeckbuilder.application.DeckImportService;
+import com.deckbuilder.mtgdeckbuilder.application.DeckService;
+import com.deckbuilder.mtgdeckbuilder.application.importing.DeckListImportParser;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.CardInDeckRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.CardPrintingCandidate;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckCommanderRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.FormatRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckImportHasUnresolvedException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckTooLargeException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.FormatNotFoundException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidImportTextException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardInDeckEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckCommanderEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
+import com.deckbuilder.mtgdeckbuilder.model.Deck;
+import com.deckbuilder.mtgdeckbuilder.model.DeckImportIssue;
+import com.deckbuilder.mtgdeckbuilder.model.DeckImportIssueCode;
+import com.deckbuilder.mtgdeckbuilder.model.DeckImportMode;
+import com.deckbuilder.mtgdeckbuilder.model.DeckImportResult;
+import com.deckbuilder.mtgdeckbuilder.model.DeckImportSection;
+import com.deckbuilder.mtgdeckbuilder.model.DeckImportSummary;
+import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+@Service
+@RequiredArgsConstructor
+public class DeckImportServiceImpl implements DeckImportService {
+
+	private static final int MAX_TEXT_LENGTH = 100_000;
+	private static final int MAX_NON_EMPTY_LINES = 1_000;
+	private static final int MAX_ROWS_PER_BOARD = 250;
+	private static final int MAX_ROW_QUANTITY = 9_999;
+	private static final int MAX_COMMANDERS = 2;
+
+	private final DeckRepository deckRepository;
+	private final CardRepository cardRepository;
+	private final CardInDeckRepository cardInDeckRepository;
+	private final DeckCommanderRepository deckCommanderRepository;
+	private final FormatRepository formatRepository;
+	private final DeckService deckService;
+
+	@Override
+	@Transactional
+	public DeckImportResult importDeck(Long deckId, DeckImportMode mode, String text, boolean dryRun) {
+		final DeckEntity deck = this.deckRepository.findById(deckId)
+			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		requireEditable(deck);
+
+		validateText(text);
+		final DeckListImportParser.ParseResult parsed = DeckListImportParser.parse(text);
+		if (parsed.cardLines() == 0) {
+			throw new InvalidImportTextException("Import text contains no card lines");
+		}
+		checkBoardRowLimit(parsed.lines());
+
+		final FormatEntity format = this.formatRepository.findById(deck.getFormatId())
+			.orElseThrow(() -> new FormatNotFoundException(deck.getFormatId()));
+		final boolean commanderFormat = format.isRequiresCommander();
+		final List<Long> existingCommanders = mode == DeckImportMode.MERGE && commanderFormat
+				? this.deckCommanderRepository.findByDeckId(deckId)
+					.stream()
+					.map(DeckCommanderEntity::getCardId)
+					.toList()
+				: List.of();
+
+		final Resolution resolution = resolve(parsed.lines());
+		final Composition composition = applyCompositionRules(resolution.resolved(), commanderFormat,
+				existingCommanders);
+
+		final List<DeckImportIssue> issues = new ArrayList<>(parsed.issues());
+		issues.addAll(resolution.issues());
+		issues.addAll(composition.issues());
+
+		final int resolvedLines = resolution.resolved().size();
+		final int unresolvedLines = parsed.cardLines() - resolvedLines;
+		final DeckImportSummary summary = DeckImportSummary.builder()
+			.lines(parsed.cardLines())
+			.resolved(resolvedLines)
+			.unresolved(unresolvedLines)
+			.ignored(parsed.ignored())
+			.build();
+
+		if (dryRun) {
+			return DeckImportResult.builder()
+				.dryRun(true)
+				.summary(summary)
+				.issues(issues)
+				.build();
+		}
+
+		if (mode == DeckImportMode.REPLACE && resolution.unresolvedCount() > 0) {
+			throw new DeckImportHasUnresolvedException(resolution.unresolvedCount());
+		}
+
+		final PreparedRows rows = prepareRows(deckId, mode, composition.importable(), issues);
+		final List<Long> commanders = mode == DeckImportMode.MERGE
+				? mergeCommanders(existingCommanders, composition.commanders())
+				: composition.commanders();
+		persist(deck, rows, commanders);
+
+		final Deck updated = this.deckService.findById(deckId)
+			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		return DeckImportResult.builder().dryRun(false).summary(summary).issues(issues).deck(updated).build();
+	}
+
+	/**
+	 * Parses and resolves every syntactically valid card line. Lines keep their
+	 * original line number so issues can point at the source text.
+	 */
+	private Resolution resolve(List<DeckListImportParser.Line> lines) {
+		final Set<String> names = new LinkedHashSet<>();
+		final Set<String> setCodes = new LinkedHashSet<>();
+		final Set<String> collectorNumbers = new LinkedHashSet<>();
+		for (final DeckListImportParser.Line line : lines) {
+			if (line.setCode() == null) {
+				names.add(normalize(line.name()));
+			} else {
+				setCodes.add(normalize(line.setCode()));
+				collectorNumbers.add(normalize(line.collectorNumber()));
+			}
+		}
+
+		final List<CardPrintingCandidate> byName = names.isEmpty() ? List.of()
+				: this.cardRepository.findPrintingsByNames(names);
+		final List<CardPrintingCandidate> byPrinting = setCodes.isEmpty() ? List.of()
+				: this.cardRepository.findPrintingsBySetCodes(setCodes, collectorNumbers);
+		final Map<String, List<CardPrintingCandidate>> printingIndex = new HashMap<>();
+		for (final CardPrintingCandidate candidate : byPrinting) {
+			printingIndex.computeIfAbsent(printingKey(candidate.setCode(), candidate.collectorNumber()),
+					key -> new ArrayList<>()).add(candidate);
+		}
+
+		final List<DeckImportIssue> issues = new ArrayList<>();
+		final List<Resolved> resolved = new ArrayList<>();
+		int unresolved = 0;
+		for (final DeckListImportParser.Line line : lines) {
+			final CardPrintingCandidate chosen;
+			if (line.setCode() == null) {
+				chosen = choose(byName, line.name());
+				if (chosen == null) {
+					issues.add(issue(line, DeckImportIssueCode.CARD_NOT_FOUND,
+							"Card '" + line.name() + "' was not found in the catalogue."));
+				}
+			} else {
+				final List<CardPrintingCandidate> candidates = printingIndex
+					.getOrDefault(printingKey(line.setCode(), line.collectorNumber()), List.of());
+				chosen = choose(candidates, line.name());
+				if (chosen == null) {
+					issues.add(issue(line, DeckImportIssueCode.PRINTING_NOT_FOUND,
+							"Printing (" + line.setCode() + ") " + line.collectorNumber() + " for '"
+									+ line.name() + "' was not found."));
+				}
+			}
+			if (chosen == null) {
+				unresolved++;
+			} else {
+				resolved.add(new Resolved(line, chosen));
+			}
+		}
+		return new Resolution(resolved, issues, unresolved);
+	}
+
+	/**
+	 * Applies section and commander rules. Commander lines are folded into the
+	 * main board, which is how commanders are stored.
+	 */
+	private Composition applyCompositionRules(List<Resolved> resolved, boolean commanderFormat,
+			List<Long> existingCommanders) {
+		final List<DeckImportIssue> issues = new ArrayList<>();
+		final List<Importable> importable = new ArrayList<>();
+		final Set<Long> commanders = new LinkedHashSet<>(existingCommanders);
+		final Set<Long> seenCommanders = new LinkedHashSet<>(existingCommanders);
+
+		for (final Resolved entry : resolved) {
+			final DeckListImportParser.Line line = entry.line();
+			if (line.section() == DeckImportSection.COMMANDER) {
+				if (!commanderFormat) {
+					issues.add(issue(line, DeckImportIssueCode.COMMANDERS_NOT_ALLOWED,
+							"Commanders are not allowed in this format."));
+					continue;
+				}
+				if (line.quantity() != 1) {
+					issues.add(issue(line, DeckImportIssueCode.INVALID_QUANTITY,
+							"Commander lines must have quantity 1."));
+					continue;
+				}
+				final Long cardId = entry.printing().id();
+				if (seenCommanders.contains(cardId)) {
+					// The same commander listed twice is a duplicate, not a second row.
+					continue;
+				}
+				if (commanders.size() >= MAX_COMMANDERS) {
+					issues.add(issue(line, DeckImportIssueCode.TOO_MANY_COMMANDERS,
+							"A deck can have at most two commanders."));
+					continue;
+				}
+				commanders.add(cardId);
+				seenCommanders.add(cardId);
+				importable.add(new Importable(line, entry.printing(), "main", 1));
+				continue;
+			}
+			if (line.section() == DeckImportSection.SIDEBOARD) {
+				if (commanderFormat) {
+					issues.add(issue(line, DeckImportIssueCode.SIDEBOARD_NOT_ALLOWED,
+							"Commander decks cannot have a sideboard."));
+					continue;
+				}
+				importable.add(new Importable(line, entry.printing(), "sideboard", line.quantity()));
+				continue;
+			}
+			if (line.section() == DeckImportSection.MAYBEBOARD) {
+				importable.add(new Importable(line, entry.printing(), "maybeboard", line.quantity()));
+				continue;
+			}
+			importable.add(new Importable(line, entry.printing(), "main", line.quantity()));
+		}
+		return new Composition(importable, List.copyOf(commanders), issues);
+	}
+
+	/**
+	 * Builds the final row map. Merge starts from the stored rows; replace starts
+	 * empty. Rows are keyed by {@code (card_id, section, finish)}.
+	 */
+	private PreparedRows prepareRows(Long deckId, DeckImportMode mode, List<Importable> importable,
+			List<DeckImportIssue> issues) {
+		final Map<RowKey, Integer> quantities = new LinkedHashMap<>();
+		final Map<RowKey, LocalDateTime> previousAddedAt = new HashMap<>();
+		for (final CardInDeckEntity row : this.cardInDeckRepository.findByDeckId(deckId)) {
+			final RowKey key = new RowKey(row.getCardId(), row.getSection(), finishOf(row.getFinish()));
+			previousAddedAt.putIfAbsent(key, row.getAddedAt());
+			if (mode == DeckImportMode.MERGE) {
+				quantities.merge(key, row.getQuantity(), Integer::sum);
+			}
+		}
+
+		for (final Importable entry : importable) {
+			final RowKey key = new RowKey(entry.printing().id(), entry.section(), finishOf(entry.line().finish()));
+			final int current = quantities.getOrDefault(key, 0);
+			final long merged = (long) current + entry.quantity();
+			if (merged > MAX_ROW_QUANTITY) {
+				issues.add(issue(entry.line(), DeckImportIssueCode.QUANTITY_LIMIT,
+						"Merging this line would exceed " + MAX_ROW_QUANTITY + " copies."));
+				continue;
+			}
+			quantities.put(key, (int) merged);
+		}
+		return new PreparedRows(quantities, previousAddedAt);
+	}
+
+	private void persist(DeckEntity deck, PreparedRows rows, List<Long> commanders) {
+		final Long deckId = deck.getId();
+		this.cardInDeckRepository.deleteByDeckId(deckId);
+		for (final Map.Entry<RowKey, Integer> entry : rows.quantities().entrySet()) {
+			final RowKey key = entry.getKey();
+			this.cardInDeckRepository.save(CardInDeckEntity.builder()
+				.cardId(key.cardId())
+				.deckId(deckId)
+				.quantity(entry.getValue())
+				.section(key.section())
+				.finish(key.finish())
+				.addedAt(rows.previousAddedAt().get(key))
+				.build());
+		}
+		this.cardInDeckRepository.flush();
+
+		this.deckCommanderRepository.deleteByDeckId(deckId);
+		// Commanders use an assigned key: flushing the delete first keeps the
+		// reinsertion of a kept commander from being merged into the deleted row.
+		this.deckCommanderRepository.flush();
+		for (final Long cardId : new LinkedHashSet<>(commanders)) {
+			this.deckCommanderRepository.save(new DeckCommanderEntity(deckId, cardId));
+		}
+
+		if (!DeckStatus.DRAFT.getValue().equals(deck.getStatus())) {
+			deck.setReviewNote(null);
+			deck.setReviewedAt(null);
+			deck.setReviewedBy(null);
+		}
+		deck.setStatus(DeckStatus.DRAFT.getValue());
+		deck.setPublishedAt(null);
+		deck.setSubmittedAt(null);
+		deck.setModified(LocalDateTime.now());
+		applyCoverPolicy(deck);
+	}
+
+	private void applyCoverPolicy(DeckEntity deck) {
+		if (deck.isCoverManual() && deck.getCoverCardId() != null
+				&& this.cardInDeckRepository.existsByDeckIdAndCardId(deck.getId(), deck.getCoverCardId())) {
+			return;
+		}
+		deck.setCoverManual(false);
+		final List<Long> nonLand = this.cardInDeckRepository.findLatestNonLandMainCard(deck.getId());
+		if (!nonLand.isEmpty()) {
+			deck.setCoverCardId(nonLand.getFirst());
+			return;
+		}
+		final List<Long> first = this.cardInDeckRepository.findFirstMainCard(deck.getId());
+		deck.setCoverCardId(first.isEmpty() ? null : first.getFirst());
+	}
+
+	private static List<Long> mergeCommanders(List<Long> existing, List<Long> imported) {
+		final Set<Long> merged = new LinkedHashSet<>(existing);
+		merged.addAll(imported);
+		return List.copyOf(merged);
+	}
+
+	private static CardPrintingCandidate choose(Collection<CardPrintingCandidate> candidates, String requestedName) {
+		if (candidates.isEmpty()) {
+			return null;
+		}
+		final String requested = normalize(requestedName);
+		final Comparator<CardPrintingCandidate> order = Comparator
+			.comparingInt((CardPrintingCandidate candidate) -> nameRank(candidate.name(), requested))
+			.thenComparing(CardPrintingCandidate::releasedAt, Comparator.nullsLast(Comparator.naturalOrder()))
+			.thenComparing(candidate -> normalize(candidate.collectorNumber()),
+					Comparator.nullsLast(Comparator.naturalOrder()))
+			.thenComparing(CardPrintingCandidate::id);
+		return candidates.stream()
+			.filter(candidate -> nameRank(candidate.name(), requested) > 0)
+			.max(order)
+			.orElse(null);
+	}
+
+	/**
+	 * 2 = full English name, 1 = front face, 0 = no match. A full name always
+	 * wins over a front-face match, and the newest printing wins ties.
+	 */
+	private static int nameRank(String candidateName, String requested) {
+		final String normalizedCandidate = normalize(candidateName);
+		if (normalizedCandidate.equals(requested)) {
+			return 2;
+		}
+		return frontFace(normalizedCandidate).equals(requested) ? 1 : 0;
+	}
+
+	private static String frontFace(String name) {
+		final int separator = name.indexOf(" // ");
+		return separator < 0 ? name : name.substring(0, separator);
+	}
+
+	private static String printingKey(String setCode, String collectorNumber) {
+		return normalize(setCode) + '\u0000' + normalize(collectorNumber);
+	}
+
+	private static String normalize(String value) {
+		return value.trim().toLowerCase(Locale.ROOT);
+	}
+
+	private static String finishOf(String finish) {
+		return switch (finish) {
+			case "foil" -> "foil";
+			case "etched" -> "etched";
+			default -> "nonfoil";
+		};
+	}
+
+	private static void validateText(String text) {
+		if (text.length() > MAX_TEXT_LENGTH) {
+			throw new InvalidImportTextException(
+					"Import text exceeds " + MAX_TEXT_LENGTH + " characters");
+		}
+		int nonEmpty = 0;
+		for (final String line : text.split("\\R", -1)) {
+			if (!line.trim().isEmpty() && ++nonEmpty > MAX_NON_EMPTY_LINES) {
+				throw new InvalidImportTextException(
+						"Import text exceeds " + MAX_NON_EMPTY_LINES + " non-empty lines");
+			}
+		}
+	}
+
+	private static void checkBoardRowLimit(List<DeckListImportParser.Line> lines) {
+		final Map<DeckImportSection, Integer> counts = new EnumMap<>(DeckImportSection.class);
+		for (final DeckListImportParser.Line line : lines) {
+			final DeckImportSection target = line.section() == DeckImportSection.COMMANDER
+					? DeckImportSection.MAIN
+					: line.section();
+			counts.merge(target, 1, Integer::sum);
+		}
+		for (final Map.Entry<DeckImportSection, Integer> entry : counts.entrySet()) {
+			if (entry.getValue() > MAX_ROWS_PER_BOARD) {
+				throw new DeckTooLargeException(
+						"A board cannot contain more than " + MAX_ROWS_PER_BOARD + " imported lines");
+			}
+		}
+	}
+
+	private static void requireEditable(DeckEntity deck) {
+		if (DeckStatus.PUBLISHED.getValue().equals(deck.getStatus())) {
+			throw new InvalidDeckCompositionException("Published decks are read-only");
+		}
+	}
+
+	private static DeckImportIssue issue(DeckListImportParser.Line line, DeckImportIssueCode code, String message) {
+		return DeckImportIssue.builder()
+			.line(line.line())
+			.text(line.text())
+			.code(code)
+			.message(message)
+			.build();
+	}
+
+	private record Resolution(List<Resolved> resolved, List<DeckImportIssue> issues, int unresolvedCount) {
+	}
+
+	private record Resolved(DeckListImportParser.Line line, CardPrintingCandidate printing) {
+	}
+
+	private record Composition(List<Importable> importable, List<Long> commanders, List<DeckImportIssue> issues) {
+	}
+
+	private record Importable(DeckListImportParser.Line line, CardPrintingCandidate printing, String section,
+			int quantity) {
+	}
+
+	private record RowKey(Long cardId, String section, String finish) {
+	}
+
+	private record PreparedRows(Map<RowKey, Integer> quantities, Map<RowKey, LocalDateTime> previousAddedAt) {
+	}
+}

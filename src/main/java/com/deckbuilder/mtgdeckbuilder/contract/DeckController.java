@@ -10,10 +10,14 @@ import com.deckbuilder.apigenerator.openapi.api.model.DeckCardRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCopyRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCoverRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckFolderRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckImportRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckImportResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckReviewRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.PageInfoDTO;
+import com.deckbuilder.mtgdeckbuilder.application.DeckImportService;
 import com.deckbuilder.mtgdeckbuilder.application.DeckService;
 import com.deckbuilder.mtgdeckbuilder.application.implement.DeckAccessPolicy;
+import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckImportMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckValidationMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
@@ -23,6 +27,8 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompos
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
+import com.deckbuilder.mtgdeckbuilder.model.DeckImportMode;
+import com.deckbuilder.mtgdeckbuilder.model.DeckImportResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckReviewDecision;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
@@ -40,7 +46,9 @@ import java.util.Locale;
 @RequiredArgsConstructor
 public class DeckController implements DecksApi {
 	private final DeckService deckService;
+	private final DeckImportService deckImportService;
 	private final DeckMapper deckMapper;
+	private final DeckImportMapper deckImportMapper;
 	private final DeckValidationMapper deckValidationMapper;
 	private final CurrentActorProvider currentActorProvider;
 	private final DeckAccessPolicy deckAccessPolicy;
@@ -132,6 +140,35 @@ public class DeckController implements DecksApi {
 		final var validation = this.deckService.validate(duplicate.getId());
 		return ResponseEntity.status(HttpStatus.CREATED)
 				.body(this.deckMapper.toDeckDTO(duplicate, validation));
+	}
+
+	@Override
+	public ResponseEntity<DeckImportResponseDTO> importDeck(Integer id,
+			@Valid DeckImportRequestDTO deckImportRequestDTO) {
+		final Actor actor = this.currentActorProvider.requireActor();
+		final var existing = this.deckService.findById(id.longValue())
+			.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
+		this.deckAccessPolicy.requireWrite(existing, actor);
+
+		final DeckImportMode mode = deckImportRequestDTO.getMode() == DeckImportRequestDTO.Mode.REPLACE
+				? DeckImportMode.REPLACE
+				: DeckImportMode.MERGE;
+		final boolean dryRun = Boolean.TRUE.equals(deckImportRequestDTO.getDry_run());
+		final DeckImportResult result = this.deckImportService.importDeck(id.longValue(), mode,
+				deckImportRequestDTO.getText(), dryRun);
+		final DeckImportResponseDTO base = this.deckImportMapper.toResponse(result);
+		if (result.getDeck() == null) {
+			return ResponseEntity.ok(base);
+		}
+
+		final var validation = this.deckService.validate(id.longValue());
+		// Authorization above only lets the owner or an admin reach this point.
+		return ResponseEntity.ok(DeckImportResponseDTO.builder()
+			.dry_run(base.getDry_run())
+			.summary(base.getSummary())
+			.issues(base.getIssues())
+			.deck(this.deckMapper.toCompleteDeckDTO(result.getDeck(), validation, true))
+			.build());
 	}
 
 	@Override

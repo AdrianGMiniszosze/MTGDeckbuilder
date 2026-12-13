@@ -1,5 +1,6 @@
 package com.deckbuilder.mtgdeckbuilder.infrastructure.implement;
 
+import com.deckbuilder.mtgdeckbuilder.infrastructure.CardPrintingCandidate;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepositoryCustom;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.SqlLikePattern;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.TextSearchTerms;
@@ -22,8 +23,10 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 
@@ -376,6 +379,65 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
 
         log.debug("Found {} random cards", results.size());
         return results;
+    }
+
+    @Override
+    public List<CardPrintingCandidate> findPrintingsByNames(Collection<String> normalizedNames) {
+        if (normalizedNames.isEmpty()) {
+            return List.of();
+        }
+        final Query query = this.entityManager.createNativeQuery("""
+                SELECT c.id, c.card_name, c.collector_number, s.code, s.released_at
+                FROM cards c
+                LEFT JOIN sets s ON s.id = c.set_id
+                WHERE LOWER(c.card_name) IN (:names)
+                   OR LOWER(split_part(c.card_name, ' // ', 1)) IN (:names)
+                """);
+        query.setParameter("names", normalizedNames);
+        @SuppressWarnings("unchecked")
+        final List<Object[]> rows = query.getResultList();
+        return rows.stream().map(CardRepositoryImpl::toCandidate).toList();
+    }
+
+    @Override
+    public List<CardPrintingCandidate> findPrintingsBySetCodes(Collection<String> normalizedSetCodes,
+            Collection<String> normalizedCollectorNumbers) {
+        if (normalizedSetCodes.isEmpty() || normalizedCollectorNumbers.isEmpty()) {
+            return List.of();
+        }
+        final Query query = this.entityManager.createNativeQuery("""
+                SELECT c.id, c.card_name, c.collector_number, s.code, s.released_at
+                FROM cards c
+                JOIN sets s ON s.id = c.set_id
+                WHERE LOWER(s.code) IN (:setCodes)
+                  AND LOWER(c.collector_number) IN (:collectorNumbers)
+                """);
+        query.setParameter("setCodes", normalizedSetCodes);
+        query.setParameter("collectorNumbers", normalizedCollectorNumbers);
+        @SuppressWarnings("unchecked")
+        final List<Object[]> rows = query.getResultList();
+        return rows.stream().map(CardRepositoryImpl::toCandidate).toList();
+    }
+
+    private static CardPrintingCandidate toCandidate(Object[] row) {
+        return new CardPrintingCandidate(((Number) row[0]).longValue(), (String) row[1], (String) row[2],
+                (String) row[3], toLocalDate(row[4]));
+    }
+
+    private static LocalDate toLocalDate(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof LocalDate localDate) {
+            return localDate;
+        }
+        if (value instanceof java.sql.Date sqlDate) {
+            return sqlDate.toLocalDate();
+        }
+        if (value instanceof java.util.Date date) {
+            return new java.sql.Date(date.getTime()).toLocalDate();
+        }
+        return null;
     }
 
     /** Min and max id of the matching rows, or null when there are none. */

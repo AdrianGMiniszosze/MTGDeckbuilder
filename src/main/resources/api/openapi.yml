@@ -1218,6 +1218,46 @@ paths:
         '404':
           description: Source deck not found or not visible
 
+  /decks/{id}/import:
+    post:
+      summary: Preview or apply a deck list import
+      description: >
+        Parses an Arena/Moxfield-style list and resolves cards against the
+        catalogue. dry_run=true reports the result without writing. merge keeps
+        existing rows; replace only applies when every card line resolves.
+        Published decks are read-only.
+      operationId: importDeck
+      tags:
+        - Decks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeckImportRequest'
+      responses:
+        '200':
+          description: Import preview or applied result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeckImportResponse'
+        '400':
+          description: Invalid text, unresolved replace, published deck or limits
+        '401':
+          description: Authentication required
+        '403':
+          description: Visible deck owned by someone else
+        '404':
+          description: Deck not found or hidden
+
   /decks/{id}/validation:
     get:
       summary: Evaluate a deck against the rules of its format
@@ -3533,6 +3573,95 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DeckIssue'
+
+    DeckImportRequest:
+      type: object
+      required:
+        - text
+        - mode
+      properties:
+        text:
+          type: string
+          description: >
+            Arena/Moxfield-style list, at most 100000 characters and 1000
+            non-empty lines. Section headers are case-insensitive; lines are
+            `quantity name (SET) collector *F*|*E*`. Comments start with `//`
+            or `#`.
+        mode:
+          type: string
+          enum: [merge, replace]
+        dry_run:
+          type: boolean
+          default: false
+
+    DeckImportResponse:
+      type: object
+      required:
+        - dry_run
+        - summary
+        - issues
+      properties:
+        dry_run:
+          type: boolean
+        summary:
+          $ref: '#/components/schemas/DeckImportSummary'
+        issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeckImportIssue'
+        deck:
+          $ref: '#/components/schemas/CompleteDeck'
+
+    DeckImportSummary:
+      type: object
+      required:
+        - lines
+        - resolved
+        - unresolved
+        - ignored
+      properties:
+        lines:
+          type: integer
+          minimum: 0
+          description: Card lines parsed, including unresolved ones.
+        resolved:
+          type: integer
+          minimum: 0
+        unresolved:
+          type: integer
+          minimum: 0
+        ignored:
+          type: integer
+          minimum: 0
+          description: Comments and metadata lines ignored.
+
+    DeckImportIssue:
+      type: object
+      required:
+        - line
+        - text
+        - code
+        - message
+      properties:
+        line:
+          type: integer
+          minimum: 1
+        text:
+          type: string
+        code:
+          type: string
+          enum:
+            - INVALID_LINE
+            - INVALID_QUANTITY
+            - QUANTITY_LIMIT
+            - CARD_NOT_FOUND
+            - PRINTING_NOT_FOUND
+            - TOO_MANY_COMMANDERS
+            - COMMANDERS_NOT_ALLOWED
+            - SIDEBOARD_NOT_ALLOWED
+            - UNSUPPORTED_SECTION
+        message:
+          type: string
 
     DeckCardRequest:
       type: object
