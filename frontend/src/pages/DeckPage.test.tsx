@@ -743,6 +743,27 @@ describe('DeckPage', () => {
     expect(items).not.toContain('Sideboard');
   });
 
+  it('exports the deck list from the header dialog', async () => {
+    stubFetch(() => json(completeDeck()));
+
+    await render();
+    await settle();
+
+    const exportButton = Array.from(host.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Export',
+    );
+    expect(exportButton).not.toBeUndefined();
+    await act(async () => exportButton?.click());
+    await settle();
+
+    const dialog = host.querySelector('dialog[open]');
+    const output = dialog?.querySelector('textarea');
+    expect(output?.value).toContain('Deck');
+    expect(output?.value).toContain('4 Goblin Guide');
+    expect(output?.value).toContain('Sideboard');
+    expect(output?.value).toContain('2 Red Elemental Blast');
+  });
+
   it('puts the commander in its own first section', async () => {
     stubFetch(() =>
       json(

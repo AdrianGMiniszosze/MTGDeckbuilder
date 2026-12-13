@@ -36,6 +36,7 @@ import {
 } from '../utils/deckView';
 import { DeckAddCards } from './DeckAddCards';
 import { DeckEditDialog } from './DeckEditDialog';
+import { DeckExportDialog } from './DeckExportDialog';
 import { DeckPrintingDialog } from './DeckPrintingDialog';
 import { DeckReviewButtons } from './DeckReviewButtons';
 import { DeckRowMenu } from './DeckRowMenu';
@@ -667,6 +668,7 @@ export function DeckPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [commanderOpen, setCommanderOpen] = useState(false);
   const [printingCard, setPrintingCard] = useState<DeckCard | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const deck = useQuery({
     queryKey: ['deck', deckId],
@@ -946,55 +948,64 @@ export function DeckPage() {
         <header className={styles.head}>
           <div className={styles.titleRow}>
             <h1 className={styles.title}>{data.deck_name}</h1>
-            {canEdit || (isAdmin && status === 'pending_review' && user?.id !== data.user_id) ? (
-              <div className={styles.headActions}>
-                {canEdit ? (
-                  <>
-                    <button
-                      className="button ghost"
-                      type="button"
-                      onClick={() => setEditOpen(true)}
-                    >
-                      {t('decks.edit')}
-                    </button>
-                    {isCommander && !needsCommander ? (
+            <div className={styles.headActions}>
+              {canEdit || (isAdmin && status === 'pending_review' && user?.id !== data.user_id) ? (
+                <>
+                  {canEdit ? (
+                    <>
                       <button
                         className="button ghost"
                         type="button"
-                        onClick={() => setCommanderOpen(true)}
+                        onClick={() => setEditOpen(true)}
                       >
-                        {t('deckPage.changeCommander')}
+                        {t('decks.edit')}
                       </button>
-                    ) : null}
-                    {status === 'draft' && !needsCommander ? (
-                      <button
-                        className="button primary"
-                        type="button"
-                        disabled={lifecycle.isPending}
-                        onClick={() => lifecycle.mutate('submit')}
-                      >
-                        {lifecycle.isPending && lifecycle.variables === 'submit'
-                          ? t('deckPage.submitting')
-                          : t('deckPage.submitReview')}
-                      </button>
-                    ) : null}
-                    {status === 'pending_review' ? (
-                      <button
-                        className="button ghost"
-                        type="button"
-                        disabled={lifecycle.isPending}
-                        onClick={() => lifecycle.mutate('unpublish')}
-                      >
-                        {t('deckPage.cancelSubmission')}
-                      </button>
-                    ) : null}
-                  </>
-                ) : null}
-                {isAdmin && status === 'pending_review' && user?.id !== data.user_id ? (
-                  <DeckReviewButtons deckId={deckId} />
-                ) : null}
-              </div>
-            ) : null}
+                      {isCommander && !needsCommander ? (
+                        <button
+                          className="button ghost"
+                          type="button"
+                          onClick={() => setCommanderOpen(true)}
+                        >
+                          {t('deckPage.changeCommander')}
+                        </button>
+                      ) : null}
+                      {status === 'draft' && !needsCommander ? (
+                        <button
+                          className="button primary"
+                          type="button"
+                          disabled={lifecycle.isPending}
+                          onClick={() => lifecycle.mutate('submit')}
+                        >
+                          {lifecycle.isPending && lifecycle.variables === 'submit'
+                            ? t('deckPage.submitting')
+                            : t('deckPage.submitReview')}
+                        </button>
+                      ) : null}
+                      {status === 'pending_review' ? (
+                        <button
+                          className="button ghost"
+                          type="button"
+                          disabled={lifecycle.isPending}
+                          onClick={() => lifecycle.mutate('unpublish')}
+                        >
+                          {t('deckPage.cancelSubmission')}
+                        </button>
+                      ) : null}
+                    </>
+                  ) : null}
+                  {isAdmin && status === 'pending_review' && user?.id !== data.user_id ? (
+                    <DeckReviewButtons deckId={deckId} />
+                  ) : null}
+                </>
+              ) : null}
+              <button
+                className="button ghost"
+                type="button"
+                onClick={() => setExportOpen(true)}
+              >
+                {t('deckPage.export')}
+              </button>
+            </div>
           </div>
           <div className={styles.meta}>
             <StatusBadge tone={status === 'published' ? 'legal' : 'warning'}>
@@ -1238,6 +1249,10 @@ export function DeckPage() {
             changePrinting.mutate({ row: printingCard, printing })
           }
         />
+      ) : null}
+
+      {exportOpen ? (
+        <DeckExportDialog deck={data} onClose={() => setExportOpen(false)} />
       ) : null}
     </section>
   );
