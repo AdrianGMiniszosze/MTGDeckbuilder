@@ -12,6 +12,7 @@ import { CardArtwork } from '../components/CardArtwork';
 import { FormAlert } from '../components/FormAlert';
 import { ManaCost } from '../components/ManaCost';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { useCardHoverPreview } from '../hooks/useCardHoverPreview';
 import { useErrorMessage } from '../i18n/useErrorMessage';
 import styles from './CommanderPickerDialog.module.css';
 
@@ -35,6 +36,7 @@ export function CommanderPickerDialog({
   const messageFor = useErrorMessage();
   const queryClient = useQueryClient();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [dialogEl, setDialogEl] = useState<HTMLDialogElement | null>(null);
   const [term, setTerm] = useState('');
   const query = useDebouncedValue(term.trim(), 250);
   const [saving, setSaving] = useState(false);
@@ -63,6 +65,7 @@ export function CommanderPickerDialog({
     const element = dialogRef.current;
     if (!element) return;
     element.showModal();
+    setDialogEl(element);
     return () => element.close();
   }, []);
 
@@ -184,26 +187,12 @@ export function CommanderPickerDialog({
                     const active = selected.some((item) => item.id === card.id);
                     return (
                       <li key={card.id}>
-                        <button
-                          className={`${styles.result} ${active ? styles.resultActive : ''}`}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => toggle(card)}
-                        >
-                          <CardArtwork
-                            className={styles.thumb}
-                            imageUrl={card.image_url}
-                            layout={card.layout}
-                            size="small"
-                            alt=""
-                            fallbackLabel={card.card_name?.slice(0, 1)}
-                          />
-                          <span className={styles.resultText}>
-                            <span className={styles.resultName}>{card.card_name}</span>
-                            <span className={styles.resultType}>{card.type_line}</span>
-                          </span>
-                          <ManaCost value={card.mana_cost} className={styles.mana} />
-                        </button>
+                        <CommanderResult
+                          card={card}
+                          active={active}
+                          onToggle={() => toggle(card)}
+                          container={dialogEl}
+                        />
                       </li>
                     );
                   })}
@@ -234,5 +223,53 @@ export function CommanderPickerDialog({
         </div>
       </form>
     </dialog>
+  );
+}
+
+function CommanderResult({
+  card,
+  active,
+  onToggle,
+  container,
+}: {
+  card: Card;
+  active: boolean;
+  onToggle: () => void;
+  container: HTMLElement | null;
+}) {
+  const preview = useCardHoverPreview({
+    imageUrl: card.image_url,
+    layout: card.layout,
+    alt: card.card_name ?? '',
+    container,
+  });
+
+  return (
+    <>
+      <button
+        className={`${styles.result} ${active ? styles.resultActive : ''}`}
+        type="button"
+        aria-pressed={active}
+        onClick={onToggle}
+        onMouseEnter={preview.show}
+        onMouseMove={preview.track}
+        onMouseLeave={preview.hide}
+      >
+        <CardArtwork
+          className={styles.thumb}
+          imageUrl={card.image_url}
+          layout={card.layout}
+          size="small"
+          alt=""
+          fallbackLabel={card.card_name?.slice(0, 1)}
+        />
+        <span className={styles.resultText}>
+          <span className={styles.resultName}>{card.card_name}</span>
+          <span className={styles.resultType}>{card.type_line}</span>
+        </span>
+        <ManaCost value={card.mana_cost} className={styles.mana} />
+      </button>
+      {preview.node}
+    </>
   );
 }

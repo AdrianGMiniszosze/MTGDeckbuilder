@@ -330,6 +330,17 @@ describe('DeckPage', () => {
     const result = Array.from(dialog?.querySelectorAll('button') ?? []).find((button) =>
       button.textContent?.includes('Krenko, Mob Boss'),
     );
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    await act(async () => {
+      result?.dispatchEvent(
+        new MouseEvent('mouseover', { bubbles: true, clientX: 120, clientY: 120 }),
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 320));
+    });
+    expect(dialog?.querySelector('[class*="preview"]')).not.toBeNull();
+
     await act(async () => result?.click());
     const save = Array.from(dialog?.querySelectorAll('button') ?? []).find(
       (button) => button.textContent === 'Save commander',

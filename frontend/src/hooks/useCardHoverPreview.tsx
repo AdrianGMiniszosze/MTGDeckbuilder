@@ -29,10 +29,13 @@ export function useCardHoverPreview({
   imageUrl,
   layout,
   alt,
+  container,
 }: {
   imageUrl?: string | null;
   layout?: string | null;
   alt: string;
+  /** Portal target; a modal dialog needs itself so the preview stays in the top layer. */
+  container?: HTMLElement | null;
 }) {
   const [position, setPosition] = useState<PreviewPosition | null>(null);
   const timer = useRef<number | null>(null);
@@ -104,7 +107,7 @@ export function useCardHoverPreview({
         >
           <CardArtwork imageUrl={imageUrl} layout={layout} alt={alt} size="normal" />
         </div>,
-        document.body,
+        container ?? document.body,
       )
     : null;
 
