@@ -66,6 +66,16 @@ export function ReviewsPage() {
                         })}
                       </span>
                     ) : null}
+                    {deck.error_count ? (
+                      <span className={styles.errors}>
+                        {t('reviews.errors', { count: deck.error_count })}
+                      </span>
+                    ) : null}
+                    {deck.warning_count ? (
+                      <span className={styles.warnings}>
+                        {t('reviews.warnings', { count: deck.warning_count })}
+                      </span>
+                    ) : null}
                   </p>
                 </div>
                 <div className={styles.actions}>

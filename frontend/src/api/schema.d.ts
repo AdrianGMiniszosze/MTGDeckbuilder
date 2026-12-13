@@ -1382,6 +1382,10 @@ export interface components {
              * @description When the owner submitted the deck for review.
              */
             readonly submitted_at?: string | null;
+            /** @description Validation errors; only filled for pending review queues. */
+            readonly error_count?: number | null;
+            /** @description Validation warnings; only filled for pending review queues. */
+            readonly warning_count?: number | null;
             /** Format: date-time */
             readonly creation_date?: string;
             /** Format: date-time */

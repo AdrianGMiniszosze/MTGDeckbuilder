@@ -807,16 +807,6 @@ export function DeckPage() {
                         {t('deckPage.cancelSubmission')}
                       </button>
                     ) : null}
-                    {status === 'published' ? (
-                      <button
-                        className="button ghost"
-                        type="button"
-                        disabled={lifecycle.isPending}
-                        onClick={() => lifecycle.mutate('unpublish')}
-                      >
-                        {t('deckPage.unpublish')}
-                      </button>
-                    ) : null}
                   </>
                 ) : null}
                 {isAdmin && status === 'pending_review' && user?.id !== data.user_id ? (

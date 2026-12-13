@@ -85,6 +85,8 @@ describe('ReviewsPage', () => {
                 sideboard_count: 0,
                 maybeboard_count: 0,
                 submitted_at: '2026-12-13T10:00:00',
+                error_count: 2,
+                warning_count: 1,
               },
             ],
             total_count: 1,
@@ -113,6 +115,8 @@ describe('ReviewsPage', () => {
 
     expect(host.textContent).toContain('Krenko');
     expect(host.textContent).toContain('Commander');
+    expect(host.textContent).toContain('2 errors');
+    expect(host.textContent).toContain('1 warning');
     expect(host.querySelector('a[href="/decks/10?from=reviews"]')).not.toBeNull();
 
     const approve = Array.from(host.querySelectorAll('button')).find(

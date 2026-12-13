@@ -58,6 +58,23 @@
   font-size: 0.8rem;
 }
 
+.errors,
+.warnings {
+  padding: 0.05rem 0.45rem;
+  border-radius: var(--radius-pill);
+  font-weight: 650;
+}
+
+.errors {
+  border: 1px solid color-mix(in srgb, var(--crimson) 45%, var(--line));
+  color: var(--crimson);
+}
+
+.warnings {
+  border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line));
+  color: var(--amber);
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
