@@ -260,6 +260,7 @@ describe('DeckPage', () => {
     expect(host.textContent).toContain('First step: choose your commander');
     expect(host.textContent).toContain('Choose commander');
     expect(host.textContent).not.toContain('Add cards');
+    expect(host.textContent).not.toContain('Submit for review');
   });
 
   it('adds the chosen commander and saves it', async () => {

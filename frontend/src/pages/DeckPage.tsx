@@ -800,7 +800,7 @@ export function DeckPage() {
                           : t('deckPage.changeCommander')}
                       </button>
                     ) : null}
-                    {status === 'draft' ? (
+                    {status === 'draft' && !needsCommander ? (
                       <button
                         className="button primary"
                         type="button"
