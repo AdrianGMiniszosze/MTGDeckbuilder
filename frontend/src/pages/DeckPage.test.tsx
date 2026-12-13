@@ -749,8 +749,15 @@ describe('DeckPage', () => {
     await render();
     await settle();
 
+    const more = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="More actions"]',
+    );
+    expect(more).not.toBeNull();
+    await act(async () => more?.click());
+    await settle();
+
     const exportButton = Array.from(host.querySelectorAll('button')).find(
-      (button) => button.textContent === 'Export',
+      (button) => button.textContent === 'Export list',
     );
     expect(exportButton).not.toBeUndefined();
     await act(async () => exportButton?.click());
@@ -950,6 +957,11 @@ describe('DeckPage', () => {
     await settle();
 
     expect(host.textContent).toContain('In review');
+    const more = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="More actions"]',
+    );
+    await act(async () => more?.click());
+    await settle();
     expect(host.textContent).toContain('Cancel submission');
   });
 

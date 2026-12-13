@@ -406,6 +406,8 @@
     "commanderStaysMain": "El comandante debe quedarse en el Principal.",
     "noMoveTargets": "No hay otra sección disponible.",
     "export": "Exportar",
+    "exportList": "Exportar lista",
+    "moreActions": "Más acciones",
     "exportTitle": "Exportar lista",
     "exportHint": "Copia la lista o descárgala. En Commander se separan Commander y Deck; en 1v1, Maindeck y Sideboard.",
     "exportFormat": "Formato de exportación",

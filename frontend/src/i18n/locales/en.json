@@ -406,6 +406,8 @@
     "commanderStaysMain": "The commander must stay in Main.",
     "noMoveTargets": "No other section is available.",
     "export": "Export",
+    "exportList": "Export list",
+    "moreActions": "More actions",
     "exportTitle": "Export list",
     "exportHint": "Copy the list or download it. Commander decks split into Commander and Deck; 1v1 decks use Maindeck and Sideboard.",
     "exportFormat": "Export format",
