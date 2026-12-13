@@ -411,8 +411,6 @@
     "exportFormat": "Formato de exportación",
     "exportDetailed": "Detallado",
     "exportSimple": "Simple",
-    "exportDetailedHint": "Incluye set, número y acabado",
-    "exportSimpleHint": "Solo copias y nombre",
     "exportPreview": "Vista previa de la lista",
     "exportEmpty": "Este mazo todavía no tiene cartas que exportar.",
     "exportCopy": "Copiar",

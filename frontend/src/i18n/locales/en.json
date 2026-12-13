@@ -411,8 +411,6 @@
     "exportFormat": "Export format",
     "exportDetailed": "Detailed",
     "exportSimple": "Simple",
-    "exportDetailedHint": "Includes set, number and finish",
-    "exportSimpleHint": "Only quantity and name",
     "exportPreview": "List preview",
     "exportEmpty": "This deck has no cards to export yet.",
     "exportCopy": "Copy",
