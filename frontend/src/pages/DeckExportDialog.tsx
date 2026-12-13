@@ -101,6 +101,11 @@ export function DeckExportDialog({
                 className="segment-button"
                 type="button"
                 aria-pressed={format === option}
+                title={
+                  option === 'detailed'
+                    ? t('deckPage.exportDetailedHint')
+                    : t('deckPage.exportSimpleHint')
+                }
                 onClick={() => setFormat(option)}
               >
                 {option === 'detailed'
