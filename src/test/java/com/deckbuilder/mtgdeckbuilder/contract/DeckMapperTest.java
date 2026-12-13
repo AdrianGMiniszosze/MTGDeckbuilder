@@ -53,6 +53,14 @@ class DeckMapperTest {
 	}
 
 	@Test
+	@DisplayName("Should map the etched finish")
+	void mapsEtchedFinish() {
+		final Deck.CardInDeck card = new Deck.CardInDeck(1L, 2L, 3L, 1, "main", "etched");
+
+		assertThat(this.mapper.toCardDeckDTO(card).getFinish()).isEqualTo(CardDeckDTO.Finish.ETCHED);
+	}
+
+	@Test
 	@DisplayName("Should hide the review note from lists and anonymous detail")
 	void hidesReviewNoteFromPublicPayloads() {
 		final Deck deck = Deck.builder().id(1L).name("Published").userId(2L).formatId(3L)

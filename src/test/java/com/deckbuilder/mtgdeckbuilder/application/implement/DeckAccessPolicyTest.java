@@ -102,6 +102,16 @@ class DeckAccessPolicyTest {
 			.isInstanceOf(UnauthenticatedException.class);
 	}
 
+	@Test
+	@DisplayName("Should require an administrator to review")
+	void shouldRequireAdminToReview() {
+		assertThatCode(() -> this.policy.requireAdmin(ADMIN)).doesNotThrowAnyException();
+		assertThatThrownBy(() -> this.policy.requireAdmin(OWNER))
+			.isInstanceOf(ForbiddenOperationException.class);
+		assertThatThrownBy(() -> this.policy.requireAdmin(null))
+			.isInstanceOf(UnauthenticatedException.class);
+	}
+
 	private static Deck deck(DeckStatus status, Boolean isPrivate) {
 		return Deck.builder().id(1L).userId(1L).status(status).isPrivate(isPrivate).build();
 	}

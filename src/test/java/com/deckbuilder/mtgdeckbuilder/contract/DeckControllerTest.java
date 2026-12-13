@@ -7,6 +7,8 @@ import com.deckbuilder.apigenerator.openapi.api.model.DeckSummaryDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckSummaryListResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCardRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCopyRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckCoverRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckFolderRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckReviewRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckValidationDTO;
 import com.deckbuilder.mtgdeckbuilder.application.DeckService;
@@ -137,6 +139,47 @@ class DeckControllerTest {
 	}
 
 	@Test
+	@DisplayName("Should filter decks by pending review status")
+	void shouldFilterPendingReviewDecks() {
+		// Given
+		when(this.deckService.getAllPage(20, 0, null, null, DeckStatus.PENDING_REVIEW, ACTOR))
+			.thenReturn(DeckListResult.of(Collections.singletonList(this.testDeck), 1));
+		when(this.deckMapper.toCompleteDecksDTO(anyList()))
+			.thenReturn(Collections.singletonList(this.testCompleteDeckDTO));
+
+		// When
+		final ResponseEntity<DeckListResponseDTO> response = this.deckController.listDecks(null, null, null, null,
+				"pending_review");
+
+		// Then
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		verify(this.deckService).getAllPage(20, 0, null, null, DeckStatus.PENDING_REVIEW, ACTOR);
+	}
+
+	@Test
+	@DisplayName("Should set a deck cover")
+	void shouldSetDeckCover() {
+		// Given
+		final Deck updated = this.testDeck.toBuilder().coverCardId(100L).build();
+		final DeckDTO updatedDTO = DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build();
+		final DeckCoverRequestDTO request = DeckCoverRequestDTO.builder().card_id(100).build();
+
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
+		when(this.deckService.findById(1L)).thenReturn(Optional.of(this.testDeck));
+		when(this.deckService.setCover(1L, 100L)).thenReturn(updated);
+		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckMapper.toDeckDTO(eq(updated), any(DeckValidationResult.class))).thenReturn(updatedDTO);
+
+		// When
+		final ResponseEntity<DeckDTO> response = this.deckController.setDeckCover(1, request);
+
+		// Then
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		verify(this.deckAccessPolicy).requireWrite(this.testDeck, ACTOR);
+		verify(this.deckService).setCover(1L, 100L);
+	}
+
+	@Test
 	@DisplayName("Should filter decks by owner, format and status")
 	void shouldFilterDecks() {
 		// Given
@@ -261,6 +304,140 @@ class DeckControllerTest {
 		assertThat(response.getBody().getId()).isEqualTo(1);
 		assertThat(response.getBody().getDeck_name()).isEqualTo("Test Deck");
 		verify(this.deckService).findWithValidation(1L);
+	}
+
+	@Test
+	@DisplayName("Should let an admin read the review note of a foreign deck")
+	void shouldGetForeignDeckAsAdmin() {
+		// Given
+		final Actor admin = new Actor(9L, "admin", true);
+		final DeckValidationResult validation = validation();
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(admin);
+		when(this.deckService.findWithValidation(1L))
+				.thenReturn(Optional.of(new DeckService.DeckWithValidation(this.testDeck, validation)));
+		when(this.deckMapper.toCompleteDeckDTO(this.testDeck, validation, true))
+				.thenReturn(this.testCompleteDeckDTO);
+
+		// When
+		final ResponseEntity<CompleteDeckDTO> response = this.deckController.getDeckById(1);
+
+		// Then
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		verify(this.deckAccessPolicy).requireRead(this.testDeck, admin);
+	}
+
+	@Test
+	@DisplayName("Should reject a pending deck with a note")
+	void shouldRejectDeck() {
+		// Given
+		final Actor admin = new Actor(9L, "admin", true);
+		final Deck pending = this.testDeck.toBuilder().status(DeckStatus.PENDING_REVIEW).build();
+		final Deck rejected = this.testDeck.toBuilder().status(DeckStatus.DRAFT).build();
+		final DeckDTO rejectedDTO = DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build();
+		final DeckReviewRequestDTO request = DeckReviewRequestDTO.builder()
+				.decision(DeckReviewRequestDTO.Decision.REJECT)
+				.note("Fix the mana base")
+				.build();
+
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(admin);
+		when(this.deckService.findById(1L)).thenReturn(Optional.of(pending));
+		when(this.deckService.review(1L, DeckReviewDecision.REJECT, "Fix the mana base", 9L))
+				.thenReturn(rejected);
+		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckMapper.toDeckDTO(eq(rejected), any(DeckValidationResult.class))).thenReturn(rejectedDTO);
+
+		// When
+		final ResponseEntity<DeckDTO> response = this.deckController.reviewDeck(1, request);
+
+		// Then
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		verify(this.deckService).review(1L, DeckReviewDecision.REJECT, "Fix the mana base", 9L);
+	}
+
+	@Test
+	@DisplayName("Should clear a deck cover")
+	void shouldClearDeckCover() {
+		// Given
+		final Deck updated = this.testDeck.toBuilder().coverCardId(null).build();
+		final DeckDTO updatedDTO = DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build();
+
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
+		when(this.deckService.findById(1L)).thenReturn(Optional.of(this.testDeck));
+		when(this.deckService.setCover(1L, null)).thenReturn(updated);
+		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckMapper.toDeckDTO(eq(updated), any(DeckValidationResult.class))).thenReturn(updatedDTO);
+
+		// When
+		final ResponseEntity<DeckDTO> response = this.deckController.setDeckCover(1, null);
+
+		// Then
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		verify(this.deckService).setCover(1L, null);
+	}
+
+	@Test
+	@DisplayName("Should move a deck to the root with a null request")
+	void shouldMoveDeckToRootWithoutBody() {
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
+		when(this.deckService.findById(1L)).thenReturn(Optional.of(this.testDeck));
+		when(this.deckService.moveToFolder(1L, null)).thenReturn(this.testDeck);
+		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckMapper.toDeckDTO(eq(this.testDeck), any(DeckValidationResult.class)))
+			.thenReturn(DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build());
+
+		final var response = this.deckController.moveDeckToFolder(1, null);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		verify(this.deckService).moveToFolder(1L, null);
+	}
+
+	@Test
+	@DisplayName("Should move a deck to the root with an empty request")
+	void shouldMoveDeckToRootWithEmptyBody() {
+		final DeckFolderRequestDTO request = DeckFolderRequestDTO.builder().build();
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
+		when(this.deckService.findById(1L)).thenReturn(Optional.of(this.testDeck));
+		when(this.deckService.moveToFolder(1L, null)).thenReturn(this.testDeck);
+		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckMapper.toDeckDTO(eq(this.testDeck), any(DeckValidationResult.class)))
+			.thenReturn(DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build());
+
+		final var response = this.deckController.moveDeckToFolder(1, request);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		verify(this.deckService).moveToFolder(1L, null);
+	}
+
+	@Test
+	@DisplayName("Should read a deck anonymously without the review note")
+	void shouldReadDeckAnonymously() {
+		final DeckValidationResult validation = validation();
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(null);
+		when(this.deckService.findWithValidation(1L))
+			.thenReturn(Optional.of(new DeckService.DeckWithValidation(this.testDeck, validation)));
+		when(this.deckMapper.toCompleteDeckDTO(this.testDeck, validation, false))
+			.thenReturn(this.testCompleteDeckDTO);
+
+		final var response = this.deckController.getDeckById(1);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+	}
+
+	@Test
+	@DisplayName("Should set a deck cover with an explicit null card")
+	void shouldSetDeckCoverWithNullCard() {
+		final DeckCoverRequestDTO request = DeckCoverRequestDTO.builder().build();
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
+		when(this.deckService.findById(1L)).thenReturn(Optional.of(this.testDeck));
+		when(this.deckService.setCover(1L, null)).thenReturn(this.testDeck);
+		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckMapper.toDeckDTO(eq(this.testDeck), any(DeckValidationResult.class)))
+			.thenReturn(DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build());
+
+		final var response = this.deckController.setDeckCover(1, request);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		verify(this.deckService).setCover(1L, null);
 	}
 
 	@Test

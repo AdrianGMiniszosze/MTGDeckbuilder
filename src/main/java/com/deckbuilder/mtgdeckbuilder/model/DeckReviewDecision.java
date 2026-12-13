@@ -13,8 +13,4 @@ public enum DeckReviewDecision {
 	public String getValue() {
 		return this.value;
 	}
-
-	public static DeckReviewDecision fromValue(String value) {
-		return "reject".equalsIgnoreCase(value) ? REJECT : APPROVE;
-	}
 }

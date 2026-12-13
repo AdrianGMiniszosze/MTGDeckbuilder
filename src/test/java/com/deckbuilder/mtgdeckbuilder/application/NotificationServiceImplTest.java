@@ -100,6 +100,23 @@ class NotificationServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should not save a notification that is already read")
+	void shouldNotSaveAlreadyReadNotification() {
+		// Given
+		final DeckNotificationEntity entity = new DeckNotificationEntity();
+		entity.setId(3L);
+		entity.setUserId(5L);
+		entity.setReadAt(LocalDateTime.now());
+		when(this.repository.findByIdAndUserId(3L, 5L)).thenReturn(Optional.of(entity));
+
+		// When
+		this.service.markRead(3L, 5L);
+
+		// Then
+		verify(this.repository, never()).save(any());
+	}
+
+	@Test
 	@DisplayName("Should ignore a notification that belongs to someone else")
 	void shouldIgnoreForeignNotification() {
 		when(this.repository.findByIdAndUserId(3L, 5L)).thenReturn(Optional.empty());

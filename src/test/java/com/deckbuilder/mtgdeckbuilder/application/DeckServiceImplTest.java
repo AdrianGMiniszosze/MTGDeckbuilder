@@ -550,6 +550,24 @@ class DeckServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should truncate a custom copy name longer than the limit")
+	void shouldTruncateLongCustomName() {
+		// Given
+		final Deck source = this.testDeck.toBuilder().cards(List.of()).commanderCardIds(List.of()).build();
+		final DeckServiceImpl service = spy(this.deckService);
+		doReturn(Optional.of(source)).when(service).findById(1L);
+		doReturn(this.testDeck).when(service).create(any(Deck.class));
+
+		// When
+		service.duplicate(1L, "y".repeat(120), 7L);
+
+		// Then
+		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
+		verify(service).create(captor.capture());
+		assertThat(captor.getValue().getName()).hasSize(100);
+	}
+
+	@Test
 	@DisplayName("Should ignore a blank requested name")
 	void shouldIgnoreBlankRequestedName() {
 		// Given
@@ -1133,6 +1151,73 @@ class DeckServiceImplTest {
 		assertThatThrownBy(() -> this.deckService.review(1L, DeckReviewDecision.APPROVE, null, 7L))
 				.isInstanceOf(DeckNotLegalException.class);
 		verify(this.notificationService, never()).notifyReview(any(), any(), any(), any());
+	}
+
+	@Test
+	@DisplayName("Should approve a pending deck without a note")
+	void shouldApproveWithoutNote() {
+		// Given
+		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
+		when(this.deckValidationService.evaluate(1L)).thenReturn(validationResult());
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+
+		// When
+		this.deckService.review(1L, DeckReviewDecision.APPROVE, null, 7L);
+
+		// Then
+		assertThat(this.testDeckEntity.getReviewNote()).isNull();
+		verify(this.notificationService).notifyReview(1L, 1L, DeckReviewDecision.APPROVE, null);
+	}
+
+	@Test
+	@DisplayName("Should store a blank approval note as null")
+	void shouldStoreBlankApprovalNoteAsNull() {
+		// Given
+		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
+		when(this.deckValidationService.evaluate(1L)).thenReturn(validationResult());
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+
+		// When
+		this.deckService.review(1L, DeckReviewDecision.APPROVE, "   ", 7L);
+
+		// Then
+		assertThat(this.testDeckEntity.getReviewNote()).isNull();
+	}
+
+	@Test
+	@DisplayName("Should require a note when rejecting without one")
+	void shouldRequireNoteWhenRejectingNull() {
+		// Given
+		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+
+		// When/Then
+		assertThatThrownBy(() -> this.deckService.review(1L, DeckReviewDecision.REJECT, null, 7L))
+				.isInstanceOf(InvalidDeckCompositionException.class)
+				.hasMessageContaining("rejection note");
+	}
+
+	@Test
+	@DisplayName("Should treat a blank finish as nonfoil")
+	void shouldTreatBlankFinishAsNonfoil() {
+		// Given
+		when(this.deckRepository.existsById(1L)).thenReturn(true);
+		when(this.cardRepository.existsById(100L)).thenReturn(true);
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
+				.thenReturn(Optional.empty());
+		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(this.testCardInDeck);
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+
+		// When
+		this.deckService.addCard(1L, 100L, 1, "main", "  ");
+
+		// Then
+		verify(this.cardInDeckRepository).findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil");
 	}
 
 	@Test

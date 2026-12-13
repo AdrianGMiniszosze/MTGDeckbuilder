@@ -183,11 +183,10 @@ public class DeckController implements DecksApi {
 		if (actor.userId().equals(existing.getUserId())) {
 			throw new ForbiddenOperationException("You cannot review your own deck");
 		}
-		final DeckReviewDecision decision = deckReviewRequestDTO != null
-				&& deckReviewRequestDTO.getDecision() == DeckReviewRequestDTO.Decision.REJECT
+		final DeckReviewDecision decision = deckReviewRequestDTO.getDecision() == DeckReviewRequestDTO.Decision.REJECT
 			? DeckReviewDecision.REJECT
 			: DeckReviewDecision.APPROVE;
-		final String note = deckReviewRequestDTO != null ? deckReviewRequestDTO.getNote() : null;
+		final String note = deckReviewRequestDTO.getNote();
 		final var reviewed = this.deckService.review(id.longValue(), decision, note, actor.userId());
 		final var validation = this.deckService.validate(id.longValue());
 		return ResponseEntity.ok(this.deckMapper.toDeckDTO(reviewed, validation));
