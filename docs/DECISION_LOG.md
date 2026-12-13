@@ -2061,3 +2061,14 @@ ni del historial de chat.
   la campana y se marcan como leidas.
 - **Revisar si:** se quiere historial completo de revisiones, notificaciones
   por correo, apelaciones, o que el admin pueda editar antes de aprobar.
+
+### D-073 - Publicado implica publico y es inmutable
+
+- **Fecha:** 2026-12-13
+- **Estado:** Aceptada e implementada
+- **Decision:** `published` significa publico. Se elimina `is_private` del contrato y de la UI; la columna queda interna y `V21` normaliza los publicados antiguos y añade `CHECK (status <> 'published' OR is_private = FALSE)`. Un mazo publicado es de solo lectura: no se puede renombrar, cambiar portada, anadir o quitar cartas. Para modificarlo hay que duplicarlo. `POST /decks/{id}/unpublish` sigue existiendo en backend pero no se expone en el frontend.
+- **Contexto:** La revision introdujo aprobacion admin y el frontend permitia publicado+privado, una combinacion sin significado claro. Ademas editar un publicado lo devolvia a borrador sin pasar por revision.
+- **Por que:** Un unico estado publico simplifica la lectura anonima y evita re-revisiones silenciosas. La inmutabilidad protege el mazo aprobado: cualquier cambio crea una copia y un nuevo ciclo de revision.
+- **Alternativas descartadas:** Mantener `is_private` independiente (publicado+privado ambiguo); permitir editar y volver a borrador (rompe la aprobacion); borrar el endpoint `unpublish` (se conserva para administracion futura); introducir `visibility` ahora (complejidad sin caso de uso).
+- **Consecuencias:** Los mazos publicados antiguos pasan a publicos en `V21`. Los intentos de editar un publicado responden `400 INVALID_DECK_COMPOSITION`. La UI oculta editar, anadir y despublicar cuando `status = published`. Si mas adelante se necesita “publicado no listado”, se añadira un `visibility` explicito.
+- **Revisar si:** se quiere permitir despublicar desde la UI, editar publicados con nueva revision, o un estado no listado.
