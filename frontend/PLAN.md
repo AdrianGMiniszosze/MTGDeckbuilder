@@ -296,7 +296,8 @@ una carta se abre un diálogo con su ficha, el selector de impresiones, la canti
 sección de destino; al añadir, la respuesta actualiza el mazo y la carta aparece ya con
 su stepper (sin volver a buscar); diagnóstico de legalidad compacto: `⚠ N` en la barra de
 estadísticas y un triángulo en cada fila afectada, con el motivo al pasar el ratón o al
-enfocar; deshacer al quitar; aviso de que editar un publicado lo devuelve a borrador.
+enfocar; deshacer al quitar. Un mazo publicado es de solo lectura: no se edita, no se
+añaden cartas y no se cambia la portada; para modificarlo se duplica.
 El diálogo también deja elegir el acabado (`nonfoil`, `foil`, `etched`) y las filas
 muestran una insignia cuando no es normal. La barra resume total de cartas y coste de
 maná medio; «Estadísticas» despliega el desglose por todos los tipos presentes y la
@@ -335,7 +336,8 @@ y curva, vista previa.
   existe en táctil. El menú de fila es el camino principal, no un extra.
 - Comandante elegible desde las cartas del mazo (máx. 2), en grupo fijo. Para quitarlo
   hay que enviar `commander_card_ids: []`; omitirlo conserva el valor.
-- Editar un mazo publicado lo devuelve a borrador: se avisa antes de la primera edición.
+- Un mazo publicado es inmutable. Editar, añadir o quitar cartas y cambiar la portada
+  quedan deshabilitados; duplicar es el camino para una nueva versión.
 - Publicar con `POST /publish`; un 409 trae los issues y se muestran en el diagnóstico.
 - Visibilidad = `is_private`. Privacidad y publicación son cosas distintas y la UI lo
   dice con todas las letras.

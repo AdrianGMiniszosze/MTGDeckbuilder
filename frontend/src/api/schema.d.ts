@@ -1198,8 +1198,6 @@ export interface components {
             /** Format: date-time */
             readonly last_modification?: string;
             description?: string;
-            /** @default true */
-            is_private: boolean;
             tournament?: string;
             /** Format: uri */
             readonly share_url?: string;
@@ -1255,8 +1253,6 @@ export interface components {
             /** Format: date-time */
             readonly last_modification?: string;
             description?: string;
-            /** @default true */
-            is_private: boolean;
             tournament?: string;
             /** Format: uri */
             readonly share_url?: string;
@@ -1375,8 +1371,6 @@ export interface components {
             readonly cover_art_crop_url?: string | null;
             /** @enum {string} */
             readonly status?: "draft" | "pending_review" | "published";
-            /** @default true */
-            is_private: boolean;
             /**
              * Format: date-time
              * @description When the owner submitted the deck for review.

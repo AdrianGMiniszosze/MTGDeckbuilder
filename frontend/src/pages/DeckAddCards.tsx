@@ -15,12 +15,10 @@ const SECTIONS: DeckSection[] = ['main', 'sideboard', 'maybeboard'];
 
 export function DeckAddCards({
   disabled,
-  published,
   isCommander,
   onAdd,
 }: {
   disabled: boolean;
-  published: boolean;
   isCommander: boolean;
   onAdd: (
     cardId: number,
@@ -121,7 +119,6 @@ export function DeckAddCards({
       </div>
 
       <p className={styles.addNote}>{t('deckPage.addHint')}</p>
-      {published ? <p className={styles.addHint}>{t('deckPage.editPublished')}</p> : null}
 
       {selectedCard ? (
         <DeckAddCardDialog

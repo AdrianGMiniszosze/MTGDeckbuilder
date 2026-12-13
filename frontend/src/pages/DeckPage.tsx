@@ -719,7 +719,8 @@ export function DeckPage() {
     ? formatDate(data.last_modification, { dateStyle: 'medium', timeStyle: 'short' })
     : '';
   const canEdit =
-    sessionStatus === 'authenticated' && user?.id != null && user.id === data.user_id;
+    sessionStatus === 'authenticated' && user?.id != null && user.id === data.user_id
+    && status !== 'published';
   const isAdmin = user?.role === 'ADMIN';
   const issues = data.issues ?? [];
   const hasErrors = issues.some((issue) => issue.severity === 'error');
@@ -821,7 +822,6 @@ export function DeckPage() {
             </StatusBadge>
             <span>{formatName}</span>
             {folderLabel ? <span>{t('decks.folderValue', { name: folderLabel })}</span> : null}
-            {data.is_private ? <span>{t('decks.private')}</span> : null}
             {data.last_modification ? (
               <span title={absolute}>
                 {t('decks.updated', { date: formatRelativeDate(data.last_modification) })}
@@ -845,7 +845,6 @@ export function DeckPage() {
         {canEdit ? (
           <DeckAddCards
             disabled={pendingKey != null}
-            published={status === 'published'}
             isCommander={isCommander}
             onAdd={addCard}
           />

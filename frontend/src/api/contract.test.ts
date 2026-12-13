@@ -116,7 +116,7 @@ describe('API contract query parameters', () => {
       pageSize: 100,
       pageNumber: 0,
     });
-    await decks.createDeck({ deck_name: 'My Deck', format: 1, is_private: true });
+    await decks.createDeck({ deck_name: 'My Deck', format: 1 });
     await decks.addCardToDeck(9, { card_id: 3, quantity: 2, section: 'sideboard' });
     await decks.addCardToDeck(9, {
       card_id: 4,
@@ -135,7 +135,7 @@ describe('API contract query parameters', () => {
 
     expect(new URL(requests[1].url).pathname).toBe('/api/decks');
     expect(requests[1].method).toBe('POST');
-    expect(await requests[1].json()).toEqual({ deck_name: 'My Deck', format: 1, is_private: true });
+    expect(await requests[1].json()).toEqual({ deck_name: 'My Deck', format: 1 });
 
     expect(new URL(requests[2].url).pathname).toBe('/api/decks/9/cards');
     expect(requests[2].method).toBe('POST');

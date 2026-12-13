@@ -88,7 +88,6 @@ export function DeckEditDialog({
         await updateDeck(deckId, {
           deck_name: name.trim(),
           format: data.format,
-          is_private: data.is_private,
           description: data.description ?? undefined,
           tournament: data.tournament ?? undefined,
           parent_deck_id: data.parent_deck_id ?? undefined,

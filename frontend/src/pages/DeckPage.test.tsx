@@ -281,6 +281,18 @@ describe('DeckPage', () => {
     expect(headers).toContain('Main (24)');
   });
 
+  it('makes a published deck read-only for its owner', async () => {
+    stubFetch(() => json(completeDeck({ status: 'published' })));
+
+    await render();
+    await settle();
+
+    const buttons = Array.from(host.querySelectorAll('button')).map((button) => button.textContent);
+    expect(buttons).not.toContain('Edit');
+    expect(buttons).not.toContain('Submit for review');
+    expect(host.textContent).not.toContain('Add cards');
+  });
+
   it('shows review actions but not edit to an admin who does not own the deck', async () => {
     session.user = {
       id: 2,

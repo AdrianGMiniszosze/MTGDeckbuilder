@@ -17,7 +17,6 @@ function deck(overrides: Partial<DeckSummary>): DeckSummary {
     id: 1,
     user_id: 1,
     deck_name: 'Deck',
-    is_private: true,
     main_count: 0,
     sideboard_count: 0,
     maybeboard_count: 0,

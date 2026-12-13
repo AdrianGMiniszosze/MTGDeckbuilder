@@ -160,7 +160,6 @@ export function DecksPage() {
       const deck = await createDeck({
         deck_name: createName.trim(),
         format: Number(createFormatId),
-        is_private: true,
         description: createDescription.trim() || undefined,
       });
       if (currentFolderId != null && deck.id != null) {
