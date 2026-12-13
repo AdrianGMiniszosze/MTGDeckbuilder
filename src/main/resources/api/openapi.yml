@@ -3332,6 +3332,10 @@ components:
         user_id:
           type: integer
           minimum: 1
+        owner_username:
+          type: string
+          readOnly: true
+          description: Username of the deck owner, for the admin review queue.
         deck_name:
           type: string
           minLength: 1

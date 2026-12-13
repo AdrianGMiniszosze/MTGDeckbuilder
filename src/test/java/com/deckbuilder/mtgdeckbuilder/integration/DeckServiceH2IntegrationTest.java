@@ -225,7 +225,7 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
 
     @Test
     @DisplayName("Should use at most three queries for a summary page")
-    void shouldUseAtMostThreeQueriesForSummaryPage() {
+    void shouldUseAtMostFourQueriesForSummaryPage() {
         // Given - a full page so Spring Data must run the count query too.
         final DeckEntity deck = createDeckEntity(testUser, "Query Deck 0", "published", false);
         for (int i = 1; i < 20; i++) {
@@ -241,8 +241,8 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         // When
         this.deckService.getSummaryPage(20, 0, null, null, null, null);
 
-        // Then: page select + page count + section aggregate.
-        assertThat(statistics.getPrepareStatementCount()).as("summary page queries").isEqualTo(3);
+        // Then: page select + page count + section aggregate + owner usernames.
+        assertThat(statistics.getPrepareStatementCount()).as("summary page queries").isEqualTo(4);
     }
 
     @Test
@@ -819,6 +819,7 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         assertThat(publishedEntity.getPublishedAt()).isNotNull();
         assertThat(publishedEntity.getSubmittedAt()).isNull();
         assertThat(publishedEntity.getReviewedBy()).isEqualTo(99L);
+        assertThat(publishedEntity.getIsPrivate()).isFalse();
 
         // When
         Deck draft = deckService.unpublish(deck.getId());

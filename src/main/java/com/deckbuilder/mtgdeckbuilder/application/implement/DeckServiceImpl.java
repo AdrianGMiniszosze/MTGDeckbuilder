@@ -9,6 +9,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckCommanderRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckFolderRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.SetRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotLegalException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
@@ -64,6 +65,7 @@ public class DeckServiceImpl implements DeckService {
 	private final DeckCommanderRepository deckCommanderRepository;
 	private final DeckFolderRepository deckFolderRepository;
 	private final NotificationService notificationService;
+	private final UserRepository userRepository;
 
 	@Override
 	public List<Deck> getAll(int pageSize, int pageNumber, Long userId, Long formatId, DeckStatus status,
@@ -110,16 +112,23 @@ public class DeckServiceImpl implements DeckService {
 				.merge(row.getSection(), quantity, Integer::sum);
 		}
 
+		final Map<Long, String> usernames = this.userRepository
+			.findAllById(entities.stream().map(DeckEntity::getUserId).distinct().toList())
+			.stream()
+			.collect(Collectors.toMap(user -> user.getId(), user -> user.getUsername()));
+
 		final List<DeckSummary> summaries = entities.stream()
-			.map(entity -> toDeckSummary(entity, countsByDeck.getOrDefault(entity.getId(), Map.of())))
+			.map(entity -> toDeckSummary(entity, countsByDeck.getOrDefault(entity.getId(), Map.of()),
+					usernames.get(entity.getUserId())))
 			.toList();
 		return DeckSummaryListResult.of(summaries, totalCount);
 	}
 
-	private static DeckSummary toDeckSummary(DeckEntity entity, Map<String, Integer> counts) {
+	private static DeckSummary toDeckSummary(DeckEntity entity, Map<String, Integer> counts, String ownerUsername) {
 		return DeckSummary.builder()
 			.id(entity.getId())
 			.userId(entity.getUserId())
+			.ownerUsername(ownerUsername)
 			.deckName(entity.getName())
 			.formatId(entity.getFormatId())
 			.status(DeckStatus.fromValue(entity.getStatus()))
@@ -317,6 +326,7 @@ public class DeckServiceImpl implements DeckService {
 		if (decision == DeckReviewDecision.APPROVE) {
 			entity.setStatus(DeckStatus.PUBLISHED.getValue());
 			entity.setPublishedAt(LocalDateTime.now());
+			entity.setIsPrivate(false);
 		} else {
 			entity.setStatus(DeckStatus.DRAFT.getValue());
 			entity.setPublishedAt(null);

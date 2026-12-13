@@ -7,6 +7,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckCommanderRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckFolderRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.SetRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotLegalException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
@@ -85,6 +86,9 @@ class DeckServiceImplTest {
 
 	@Mock
 	private NotificationService notificationService;
+
+	@Mock
+	private UserRepository userRepository;
 
 	@InjectMocks
 	private DeckServiceImpl deckService;
@@ -1035,6 +1039,7 @@ class DeckServiceImplTest {
 		assertThat(this.testDeckEntity.getPublishedAt()).isNotNull();
 		assertThat(this.testDeckEntity.getSubmittedAt()).isNull();
 		assertThat(this.testDeckEntity.getReviewedBy()).isEqualTo(7L);
+		assertThat(this.testDeckEntity.getIsPrivate()).isFalse();
 		verify(this.notificationService).notifyReview(1L, 1L, DeckReviewDecision.APPROVE, "Looks good");
 	}
 

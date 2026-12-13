@@ -105,8 +105,6 @@ class DeckReviewHttpIntegrationTest extends PostgresIntegrationTest {
 	@Test
 	@DisplayName("Should submit, approve and notify the owner")
 	void shouldSubmitApproveAndNotify() throws Exception {
-		this.deck.setIsPrivate(false);
-		this.deckRepository.save(this.deck);
 		this.mockMvc.perform(post("/decks/{id}/submit", this.deck.getId())
 				.header("Authorization", bearer(this.owner)))
 			.andExpect(status().isOk())

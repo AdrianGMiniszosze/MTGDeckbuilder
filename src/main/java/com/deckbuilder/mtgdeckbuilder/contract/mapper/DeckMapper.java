@@ -151,6 +151,7 @@ public interface DeckMapper {
 	List<CompleteDeckDTO> toCompleteDecksDTO(List<Deck> decks);
 
 	@Mapping(source = "userId", target = "user_id")
+	@Mapping(source = "ownerUsername", target = "owner_username")
 	@Mapping(source = "deckName", target = "deck_name")
 	@Mapping(source = "formatId", target = "format")
 	@Mapping(source = "folderId", target = "folder_id")

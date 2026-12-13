@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 public class DeckSummary {
 	private Long id;
 	private Long userId;
+	private String ownerUsername;
 	private String deckName;
 	private Long formatId;
 	private Long folderId;
