@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useSession } from '../session/SessionProvider';
@@ -89,7 +90,17 @@ export function AppShell() {
       </header>
 
       <main id="main-content" tabIndex={-1}>
-        <Outlet />
+        <Suspense
+          fallback={
+            <div className="page">
+              <p className="lede" role="status">
+                {t('common.loading')}
+              </p>
+            </div>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   );

@@ -1,19 +1,47 @@
+import { lazy } from 'react';
 import { Route, Routes } from 'react-router';
 import { AppShell } from './components/AppShell';
-import { AccountPage } from './pages/AccountPage';
-import { CardPage } from './pages/CardPage';
-import { ConfirmEmailPage } from './pages/ConfirmEmailPage';
-import { DecksPage } from './pages/DecksPage';
-import { DeckPage } from './pages/DeckPage';
-import { DesignSystemPage } from './pages/DesignSystemPage';
-import { ExplorePage } from './pages/ExplorePage';
 import { LandingPage } from './pages/LandingPage';
-import { LoginPage } from './pages/LoginPage';
-import { NotFoundPage } from './pages/NotFoundPage';
-import { RegisterPage } from './pages/RegisterPage';
-import { ResetPasswordPage } from './pages/ResetPasswordPage';
-import { ReviewsPage } from './pages/ReviewsPage';
-import { VerifyEmailPage } from './pages/VerifyEmailPage';
+
+const ExplorePage = lazy(() =>
+  import('./pages/ExplorePage').then(({ ExplorePage }) => ({ default: ExplorePage })),
+);
+const DecksPage = lazy(() =>
+  import('./pages/DecksPage').then(({ DecksPage }) => ({ default: DecksPage })),
+);
+const DeckPage = lazy(() =>
+  import('./pages/DeckPage').then(({ DeckPage }) => ({ default: DeckPage })),
+);
+const ReviewsPage = lazy(() =>
+  import('./pages/ReviewsPage').then(({ ReviewsPage }) => ({ default: ReviewsPage })),
+);
+const AccountPage = lazy(() =>
+  import('./pages/AccountPage').then(({ AccountPage }) => ({ default: AccountPage })),
+);
+const CardPage = lazy(() =>
+  import('./pages/CardPage').then(({ CardPage }) => ({ default: CardPage })),
+);
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then(({ LoginPage }) => ({ default: LoginPage })),
+);
+const RegisterPage = lazy(() =>
+  import('./pages/RegisterPage').then(({ RegisterPage }) => ({ default: RegisterPage })),
+);
+const VerifyEmailPage = lazy(() =>
+  import('./pages/VerifyEmailPage').then(({ VerifyEmailPage }) => ({ default: VerifyEmailPage })),
+);
+const ConfirmEmailPage = lazy(() =>
+  import('./pages/ConfirmEmailPage').then(({ ConfirmEmailPage }) => ({ default: ConfirmEmailPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('./pages/ResetPasswordPage').then(({ ResetPasswordPage }) => ({ default: ResetPasswordPage })),
+);
+const DesignSystemPage = lazy(() =>
+  import('./pages/DesignSystemPage').then(({ DesignSystemPage }) => ({ default: DesignSystemPage })),
+);
+const NotFoundPage = lazy(() =>
+  import('./pages/NotFoundPage').then(({ NotFoundPage }) => ({ default: NotFoundPage })),
+);
 
 export default function App() {
   return (
