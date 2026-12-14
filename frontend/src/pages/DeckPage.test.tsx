@@ -853,6 +853,59 @@ describe('DeckPage', () => {
     ]);
   });
 
+  it('imports directly without preview when every line resolves', async () => {
+    const requests: Array<{ dry_run?: boolean }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const pathname = new URL(request.url).pathname;
+        if (pathname.endsWith('/formats')) return json(FORMATS);
+        if (pathname.endsWith('/folders')) return json([]);
+        if (pathname.endsWith('/decks/10/import') && request.method === 'POST') {
+          const body = JSON.parse(await request.text());
+          requests.push(body);
+          return json({
+            dry_run: body.dry_run,
+            summary: { lines: 1, resolved: 1, unresolved: 0, ignored: 0 },
+            issues: [],
+            ...(body.dry_run ? {} : { deck: completeDeck() }),
+          });
+        }
+        if (pathname.endsWith('/decks/10')) return json(completeDeck());
+        return json({});
+      }),
+    );
+
+    await render();
+    await settle();
+    const more = host.querySelector<HTMLButtonElement>('button[aria-label="More actions"]');
+    await act(async () => more?.click());
+    await settle();
+    await act(async () =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+        .find((button) => button.textContent === 'Import list')
+        ?.click(),
+    );
+    await settle();
+
+    const dialog = host.querySelector('dialog[open]');
+    const textarea = dialog?.querySelector('textarea');
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(textarea, '4 Lightning Bolt');
+      textarea?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const importButton = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      (button) => button.textContent === 'Import',
+    );
+    expect(importButton).not.toBeUndefined();
+    await act(async () => importButton?.click());
+    await settle();
+
+    expect(requests.map((request) => request.dry_run)).toEqual([true, false]);
+  });
+
   it('blocks replacing when the preview has unresolved lines', async () => {
     vi.stubGlobal(
       'fetch',

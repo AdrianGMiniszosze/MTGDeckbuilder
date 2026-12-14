@@ -132,20 +132,36 @@ export function DeckImportDialog(props: DialogProps) {
 
   const replaceBlocked =
     mode === 'replace' && (preview?.summary.unresolved ?? 0) > 0;
-  const canApply =
-    preview != null &&
+  const canImport =
+    readyToPreview &&
     !previewing &&
     !applying &&
-    preview.summary.resolved > 0 &&
-    !replaceBlocked &&
-    deckId != null;
+    (preview == null ||
+      (preview.summary.resolved > 0 && !replaceBlocked));
 
   const applyImport = async () => {
-    if (!canApply || deckId == null) return;
+    if (!canImport) return;
     setApplying(true);
     setError(null);
     try {
-      const result = await importDeck(deckId, { text, mode, dry_run: false });
+      const id = await ensureDeck();
+      let current = preview;
+      if (current == null) {
+        current = await importDeck(id, { text, mode, dry_run: true });
+        setPreview(current);
+        if (current.summary.resolved === 0 || current.summary.unresolved > 0) {
+          // Let the user review the report first; a second click on merge
+          // applies the resolved lines, while replace stays blocked.
+          return;
+        }
+      }
+      if (
+        current.summary.resolved === 0 ||
+        (mode === 'replace' && current.summary.unresolved > 0)
+      ) {
+        return;
+      }
+      const result = await importDeck(id, { text, mode, dry_run: false });
       appliedRef.current = true;
       if (result.deck) {
         props.onImported(result.deck);
@@ -347,7 +363,7 @@ export function DeckImportDialog(props: DialogProps) {
           <button
             className="button primary"
             type="button"
-            disabled={!canApply}
+            disabled={!canImport}
             onClick={() => void applyImport()}
           >
             {applying ? t('deckImport.applying') : t('deckImport.apply')}
