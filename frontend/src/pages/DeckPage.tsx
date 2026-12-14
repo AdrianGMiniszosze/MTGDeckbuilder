@@ -38,6 +38,7 @@ import { DeckAddCards } from './DeckAddCards';
 import { DeckEditDialog } from './DeckEditDialog';
 import { DeckExportDialog } from './DeckExportDialog';
 import { DeckHeaderMenu } from './DeckHeaderMenu';
+import { DeckImportDialog } from './DeckImportDialog';
 import { DeckPrintingDialog } from './DeckPrintingDialog';
 import { DeckReviewButtons } from './DeckReviewButtons';
 import { DeckRowMenu } from './DeckRowMenu';
@@ -670,6 +671,7 @@ export function DeckPage() {
   const [commanderOpen, setCommanderOpen] = useState(false);
   const [printingCard, setPrintingCard] = useState<DeckCard | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const deck = useQuery({
     queryKey: ['deck', deckId],
@@ -923,6 +925,10 @@ export function DeckPage() {
               },
             ]
           : []),
+        {
+          label: t('deckPage.importList'),
+          onClick: () => setImportOpen(true),
+        },
         {
           label: t('deckPage.exportList'),
           onClick: () => setExportOpen(true),
@@ -1260,6 +1266,19 @@ export function DeckPage() {
 
       {exportOpen ? (
         <DeckExportDialog deck={data} commander={isCommander} onClose={() => setExportOpen(false)} />
+      ) : null}
+
+      {importOpen ? (
+        <DeckImportDialog
+          deck={data}
+          commander={isCommander}
+          onClose={() => setImportOpen(false)}
+          onImported={(updated) => {
+            queryClient.setQueryData(['deck', deckId], updated);
+            void queryClient.invalidateQueries({ queryKey: ['decks'] });
+            setImportOpen(false);
+          }}
+        />
       ) : null}
     </section>
   );

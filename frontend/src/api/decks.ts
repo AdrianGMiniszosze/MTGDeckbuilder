@@ -11,6 +11,9 @@ export type DeckSummary = components['schemas']['DeckSummary'];
 export type DeckSummaryListResponse = components['schemas']['DeckSummaryListResponse'];
 export type DeckCardRequest = components['schemas']['DeckCardRequest'];
 export type DeckSection = DeckCardRequest['section'];
+export type DeckImportRequest = components['schemas']['DeckImportRequest'];
+export type DeckImportResponse = components['schemas']['DeckImportResponse'];
+export type DeckImportIssue = components['schemas']['DeckImportIssue'];
 
 export interface DeckSummaryOptions {
   userId?: number;
@@ -123,6 +126,15 @@ export function reviewDeck(
 export function unpublishDeck(deckId: number): Promise<Deck> {
   return client
     .POST('/decks/{id}/unpublish', { params: { path: { id: deckId } } })
+    .then(unwrap);
+}
+
+export function importDeck(
+  deckId: number,
+  body: DeckImportRequest,
+): Promise<DeckImportResponse> {
+  return client
+    .POST('/decks/{id}/import', { params: { path: { id: deckId } }, body })
     .then(unwrap);
 }
 

@@ -528,6 +528,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/decks/{id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview or apply a deck list import
+         * @description Parses an Arena/Moxfield-style list and resolves cards against the catalogue. dry_run=true reports the result without writing. merge keeps existing rows; replace only applies when every card line resolves. Published decks are read-only.
+         */
+        post: operations["importDeck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/decks/{id}/validation": {
         parameters: {
             query?: never;
@@ -1448,6 +1468,35 @@ export interface components {
             /** Format: date-time */
             timestamp?: string;
             issues: components["schemas"]["DeckIssue"][];
+        };
+        DeckImportRequest: {
+            /** @description Arena/Moxfield-style list, at most 100000 characters and 1000 non-empty lines. Section headers are case-insensitive; lines are `quantity name (SET) collector *F*|*E*`. Comments start with `//` or `#`. */
+            text: string;
+            /** @enum {string} */
+            mode: "merge" | "replace";
+            /** @default false */
+            dry_run: boolean;
+        };
+        DeckImportResponse: {
+            dry_run: boolean;
+            summary: components["schemas"]["DeckImportSummary"];
+            issues: components["schemas"]["DeckImportIssue"][];
+            deck?: components["schemas"]["CompleteDeck"];
+        };
+        DeckImportSummary: {
+            /** @description Card lines parsed, including unresolved ones. */
+            lines: number;
+            resolved: number;
+            unresolved: number;
+            /** @description Comments and metadata lines ignored. */
+            ignored: number;
+        };
+        DeckImportIssue: {
+            line: number;
+            text: string;
+            /** @enum {string} */
+            code: "INVALID_LINE" | "INVALID_QUANTITY" | "QUANTITY_LIMIT" | "CARD_NOT_FOUND" | "PRINTING_NOT_FOUND" | "TOO_MANY_COMMANDERS" | "COMMANDERS_NOT_ALLOWED" | "SIDEBOARD_NOT_ALLOWED" | "UNSUPPORTED_SECTION";
+            message: string;
         };
         DeckCardRequest: {
             card_id: number;
@@ -2996,6 +3045,60 @@ export interface operations {
                 };
             };
             /** @description Source deck not found or not visible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    importDeck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeckImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Import preview or applied result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckImportResponse"];
+                };
+            };
+            /** @description Invalid text, unresolved replace, published deck or limits */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Visible deck owned by someone else */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deck not found or hidden */
             404: {
                 headers: {
                     [name: string]: unknown;

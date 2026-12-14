@@ -771,6 +771,156 @@ describe('DeckPage', () => {
     expect(output?.value).toContain('2 Red Elemental Blast');
   });
 
+  it('previews and applies a list import into the current deck', async () => {
+    const requests: Array<{ body: { text?: string; mode?: string; dry_run?: boolean } }> = [];
+    const updated = completeDeck({
+      main_board: [
+        card({
+          card_id: 2,
+          quantity: 4,
+          card_name: 'Lightning Bolt',
+          type_line: 'Instant',
+          mana_cost: '{R}',
+          cmc: 1,
+        }),
+      ],
+      side_board: [],
+      maybe_board: [],
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const pathname = new URL(request.url).pathname;
+        if (pathname.endsWith('/formats')) return json(FORMATS);
+        if (pathname.endsWith('/folders')) return json([]);
+        if (pathname.endsWith('/decks/10/import') && request.method === 'POST') {
+          const body = JSON.parse(await request.text());
+          requests.push({ body });
+          return json({
+            dry_run: body.dry_run,
+            summary: { lines: 1, resolved: 1, unresolved: 0, ignored: 0 },
+            issues: [],
+            ...(body.dry_run ? {} : { deck: updated }),
+          });
+        }
+        if (pathname.endsWith('/decks/10')) return json(completeDeck());
+        return json({});
+      }),
+    );
+
+    await render();
+    await settle();
+
+    const more = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="More actions"]',
+    );
+    await act(async () => more?.click());
+    await settle();
+    const importItem = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+      (button) => button.textContent === 'Import list',
+    );
+    expect(importItem).toBeDefined();
+    await act(async () => importItem?.click());
+    await settle();
+
+    const dialog = host.querySelector('dialog[open]');
+    const textarea = dialog?.querySelector('textarea');
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(textarea, '4 Lightning Bolt');
+      textarea?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    const preview = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      (button) => button.textContent === 'Preview',
+    );
+    await act(async () => preview?.click());
+    await settle();
+    expect(dialog?.textContent).toContain('1 of 1 lines resolved');
+
+    const apply = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      (button) => button.textContent === 'Import',
+    );
+    expect(apply).not.toBeUndefined();
+    await act(async () => apply?.click());
+    await settle();
+
+    expect(requests.map((request) => request.body)).toEqual([
+      { text: '4 Lightning Bolt', mode: 'merge', dry_run: true },
+      { text: '4 Lightning Bolt', mode: 'merge', dry_run: false },
+    ]);
+  });
+
+  it('blocks replacing when the preview has unresolved lines', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const pathname = new URL(request.url).pathname;
+        if (pathname.endsWith('/formats')) return json(FORMATS);
+        if (pathname.endsWith('/folders')) return json([]);
+        if (pathname.endsWith('/decks/10/import')) {
+          return json({
+            dry_run: true,
+            summary: { lines: 1, resolved: 0, unresolved: 1, ignored: 0 },
+            issues: [
+              {
+                line: 1,
+                text: '4 Missing Card',
+                code: 'CARD_NOT_FOUND',
+                message: 'Card not found',
+              },
+            ],
+            deck: null,
+          });
+        }
+        if (pathname.endsWith('/decks/10')) return json(completeDeck());
+        return json({});
+      }),
+    );
+
+    await render();
+    await settle();
+    const more = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="More actions"]',
+    );
+    await act(async () => more?.click());
+    await settle();
+    await act(async () =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+        .find((button) => button.textContent === 'Import list')
+        ?.click(),
+    );
+    await settle();
+
+    const dialog = host.querySelector('dialog[open]');
+    const replace = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      (button) => button.textContent === 'Replace cards',
+    );
+    await act(async () => replace?.click());
+    const textarea = dialog?.querySelector('textarea');
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(textarea, '4 Missing Card');
+      textarea?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () =>
+      Array.from(dialog?.querySelectorAll('button') ?? [])
+        .find((button) => button.textContent === 'Preview')
+        ?.click(),
+    );
+    await settle();
+
+    expect(dialog?.textContent).toContain('Fix the unresolved lines before replacing.');
+    expect(dialog?.textContent).toContain('Card not found');
+    const apply = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      (button) => button.textContent === 'Import',
+    ) as HTMLButtonElement | undefined;
+    expect(apply?.disabled).toBe(true);
+  });
+
   it('puts the commander in its own first section', async () => {
     stubFetch(() =>
       json(
