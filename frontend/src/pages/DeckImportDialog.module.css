@@ -71,6 +71,11 @@
   flex-wrap: wrap;
 }
 
+.fields {
+  display: grid;
+  gap: 0.65rem;
+}
+
 .label {
   margin: 0;
   color: var(--muted);

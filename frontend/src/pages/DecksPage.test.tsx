@@ -290,6 +290,91 @@ describe('DecksPage', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  it('imports a list into a new deck from the library', async () => {
+    const requests: Array<{ path: string; body: Record<string, unknown> }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const pathname = new URL(request.url).pathname;
+        if (pathname.endsWith('/formats')) return json(FORMATS);
+        if (pathname.endsWith('/folders')) return json([]);
+        if (pathname.endsWith('/decks/summaries')) {
+          return json({ decks: [], total_count: 0, page_info: { ...PAGE_INFO, total_pages: 0 } });
+        }
+        if (pathname.endsWith('/decks') && request.method === 'POST') {
+          requests.push({ path: pathname, body: JSON.parse(await request.text()) });
+          return json({ id: 99, user_id: 1, deck_name: 'Imported', format: 1 }, 201);
+        }
+        if (pathname.endsWith('/decks/99/import')) {
+          const body = JSON.parse(await request.text());
+          requests.push({ path: pathname, body });
+          return json({
+            dry_run: body.dry_run,
+            summary: { lines: 1, resolved: 1, unresolved: 0, ignored: 0 },
+            issues: [],
+            ...(body.dry_run
+              ? {}
+              : {
+                  deck: {
+                    id: 99,
+                    user_id: 1,
+                    deck_name: 'Imported',
+                    format: 1,
+                    main_board: [],
+                    side_board: [],
+                    maybe_board: [],
+                  },
+                }),
+          });
+        }
+        return json({});
+      }),
+    );
+
+    await render();
+    await settle();
+
+    const open = Array.from(host.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Import list',
+    );
+    expect(open).not.toBeUndefined();
+    await act(async () => open?.click());
+    await settle();
+
+    const dialog = host.querySelector('dialog[open]');
+    const name = dialog?.querySelector<HTMLInputElement>('input[maxlength="100"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(name, 'Imported');
+      name?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const textarea = dialog?.querySelector('textarea');
+    const textSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+    await act(async () => {
+      textSetter?.call(textarea, '4 Lightning Bolt');
+      textarea?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () =>
+      Array.from(dialog?.querySelectorAll('button') ?? [])
+        .find((button) => button.textContent === 'Preview')
+        ?.click(),
+    );
+    await settle();
+    expect(dialog?.textContent).toContain('1 of 1 lines resolved');
+    await act(async () =>
+      Array.from(dialog?.querySelectorAll('button') ?? [])
+        .find((button) => button.textContent === 'Import')
+        ?.click(),
+    );
+    await settle();
+
+    expect(requests[0]?.path).toContain('/decks');
+    expect(requests[0]?.body).toMatchObject({ deck_name: 'Imported', format: 1 });
+    expect(requests[1]?.body).toMatchObject({ text: '4 Lightning Bolt', mode: 'replace', dry_run: true });
+    expect(requests[2]?.body).toMatchObject({ text: '4 Lightning Bolt', mode: 'replace', dry_run: false });
+  });
+
   it('closes the deck actions menu when clicking elsewhere or pressing Escape', async () => {
     stubFetch(() => json({ decks: [summary()], total_count: 1, page_info: PAGE_INFO }));
 

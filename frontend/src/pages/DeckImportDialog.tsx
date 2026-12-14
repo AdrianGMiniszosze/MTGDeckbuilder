@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import type { CardFormat } from '../api/formats';
 import {
+  createDeck,
+  deleteDeck,
   importDeck,
+  moveDeckToFolder,
   type CompleteDeck,
   type DeckImportRequest,
   type DeckImportResponse,
@@ -10,25 +15,55 @@ import { FormAlert } from '../components/FormAlert';
 import { useErrorMessage } from '../i18n/useErrorMessage';
 import styles from './DeckImportDialog.module.css';
 
-export function DeckImportDialog({
-  deck,
-  commander,
-  onClose,
-  onImported,
-}: {
-  deck: CompleteDeck;
-  commander: boolean;
+type ImportTarget =
+  | {
+      target: 'existing';
+      deck: CompleteDeck;
+      commander: boolean;
+    }
+  | {
+      target: 'new';
+      formats: CardFormat[];
+      defaultFormatId: number;
+      folderId: number | null;
+    };
+
+type DialogProps = ImportTarget & {
   onClose: () => void;
   onImported: (deck: CompleteDeck) => void;
-}) {
+};
+
+export function DeckImportDialog(props: DialogProps) {
   const { t } = useTranslation();
   const messageFor = useErrorMessage();
+  const queryClient = useQueryClient();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const createdDeckIdRef = useRef<number | null>(null);
+  const appliedRef = useRef(false);
+
+  const isNew = props.target === 'new';
+  const existingDeck = props.target === 'existing' ? props.deck : null;
+  const commander = props.target === 'existing' ? props.commander : false;
+  const formats = props.target === 'new' ? props.formats : [];
+  const folderId = props.target === 'new' ? props.folderId : null;
   const hasCards =
-    deck.main_board.length + (deck.side_board?.length ?? 0) + (deck.maybe_board?.length ?? 0) > 0;
+    existingDeck != null &&
+    existingDeck.main_board.length +
+      (existingDeck.side_board?.length ?? 0) +
+      (existingDeck.maybe_board?.length ?? 0) >
+      0;
+
+  const [deckId, setDeckId] = useState<number | null>(
+    existingDeck != null ? existingDeck.id : null,
+  );
+  const [deckName, setDeckName] = useState('');
+  const [formatId, setFormatId] = useState(
+    props.target === 'new' ? String(props.defaultFormatId) : '',
+  );
+  const [description, setDescription] = useState('');
   const [text, setText] = useState('');
   const [mode, setMode] = useState<DeckImportRequest['mode']>(
-    hasCards ? 'merge' : 'replace',
+    isNew || !hasCards ? 'replace' : 'merge',
   );
   const [preview, setPreview] = useState<DeckImportResponse | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -39,17 +74,53 @@ export function DeckImportDialog({
     dialogRef.current?.showModal();
   }, []);
 
+  // A new-deck preview creates the deck first. If the dialog closes before
+  // applying, discard that temporary deck so the library stays clean.
+  useEffect(
+    () => () => {
+      const createdId = createdDeckIdRef.current;
+      if (createdId != null && !appliedRef.current) {
+        void deleteDeck(createdId)
+          .then(() => queryClient.invalidateQueries({ queryKey: ['decks'] }))
+          .catch(() => undefined);
+      }
+    },
+    [queryClient],
+  );
+
   const resetPreview = () => {
     setPreview(null);
     setError(null);
   };
 
+  const readyToPreview =
+    text.trim().length > 0 &&
+    (!isNew || deckId != null || (deckName.trim().length > 0 && formatId !== ''));
+
+  const ensureDeck = async (): Promise<number> => {
+    if (deckId != null) return deckId;
+    if (!isNew) throw new Error('Deck not loaded');
+    const created = await createDeck({
+      deck_name: deckName.trim(),
+      format: Number(formatId),
+      description: description.trim() || undefined,
+    });
+    if (created.id == null) throw new Error('Deck was not created');
+    createdDeckIdRef.current = created.id;
+    setDeckId(created.id);
+    if (folderId != null) {
+      await moveDeckToFolder(created.id, folderId);
+    }
+    return created.id;
+  };
+
   const runPreview = async () => {
-    if (!text.trim() || previewing || applying) return;
+    if (!readyToPreview || previewing || applying) return;
     setPreviewing(true);
     setError(null);
     try {
-      const result = await importDeck(deck.id, { text, mode, dry_run: true });
+      const id = await ensureDeck();
+      const result = await importDeck(id, { text, mode, dry_run: true });
       setPreview(result);
     } catch (cause) {
       setPreview(null);
@@ -66,18 +137,20 @@ export function DeckImportDialog({
     !previewing &&
     !applying &&
     preview.summary.resolved > 0 &&
-    !replaceBlocked;
+    !replaceBlocked &&
+    deckId != null;
 
   const applyImport = async () => {
-    if (!canApply) return;
+    if (!canApply || deckId == null) return;
     setApplying(true);
     setError(null);
     try {
-      const result = await importDeck(deck.id, { text, mode, dry_run: false });
+      const result = await importDeck(deckId, { text, mode, dry_run: false });
+      appliedRef.current = true;
       if (result.deck) {
-        onImported(result.deck);
+        props.onImported(result.deck);
       }
-      onClose();
+      props.onClose();
     } catch (cause) {
       setError(cause);
     } finally {
@@ -90,57 +163,116 @@ export function DeckImportDialog({
       ref={dialogRef}
       className={styles.dialog}
       aria-labelledby="deck-import-title"
-      onClose={onClose}
+      onClose={props.onClose}
       onClick={(event) => {
-        if (event.target === dialogRef.current) onClose();
+        if (event.target === dialogRef.current) props.onClose();
       }}
     >
       <div className={styles.body}>
         <div className={styles.head}>
           <div>
-            <h2 id="deck-import-title">{t('deckImport.title')}</h2>
-            <p className={styles.hint}>{t('deckImport.hint')}</p>
+            <h2 id="deck-import-title">
+              {t(isNew ? 'deckImport.newTitle' : 'deckImport.title')}
+            </h2>
+            <p className={styles.hint}>
+              {t(isNew ? 'deckImport.newHint' : 'deckImport.hint')}
+            </p>
           </div>
           <button
             className={styles.close}
             type="button"
             aria-label={t('common.close')}
             title={t('common.close')}
-            onClick={onClose}
+            onClick={props.onClose}
           >
             ×
           </button>
         </div>
 
-        <div className={styles.modeRow}>
-          <span className={styles.label}>{t('deckImport.mode')}</span>
-          <div className="segmented-control" role="group" aria-label={t('deckImport.mode')}>
-            {(['merge', 'replace'] as const).map((option) => (
-              <button
-                key={option}
-                className="segment-button"
-                type="button"
-                aria-pressed={mode === option}
-                onClick={() => {
-                  setMode(option);
-                  resetPreview();
-                }}
-              >
-                {t(`deckImport.${option}`)}
-              </button>
-            ))}
+        {isNew ? (
+          <div className={styles.fields}>
+            <label className="filter-field">
+              <span className="filter-label">{t('decks.name')}</span>
+              <span className="field">
+                <input
+                  value={deckName}
+                  maxLength={100}
+                  placeholder={t('decks.namePlaceholder')}
+                  disabled={deckId != null}
+                  onChange={(event) => setDeckName(event.target.value)}
+                  autoFocus
+                  required
+                />
+              </span>
+            </label>
+            <label className="filter-field">
+              <span className="filter-label">{t('decks.format')}</span>
+              <span className="field">
+                <select
+                  value={formatId}
+                  disabled={deckId != null}
+                  onChange={(event) => setFormatId(event.target.value)}
+                  required
+                >
+                  {formats.map((format) =>
+                    format.id != null ? (
+                      <option key={format.id} value={format.id}>
+                        {format.format_name}
+                      </option>
+                    ) : null,
+                  )}
+                </select>
+              </span>
+            </label>
+            <label className="filter-field">
+              <span className="filter-label">{t('decks.description')}</span>
+              <span className="field">
+                <input
+                  value={description}
+                  maxLength={500}
+                  placeholder={t('decks.descriptionPlaceholder')}
+                  disabled={deckId != null}
+                  onChange={(event) => setDescription(event.target.value)}
+                />
+              </span>
+            </label>
+            {deckId != null ? (
+              <p className={styles.hint}>{t('deckImport.createdHint')}</p>
+            ) : null}
           </div>
-        </div>
-        <p className={styles.hint}>
-          {t(mode === 'merge' ? 'deckImport.mergeHint' : 'deckImport.replaceHint')}
-        </p>
+        ) : (
+          <>
+            <div className={styles.modeRow}>
+              <span className={styles.label}>{t('deckImport.mode')}</span>
+              <div className="segmented-control" role="group" aria-label={t('deckImport.mode')}>
+                {(['merge', 'replace'] as const).map((option) => (
+                  <button
+                    key={option}
+                    className="segment-button"
+                    type="button"
+                    aria-pressed={mode === option}
+                    onClick={() => {
+                      setMode(option);
+                      resetPreview();
+                    }}
+                  >
+                    {t(`deckImport.${option}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className={styles.hint}>
+              {t(mode === 'merge' ? 'deckImport.mergeHint' : 'deckImport.replaceHint')}
+            </p>
+          </>
+        )}
 
         <label className="filter-field">
           <span className="filter-label">{t('deckImport.textLabel')}</span>
           <span className={`field ${styles.textField}`}>
             <textarea
               value={text}
-              rows={10}
+              rows={isNew ? 8 : 10}
               maxLength={100_000}
               spellCheck={false}
               placeholder={t(
@@ -201,13 +333,13 @@ export function DeckImportDialog({
         {error ? <FormAlert tone="error">{messageFor(error)}</FormAlert> : null}
 
         <div className={styles.actions}>
-          <button className="button ghost" type="button" onClick={onClose}>
+          <button className="button ghost" type="button" onClick={props.onClose}>
             {t('common.cancel')}
           </button>
           <button
             className="button"
             type="button"
-            disabled={!text.trim() || previewing || applying}
+            disabled={!readyToPreview || previewing || applying}
             onClick={() => void runPreview()}
           >
             {previewing ? t('deckImport.previewing') : t('deckImport.preview')}

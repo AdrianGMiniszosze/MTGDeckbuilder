@@ -1,10 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   addCardToDeck,
   completeDeckFrom,
+  duplicateDeck,
   getDeck,
   removeCardFromDeck,
   submitDeck,
@@ -659,6 +660,7 @@ function DeckBody({
 export function DeckPage() {
   const { t, i18n } = useTranslation();
   const messageFor = useErrorMessage();
+  const navigate = useNavigate();
   const params = useParams();
   const [searchParams] = useSearchParams();
   const fromReviews = searchParams.get('from') === 'reviews';
@@ -815,6 +817,16 @@ export function DeckPage() {
     onSuccess: (updated) => {
       queryClient.setQueryData(['deck', deckId], completeDeckFrom(updated));
       void queryClient.invalidateQueries({ queryKey: ['decks'] });
+    },
+    onError: (error) => setEditError(error),
+  });
+
+  const duplicate = useMutation({
+    mutationFn: () => duplicateDeck(deckId),
+    onMutate: () => setEditError(null),
+    onSuccess: (copy) => {
+      void queryClient.invalidateQueries({ queryKey: ['decks'] });
+      if (copy.id != null) navigate(`/decks/${copy.id}`);
     },
     onError: (error) => setEditError(error),
   });
@@ -1006,6 +1018,30 @@ export function DeckPage() {
               ) : null}
               {isAdmin && status === 'pending_review' && user?.id !== data.user_id ? (
                 <DeckReviewButtons deckId={deckId} />
+              ) : null}
+              {!canEdit && status === 'published' ? (
+                sessionStatus === 'authenticated' && user != null ? (
+                  <button
+                    className="button primary"
+                    type="button"
+                    disabled={duplicate.isPending}
+                    onClick={() => duplicate.mutate()}
+                  >
+                    {duplicate.isPending
+                      ? t('decks.duplicating')
+                      : t('deckPage.duplicateToLibrary')}
+                  </button>
+                ) : (
+                  <button
+                    className="button primary"
+                    type="button"
+                    onClick={() =>
+                      navigate('/login', { state: { from: `/decks/${deckId}` } })
+                    }
+                  >
+                    {t('deckPage.signInToCopy')}
+                  </button>
+                )
               ) : null}
               {canEdit ? (
                 <DeckHeaderMenu items={headerItems} />
@@ -1270,6 +1306,7 @@ export function DeckPage() {
 
       {importOpen ? (
         <DeckImportDialog
+          target="existing"
           deck={data}
           commander={isCommander}
           onClose={() => setImportOpen(false)}

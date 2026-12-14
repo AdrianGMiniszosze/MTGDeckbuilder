@@ -24,6 +24,7 @@ import { formatDate, formatRelativeDate } from '../i18n/format';
 import { useErrorMessage } from '../i18n/useErrorMessage';
 import { useSession } from '../session/SessionProvider';
 import { DeckEditDialog } from './DeckEditDialog';
+import { DeckImportDialog } from './DeckImportDialog';
 import {
   buildFolderOptions,
   childFolders,
@@ -67,6 +68,7 @@ export function DecksPage() {
   const [createDescription, setCreateDescription] = useState('');
   const [duplicateName, setDuplicateName] = useState('');
   const [editDeckId, setEditDeckId] = useState<number | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [moveFolderId, setMoveFolderId] = useState('');
   const [newFolderName, setNewFolderName] = useState('');
   const [newFolderParent, setNewFolderParent] = useState('');
@@ -404,6 +406,14 @@ export function DecksPage() {
         <div className={styles.toolbarActions}>
           <button className="button primary" type="button" onClick={openCreate}>
             {t('decks.newDeck')}
+          </button>
+          <button
+            className="button ghost"
+            type="button"
+            disabled={!formats.data?.some((format) => format.id != null)}
+            onClick={() => setImportOpen(true)}
+          >
+            {t('decks.importList')}
           </button>
           {canCreateFolder ? (
             <button className="button ghost" type="button" onClick={openNewFolder}>
@@ -786,6 +796,21 @@ export function DecksPage() {
           </div>
         ) : null}
       </dialog>
+
+      {importOpen && formats.data && formats.data.length > 0 ? (
+        <DeckImportDialog
+          target="new"
+          formats={formats.data}
+          defaultFormatId={Number(createFormatId) || formats.data[0]?.id || 0}
+          folderId={currentFolderId}
+          onClose={() => setImportOpen(false)}
+          onImported={(deck) => {
+            setImportOpen(false);
+            void queryClient.invalidateQueries({ queryKey: ['decks'] });
+            if (deck.id != null) navigate(`/decks/${deck.id}`);
+          }}
+        />
+      ) : null}
 
       {editDeckId != null ? (
         <DeckEditDialog deckId={editDeckId} onClose={() => setEditDeckId(null)} />

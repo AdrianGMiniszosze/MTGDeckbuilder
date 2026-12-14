@@ -921,6 +921,45 @@ describe('DeckPage', () => {
     expect(apply?.disabled).toBe(true);
   });
 
+  it('lets a reader copy a published deck to their library', async () => {
+    const requests: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const pathname = new URL(request.url).pathname;
+        if (pathname.endsWith('/formats')) return json(FORMATS);
+        if (pathname.endsWith('/folders')) return json([]);
+        if (pathname.endsWith('/decks/10/duplicate') && request.method === 'POST') {
+          requests.push(pathname);
+          return json(
+            { id: 77, user_id: 1, deck_name: 'Copy of Published', format: 1, status: 'draft' },
+            201,
+          );
+        }
+        if (pathname.endsWith('/decks/77')) {
+          return json(completeDeck({ id: 77, user_id: 1, status: 'draft' }));
+        }
+        if (pathname.endsWith('/decks/10')) {
+          return json(completeDeck({ user_id: 2, status: 'published' }));
+        }
+        return json({});
+      }),
+    );
+
+    await render();
+    await settle();
+
+    const copy = Array.from(host.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Copy to my library',
+    );
+    expect(copy).not.toBeUndefined();
+    await act(async () => copy?.click());
+    await settle();
+
+    expect(requests[0]).toContain('/decks/10/duplicate');
+  });
+
   it('puts the commander in its own first section', async () => {
     stubFetch(() =>
       json(
