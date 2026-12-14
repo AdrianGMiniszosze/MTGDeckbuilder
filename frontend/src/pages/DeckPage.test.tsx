@@ -1138,6 +1138,29 @@ describe('DeckPage', () => {
     expect(captured[0]?.commander_card_ids).toEqual([]);
   });
 
+  it('copies a share link for a published deck', async () => {
+    stubFetch(() => json(completeDeck({ status: 'published' })));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', {
+      ...window.navigator,
+      clipboard: { writeText },
+      share: undefined,
+    });
+
+    await render();
+    await settle();
+
+    const share = Array.from(host.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Share',
+    );
+    expect(share).not.toBeUndefined();
+    await act(async () => share?.click());
+    await settle();
+
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/decks/10`);
+    expect(share?.textContent).toBe('Link copied');
+  });
+
   it('makes a published deck read-only for its owner', async () => {
     stubFetch(() => json(completeDeck({ status: 'published' })));
 

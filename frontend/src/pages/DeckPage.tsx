@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -674,6 +674,16 @@ export function DeckPage() {
   const [printingCard, setPrintingCard] = useState<DeckCard | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [shareFailed, setShareFailed] = useState(false);
+  const shareTimer = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (shareTimer.current != null) window.clearTimeout(shareTimer.current);
+    },
+    [],
+  );
 
   const deck = useQuery({
     queryKey: ['deck', deckId],
@@ -974,6 +984,27 @@ export function DeckPage() {
     editCards.mutate({ cardId, section, delta: 1, quantity, finish });
   };
 
+  const shareDeck = async () => {
+    setShareFailed(false);
+    const url = `${window.location.origin}/decks/${deckId}`;
+    try {
+      if (typeof navigator.share === 'function') {
+        try {
+          await navigator.share({ title: data.deck_name, url });
+          return;
+        } catch (cause) {
+          if (cause instanceof DOMException && cause.name === 'AbortError') return;
+        }
+      }
+      await navigator.clipboard.writeText(url);
+      setShareCopied(true);
+      if (shareTimer.current != null) window.clearTimeout(shareTimer.current);
+      shareTimer.current = window.setTimeout(() => setShareCopied(false), 2000);
+    } catch {
+      setShareFailed(true);
+    }
+  };
+
   const undoRemove = () => {
     if (!lastRemoved || pendingKey != null) return;
     setPendingKey(`undo-${lastRemoved.card.card_id}-${lastRemoved.finish}`);
@@ -1020,28 +1051,37 @@ export function DeckPage() {
                 <DeckReviewButtons deckId={deckId} />
               ) : null}
               {!canEdit && status === 'published' ? (
-                sessionStatus === 'authenticated' && user != null ? (
+                <>
+                  {sessionStatus === 'authenticated' && user != null ? (
+                    <button
+                      className="button primary"
+                      type="button"
+                      disabled={duplicate.isPending}
+                      onClick={() => duplicate.mutate()}
+                    >
+                      {duplicate.isPending
+                        ? t('decks.duplicating')
+                        : t('deckPage.duplicateToLibrary')}
+                    </button>
+                  ) : (
+                    <button
+                      className="button primary"
+                      type="button"
+                      onClick={() =>
+                        navigate('/login', { state: { from: `/decks/${deckId}` } })
+                      }
+                    >
+                      {t('deckPage.signInToCopy')}
+                    </button>
+                  )}
                   <button
-                    className="button primary"
+                    className="button ghost"
                     type="button"
-                    disabled={duplicate.isPending}
-                    onClick={() => duplicate.mutate()}
+                    onClick={() => void shareDeck()}
                   >
-                    {duplicate.isPending
-                      ? t('decks.duplicating')
-                      : t('deckPage.duplicateToLibrary')}
+                    {shareCopied ? t('deckPage.shareCopied') : t('deckPage.share')}
                   </button>
-                ) : (
-                  <button
-                    className="button primary"
-                    type="button"
-                    onClick={() =>
-                      navigate('/login', { state: { from: `/decks/${deckId}` } })
-                    }
-                  >
-                    {t('deckPage.signInToCopy')}
-                  </button>
-                )
+                </>
               ) : null}
               {canEdit ? (
                 <DeckHeaderMenu items={headerItems} />
@@ -1106,9 +1146,11 @@ export function DeckPage() {
           />
         ) : null}
 
-        {editError ? (
+        {editError || shareFailed ? (
           <div className={styles.editError}>
-            <FormAlert tone="error">{messageFor(editError)}</FormAlert>
+            <FormAlert tone="error">
+              {shareFailed ? t('deckPage.shareFailed') : messageFor(editError)}
+            </FormAlert>
           </div>
         ) : null}
 
