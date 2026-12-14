@@ -21,6 +21,9 @@ const AccountPage = lazy(() =>
 const CardPage = lazy(() =>
   import('./pages/CardPage').then(({ CardPage }) => ({ default: CardPage })),
 );
+const CollectionPage = lazy(() =>
+  import('./pages/CollectionPage').then(({ CollectionPage }) => ({ default: CollectionPage })),
+);
 const LoginPage = lazy(() =>
   import('./pages/LoginPage').then(({ LoginPage }) => ({ default: LoginPage })),
 );
@@ -51,6 +54,7 @@ export default function App() {
         <Route path="explore" element={<ExplorePage />} />
         <Route path="decks" element={<DecksPage />} />
         <Route path="decks/:id" element={<DeckPage />} />
+        <Route path="collection" element={<CollectionPage />} />
         <Route path="reviews" element={<ReviewsPage />} />
         <Route path="account" element={<AccountPage />} />
         <Route path="cards/:id" element={<CardPage />} />

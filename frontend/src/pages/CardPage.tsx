@@ -12,6 +12,7 @@ import {
 } from '../api/cards';
 import { isApiError } from '../api/errors';
 import { AddToDeckPanel } from '../components/AddToDeckPanel';
+import { AddToCollectionPanel } from '../components/AddToCollectionPanel';
 import { CardArtwork } from '../components/CardArtwork';
 import { CardPrintings } from '../components/CardPrintings';
 import { FormAlert } from '../components/FormAlert';
@@ -532,6 +533,7 @@ export function CardPage() {
           </header>
 
           <AddToDeckPanel cardId={card.id ?? null} cardName={card.card_name} />
+          <AddToCollectionPanel cardId={card.id ?? null} cardName={card.card_name} />
 
           {hasRulings ? (
             <>

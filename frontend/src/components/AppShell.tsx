@@ -10,6 +10,7 @@ import { ThemeSwitcher } from './ThemeSwitcher';
 const NAV_ITEMS = [
   { to: '/explore', label: 'nav.explore' },
   { to: '/decks', label: 'nav.decks' },
+  { to: '/collection', label: 'nav.collection' },
   { to: '/reviews', label: 'nav.reviews', admin: true },
   { to: '/account', label: 'nav.account' },
 ] as const;
