@@ -332,7 +332,8 @@ public class DeckImportServiceImpl implements DeckImportService {
 		final String requested = normalize(requestedName);
 		final Comparator<CardPrintingCandidate> order = Comparator
 			.comparingInt((CardPrintingCandidate candidate) -> nameRank(candidate.name(), requested))
-			.thenComparing(CardPrintingCandidate::releasedAt, Comparator.nullsLast(Comparator.naturalOrder()))
+			// max() picks the greatest; null dates must sort as the oldest candidate.
+			.thenComparing(CardPrintingCandidate::releasedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
 			.thenComparing(candidate -> normalize(candidate.collectorNumber()),
 					Comparator.nullsLast(Comparator.naturalOrder()))
 			.thenComparing(CardPrintingCandidate::id);

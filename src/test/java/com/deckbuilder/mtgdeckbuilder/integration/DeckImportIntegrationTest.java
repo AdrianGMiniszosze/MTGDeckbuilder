@@ -84,6 +84,7 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 	private SetEntity newSet;
 	private CardEntity boltOld;
 	private CardEntity boltNew;
+	private CardEntity boltNullDate;
 	private CardEntity counterspell;
 	private CardEntity negate;
 	private CardEntity atraxa;
@@ -100,6 +101,8 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 		this.newSet = set("Import New", "NEW", LocalDate.of(2023, 1, 1));
 		this.boltOld = card("Lightning Bolt", this.oldSet, "146", false);
 		this.boltNew = card("Lightning Bolt", this.newSet, "150", false);
+		final SetEntity undatedSet = set("Import Undated", "UND", null);
+		this.boltNullDate = card("Lightning Bolt", undatedSet, "999", false);
 		this.counterspell = card("Counterspell", this.newSet, "55", false);
 		this.negate = card("Negate", this.newSet, "69", false);
 		this.atraxa = card("Atraxa, Praetors' Voice", this.newSet, "199", false);
@@ -203,6 +206,7 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 
 		assertThat(row(deck, this.boltNew, "main", "nonfoil").getQuantity()).isEqualTo(1);
 		assertThat(row(deck, this.boltOld, "main", "nonfoil")).isNull();
+		assertThat(row(deck, this.boltNullDate, "main", "nonfoil")).isNull();
 	}
 
 	@Test
