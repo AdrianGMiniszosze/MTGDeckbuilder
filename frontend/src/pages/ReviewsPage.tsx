@@ -5,20 +5,25 @@ import { Link, Navigate } from 'react-router';
 import { getDeckValidation, listDeckSummaries } from '../api/decks';
 import { listFormats } from '../api/formats';
 import { FormAlert } from '../components/FormAlert';
+import { Pagination } from '../components/Pagination';
 import { formatRelativeDate } from '../i18n/format';
 import { useErrorMessage } from '../i18n/useErrorMessage';
 import { useSession } from '../session/SessionProvider';
 import { DeckReviewButtons } from './DeckReviewButtons';
 import styles from './ReviewsPage.module.css';
 
+const PAGE_SIZE = 20;
+
 export function ReviewsPage() {
   const { t } = useTranslation();
   const messageFor = useErrorMessage();
   const { status, user } = useSession();
+  const [page, setPage] = useState(0);
 
   const pending = useQuery({
-    queryKey: ['reviews', 'pending'],
-    queryFn: () => listDeckSummaries({ status: 'pending_review', pageSize: 100, pageNumber: 0 }),
+    queryKey: ['reviews', 'pending', page],
+    queryFn: () =>
+      listDeckSummaries({ status: 'pending_review', pageSize: PAGE_SIZE, pageNumber: page }),
     enabled: status === 'authenticated' && user?.role === 'ADMIN',
   });
   const formats = useQuery({ queryKey: ['formats'], queryFn: listFormats });
@@ -87,6 +92,13 @@ export function ReviewsPage() {
             );
           })}
         </ul>
+      ) : null}
+      {pending.data && pending.data.page_info.total_pages > 1 ? (
+        <Pagination
+          pageInfo={pending.data.page_info}
+          onPageChange={setPage}
+          disabled={pending.isFetching}
+        />
       ) : null}
     </section>
   );

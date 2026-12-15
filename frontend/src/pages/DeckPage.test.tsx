@@ -906,7 +906,7 @@ describe('DeckPage', () => {
     expect(requests.map((request) => request.dry_run)).toEqual([true, false]);
   });
 
-  it('blocks replacing when the preview has unresolved lines', async () => {
+  it('blocks replacing when the preview has blocking issues', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -917,13 +917,13 @@ describe('DeckPage', () => {
         if (pathname.endsWith('/decks/10/import')) {
           return json({
             dry_run: true,
-            summary: { lines: 1, resolved: 0, unresolved: 1, ignored: 0 },
+            summary: { lines: 1, resolved: 1, unresolved: 0, ignored: 0 },
             issues: [
               {
                 line: 1,
-                text: '4 Missing Card',
-                code: 'CARD_NOT_FOUND',
-                message: 'Card not found',
+                text: 'Commander',
+                code: 'COMMANDERS_NOT_ALLOWED',
+                message: 'Commanders are not allowed in this format.',
               },
             ],
             deck: null,
@@ -966,8 +966,8 @@ describe('DeckPage', () => {
     );
     await settle();
 
-    expect(dialog?.textContent).toContain('Fix the unresolved lines before replacing.');
-    expect(dialog?.textContent).toContain('Card not found');
+    expect(dialog?.textContent).toContain('Fix the blocking issues before replacing.');
+    expect(dialog?.textContent).toContain('This format does not allow commanders');
     const apply = Array.from(dialog?.querySelectorAll('button') ?? []).find(
       (button) => button.textContent === 'Import',
     ) as HTMLButtonElement | undefined;

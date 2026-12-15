@@ -2138,3 +2138,14 @@ ni del historial de chat.
 - **Alternativas descartadas:** Mantener los deletes por carta (cuello de botella en 100k cartas); usar JPA/Hibernate en el importador (D-024); borrar las variantes con `finish` usadas por add/remove; dejar los agregados solo para tests (ruido y cobertura falsa).
 - **Consecuencias:** `CardImportIntegrationTest` ejecuta el camino agrupado; el fallback fila a fila sigue usando `upsert`. Los tests de agregados eliminados se retiran; `CardInDeckRepositoryExtendedTest` queda solo con `sumQuantitiesByDeckIds`. No hay cambios de esquema ni de API.
 - **Revisar si:** el importador necesita lotes mayores, copia masiva (`COPY`) o paralelismo; o si aparece un consumidor real de los agregados eliminados.
+
+### D-080 - Cola de revision paginada y UI de import alineada
+
+- **Fecha:** 2026-12-15
+- **Estado:** Aceptada e implementada
+- **Decision:** `/reviews` pide `pending_review` en paginas de 20 con el componente `Pagination` (antes 100 fijas sin paginar), acotando el coste de validar resumenes por pagina. `DeckImportDialog` bloquea `replace` cuando el preview devuelve cualquier issue (no solo `summary.unresolved`) y actualiza los textos de aviso; `merge` sigue permitiendo aplicar lineas resueltas. El filtro de `Mis mazos` incluye `pending_review` (`all|draft|pending_review|published`).
+- **Contexto:** La cola de revision pedia 100 resumenes y el backend evalua la validacion de cada mazo pendiente; el dialogo de importacion solo miraba `summary.unresolved` y dejaba pasar issues de composicion, mientras el servidor ya los rechaza en `replace` (D-076). El filtro de biblioteca ocultaba el estado `pending_review` aunque las traducciones y el backend ya lo soportaban.
+- **Por que:** Paginar a 20 reduce el numero de validaciones por carga y elimina el techo invisible de 100; alinear la UI con `issues` evita intentos de reemplazo condenados a `400` y hace visible el motivo. `pending_review` en el filtro permite al dueño encontrar rapidamente lo enviado.
+- **Alternativas descartadas:** Dejar 100 sin paginar (techo invisible y coste N+1); quitar los contadores de validacion del resumen (perdida de informacion util para el revisor); bloquear `replace` solo por `unresolved` (deja pasar issues de composicion); ocultar `pending_review` en la biblioteca (el dueno no ve sus envios).
+- **Consecuencias:** La UI de importacion muestra el aviso de bloqueo para cualquier issue y el error de servidor actualizado; el test de `DeckPage` cubre un issue de composicion. La cola de revision tiene paginacion real; el coste por pagina queda acotado a 20 evaluaciones sin cambiar el endpoint. No hay cambios de API ni migraciones.
+- **Revisar si:** la cola crece y conviene eliminar el N+1 del resumen (batch de validacion o contadores bajo demanda), o si el dueno necesita mas estados en el filtro.

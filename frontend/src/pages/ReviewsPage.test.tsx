@@ -25,7 +25,7 @@ function toRequest(input: RequestInfo | URL, init?: RequestInit): Request {
 
 const PAGE_INFO = {
   current_page: 0,
-  page_size: 100,
+  page_size: 20,
   total_pages: 1,
   has_next_page: false,
   has_previous_page: false,
@@ -154,5 +154,64 @@ describe('ReviewsPage', () => {
     await act(async () => approve?.click());
     await settle();
     expect(approved).toBe(true);
+  });
+
+  it('paginates the pending review queue', async () => {
+    const pages: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const url = new URL(request.url);
+        if (url.pathname.endsWith('/decks/summaries')) {
+          const page = url.searchParams.get('pagenumber') ?? '0';
+          pages.push(page);
+          return json({
+            decks: [
+              {
+                id: page === '0' ? 10 : 11,
+                user_id: 2,
+                deck_name: page === '0' ? 'First pending' : 'Second pending',
+                format: 2,
+                status: 'pending_review',
+              },
+            ],
+            total_count: 2,
+            page_info: {
+              current_page: Number(page),
+              page_size: 20,
+              total_pages: 2,
+              has_next_page: page === '0',
+              has_previous_page: page === '1',
+            },
+          });
+        }
+        if (url.pathname.endsWith('/formats')) return json([]);
+        return json({});
+      }),
+    );
+
+    const { ReviewsPage } = await import('./ReviewsPage');
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter>
+            <ReviewsPage />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+    await settle();
+    expect(host.textContent).toContain('First pending');
+
+    const next = Array.from(host.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Next'),
+    );
+    await act(async () => next?.click());
+    await settle();
+
+    expect(host.textContent).toContain('Second pending');
+    expect(pages).toEqual(['0', '1']);
   });
 });

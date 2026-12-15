@@ -131,7 +131,7 @@ export function DeckImportDialog(props: DialogProps) {
   };
 
   const replaceBlocked =
-    mode === 'replace' && (preview?.summary.unresolved ?? 0) > 0;
+    mode === 'replace' && (preview?.issues.length ?? 0) > 0;
   const canImport =
     readyToPreview &&
     !previewing &&
@@ -149,7 +149,11 @@ export function DeckImportDialog(props: DialogProps) {
       if (current == null) {
         current = await importDeck(id, { text, mode, dry_run: true });
         setPreview(current);
-        if (current.summary.resolved === 0 || current.summary.unresolved > 0) {
+        if (
+          current.summary.resolved === 0 ||
+          current.summary.unresolved > 0 ||
+          (mode === 'replace' && current.issues.length > 0)
+        ) {
           // Let the user review the report first; a second click on merge
           // applies the resolved lines, while replace stays blocked.
           return;
@@ -157,7 +161,7 @@ export function DeckImportDialog(props: DialogProps) {
       }
       if (
         current.summary.resolved === 0 ||
-        (mode === 'replace' && current.summary.unresolved > 0)
+        (mode === 'replace' && current.issues.length > 0)
       ) {
         return;
       }

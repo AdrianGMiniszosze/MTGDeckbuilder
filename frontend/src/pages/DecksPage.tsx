@@ -390,7 +390,7 @@ export function DecksPage() {
         </label>
 
         <div className="segmented-control" role="group" aria-label={t('decks.filter')}>
-          {(['all', 'draft', 'published'] as const).map((option) => (
+          {(['all', 'draft', 'pending_review', 'published'] as const).map((option) => (
             <button
               key={option}
               className="segment-button"

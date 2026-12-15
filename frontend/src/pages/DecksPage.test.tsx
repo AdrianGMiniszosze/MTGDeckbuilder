@@ -254,8 +254,12 @@ describe('DecksPage', () => {
   it('filters the library by name and status without refetching', async () => {
     const fetchMock = stubFetch(() =>
       json({
-        decks: [summary(), summary({ id: 11, deck_name: 'Dragones', status: 'published' })],
-        total_count: 2,
+        decks: [
+          summary(),
+          summary({ id: 11, deck_name: 'Dragones', status: 'published' }),
+          summary({ id: 12, deck_name: 'En cola', status: 'pending_review' }),
+        ],
+        total_count: 3,
         page_info: PAGE_INFO,
       }),
     );
@@ -286,6 +290,17 @@ describe('DecksPage', () => {
     await settle();
 
     expect(host.textContent).toContain('Dragones');
+    expect(host.textContent).not.toContain('Mono Red');
+    expect(host.textContent).not.toContain('En cola');
+
+    const inReview = Array.from(host.querySelectorAll('button')).find(
+      (button) => button.textContent === 'In review',
+    );
+    await act(async () => inReview?.click());
+    await settle();
+
+    expect(host.textContent).toContain('En cola');
+    expect(host.textContent).not.toContain('Dragones');
     expect(host.textContent).not.toContain('Mono Red');
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });

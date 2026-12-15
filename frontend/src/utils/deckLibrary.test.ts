@@ -73,7 +73,9 @@ describe('deckMatchesFilters', () => {
     expect(deckMatchesFilters(candidate, { query: 'red' })).toBe(true);
     expect(deckMatchesFilters(candidate, { query: 'blue' })).toBe(false);
     expect(deckMatchesFilters(candidate, { status: 'draft' })).toBe(true);
+    expect(deckMatchesFilters(candidate, { status: 'pending_review' })).toBe(false);
     expect(deckMatchesFilters(candidate, { status: 'published' })).toBe(false);
+    expect(deckMatchesFilters(deck({ status: 'pending_review' }), { status: 'pending_review' })).toBe(true);
     expect(deckMatchesFilters(candidate, { folder: 2 })).toBe(true);
     expect(deckMatchesFilters(candidate, { folder: 3 })).toBe(false);
     expect(deckMatchesFilters(candidate, { folder: 'root' })).toBe(false);

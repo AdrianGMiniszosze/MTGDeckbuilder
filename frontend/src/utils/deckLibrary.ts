@@ -1,7 +1,7 @@
 import type { DeckSummary } from '../api/decks';
 import type { Folder } from '../api/folders';
 
-export type DeckStatusFilter = 'all' | 'draft' | 'published';
+export type DeckStatusFilter = 'all' | 'draft' | 'pending_review' | 'published';
 export type DeckFolderFilter = 'all' | 'root' | number;
 
 export interface FolderOption {
