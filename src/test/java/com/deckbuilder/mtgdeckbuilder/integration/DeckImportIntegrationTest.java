@@ -269,7 +269,7 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 	void shouldRejectTheThirdCommander() throws Exception {
 		final DeckEntity deck = deck(this.commander, this.owner, false);
 
-		importRequest(deck, "Commander\n1 Atraxa, Praetors' Voice\n1 Negate\n1 Counterspell", "replace", false)
+		importRequest(deck, "Commander\n1 Atraxa, Praetors' Voice\n1 Negate\n1 Counterspell", "merge", false)
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.issues[*].code", hasItem("TOO_MANY_COMMANDERS")))
 			.andExpect(jsonPath("$.deck.commander_card_ids", hasItem(this.atraxa.getId().intValue())))
@@ -287,7 +287,7 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 	void shouldRejectCommanderQuantity() throws Exception {
 		final DeckEntity deck = deck(this.commander, this.owner, false);
 
-		importRequest(deck, "Commander\n2 Atraxa, Praetors' Voice", "replace", false)
+		importRequest(deck, "Commander\n2 Atraxa, Praetors' Voice", "merge", false)
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.issues[*].code", hasItem("INVALID_QUANTITY")));
 
@@ -300,7 +300,7 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 	void shouldRejectSideboardInCommanderFormat() throws Exception {
 		final DeckEntity deck = deck(this.commander, this.owner, false);
 
-		importRequest(deck, "Commander\n1 Atraxa, Praetors' Voice\nSideboard\n1 Negate", "replace", false)
+		importRequest(deck, "Commander\n1 Atraxa, Praetors' Voice\nSideboard\n1 Negate", "merge", false)
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.issues[*].code", hasItem("SIDEBOARD_NOT_ALLOWED")));
 
@@ -418,12 +418,53 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("Clears the cover when the import leaves no rows")
-	void shouldClearCoverWhenNoRowsRemain() throws Exception {
+	@DisplayName("Aborts a replace with malformed lines and keeps the deck intact")
+	void shouldAbortReplaceOnMalformedLine() throws Exception {
 		final DeckEntity deck = deck(this.standard, this.owner, false);
-		addRow(deck, this.counterspell, 1, "main", "nonfoil");
+		addRow(deck, this.counterspell, 2, "main", "nonfoil");
+		deck.setCoverManual(true);
+		deck.setCoverCardId(this.counterspell.getId());
+		this.deckRepository.saveAndFlush(deck);
 
-		importRequest(deck, "Commander\n1 Atraxa, Praetors' Voice", "replace", false)
+		importRequest(deck, "1 Negate\nnot a card", "replace", true)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.dry_run").value(true))
+			.andExpect(jsonPath("$.issues[*].code", hasItem("INVALID_LINE")));
+
+		importRequest(deck, "1 Negate\nnot a card", "replace", false)
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("IMPORT_HAS_UNRESOLVED"));
+
+		assertThat(this.cardInDeckRepository.findByDeckId(deck.getId())).hasSize(1);
+		assertThat(row(deck, this.counterspell, "main", "nonfoil").getQuantity()).isEqualTo(2);
+		assertThat(row(deck, this.negate, "main", "nonfoil")).isNull();
+		final DeckEntity stored = this.deckRepository.findById(deck.getId()).orElseThrow();
+		assertThat(stored.getCoverCardId()).isEqualTo(this.counterspell.getId());
+		assertThat(stored.isCoverManual()).isTrue();
+	}
+
+	@Test
+	@DisplayName("Aborts a replace with composition issues and keeps the deck intact")
+	void shouldAbortReplaceOnCompositionIssue() throws Exception {
+		final DeckEntity deck = deck(this.standard, this.owner, false);
+		addRow(deck, this.counterspell, 2, "main", "nonfoil");
+
+		importRequest(deck, "1 Negate\nCommander\n1 Atraxa, Praetors' Voice", "replace", false)
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("IMPORT_HAS_UNRESOLVED"));
+
+		assertThat(this.cardInDeckRepository.findByDeckId(deck.getId())).hasSize(1);
+		assertThat(row(deck, this.counterspell, "main", "nonfoil").getQuantity()).isEqualTo(2);
+		assertThat(row(deck, this.negate, "main", "nonfoil")).isNull();
+		assertThat(row(deck, this.atraxa, "main", "nonfoil")).isNull();
+	}
+
+	@Test
+	@DisplayName("Keeps the cover empty when the import leaves no rows")
+	void shouldKeepCoverEmptyWhenNoRowsRemain() throws Exception {
+		final DeckEntity deck = deck(this.standard, this.owner, false);
+
+		importRequest(deck, "Commander\n1 Atraxa, Praetors' Voice", "merge", false)
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.issues[*].code", hasItem("COMMANDERS_NOT_ALLOWED")));
 
@@ -436,6 +477,13 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 	void shouldReportQuantityLimitOnMerge() throws Exception {
 		final DeckEntity deck = deck(this.standard, this.owner, false);
 		addRow(deck, this.boltNew, 9_999, "main", "nonfoil");
+
+		importRequest(deck, "1 Lightning Bolt", "merge", true)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.dry_run").value(true))
+			.andExpect(jsonPath("$.issues[*].code", hasItem("QUANTITY_LIMIT")));
+
+		assertThat(row(deck, this.boltNew, "main", "nonfoil").getQuantity()).isEqualTo(9_999);
 
 		importRequest(deck, "1 Lightning Bolt", "merge", false)
 			.andExpect(status().isOk())

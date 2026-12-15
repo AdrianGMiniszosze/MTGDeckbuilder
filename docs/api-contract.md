@@ -160,7 +160,7 @@ Request: `{ text, mode: merge|replace, dry_run? }`. `text` es obligatorio
 | `INVALID_DECK_COMPOSITION` | 400 | Seccion/cantidad/carta invalida o mazo publicado |
 | `INVALID_IMPORT_TEXT` | 400 | Texto vacio, demasiado largo o con demasiadas lineas |
 | `DECK_TOO_LARGE` | 400 | Mas de 250 filas importadas en un tablero |
-| `IMPORT_HAS_UNRESOLVED` | 400 | `replace` con lineas de carta sin resolver; no escribe |
+| `IMPORT_HAS_UNRESOLVED` | 400 | `replace` con cualquier issue bloqueante (parseo, resolucion, composicion o limite); no escribe |
 | `DUPLICATE_CARD_LIMIT_EXCEEDED` | 400 | Limite de copias |
 | `FORMAT_VIOLATION` | 400 | Regla de formato |
 | `COLLECTION_ENTRY_NOT_FOUND` | 404 | Fila de coleccion ajena/inexistente |
@@ -200,7 +200,9 @@ Request: `{ text, mode: merge|replace, dry_run? }`. `text` es obligatorio
 - La importacion solo cambia el contenido del mazo: no renombra, no cambia
   formato, descripcion ni carpeta. Un mazo publicado sigue siendo inmutable.
   `merge` conserva las filas y suma por `(card_id, section, finish)`; `replace`
-  sustituye todo y no escribe si hay lineas de carta sin resolver. La resolucion
+  sustituye todo y no escribe si hay cualquier issue bloqueante (todo-o-nada).
+  `dry_run` calcula el mismo plan que la aplicacion, incluidos los limites de
+  cantidad contra las filas existentes, y nunca persiste. La resolucion
   es exacta por nombre ingles (nombre completo o cara frontal), incluye
   obsoletas; `(SET) numero` exige esa impresion y un nombre sin set/collector
   usa la impresion representativa mas reciente. Los comandantes solo se aceptan

@@ -93,6 +93,7 @@ public class DeckImportServiceImpl implements DeckImportService {
 		issues.addAll(resolution.issues());
 		issues.addAll(composition.issues());
 
+		final PreparedRows rows = prepareRows(deckId, mode, composition.importable(), issues);
 		final int resolvedLines = resolution.resolved().size();
 		final int unresolvedLines = parsed.cardLines() - resolvedLines;
 		final DeckImportSummary summary = DeckImportSummary.builder()
@@ -110,11 +111,12 @@ public class DeckImportServiceImpl implements DeckImportService {
 				.build();
 		}
 
-		if (mode == DeckImportMode.REPLACE && resolution.unresolvedCount() > 0) {
-			throw new DeckImportHasUnresolvedException(resolution.unresolvedCount());
+		// Replace is all-or-nothing: any parser, resolution, composition or
+		// quantity-limit issue aborts before the existing rows are touched.
+		if (mode == DeckImportMode.REPLACE && !issues.isEmpty()) {
+			throw new DeckImportHasUnresolvedException(issues.size());
 		}
 
-		final PreparedRows rows = prepareRows(deckId, mode, composition.importable(), issues);
 		final List<Long> commanders = mode == DeckImportMode.MERGE
 				? mergeCommanders(existingCommanders, composition.commanders())
 				: composition.commanders();
@@ -154,7 +156,6 @@ public class DeckImportServiceImpl implements DeckImportService {
 
 		final List<DeckImportIssue> issues = new ArrayList<>();
 		final List<Resolved> resolved = new ArrayList<>();
-		int unresolved = 0;
 		for (final DeckListImportParser.Line line : lines) {
 			final CardPrintingCandidate chosen;
 			if (line.setCode() == null) {
@@ -173,13 +174,11 @@ public class DeckImportServiceImpl implements DeckImportService {
 									+ line.name() + "' was not found."));
 				}
 			}
-			if (chosen == null) {
-				unresolved++;
-			} else {
+			if (chosen != null) {
 				resolved.add(new Resolved(line, chosen));
 			}
 		}
-		return new Resolution(resolved, issues, unresolved);
+		return new Resolution(resolved, issues);
 	}
 
 	/**
@@ -421,7 +420,7 @@ public class DeckImportServiceImpl implements DeckImportService {
 			.build();
 	}
 
-	private record Resolution(List<Resolved> resolved, List<DeckImportIssue> issues, int unresolvedCount) {
+	private record Resolution(List<Resolved> resolved, List<DeckImportIssue> issues) {
 	}
 
 	private record Resolved(DeckListImportParser.Line line, CardPrintingCandidate printing) {

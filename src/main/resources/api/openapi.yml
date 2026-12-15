@@ -1224,7 +1224,8 @@ paths:
       description: >
         Parses an Arena/Moxfield-style list and resolves cards against the
         catalogue. dry_run=true reports the result without writing. merge keeps
-        existing rows; replace only applies when every card line resolves.
+        existing rows and applies what resolves; replace is all-or-nothing and
+        rejects any blocking parser, resolution, composition or quantity issue.
         Published decks are read-only.
       operationId: importDeck
       tags:
@@ -1250,7 +1251,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/DeckImportResponse'
         '400':
-          description: Invalid text, unresolved replace, published deck or limits
+          description: Invalid text, blocked replace, published deck or limits
         '401':
           description: Authentication required
         '403':
