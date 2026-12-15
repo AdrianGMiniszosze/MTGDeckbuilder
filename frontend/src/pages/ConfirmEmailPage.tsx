@@ -70,8 +70,7 @@ export function ConfirmEmailPage() {
 
   return (
     <section className="page auth-container">
-      <p className="eyebrow">{t('auth.eyebrow')}</p>
-      <h1>{t('auth.confirmEmail.title')}</h1>
+      <h1 className="sr-only">{t('auth.confirmEmail.title')}</h1>
 
       {state === 'confirming' ? (
         <div className="panel panel-inner auth-form" role="status" aria-live="polite">

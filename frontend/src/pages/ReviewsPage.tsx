@@ -31,10 +31,7 @@ export function ReviewsPage() {
 
   return (
     <section className={`page ${styles.page}`}>
-      <header className={styles.head}>
-        <h1>{t('reviews.title')}</h1>
-        <p className="lede">{t('reviews.lede')}</p>
-      </header>
+      <h1 className="sr-only">{t('reviews.title')}</h1>
 
       {pending.isPending ? <p className="lede">{t('common.loading')}</p> : null}
       {pending.isError ? <FormAlert tone="error">{messageFor(pending.error)}</FormAlert> : null}

@@ -103,6 +103,10 @@ Lombok-generated methods are excluded (`lombok.config` adds `@lombok.Generated`)
 - `DeckServiceH2IntegrationTest` is a legacy name — it runs on PostgreSQL/Testcontainers. Ignore the H2 references in `application-test.properties`; H2 is not a dependency and no test uses the `test` profile.
 - **Known issue — Docker Desktop 29.x + Testcontainers 1.21.x (mitigated):** `docker-java` 3.4.2 defaults to Docker API `1.32`, but Docker 29 rejects API versions below `1.40` with `400 Bad Request`, so Testcontainers fails with `Could not find a valid Docker environment` even though `docker info` works. CI detects the daemon version (`docker version --format '{{.Server.APIVersion}}'`) and passes `-Dapi.version=$DOCKER_API_VERSION` to Maven, so no version is hardcoded. Locally, pass the same property explicitly (for example `-Dapi.version=1.56`). Permanent fix: upgrade Testcontainers/docker-java to a version that negotiates the daemon API (latest on Maven Central at time of writing is Testcontainers `2.0.5`; verify before adopting).
 
+## Frontend UI conventions
+
+- Top-level pages do not render visible page-title/description header blocks. Navigation and the content itself identify the page; keep a `sr-only` `h1` for accessibility and start with the controls or list.
+
 ## Git, PRs, CI
 
 - Mandatory guardrails are in `.github/copilot-instructions.md`: never `git push`, open/edit/merge/close a PR, or use admin overrides without explicit approval in the current session. Default to local edits, tests, and commits; ask a direct yes/no confirmation before publishing, e.g. "I am ready to push. Proceed? (yes/no)".

@@ -184,7 +184,6 @@
   "explore": {
     "eyebrow": "Catalogue",
     "title": "Explore cards",
-    "description": "Search the real catalogue and open any card.",
     "name": "Name",
     "keywords": "Keywords",
     "keywordsPlaceholder": "flying, vigilance",
@@ -459,7 +458,6 @@
   },
   "collection": {
     "title": "My collection",
-    "description": "Your private card inventory, grouped by printing, finish, condition and language.",
     "signInTitle": "Sign in to see your collection",
     "signInText": "Each user's collection is private.",
     "signIn": "Sign in",
@@ -597,10 +595,8 @@
     }
   },
   "auth": {
-    "eyebrow": "Account",
     "login": {
       "title": "Sign in",
-      "description": "Sign in to manage your collection and your decks.",
       "submit": "Sign in",
       "submitting": "Signing in…",
       "noAccount": "Don't have an account yet?",
@@ -611,7 +607,6 @@
     },
     "register": {
       "title": "Create your account",
-      "description": "You will need to verify your email before signing in.",
       "submit": "Create account",
       "submitting": "Creating account…",
       "successTitle": "Account created",
@@ -790,7 +785,6 @@
   },
   "reviews": {
     "title": "Deck reviews",
-    "lede": "Decks submitted by users and waiting for approval.",
     "empty": "No decks are waiting for review.",
     "owner": "User #{{id}}",
     "submitted": "Submitted {{date}}",
@@ -820,7 +814,6 @@
   },
   "notifications": {
     "title": "Notifications",
-    "lede": "Decisions about your decks.",
     "empty": "You have no notifications.",
     "approved": "Deck approved",
     "rejected": "Deck rejected",

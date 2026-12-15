@@ -39,8 +39,7 @@ export function ResetPasswordPage() {
 
   return (
     <section className="page auth-container">
-      <p className="eyebrow">{t('auth.eyebrow')}</p>
-      <h1>{t('auth.resetPassword.title')}</h1>
+      <h1 className="sr-only">{t('auth.resetPassword.title')}</h1>
 
       {completed ? (
         <div className="panel panel-inner auth-form">

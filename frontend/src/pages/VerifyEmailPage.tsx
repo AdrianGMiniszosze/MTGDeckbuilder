@@ -66,8 +66,7 @@ export function VerifyEmailPage() {
 
   return (
     <section className="page auth-container">
-      <p className="eyebrow">{t('auth.eyebrow')}</p>
-      <h1>{t('auth.verifyEmail.title')}</h1>
+      <h1 className="sr-only">{t('auth.verifyEmail.title')}</h1>
 
       {state === 'verifying' ? (
         <div className="panel panel-inner auth-form" role="status" aria-live="polite">

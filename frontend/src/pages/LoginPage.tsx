@@ -54,9 +54,7 @@ export function LoginPage() {
 
   return (
     <section className="page auth-container">
-      <p className="eyebrow">{t('auth.eyebrow')}</p>
-      <h1>{t('auth.login.title')}</h1>
-      <p className="lede">{t('auth.login.description')}</p>
+      <h1 className="sr-only">{t('auth.login.title')}</h1>
 
       <form className="panel panel-inner auth-form" onSubmit={onSubmit}>
         {error && !needsVerification ? (

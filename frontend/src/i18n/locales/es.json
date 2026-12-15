@@ -184,7 +184,6 @@
   "explore": {
     "eyebrow": "Catálogo",
     "title": "Explorar cartas",
-    "description": "Busca en el catálogo real y abre cualquier carta.",
     "name": "Nombre",
     "keywords": "Palabras clave",
     "keywordsPlaceholder": "flying, vigilance",
@@ -459,7 +458,6 @@
   },
   "collection": {
     "title": "Mi colección",
-    "description": "Tu inventario privado de cartas, agrupado por impresión, acabado, estado e idioma.",
     "signInTitle": "Inicia sesión para ver tu colección",
     "signInText": "La colección es privada de cada usuario.",
     "signIn": "Iniciar sesión",
@@ -598,10 +596,8 @@
     }
   },
   "auth": {
-    "eyebrow": "Cuenta",
     "login": {
       "title": "Inicia sesión",
-      "description": "Inicia sesión para gestionar tu colección y tus mazos.",
       "submit": "Iniciar sesión",
       "submitting": "Iniciando sesión…",
       "noAccount": "¿Aún no tienes cuenta?",
@@ -612,7 +608,6 @@
     },
     "register": {
       "title": "Crea tu cuenta",
-      "description": "Tendrás que verificar tu correo antes de poder entrar.",
       "submit": "Crear cuenta",
       "submitting": "Creando cuenta…",
       "successTitle": "Cuenta creada",
@@ -791,7 +786,6 @@
   },
   "reviews": {
     "title": "Revisiones de mazos",
-    "lede": "Mazos enviados por los usuarios que esperan aprobación.",
     "empty": "No hay mazos pendientes de revisión.",
     "owner": "Usuario #{{id}}",
     "submitted": "Enviado {{date}}",
@@ -821,7 +815,6 @@
   },
   "notifications": {
     "title": "Notificaciones",
-    "lede": "Decisiones sobre tus mazos.",
     "empty": "No tienes notificaciones.",
     "approved": "Mazo aprobado",
     "rejected": "Mazo rechazado",

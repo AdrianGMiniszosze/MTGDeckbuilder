@@ -107,8 +107,7 @@ export function RegisterPage() {
   if (createdEmail) {
     return (
       <section className="page auth-container">
-        <p className="eyebrow">{t('auth.eyebrow')}</p>
-        <h1>{t('auth.register.successTitle')}</h1>
+        <h1 className="sr-only">{t('auth.register.successTitle')}</h1>
         <div className="panel panel-inner auth-form">
           <FormAlert tone="success">
             {t('auth.register.successBody', { email: createdEmail })}
@@ -123,9 +122,7 @@ export function RegisterPage() {
 
   return (
     <section className="page auth-container">
-      <p className="eyebrow">{t('auth.eyebrow')}</p>
-      <h1>{t('auth.register.title')}</h1>
-      <p className="lede">{t('auth.register.description')}</p>
+      <h1 className="sr-only">{t('auth.register.title')}</h1>
 
       <form className="panel panel-inner auth-form" onSubmit={onSubmit} noValidate>
         {error ? <FormAlert tone="error">{messageFor(error)}</FormAlert> : null}

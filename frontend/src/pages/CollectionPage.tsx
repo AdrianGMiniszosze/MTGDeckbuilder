@@ -144,20 +144,15 @@ export function CollectionPage() {
 
   return (
     <section className="page">
-      <header className={styles.head}>
-        <div>
-          <h1 className={styles.title}>{t('collection.title')}</h1>
-          <p className="lede">{t('collection.description')}</p>
-        </div>
-        {collection.data ? (
-          <p className={styles.summary}>
-            {t('collection.summary', {
-              entries: collection.data.total_entries,
-              cards: collection.data.total_cards,
-            })}
-          </p>
-        ) : null}
-      </header>
+      <h1 className="sr-only">{t('collection.title')}</h1>
+      {collection.data ? (
+        <p className={styles.summary}>
+          {t('collection.summary', {
+            entries: collection.data.total_entries,
+            cards: collection.data.total_cards,
+          })}
+        </p>
+      ) : null}
 
       <form className={`panel panel-inner ${styles.filters}`} onSubmit={(event) => event.preventDefault()}>
         <label className="filter-field">

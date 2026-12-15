@@ -140,7 +140,6 @@ export function AccountPage() {
   if (passwordChanged) {
     return (
       <section className="page auth-container">
-        <p className="eyebrow">{t('auth.eyebrow')}</p>
         <h1>{t('auth.account.passwordChangedTitle')}</h1>
         <div className="panel panel-inner auth-form">
           <FormAlert tone="success">{t('auth.account.passwordChangedBody')}</FormAlert>
