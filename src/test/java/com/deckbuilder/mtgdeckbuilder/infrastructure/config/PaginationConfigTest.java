@@ -45,6 +45,15 @@ class PaginationConfigTest {
     }
 
     @Test
+    @DisplayName("Should not overflow has_next_page on very large page numbers")
+    void shouldNotOverflowHasNextPage() {
+        assertThat(PaginationConfig.pageInfo(21_474_838, 100, 0).getHas_next_page()).isFalse();
+        assertThat(PaginationConfig.pageInfo(21_474_838, 100, 50).getHas_next_page()).isFalse();
+        assertThat(PaginationConfig.pageInfo(Integer.MAX_VALUE, 100, 1_000).getHas_next_page()).isFalse();
+        assertThat(PaginationConfig.pageInfo(0, 100, 101).getHas_next_page()).isTrue();
+    }
+
+    @Test
     @DisplayName("Should honour overridden bounds")
     void shouldHonourOverriddenBounds() {
         this.config.setDefaultPageSize(5);

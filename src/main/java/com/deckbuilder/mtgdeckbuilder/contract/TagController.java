@@ -24,7 +24,7 @@ public class TagController implements TagsApi {
 
 	@Override
 	public ResponseEntity<List<TagDTO>> listTags(Integer pagesize, Integer pagenumber) {
-		final int size = pagesize != null ? this.paginationConfig.validatePageSize(pagesize) : 10;
+		final int size = this.paginationConfig.validatePageSize(pagesize);
 		final int page = this.paginationConfig.validatePageNumber(pagenumber);
 		final var tags = this.tagService.findAll(size, page);
 		return ResponseEntity.ok(this.tagMapper.toTagDTOs(tags));

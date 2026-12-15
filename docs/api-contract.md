@@ -10,7 +10,8 @@
 
 - Rutas en la raiz: `/cards`, `/decks`, `/auth`... no `/api/v1`.
 - Paginacion por defecto: 20 items, pagina 0. `/sets` usa `pageSize`/`pageNumber`;
-  el resto usa `pagesize`/`pagenumber`.
+  el resto usa `pagesize`/`pagenumber`. Los valores fuera de rango se recortan
+  (`pagesize` a 1..100, `pagenumber` a >=0); no devuelven `400`.
 - Fechas ISO-8601. Importes decimales. UUID en `oracle_id`.
 - Autenticacion: `Authorization: Bearer <access JWT>` (15 min). El refresh va en
   la cookie HttpOnly `mtg_refresh_token`, `Path=/auth`; JavaScript no la lee.

@@ -66,11 +66,12 @@ public class PaginationConfig {
 	 */
 	public static PageInfoDTO pageInfo(int pageNumber, int pageSize, int totalCount) {
 		final int totalPages = pageSize <= 0 ? 0 : (int) Math.ceil((double) totalCount / pageSize);
+		final long nextOffset = ((long) pageNumber + 1) * pageSize;
 		return PageInfoDTO.builder()
 			.current_page(pageNumber)
 			.page_size(pageSize)
 			.total_pages(totalPages)
-			.has_next_page((pageNumber + 1) * pageSize < totalCount)
+			.has_next_page(nextOffset < totalCount)
 			.has_previous_page(pageNumber > 0)
 			.build();
 	}

@@ -165,7 +165,7 @@ class TagControllerTest {
 	@DisplayName("Should use default pagination when parameters are null")
 	void shouldUseDefaultPagination_WhenParametersAreNull() {
 		// Given
-		when(this.tagService.findAll(10, 0)).thenReturn(Collections.singletonList(this.testTag));
+		when(this.tagService.findAll(20, 0)).thenReturn(Collections.singletonList(this.testTag));
 		when(this.tagMapper.toTagDTOs(anyList())).thenReturn(Collections.singletonList(this.testTagDTO));
 
 		// When
@@ -173,6 +173,6 @@ class TagControllerTest {
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		verify(this.tagService).findAll(10, 0);
+		verify(this.tagService).findAll(20, 0);
 	}
 }

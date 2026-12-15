@@ -43,6 +43,10 @@ class FormatControllerTest {
 	@Mock
 	private CardMapper cardMapper;
 
+	@org.mockito.Spy
+	private com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig paginationConfig =
+			new com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig();
+
 	@InjectMocks
 	private FormatController formatController;
 

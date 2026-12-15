@@ -27,6 +27,7 @@ public class FormatController implements FormatsApi {
 	private final FormatService formatService;
 	private final FormatMapper formatMapper;
 	private final CardMapper cardMapper;
+	private final PaginationConfig paginationConfig;
 
 	@Override
 	public ResponseEntity<List<FormatDTO>> listFormats(Integer pagesize, Integer pagenumber) {
@@ -71,8 +72,8 @@ public class FormatController implements FormatsApi {
 	public ResponseEntity<CardSearchResponseDTO> listCardsForFormat(Integer id,
 			@RequestParam(name = "pagesize", required = false) Integer pagesize,
 			@RequestParam(name = "pagenumber", required = false) Integer pagenumber) {
-		final int size = pagesize != null ? pagesize : 20;
-		final int pageNumber = pagenumber != null ? pagenumber : 0;
+		final int size = this.paginationConfig.validatePageSize(pagesize);
+		final int pageNumber = this.paginationConfig.validatePageNumber(pagenumber);
 		final CardSearchResult result = this.formatService.searchCardsByFormatId(id.longValue(), size, pageNumber);
 		final List<CardDTO> cardDtos = result.getCards().stream().map(this.cardMapper::toDto).toList();
 		return ResponseEntity.ok(CardSearchResponseDTO.builder()
