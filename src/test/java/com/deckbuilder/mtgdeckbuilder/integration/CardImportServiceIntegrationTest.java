@@ -386,6 +386,14 @@ class CardImportServiceIntegrationTest {
 			}
 			return super.upsert(card, runId);
 		}
+
+		@Override
+		public List<UpsertResult> upsertBatch(List<ImportCard> cards, UUID runId) {
+			if (cards.stream().anyMatch(card -> failingId.equals(card.scryfallId()))) {
+				throw new IllegalStateException("card batch failed on purpose");
+			}
+			return super.upsertBatch(cards, runId);
+		}
 	}
 
 	/** Fails only for one comment, so a batch fails and the row retry isolates it. */
