@@ -33,9 +33,9 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 | 1 | Portada | `/` | Listo | Hecho |
 | 2 | Explorador | `/explore` | Listo (`colors_match=within`; relevancia opcional) | Hecho |
 | 3 | Ficha de carta | `/cards/:id` | Listo | Hecho |
-| 4 | Mis mazos | `/decks` | Listo (avisos/validación en resumen pendientes) | Hecho |
-| 5 | Editor de mazo | `/decks/:id` | Núcleo listo: stepper, buscador y diagnóstico | Parcial |
-| 6 | Colección | `/collection` | Listo (pulido) | Pendiente |
+| 4 | Mis mazos | `/decks` | Listo (validación en resumen para pendientes) | Hecho |
+| 5 | Editor de mazo | `/decks/:id` | Núcleo listo: stepper, buscador, import/export, revisión y diagnóstico | Parcial |
+| 6 | Colección | `/collection` | Listo (pulido) | Hecho |
 | 7 | Cuenta y acceso | `/account`, `/login`… | Listo | Hecho |
 | 8 | Transversal | — | — | Continuo |
 
@@ -216,12 +216,11 @@ Underwater Tunnel (Room entera en horizontal y las dos habitaciones en el texto)
 cara visible marcada) y un `reversible_card`.
 
 **Deudas de esta pantalla**
-- `CardDeck.layout` está listo en el contrato, pero las listas y el editor de mazos aún no
-  existen; cuando se construyan, deben usar el mismo `CardArtwork` para orientar las
+- `CardDeck.layout` está listo y las listas/editor usan `CardArtwork` para orientar las
   miniaturas.
-- El selector de borradores ya usa `GET /decks/summaries` y pide `GET /decks/{id}` solo
-  del mazo elegido; «Mis mazos» debe consumir el mismo resumen en lugar de `CompleteDeck`.
-- Sin borradores, el enlace lleva a `/decks`, que todavía es un placeholder.
+- El selector de borradores y «Mis mazos» usan `GET /decks/summaries` y piden
+  `GET /decks/{id}` solo del mazo elegido.
+- Sin borradores, el enlace lleva a `/decks`, ya implementado.
 
 ---
 
@@ -233,9 +232,10 @@ carpetas de dos niveles como tarjetas grandes con portada única atenuada, icono
 migas de pan y creación dentro de la carpeta actual; portada derivada y fecha relativa.
 Cada mazo abre su página de lectura `/decks/:id`.
 
-**Pendiente de otras fases:** el editor completo (arrastrar entre secciones, importar/exportar,
-editar nombre/visibilidad, publicar y compartir). El núcleo ya permite al dueño añadir
-cartas y ajustar cantidades desde esta misma página. La lista muestra principal y banquillo
+**Pendiente menor:** arrastrar cartas entre secciones. Importar/exportar listas, editar
+nombre/portada, enviar a revisión y compartir mazos publicados ya están implementados. El
+núcleo ya permite al dueño añadir cartas y ajustar cantidades desde esta misma página. La
+lista muestra principal y banquillo
 en dos columnas, agrupados por tipo con icono y recuento, con el coste de maná alineado a
 la derecha y sin precios. En la vista visual, cada carta apilada lleva la cantidad en una
 insignia sobre la imagen, sin barras de nombre. Los avisos de legalidad se resumen con
@@ -249,7 +249,7 @@ propio aviso con el motivo al pasar el ratón.
 - Cubierta derivada por el backend (`cover_art_crop_url`); si falta, glifo del formato.
   El menú `⋯` y la ficha del mazo abren un diálogo para cambiar nombre y portada;
   la portada manual es una carta del mazo y `null` vuelve a la derivada (D-071).
-- Estado con icono + texto (`◆ Borrador`, `✓ Publicado`), no solo color.
+- Estado con icono + texto (`Borrador`, `En revisión`, `Publicado`), no solo color.
 - Avisos con contador y palabra («2 avisos»), no un punto rojo, cuando el resumen exponga
   validación.
 - Fecha relativa («hace 2 h») con la absoluta en `title`.
@@ -273,14 +273,13 @@ propio aviso con el motivo al pasar el ratón.
   diálogo. Mover mazos con `PUT /decks/{id}/folder` (`null` = raíz).
 - Cada tarjeta de mazo abre `/decks/:id` al pulsarla; no hay botón «Abrir».
 - El menú `⋯` se cierra al pulsar fuera o con `Escape`.
-- Sin enlace para compartir: no hay endpoint que lo genere.
+- Los mazos publicados tienen enlace público para compartir y copiar; los borradores no.
+- El filtro de estado de la biblioteca incluye `pending_review` («En revisión»).
 
 **Backend que falta para paridad total**
-- `name` y `has_issues`/`validation_status` como filtros de `/decks` (hoy se resuelve en
+- Filtros `name` y `has_issues`/`validation_status` en `/decks` (hoy se resuelve en
   cliente).
-- Validación agregada en `/decks/summaries` para el filtro «Con avisos».
-- Portada manual (la portada derivada ya existe; D-065).
-- Enlaces para compartir.
+- Validación agregada en `/decks/summaries` para «Con avisos» fuera de `pending_review`.
 
 **Aceptación:** crear, renombrar, duplicar, mover y eliminar funcionan y se reflejan sin
 recargar; un mazo recién creado aparece como borrador vacío; las carpetas muestran sus
@@ -308,7 +307,8 @@ impresión completa junto al cursor. La publicación pasa por revisión: el due�
 (`draft → pending_review`), un admin aprueba o rechaza con nota en `/reviews` o desde
 la propia ficha, y aprobar hace público el mazo. El resultado llega como notificación
 in-app en un panel junto a la campana. Un rechazo vuelve a borrador y muestra la nota
-en la ficha. Pendiente: arrastrar, importar/exportar, visibilidad y compartir.
+en la ficha. Pendiente: arrastrar entre secciones. Importar/exportar, revisión, portada
+manual y compartir ya están implementados.
 
 **Conserva del mock:** nombre editable, buscador para añadir, guardar, visibilidad,
 publicar, pestañas Main/Sideboard/Maybe, lista/mosaico, orden tipo/coste/nombre,
@@ -354,7 +354,6 @@ y curva, vista previa.
 - Mover carta entre secciones en una sola operación (`POST /decks/{id}/cards/move`).
 - Actualizar cantidad absoluta en una llamada (hoy es suma/resta).
 - Versión/ETag para no pisar cambios de otra pestaña (hoy gana el último PUT).
-- Enlaces para compartir.
 
 **Aceptación:** dos pestañas abiertas no se pisan en silencio (o se avisa); publicar
 con errores muestra los issues y no cambia el estado; el diagnóstico coincide con
@@ -362,7 +361,7 @@ con errores muestra los issues y no cambia el estado; el diagnóstico coincide c
 
 ---
 
-## 6. Colección — `/collection`
+## 6. Colección - `/collection` - Hecho
 
 No está en los mocks: es inventario privado, no una lista de deseos.
 
@@ -424,18 +423,16 @@ Se aplica en cada pantalla, no como fase final:
 | Portada | No | — |
 | Explorador | No: `colors_match=within` ya existe; la relevancia fina sigue siendo opcional | Baja |
 | Ficha | No | — |
-| Mis mazos | Validación agregada en el resumen y enlaces para compartir; carpetas, duplicado y portada derivada ya existen | Baja |
+| Mis mazos | Filtros de nombre/avisos en servidor y validación agregada fuera de pendientes | Baja |
 | Editor | Mover atómico, cantidad absoluta, versión | Media |
 | Colección | Escapado de `search`, validación de filtros, zona horaria | Baja |
 | Cuenta | No | — |
 
 ## Deudas declaradas
 
-- Enlaces para compartir y portada manual no existen: no se simulan.
-- El filtro «Con avisos» espera validación agregada en `/decks/summaries`.
+- El filtro «Con avisos» espera validación agregada en `/decks/summaries` fuera de `pending_review`.
 - El editor mueve cartas con dos llamadas; si la segunda falla, se revierte en cliente.
 - El listado de mazos se agrega en cliente; correcto hoy, a revisar con muchos mazos.
-- El filtro de color es exacto porque el backend lo es.
 - El buscador puede pedir cartas únicas con `unique=true`; las sugerencias de la portada
   aún agrupan impresiones en cliente.
 - El porcentaje de calidad del mock no se reproduce: no hay fórmula detrás.

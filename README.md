@@ -13,7 +13,7 @@
 ## What it is
 
 - **Card and set catalogue** imported from Scryfall. Cards and sets are read-only over HTTP; the importer owns the data.
-- **Deck building** with `main`, `sideboard` and `maybeboard` sections and real construction rules: copy limits, format legality, Commander and companion restrictions. Decks stay `draft` until the publish check passes.
+- **Deck building** with `main`, `sideboard` and `maybeboard` sections and real construction rules: copy limits, format legality, Commander and companion restrictions. Decks start as private drafts; owners submit them for admin review, and approved decks become public and read-only.
 - **Private collection** per user, keyed by printing, finish, condition and language.
 - **Authentication** with a 15-minute access JWT and a rotating, HttpOnly refresh cookie.
 - **React frontend** in `frontend/`, typed from the same OpenAPI contract.
@@ -111,14 +111,14 @@ On Windows use `mvnw.cmd`; keep the `-Dtest=` expression quoted.
 The contract is [`src/main/resources/api/openapi.yml`](src/main/resources/api/openapi.yml); controllers implement its generated interfaces, so the spec is the source of truth. Routes are root-level:
 
 - `/cards` (+ `/{id}`, `/search`, `/random`, `/{id}/legalities`, `/rulings`, `/printings`, `/tags`), `/sets` (+ `/{id}`)
-- `/decks` (+ `/{id}`, `/summaries`, `/{id}/validation`, `/publish`, `/unpublish`, `/cards`, `/cards/{card_id}`, `/{id}/duplicate`, `/{id}/folder`), `/folders` (+ `/{id}`), `/collection` (+ `/{id}`)
+- `/decks` (+ `/{id}`, `/summaries`, `/{id}/validation`, `/{id}/submit`, `/{id}/review`, `/{id}/unpublish`, `/{id}/cards`, `/{id}/cards/{card_id}`, `/{id}/duplicate`, `/{id}/import`, `/{id}/cover`, `/{id}/folder`), `/folders` (+ `/{id}`), `/collection` (+ `/{id}`)
 - `/users` (+ `/{id}`, `/{id}/decks`), `/formats` (+ `/{id}`, `/{id}/cards`), `/tags` (+ `/{id}`)
 - `/auth` (`register`, `login`, `refresh`, `logout`, `verify-email`, `password-reset`, `password`, `email`, `me`)
 
 Notes:
 
 - Pagination defaults to 20 items on page 0. `/sets` uses `pageSize` / `pageNumber`; every other endpoint uses `pagesize` / `pagenumber`.
-- Public reads: cards, sets, formats, tags, and published non-private decks. Draft/private decks are owner/admin only; deck writes are owner/admin; reference-data writes and user administration require `ADMIN`.
+- Public reads: cards, sets, formats, tags, and published decks (published always means public). Draft/private decks are owner/admin only; deck writes are owner/admin; reference-data writes and user administration require `ADMIN`.
 - `/collection` always requires a bearer token and is visible only to its owner, administrators included.
 - Auth: 15-minute HS256 access JWT in the JSON body plus a 7-day opaque refresh token in the `mtg_refresh_token` HttpOnly cookie (`Path=/auth`, `SameSite=Strict`, `Secure` in production). Tokens rotate; replaying a revoked one revokes the user's sessions. `GET /cards` and `/cards/search` hide obsolete cards unless `include_obsolete=true`.
 
@@ -162,7 +162,7 @@ MTGDeckbuilder/
 │   └── model/                      # domain
 ├── src/main/resources/
 │   ├── api/openapi.yml             # API contract (source of truth)
-│   ├── db/migration/               # Flyway V1-V13
+│   ├── db/migration/               # Flyway V1-V23
 │   └── application*.properties
 ├── src/test/                       # *Test (no Docker) and *IntegrationTest
 ├── docs/                           # decisions, data import, validation model
@@ -175,7 +175,7 @@ Never edit `target/generated-sources/` or `frontend/src/api/schema.d.ts`: both a
 
 ## CI
 
-`ci.yml` runs on PRs to `master`/`develop` and pushes to `master`: tracked-path casing check, codegen, compile, unit tests, Flyway smoke test, integration tests and the JaCoCo gate. `build-check.yml` packages the JAR on PRs. The `Frontend` job installs dependencies, regenerates the API types, checks the generated file is committed, runs the Vitest logic suite and typechecks/builds the app.
+`ci.yml` runs on PRs to `master`/`develop` and pushes to `master`: tracked-path casing check, codegen, compile, unit tests, Flyway smoke test, integration tests and the JaCoCo gate. `build-check.yml` packages the JAR on PRs. The `Frontend` job installs dependencies, regenerates the API types, checks the generated file is committed, runs the Vitest suite and typechecks/builds the app.
 
 ---
 

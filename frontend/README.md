@@ -18,9 +18,10 @@ npm run build
 Run `npm run codegen` after any change to `src/main/resources/api/openapi.yml`.
 `src/api/schema.d.ts` is generated; never edit it by hand.
 
-Tests are logic-only: no Testing Library, Playwright or real network. They cover the
+Tests run in jsdom without Testing Library, Playwright or a real network. They cover
 session refresh single-flight, the session hint, error normalisation, ES/EN key parity,
-formatting, mana symbols, image URLs and the debounce hook.
+formatting, mana symbols, image URLs, the debounce hook and page flows rendered with
+`createRoot` (decks, reviews, import/export and collection).
 
 ## API access
 
@@ -47,7 +48,7 @@ src/
   api/          schema.d.ts, client, auth, session store, ApiError
   components/   AppShell, LanguageSwitcher, ThemeSwitcher, ManaCost, StatusBadge, Pagination
   i18n/         i18next setup, es/en resources, Intl formatters
-  pages/        route views (placeholders until 15.2/15.3)
+  pages/        route views (landing, explore, card, decks, reviews, collection, auth)
   session/      SessionProvider (bootstrap, sign in, sign out)
   styles/       tokens.css (theme tokens) + global.css (base layout)
 ```
