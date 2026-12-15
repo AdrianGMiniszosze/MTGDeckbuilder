@@ -563,6 +563,9 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         assertThatThrownBy(() -> deckService.removeCard(deck.getId(), testCard.getId(), 1, "main", null))
                 .isInstanceOf(InvalidDeckCompositionException.class)
                 .hasMessageContaining("read-only");
+        assertThatThrownBy(() -> deckService.setCover(deck.getId(), testCard.getId()))
+                .isInstanceOf(InvalidDeckCompositionException.class)
+                .hasMessageContaining("read-only");
         final DeckEntity stored = deckRepository.findById(deck.getId()).orElseThrow();
         assertThat(stored.getStatus()).isEqualTo(DeckStatus.PUBLISHED.getValue());
     }
@@ -697,6 +700,42 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         deckService.setCover(deck.getId(), null);
         assertThat(deckService.findById(deck.getId()).orElseThrow().getCoverCardId())
                 .isEqualTo(third.getId());
+    }
+
+    @Test
+    @DisplayName("Should return a pending deck to draft when the cover changes")
+    void shouldReturnPendingDeckToDraftWhenCoverChanges() {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", null);
+        final Deck submitted = deckService.submitForReview(deck.getId());
+        assertThat(submitted.getStatus()).isEqualTo(DeckStatus.PENDING_REVIEW);
+        assertThat(submitted.getSubmittedAt()).isNotNull();
+
+        // When
+        final Deck updated = deckService.setCover(deck.getId(), testCard.getId());
+
+        // Then
+        assertThat(updated.getStatus()).isEqualTo(DeckStatus.DRAFT);
+        assertThat(updated.getSubmittedAt()).isNull();
+        assertThat(updated.getCoverCardId()).isEqualTo(testCard.getId());
+        assertThat(deckRepository.findById(deck.getId()).orElseThrow().isCoverManual()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Should keep the review state when a deck is moved to a folder")
+    void shouldKeepStatusWhenMovingToFolderDuringReview() {
+        // Given
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", null);
+        deckService.submitForReview(deck.getId());
+
+        // When
+        final Deck updated = deckService.moveToFolder(deck.getId(), null);
+
+        // Then
+        assertThat(updated.getStatus()).isEqualTo(DeckStatus.PENDING_REVIEW);
+        assertThat(updated.getSubmittedAt()).isNotNull();
     }
 
     @Test

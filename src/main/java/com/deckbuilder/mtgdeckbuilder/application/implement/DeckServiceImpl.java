@@ -264,18 +264,12 @@ public class DeckServiceImpl implements DeckService {
 			deck = deck.toBuilder().isPrivate(existing.getIsPrivate()).build();
 		}
 
+		final boolean wasDraft = DeckStatus.DRAFT.getValue().equals(existing.getStatus());
 		DeckEntity entity = existing;
 		this.deckEntityMapper.updateEntity(deck, entity);
 		// Editing a published or pending deck returns it to draft (ADR-007) and
 		// discards the previous review note so it cannot read as a rejection.
-		if (!DeckStatus.DRAFT.getValue().equals(existing.getStatus())) {
-			entity.setReviewNote(null);
-			entity.setReviewedAt(null);
-			entity.setReviewedBy(null);
-		}
-		entity.setStatus(DeckStatus.DRAFT.getValue());
-		entity.setPublishedAt(null);
-		entity.setSubmittedAt(null);
+		markDraftAfterEdit(entity, wasDraft);
 		entity = this.deckRepository.save(entity);
 
 		this.replaceDeckCards(id, deck.getCards());
@@ -385,6 +379,7 @@ public class DeckServiceImpl implements DeckService {
 		final DeckEntity deck = this.deckRepository.findById(deckId)
 			.orElseThrow(() -> new DeckNotFoundException(deckId));
 		requireEditable(deck);
+		final boolean wasDraft = DeckStatus.DRAFT.getValue().equals(deck.getStatus());
 		if (cardId == null) {
 			deck.setCoverManual(false);
 			deck.setCoverCardId(this.resolveCover(deckId));
@@ -395,6 +390,7 @@ public class DeckServiceImpl implements DeckService {
 			deck.setCoverCardId(cardId);
 			deck.setCoverManual(true);
 		}
+		markDraftAfterEdit(deck, wasDraft);
 		deck.setModified(LocalDateTime.now());
 		return this.buildDeckWithCards(deck);
 	}
@@ -734,9 +730,18 @@ public class DeckServiceImpl implements DeckService {
 	private void updateDeckModificationTime(Long deckId) {
 		final DeckEntity deck = this.deckRepository.findById(deckId)
 			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		final boolean wasDraft = DeckStatus.DRAFT.getValue().equals(deck.getStatus());
 		deck.setModified(LocalDateTime.now());
-		// Any card change invalidates a previous publication and its review note.
-		if (!DeckStatus.DRAFT.getValue().equals(deck.getStatus())) {
+		markDraftAfterEdit(deck, wasDraft);
+		this.applyCoverPolicy(deck);
+	}
+
+	/**
+	 * Any content or presentation change returns the deck to draft and discards
+	 * the previous review state so it cannot read as a rejection.
+	 */
+	private static void markDraftAfterEdit(DeckEntity deck, boolean wasDraft) {
+		if (!wasDraft) {
 			deck.setReviewNote(null);
 			deck.setReviewedAt(null);
 			deck.setReviewedBy(null);
@@ -744,7 +749,6 @@ public class DeckServiceImpl implements DeckService {
 		deck.setStatus(DeckStatus.DRAFT.getValue());
 		deck.setPublishedAt(null);
 		deck.setSubmittedAt(null);
-		this.applyCoverPolicy(deck);
 	}
 
 	/**

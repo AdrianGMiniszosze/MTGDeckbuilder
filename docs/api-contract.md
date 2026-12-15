@@ -197,6 +197,9 @@ Request: `{ text, mode: merge|replace, dry_run? }`. `text` es obligatorio
   una carpeta no borra mazos: se rechaza si no esta vacia.
 - La portada es derivada (ultima carta no tierra de `main`, si no la primera) y
   se guarda en `decks.cover_card_id`; `art_crop_url` viaja en `Card` y `CardDeck`.
+- `PUT /decks/{id}/cover` cuenta como edicion: en `pending_review` devuelve el
+  mazo a `draft` y limpia el envio; en `published` responde `400`. Mover a
+  carpeta no cambia el estado (D-077).
 - La importacion solo cambia el contenido del mazo: no renombra, no cambia
   formato, descripcion ni carpeta. Un mazo publicado sigue siendo inmutable.
   `merge` conserva las filas y suma por `(card_id, section, finish)`; `replace`

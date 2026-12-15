@@ -2105,3 +2105,14 @@ ni del historial de chat.
 - **Alternativas descartadas:** Mantener `replace` parcial y avisar solo con issues (perdida de datos); bloquear solo las lineas no resueltas (deja pasar composicion y parseo); borrar el mazo solo tras confirmar todas las lineas (no aporta nada frente a abortar antes de escribir); cambiar el codigo de error para todos los bloqueos (rompe clientes que ya ramifican por `IMPORT_HAS_UNRESOLVED`; se conserva el codigo y se amplia su significado).
 - **Consecuencias:** Los tests de `replace` con issues de composicion pasan a esperar `400` o usan `merge` para el comportamiento parcial. La UI de importacion debe alinear su bloqueo con la lista de issues bloqueantes (D-077). `IMPORT_HAS_UNRESOLVED` cubre cualquier issue bloqueante de `replace`, no solo cartas no encontradas. No hay migracion nueva.
 - **Revisar si:** se quiere devolver los issues detallados en el cuerpo del `400` en lugar de obligar a previsualizar, o se decide un codigo de error distinto para issues que no son de resolucion.
+
+### D-077 - La portada cuenta como edicion durante la revision
+
+- **Fecha:** 2026-12-15
+- **Estado:** Aceptada e implementada
+- **Decision:** Cambiar la portada con `PUT /decks/{id}/cover` es una edicion del mazo: si esta en `pending_review` vuelve a `draft`, limpia `submitted_at`, `reviewed_at`, `reviewed_by` y `review_note`, y conserva la portada elegida. Un mazo `published` sigue rechazando el cambio con `400`. Mover el mazo de carpeta (`PUT /decks/{id}/folder`) sigue siendo metadato de biblioteca: no cambia estado ni revision (D-064). Queda sin efecto, para este caso, la frase de D-071 que decia que la portada no cambiaba el estado de publicacion.
+- **Contexto:** `setCover` solo rechazaba publicados; un mazo enviado a revision podia cambiar de portada y el admin aprobar un estado distinto del enviado. D-071 y D-072 se contradecian.
+- **Por que:** La portada es parte de la presentacion del mazo y comparte la regla general de D-072; resetear a borrador es consistente con cartas, metadatos e importacion y obliga a reenviar si el autor cambia lo que se revisa. Las carpetas son organizacion privada y no deben afectar al ciclo de vida.
+- **Alternativas descartadas:** Rechazar la portada durante la revision (obliga a retirar el envio para cambiarla y anade un estado especial); dejarla como metadato no bloqueante (el revisor aprobaria una portada distinta de la enviada); resetear tambien al mover de carpeta (rompe D-064).
+- **Consecuencias:** El test de servicio/HTTP cubre `pending_review -> draft` al cambiar portada; `published` sigue siendo inmutable; mover carpeta conserva `pending_review`. La UI ya permite editar la portada mientras no sea publicado. No hay migracion nueva.
+- **Revisar si:** se quiere permitir cambiar solo la portada sin retirar el envio, o se introduce un historial de versiones enviadas.
