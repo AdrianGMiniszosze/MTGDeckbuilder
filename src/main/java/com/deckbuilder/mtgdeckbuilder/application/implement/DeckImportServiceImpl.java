@@ -19,7 +19,6 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardInDeckEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckCommanderEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
-import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckImportIssue;
 import com.deckbuilder.mtgdeckbuilder.model.DeckImportIssueCode;
 import com.deckbuilder.mtgdeckbuilder.model.DeckImportMode;
@@ -122,9 +121,9 @@ public class DeckImportServiceImpl implements DeckImportService {
 				: composition.commanders();
 		persist(deck, rows, commanders);
 
-		final Deck updated = this.deckService.findById(deckId)
-			.orElseThrow(() -> new DeckNotFoundException(deckId));
-		return DeckImportResult.builder().dryRun(false).summary(summary).issues(issues).deck(updated).build();
+		final DeckService.DeckWithValidation updated = this.deckService.buildWithValidation(deck);
+		return DeckImportResult.builder().dryRun(false).summary(summary).issues(issues)
+			.deck(updated.deck()).validation(updated.validation()).build();
 	}
 
 	/**

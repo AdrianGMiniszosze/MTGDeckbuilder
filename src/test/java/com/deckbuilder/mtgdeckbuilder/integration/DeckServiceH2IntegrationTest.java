@@ -266,6 +266,27 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("Should validate a pending review page with batched queries")
+    void shouldValidatePendingPageWithBatchedQueries() {
+        // Given - a full page of 20 pending decks in the same format.
+        for (int i = 0; i < 20; i++) {
+            final DeckEntity deck = createDeckEntity(testUser, "Pending " + i, "pending_review", true);
+            addCards(deck, 5, 0);
+        }
+        cardInDeckRepository.flush();
+        final Statistics statistics = this.entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+
+        // When
+        this.deckService.getSummaryPage(20, 0, null, null, DeckStatus.PENDING_REVIEW,
+                new Actor(1L, "admin", true));
+
+        // Then: select + count + section aggregate + owners + formats + rows + cards + legality.
+        assertThat(statistics.getPrepareStatementCount()).as("pending summary page queries").isEqualTo(8);
+    }
+
+    @Test
     @DisplayName("Should add cards to deck successfully")
     void shouldAddCardsToDeckSuccessfully() {
         // Given - Create a deck first

@@ -78,6 +78,7 @@ class SecurityIntegrationTest extends PostgresIntegrationTest {
 	private FormatEntity format;
 	private DeckEntity privateDraft;
 	private DeckEntity publicDeck;
+	private DeckEntity privatePublished;
 
 	@BeforeEach
 	void setUp() {
@@ -88,6 +89,7 @@ class SecurityIntegrationTest extends PostgresIntegrationTest {
 			.description("Fixture").minDeckSize(60).maxSideboardSize(15).build());
 		this.privateDraft = saveDeck("Owner draft", this.owner, "draft", true);
 		this.publicDeck = saveDeck("Owner public", this.owner, "published", false);
+		this.privatePublished = saveDeck("Owner hidden published", this.owner, "published", true);
 		saveDeck("Other draft", this.other, "draft", true);
 	}
 
@@ -97,7 +99,31 @@ class SecurityIntegrationTest extends PostgresIntegrationTest {
 		this.mockMvc.perform(get("/decks"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.decks[*].id", hasItem(this.publicDeck.getId().intValue())))
-			.andExpect(jsonPath("$.decks[*].id", not(hasItem(this.privateDraft.getId().intValue()))));
+			.andExpect(jsonPath("$.decks[*].id", not(hasItem(this.privateDraft.getId().intValue()))))
+			.andExpect(jsonPath("$.decks[*].id", not(hasItem(this.privatePublished.getId().intValue()))));
+	}
+
+	@Test
+	@DisplayName("Should hide a published private deck from anonymous and other users")
+	void shouldHidePublishedPrivateDeck() throws Exception {
+		this.mockMvc.perform(get("/decks/{id}", this.privatePublished.getId()))
+			.andExpect(status().isNotFound());
+		this.mockMvc.perform(get("/decks/{id}/validation", this.privatePublished.getId()))
+			.andExpect(status().isNotFound());
+		this.mockMvc
+			.perform(get("/decks/{id}", this.privatePublished.getId()).header("Authorization", bearer("other")))
+			.andExpect(status().isNotFound());
+		this.mockMvc
+			.perform(put("/decks/{id}", this.privatePublished.getId()).header("Authorization", bearer("other"))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"deck_name\":\"Hijacked\",\"format\":" + this.format.getId() + "}"))
+			.andExpect(status().isNotFound());
+		this.mockMvc
+			.perform(get("/decks/{id}", this.privatePublished.getId()).header("Authorization", bearer("owner")))
+			.andExpect(status().isOk());
+		this.mockMvc
+			.perform(get("/decks/{id}", this.privatePublished.getId()).header("Authorization", bearer("root")))
+			.andExpect(status().isOk());
 	}
 
 	@Test

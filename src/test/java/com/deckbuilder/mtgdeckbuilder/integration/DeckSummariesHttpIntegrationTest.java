@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -78,20 +79,41 @@ class DeckSummariesHttpIntegrationTest extends PostgresIntegrationTest {
         addCards(this.ownerDraft, 4, 2, 1);
         this.ownerPublished = deck("Owner published", this.owner, "published", false);
         addCards(this.ownerPublished, 3, 0, 0);
-        final DeckEntity otherPrivate = deck("Other private", this.other, "published", true);
-        addCards(otherPrivate, 2, 0, 0);
+        final DeckEntity otherPublished = deck("Other published", this.other, "published", false);
+        addCards(otherPublished, 2, 0, 0);
         this.entityManager.clear();
     }
 
     @Test
-    @DisplayName("Should list every published deck for anonymous callers")
+    @DisplayName("Should list every published public deck for anonymous callers")
     void shouldListVisibleDecksAnonymously() throws Exception {
         this.mockMvc.perform(get("/decks/summaries"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.total_count").value(2))
             .andExpect(jsonPath("$.decks", hasSize(2)))
             .andExpect(jsonPath("$.decks[*].deck_name",
-                containsInAnyOrder("Owner published", "Other private")));
+                containsInAnyOrder("Owner published", "Other published")));
+    }
+
+    @Test
+    @DisplayName("Should hide a published private deck from anonymous and other users")
+    void shouldHidePublishedPrivateDeck() throws Exception {
+        final DeckEntity hidden = deck("Other hidden published", this.other, "published", true);
+        addCards(hidden, 1, 0, 0);
+        this.entityManager.flush();
+        this.entityManager.clear();
+
+        this.mockMvc.perform(get("/decks/summaries"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.decks[*].deck_name",
+                org.hamcrest.Matchers.not(hasItem("Other hidden published"))));
+        this.mockMvc.perform(get("/decks/summaries").header("Authorization", bearer(this.other)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.decks[*].deck_name", hasItem("Other hidden published")));
+        this.mockMvc.perform(get("/decks/{id}", hidden.getId()))
+            .andExpect(status().isNotFound());
+        this.mockMvc.perform(get("/decks/{id}", hidden.getId()).header("Authorization", bearer(this.other)))
+            .andExpect(status().isOk());
     }
 
     @Test

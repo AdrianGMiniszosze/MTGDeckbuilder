@@ -89,7 +89,7 @@ class DeckControllerTest {
 		lenient().when(this.currentActorProvider.requireActor()).thenReturn(ACTOR);
 		this.testDeck = Deck.builder().id(1L).name("Test Deck").description("A test deck").userId(1L).formatId(1L)
 				.isPrivate(false).created(LocalDateTime.now()).modified(LocalDateTime.now()).build();
-		lenient().when(this.deckService.findById(1L)).thenReturn(Optional.of(this.testDeck));
+		lenient().when(this.deckService.findHeader(1L)).thenReturn(Optional.of(this.testDeck));
 
 
         this.testCompleteDeckDTO = CompleteDeckDTO.builder().id(1).deck_name("Test Deck").description("A test deck").user_id(1)
@@ -165,9 +165,9 @@ class DeckControllerTest {
 		final DeckCoverRequestDTO request = DeckCoverRequestDTO.builder().card_id(100).build();
 
 		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
-		when(this.deckService.findById(1L)).thenReturn(Optional.of(this.testDeck));
-		when(this.deckService.setCover(1L, 100L)).thenReturn(updated);
-		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckService.findHeader(1L)).thenReturn(Optional.of(this.testDeck));
+		when(this.deckService.setCoverWithValidation(1L, 100L))
+			.thenReturn(new DeckService.DeckWithValidation(updated, validation()));
 		when(this.deckMapper.toDeckDTO(eq(updated), any(DeckValidationResult.class))).thenReturn(updatedDTO);
 
 		// When
@@ -176,7 +176,7 @@ class DeckControllerTest {
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		verify(this.deckAccessPolicy).requireWrite(this.testDeck, ACTOR);
-		verify(this.deckService).setCover(1L, 100L);
+		verify(this.deckService).setCoverWithValidation(1L, 100L);
 	}
 
 	@Test
@@ -340,10 +340,9 @@ class DeckControllerTest {
 				.build();
 
 		when(this.currentActorProvider.currentActorOrNull()).thenReturn(admin);
-		when(this.deckService.findById(1L)).thenReturn(Optional.of(pending));
-		when(this.deckService.review(1L, DeckReviewDecision.REJECT, "Fix the mana base", 9L))
-				.thenReturn(rejected);
-		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckService.findHeader(1L)).thenReturn(Optional.of(pending));
+		when(this.deckService.reviewWithValidation(1L, DeckReviewDecision.REJECT, "Fix the mana base", 9L))
+				.thenReturn(new DeckService.DeckWithValidation(rejected, validation()));
 		when(this.deckMapper.toDeckDTO(eq(rejected), any(DeckValidationResult.class))).thenReturn(rejectedDTO);
 
 		// When
@@ -351,7 +350,7 @@ class DeckControllerTest {
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		verify(this.deckService).review(1L, DeckReviewDecision.REJECT, "Fix the mana base", 9L);
+		verify(this.deckService).reviewWithValidation(1L, DeckReviewDecision.REJECT, "Fix the mana base", 9L);
 	}
 
 	@Test
@@ -362,9 +361,9 @@ class DeckControllerTest {
 		final DeckDTO updatedDTO = DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build();
 
 		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
-		when(this.deckService.findById(1L)).thenReturn(Optional.of(this.testDeck));
-		when(this.deckService.setCover(1L, null)).thenReturn(updated);
-		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckService.findHeader(1L)).thenReturn(Optional.of(this.testDeck));
+		when(this.deckService.setCoverWithValidation(1L, null))
+			.thenReturn(new DeckService.DeckWithValidation(updated, validation()));
 		when(this.deckMapper.toDeckDTO(eq(updated), any(DeckValidationResult.class))).thenReturn(updatedDTO);
 
 		// When
@@ -372,23 +371,23 @@ class DeckControllerTest {
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		verify(this.deckService).setCover(1L, null);
+		verify(this.deckService).setCoverWithValidation(1L, null);
 	}
 
 	@Test
 	@DisplayName("Should move a deck to the root with a null request")
 	void shouldMoveDeckToRootWithoutBody() {
 		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
-		when(this.deckService.findById(1L)).thenReturn(Optional.of(this.testDeck));
-		when(this.deckService.moveToFolder(1L, null)).thenReturn(this.testDeck);
-		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckService.findHeader(1L)).thenReturn(Optional.of(this.testDeck));
+		when(this.deckService.moveToFolderWithValidation(1L, null))
+			.thenReturn(new DeckService.DeckWithValidation(this.testDeck, validation()));
 		when(this.deckMapper.toDeckDTO(eq(this.testDeck), any(DeckValidationResult.class)))
 			.thenReturn(DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build());
 
 		final var response = this.deckController.moveDeckToFolder(1, null);
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		verify(this.deckService).moveToFolder(1L, null);
+		verify(this.deckService).moveToFolderWithValidation(1L, null);
 	}
 
 	@Test
@@ -396,16 +395,16 @@ class DeckControllerTest {
 	void shouldMoveDeckToRootWithEmptyBody() {
 		final DeckFolderRequestDTO request = DeckFolderRequestDTO.builder().build();
 		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
-		when(this.deckService.findById(1L)).thenReturn(Optional.of(this.testDeck));
-		when(this.deckService.moveToFolder(1L, null)).thenReturn(this.testDeck);
-		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckService.findHeader(1L)).thenReturn(Optional.of(this.testDeck));
+		when(this.deckService.moveToFolderWithValidation(1L, null))
+			.thenReturn(new DeckService.DeckWithValidation(this.testDeck, validation()));
 		when(this.deckMapper.toDeckDTO(eq(this.testDeck), any(DeckValidationResult.class)))
 			.thenReturn(DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build());
 
 		final var response = this.deckController.moveDeckToFolder(1, request);
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		verify(this.deckService).moveToFolder(1L, null);
+		verify(this.deckService).moveToFolderWithValidation(1L, null);
 	}
 
 	@Test
@@ -428,16 +427,16 @@ class DeckControllerTest {
 	void shouldSetDeckCoverWithNullCard() {
 		final DeckCoverRequestDTO request = DeckCoverRequestDTO.builder().build();
 		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
-		when(this.deckService.findById(1L)).thenReturn(Optional.of(this.testDeck));
-		when(this.deckService.setCover(1L, null)).thenReturn(this.testDeck);
-		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckService.findHeader(1L)).thenReturn(Optional.of(this.testDeck));
+		when(this.deckService.setCoverWithValidation(1L, null))
+			.thenReturn(new DeckService.DeckWithValidation(this.testDeck, validation()));
 		when(this.deckMapper.toDeckDTO(eq(this.testDeck), any(DeckValidationResult.class)))
 			.thenReturn(DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build());
 
 		final var response = this.deckController.setDeckCover(1, request);
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		verify(this.deckService).setCover(1L, null);
+		verify(this.deckService).setCoverWithValidation(1L, null);
 	}
 
 	@Test
@@ -465,8 +464,8 @@ class DeckControllerTest {
 				.last_modification(LocalDateTime.now()).build();
 
 		when(this.deckMapper.toDeck(newDeckDTO)).thenReturn(newDeck);
-		when(this.deckService.create(any(Deck.class))).thenReturn(createdDeck);
-		when(this.deckService.validate(2L)).thenReturn(validation);
+		when(this.deckService.createWithValidation(any(Deck.class)))
+			.thenReturn(new DeckService.DeckWithValidation(createdDeck, validation));
 		when(this.deckMapper.toDeckDTO(createdDeck, validation)).thenReturn(createdDeckDTO);
 
 		// When
@@ -477,8 +476,8 @@ class DeckControllerTest {
 		assertThat(response.getBody()).isNotNull();
 		assertThat(response.getBody().getId()).isEqualTo(2);
 		assertThat(response.getBody().getDeck_name()).isEqualTo("New Deck");
-		verify(this.deckService).create(any(Deck.class));
-		verify(this.deckService).validate(2L);
+		verify(this.deckService).createWithValidation(any(Deck.class));
+		verify(this.deckService, never()).validate(anyLong());
 	}
 
 	@Test
@@ -489,8 +488,8 @@ class DeckControllerTest {
 		final DeckDTO copyDTO = DeckDTO.builder().id(9).deck_name("Copy of Test Deck").user_id(1).format(1).build();
 		final DeckValidationResult validation = validation();
 
-		when(this.deckService.duplicate(1L, null, 1L)).thenReturn(copy);
-		when(this.deckService.validate(9L)).thenReturn(validation);
+		when(this.deckService.duplicateWithValidation(1L, null, 1L))
+			.thenReturn(new DeckService.DeckWithValidation(copy, validation));
 		when(this.deckMapper.toDeckDTO(copy, validation)).thenReturn(copyDTO);
 
 		// When
@@ -501,8 +500,8 @@ class DeckControllerTest {
 		assertThat(response.getBody()).isNotNull();
 		assertThat(response.getBody().getId()).isEqualTo(9);
 		verify(this.deckAccessPolicy).requireRead(this.testDeck, ACTOR);
-		verify(this.deckService).duplicate(1L, null, 1L);
-		verify(this.deckService).validate(9L);
+		verify(this.deckService).duplicateWithValidation(1L, null, 1L);
+		verify(this.deckService, never()).validate(anyLong());
 	}
 
 	@Test
@@ -512,8 +511,8 @@ class DeckControllerTest {
 		final Deck copy = this.testDeck.toBuilder().id(9L).name("My Copy").build();
 		final DeckCopyRequestDTO request = DeckCopyRequestDTO.builder().deck_name("My Copy").build();
 		final DeckValidationResult validation = validation();
-		when(this.deckService.duplicate(1L, "My Copy", 1L)).thenReturn(copy);
-		when(this.deckService.validate(9L)).thenReturn(validation);
+		when(this.deckService.duplicateWithValidation(1L, "My Copy", 1L))
+			.thenReturn(new DeckService.DeckWithValidation(copy, validation));
 		when(this.deckMapper.toDeckDTO(copy, validation)).thenReturn(DeckDTO.builder().id(9).deck_name("My Copy")
 				.user_id(1).format(1).build());
 
@@ -521,20 +520,20 @@ class DeckControllerTest {
 		this.deckController.duplicateDeck(1, request);
 
 		// Then
-		verify(this.deckService).duplicate(1L, "My Copy", 1L);
+		verify(this.deckService).duplicateWithValidation(1L, "My Copy", 1L);
 	}
 
 	@Test
 	@DisplayName("Should return 404 when duplicating a missing deck")
 	void shouldReturn404WhenDuplicatingMissingDeck() {
 		// Given
-		when(this.deckService.findById(999L)).thenReturn(Optional.empty());
+		when(this.deckService.findHeader(999L)).thenReturn(Optional.empty());
 
 		// When/Then
 		assertThatThrownBy(() -> this.deckController.duplicateDeck(999, null))
 				.isInstanceOf(DeckNotFoundException.class)
 				.hasMessageContaining("Deck not found with id: 999");
-		verify(this.deckService, never()).duplicate(anyLong(), any(), anyLong());
+		verify(this.deckService, never()).duplicateWithValidation(anyLong(), any(), anyLong());
 	}
 
 	@Test
@@ -552,8 +551,8 @@ class DeckControllerTest {
 				.user_id(1).format(1).last_modification(LocalDateTime.now()).build();
 
 		when(this.deckMapper.toDeck(updatedDTO)).thenReturn(updatedDeck);
-		when(this.deckService.update(eq(1L), any(Deck.class))).thenReturn(savedDeck);
-		when(this.deckService.validate(1L)).thenReturn(validation);
+		when(this.deckService.updateWithValidation(eq(1L), any(Deck.class)))
+			.thenReturn(new DeckService.DeckWithValidation(savedDeck, validation));
 		when(this.deckMapper.toDeckDTO(savedDeck, validation)).thenReturn(savedDTO);
 
 		// When
@@ -563,8 +562,8 @@ class DeckControllerTest {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		assertThat(response.getBody()).isNotNull();
 		assertThat(response.getBody().getDeck_name()).isEqualTo("Updated Deck");
-		verify(this.deckService).update(eq(1L), any(Deck.class));
-		verify(this.deckService).validate(1L);
+		verify(this.deckService).updateWithValidation(eq(1L), any(Deck.class));
+		verify(this.deckService, never()).validate(anyLong());
 	}
 
 	@Test
@@ -607,9 +606,9 @@ class DeckControllerTest {
 		final DeckDTO pendingDTO = DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build();
 
 		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
-		when(this.deckService.findById(1L)).thenReturn(Optional.of(this.testDeck));
-		when(this.deckService.submitForReview(1L)).thenReturn(pending);
-		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckService.findHeader(1L)).thenReturn(Optional.of(this.testDeck));
+		when(this.deckService.submitForReviewWithValidation(1L))
+			.thenReturn(new DeckService.DeckWithValidation(pending, validation()));
 		when(this.deckMapper.toDeckDTO(eq(pending), any(DeckValidationResult.class))).thenReturn(pendingDTO);
 
 		// When
@@ -620,8 +619,8 @@ class DeckControllerTest {
 		assertThat(response.getBody()).isNotNull();
 		assertThat(response.getBody().getId()).isEqualTo(1);
 		verify(this.deckAccessPolicy).requireWrite(this.testDeck, ACTOR);
-		verify(this.deckService).submitForReview(1L);
-		verify(this.deckService).validate(1L);
+		verify(this.deckService).submitForReviewWithValidation(1L);
+		verify(this.deckService, never()).validate(anyLong());
 	}
 
 	@Test
@@ -638,9 +637,9 @@ class DeckControllerTest {
 				.build();
 
 		when(this.currentActorProvider.currentActorOrNull()).thenReturn(admin);
-		when(this.deckService.findById(1L)).thenReturn(Optional.of(pending));
-		when(this.deckService.review(1L, DeckReviewDecision.APPROVE, "Looks good", 9L)).thenReturn(published);
-		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckService.findHeader(1L)).thenReturn(Optional.of(pending));
+		when(this.deckService.reviewWithValidation(1L, DeckReviewDecision.APPROVE, "Looks good", 9L))
+			.thenReturn(new DeckService.DeckWithValidation(published, validation()));
 		when(this.deckMapper.toDeckDTO(eq(published), any(DeckValidationResult.class))).thenReturn(publishedDTO);
 
 		// When
@@ -649,7 +648,7 @@ class DeckControllerTest {
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		verify(this.deckAccessPolicy).requireAdmin(admin);
-		verify(this.deckService).review(1L, DeckReviewDecision.APPROVE, "Looks good", 9L);
+		verify(this.deckService).reviewWithValidation(1L, DeckReviewDecision.APPROVE, "Looks good", 9L);
 	}
 
 	@Test
@@ -663,13 +662,13 @@ class DeckControllerTest {
 				.build();
 
 		when(this.currentActorProvider.currentActorOrNull()).thenReturn(admin);
-		when(this.deckService.findById(1L)).thenReturn(Optional.of(pending));
+		when(this.deckService.findHeader(1L)).thenReturn(Optional.of(pending));
 
 		// When/Then
 		assertThatThrownBy(() -> this.deckController.reviewDeck(1, request))
 				.isInstanceOf(ForbiddenOperationException.class)
 				.hasMessageContaining("own deck");
-		verify(this.deckService, never()).review(any(), any(), any(), any());
+		verify(this.deckService, never()).reviewWithValidation(any(), any(), any(), any());
 	}
 
 	@Test
@@ -679,8 +678,8 @@ class DeckControllerTest {
 		final Deck draft = this.testDeck.toBuilder().status(DeckStatus.DRAFT).build();
 		final DeckDTO draftDTO = DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build();
 
-		when(this.deckService.unpublish(1L)).thenReturn(draft);
-		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckService.unpublishWithValidation(1L))
+			.thenReturn(new DeckService.DeckWithValidation(draft, validation()));
 		when(this.deckMapper.toDeckDTO(eq(draft), any(DeckValidationResult.class))).thenReturn(draftDTO);
 
 		// When
@@ -689,8 +688,8 @@ class DeckControllerTest {
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		assertThat(response.getBody()).isNotNull();
-		verify(this.deckService).unpublish(1L);
-		verify(this.deckService).validate(1L);
+		verify(this.deckService).unpublishWithValidation(1L);
+		verify(this.deckService, never()).validate(anyLong());
 	}
 
 	@Test
@@ -702,8 +701,8 @@ class DeckControllerTest {
 		final Deck updated = this.testDeck.toBuilder().status(DeckStatus.DRAFT).build();
 		final DeckDTO dto = DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build();
 
-		when(this.deckService.addCard(1L, 100L, 4, "main", null)).thenReturn(updated);
-		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckService.addCardWithValidation(1L, 100L, 4, "main", null))
+			.thenReturn(new DeckService.DeckWithValidation(updated, validation()));
 		when(this.deckMapper.toDeckDTO(eq(updated), any(DeckValidationResult.class))).thenReturn(dto);
 
 		// When
@@ -712,8 +711,8 @@ class DeckControllerTest {
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		assertThat(response.getBody()).isNotNull();
-		verify(this.deckService).addCard(1L, 100L, 4, "main", null);
-		verify(this.deckService).validate(1L);
+		verify(this.deckService).addCardWithValidation(1L, 100L, 4, "main", null);
+		verify(this.deckService, never()).validate(anyLong());
 	}
 
 	@Test
@@ -722,8 +721,8 @@ class DeckControllerTest {
 		// Given
 		final DeckCardRequestDTO request = DeckCardRequestDTO.builder().card_id(100).quantity(2).build();
 
-		when(this.deckService.addCard(1L, 100L, 2, "main", null)).thenReturn(this.testDeck);
-		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckService.addCardWithValidation(1L, 100L, 2, "main", null))
+			.thenReturn(new DeckService.DeckWithValidation(this.testDeck, validation()));
 		when(this.deckMapper.toDeckDTO(eq(this.testDeck), any(DeckValidationResult.class)))
 				.thenReturn(DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build());
 
@@ -731,7 +730,7 @@ class DeckControllerTest {
 		this.deckController.addCardToDeck(1, request);
 
 		// Then
-		verify(this.deckService).addCard(1L, 100L, 2, "main", null);
+		verify(this.deckService).addCardWithValidation(1L, 100L, 2, "main", null);
 	}
 
 	@Test
@@ -741,8 +740,8 @@ class DeckControllerTest {
 		final Deck updated = this.testDeck.toBuilder().status(DeckStatus.DRAFT).build();
 		final DeckDTO dto = DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build();
 
-		when(this.deckService.removeCard(1L, 100L, 2, "sideboard", null)).thenReturn(updated);
-		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckService.removeCardWithValidation(1L, 100L, 2, "sideboard", null))
+			.thenReturn(new DeckService.DeckWithValidation(updated, validation()));
 		when(this.deckMapper.toDeckDTO(eq(updated), any(DeckValidationResult.class))).thenReturn(dto);
 
 		// When
@@ -750,8 +749,8 @@ class DeckControllerTest {
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		verify(this.deckService).removeCard(1L, 100L, 2, "sideboard", null);
-		verify(this.deckService).validate(1L);
+		verify(this.deckService).removeCardWithValidation(1L, 100L, 2, "sideboard", null);
+		verify(this.deckService, never()).validate(anyLong());
 	}
 
 	@Test
@@ -762,8 +761,8 @@ class DeckControllerTest {
 				.card_id(100).quantity(1).section(DeckCardRequestDTO.Section.MAIN)
 				.finish(DeckCardRequestDTO.Finish.FOIL).build();
 		final Deck updated = this.testDeck.toBuilder().status(DeckStatus.DRAFT).build();
-		when(this.deckService.addCard(1L, 100L, 1, "main", "foil")).thenReturn(updated);
-		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckService.addCardWithValidation(1L, 100L, 1, "main", "foil"))
+			.thenReturn(new DeckService.DeckWithValidation(updated, validation()));
 		when(this.deckMapper.toDeckDTO(eq(updated), any(DeckValidationResult.class)))
 				.thenReturn(DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build());
 
@@ -771,15 +770,15 @@ class DeckControllerTest {
 		this.deckController.addCardToDeck(1, request);
 
 		// Then
-		verify(this.deckService).addCard(1L, 100L, 1, "main", "foil");
+		verify(this.deckService).addCardWithValidation(1L, 100L, 1, "main", "foil");
 	}
 
 	@Test
 	@DisplayName("Should forward the card finish when removing")
 	void shouldRemoveCardWithFinish() {
 		// Given
-		when(this.deckService.removeCard(1L, 100L, 1, "main", "etched")).thenReturn(this.testDeck);
-		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckService.removeCardWithValidation(1L, 100L, 1, "main", "etched"))
+			.thenReturn(new DeckService.DeckWithValidation(this.testDeck, validation()));
 		when(this.deckMapper.toDeckDTO(eq(this.testDeck), any(DeckValidationResult.class)))
 				.thenReturn(DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build());
 
@@ -787,15 +786,15 @@ class DeckControllerTest {
 		this.deckController.removeCardFromDeck(1, 100, 1, "main", "etched");
 
 		// Then
-		verify(this.deckService).removeCard(1L, 100L, 1, "main", "etched");
+		verify(this.deckService).removeCardWithValidation(1L, 100L, 1, "main", "etched");
 	}
 
 	@Test
 	@DisplayName("Should default the removed card section to main")
 	void shouldDefaultRemovedSectionToMain() {
 		// Given
-		when(this.deckService.removeCard(eq(1L), eq(100L), eq(1), eq("main"), isNull())).thenReturn(this.testDeck);
-		when(this.deckService.validate(1L)).thenReturn(validation());
+		when(this.deckService.removeCardWithValidation(eq(1L), eq(100L), eq(1), eq("main"), isNull()))
+			.thenReturn(new DeckService.DeckWithValidation(this.testDeck, validation()));
 		when(this.deckMapper.toDeckDTO(eq(this.testDeck), any(DeckValidationResult.class)))
 				.thenReturn(DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build());
 
@@ -803,7 +802,7 @@ class DeckControllerTest {
 		this.deckController.removeCardFromDeck(1, 100, 1, null, null);
 
 		// Then
-		verify(this.deckService).removeCard(1L, 100L, 1, "main", null);
+		verify(this.deckService).removeCardWithValidation(1L, 100L, 1, "main", null);
 	}
 
 	@Test
@@ -824,6 +823,9 @@ class DeckControllerTest {
 	@Test
 	@DisplayName("Should throw exception when deleting non-existent deck")
 	void shouldReturn404_WhenDeletingNonExistentDeck() {
+		// Given
+		when(this.deckService.findHeader(999L)).thenReturn(Optional.empty());
+
 		// When/Then
 		assertThatThrownBy(() -> this.deckController.deleteDeck(999)).isInstanceOf(DeckNotFoundException.class)
 				.hasMessageContaining("Deck not found with id: 999");

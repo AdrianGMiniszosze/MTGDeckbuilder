@@ -39,4 +39,11 @@ public interface DeckValidationService {
 	 */
 	DeckValidationResult evaluate(DeckEntity deck, List<CardInDeckEntity> entries,
 			Map<Long, CardEntity> cardsById, List<Long> commanderCardIds);
+
+	/**
+	 * Evaluates several already-loaded decks while batching rows, cards, formats,
+	 * commanders and legality reads. Used by summary pages so validation does not
+	 * grow one query set per deck.
+	 */
+	Map<Long, DeckValidationResult> evaluateAll(List<DeckEntity> decks);
 }

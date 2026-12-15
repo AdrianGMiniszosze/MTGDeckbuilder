@@ -123,30 +123,28 @@ public class DeckController implements DecksApi {
 	public ResponseEntity<DeckDTO> createDeck(@Valid DeckDTO deckDTO) {
 		final Actor actor = this.currentActorProvider.requireActor();
 		final var deck = this.deckMapper.toDeck(deckDTO).toBuilder().userId(actor.userId()).build();
-		final var created = this.deckService.create(deck);
-		final var validation = this.deckService.validate(created.getId());
+		final var created = this.deckService.createWithValidation(deck);
 		return ResponseEntity.status(HttpStatus.CREATED)
-				.body(this.deckMapper.toDeckDTO(created, validation));
+				.body(this.deckMapper.toDeckDTO(created.deck(), created.validation()));
 	}
 
 	@Override
 	public ResponseEntity<DeckDTO> duplicateDeck(Integer id, DeckCopyRequestDTO deckCopyRequestDTO) {
 		final Actor actor = this.currentActorProvider.requireActor();
-		final var source = this.deckService.findById(id.longValue())
+		final var source = this.deckService.findHeader(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireRead(source, actor);
 		final String name = deckCopyRequestDTO != null ? deckCopyRequestDTO.getDeck_name() : null;
-		final var duplicate = this.deckService.duplicate(id.longValue(), name, actor.userId());
-		final var validation = this.deckService.validate(duplicate.getId());
+		final var duplicate = this.deckService.duplicateWithValidation(id.longValue(), name, actor.userId());
 		return ResponseEntity.status(HttpStatus.CREATED)
-				.body(this.deckMapper.toDeckDTO(duplicate, validation));
+				.body(this.deckMapper.toDeckDTO(duplicate.deck(), duplicate.validation()));
 	}
 
 	@Override
 	public ResponseEntity<DeckImportResponseDTO> importDeck(Integer id,
 			@Valid DeckImportRequestDTO deckImportRequestDTO) {
 		final Actor actor = this.currentActorProvider.requireActor();
-		final var existing = this.deckService.findById(id.longValue())
+		final var existing = this.deckService.findHeader(id.longValue())
 			.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireWrite(existing, actor);
 
@@ -161,20 +159,19 @@ public class DeckController implements DecksApi {
 			return ResponseEntity.ok(base);
 		}
 
-		final var validation = this.deckService.validate(id.longValue());
 		// Authorization above only lets the owner or an admin reach this point.
 		return ResponseEntity.ok(DeckImportResponseDTO.builder()
 			.dry_run(base.getDry_run())
 			.summary(base.getSummary())
 			.issues(base.getIssues())
-			.deck(this.deckMapper.toCompleteDeckDTO(result.getDeck(), validation, true))
+			.deck(this.deckMapper.toCompleteDeckDTO(result.getDeck(), result.getValidation(), true))
 			.build());
 	}
 
 	@Override
 	public ResponseEntity<DeckDTO> updateDeck(Integer id, @Valid DeckDTO deckDTO) {
 		final Actor actor = this.currentActorProvider.currentActorOrNull();
-		final var existing = this.deckService.findById(id.longValue())
+		final var existing = this.deckService.findHeader(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireWrite(existing, actor);
 
@@ -186,9 +183,8 @@ public class DeckController implements DecksApi {
 		if (!DeckPayloadFields.wasSent(DeckPayloadFields.COMMANDER_CARD_IDS)) {
 			deck = deck.toBuilder().commanderCardIds(null).build();
 		}
-		final var updated = this.deckService.update(id.longValue(), deck);
-		final var validation = this.deckService.validate(id.longValue());
-		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated, validation));
+		final var updated = this.deckService.updateWithValidation(id.longValue(), deck);
+		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated.deck(), updated.validation()));
 	}
 
 	@Override
@@ -203,19 +199,18 @@ public class DeckController implements DecksApi {
 	@Override
 	public ResponseEntity<DeckDTO> submitDeck(Integer id) {
 		final Actor actor = this.currentActorProvider.currentActorOrNull();
-		final var existing = this.deckService.findById(id.longValue())
+		final var existing = this.deckService.findHeader(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireWrite(existing, actor);
-		final var submitted = this.deckService.submitForReview(id.longValue());
-		final var validation = this.deckService.validate(id.longValue());
-		return ResponseEntity.ok(this.deckMapper.toDeckDTO(submitted, validation));
+		final var submitted = this.deckService.submitForReviewWithValidation(id.longValue());
+		return ResponseEntity.ok(this.deckMapper.toDeckDTO(submitted.deck(), submitted.validation()));
 	}
 
 	@Override
 	public ResponseEntity<DeckDTO> reviewDeck(Integer id, @Valid DeckReviewRequestDTO deckReviewRequestDTO) {
 		final Actor actor = this.currentActorProvider.currentActorOrNull();
 		this.deckAccessPolicy.requireAdmin(actor);
-		final var existing = this.deckService.findById(id.longValue())
+		final var existing = this.deckService.findHeader(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		if (actor.userId().equals(existing.getUserId())) {
 			throw new ForbiddenOperationException("You cannot review your own deck");
@@ -224,26 +219,24 @@ public class DeckController implements DecksApi {
 			? DeckReviewDecision.REJECT
 			: DeckReviewDecision.APPROVE;
 		final String note = deckReviewRequestDTO.getNote();
-		final var reviewed = this.deckService.review(id.longValue(), decision, note, actor.userId());
-		final var validation = this.deckService.validate(id.longValue());
-		return ResponseEntity.ok(this.deckMapper.toDeckDTO(reviewed, validation));
+		final var reviewed = this.deckService.reviewWithValidation(id.longValue(), decision, note, actor.userId());
+		return ResponseEntity.ok(this.deckMapper.toDeckDTO(reviewed.deck(), reviewed.validation()));
 	}
 
 	@Override
 	public ResponseEntity<DeckDTO> unpublishDeck(Integer id) {
 		final Actor actor = this.currentActorProvider.currentActorOrNull();
-		final var existing = this.deckService.findById(id.longValue())
+		final var existing = this.deckService.findHeader(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireWrite(existing, actor);
-		final var draft = this.deckService.unpublish(id.longValue());
-		final var validation = this.deckService.validate(id.longValue());
-		return ResponseEntity.ok(this.deckMapper.toDeckDTO(draft, validation));
+		final var draft = this.deckService.unpublishWithValidation(id.longValue());
+		return ResponseEntity.ok(this.deckMapper.toDeckDTO(draft.deck(), draft.validation()));
 	}
 
 	@Override
 	public ResponseEntity<DeckDTO> addCardToDeck(Integer id, @Valid DeckCardRequestDTO deckCardRequestDTO) {
 		final Actor actor = this.currentActorProvider.currentActorOrNull();
-		final var existing = this.deckService.findById(id.longValue())
+		final var existing = this.deckService.findHeader(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireWrite(existing, actor);
 		final String section = deckCardRequestDTO.getSection() != null
@@ -252,57 +245,53 @@ public class DeckController implements DecksApi {
 		final String finish = deckCardRequestDTO.getFinish() != null
 				? deckCardRequestDTO.getFinish().getValue()
 				: null;
-		final var updated = this.deckService.addCard(id.longValue(),
+		final var updated = this.deckService.addCardWithValidation(id.longValue(),
 				deckCardRequestDTO.getCard_id().longValue(), deckCardRequestDTO.getQuantity(), section, finish);
-		final var validation = this.deckService.validate(id.longValue());
-		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated, validation));
+		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated.deck(), updated.validation()));
 	}
 
 	@Override
 	public ResponseEntity<DeckDTO> removeCardFromDeck(Integer id, Integer card_id, Integer quantity, String section,
 			@RequestParam(name = "finish", required = false) String finish) {
 		final Actor actor = this.currentActorProvider.currentActorOrNull();
-		final var existing = this.deckService.findById(id.longValue())
+		final var existing = this.deckService.findHeader(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireWrite(existing, actor);
-		final var updated = this.deckService.removeCard(id.longValue(), card_id.longValue(), quantity,
+		final var updated = this.deckService.removeCardWithValidation(id.longValue(), card_id.longValue(), quantity,
 				section != null ? section : "main", finish);
-		final var validation = this.deckService.validate(id.longValue());
-		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated, validation));
+		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated.deck(), updated.validation()));
 	}
 
 	@Override
 	public ResponseEntity<DeckDTO> moveDeckToFolder(Integer id, @Valid DeckFolderRequestDTO deckFolderRequestDTO) {
 		final Actor actor = this.currentActorProvider.currentActorOrNull();
-		final var existing = this.deckService.findById(id.longValue())
+		final var existing = this.deckService.findHeader(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireWrite(existing, actor);
 		final Long folderId = deckFolderRequestDTO != null && deckFolderRequestDTO.getFolder_id() != null
 				? deckFolderRequestDTO.getFolder_id().longValue()
 				: null;
-		final var updated = this.deckService.moveToFolder(id.longValue(), folderId);
-		final var validation = this.deckService.validate(id.longValue());
-		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated, validation));
+		final var updated = this.deckService.moveToFolderWithValidation(id.longValue(), folderId);
+		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated.deck(), updated.validation()));
 	}
 
 	@Override
 	public ResponseEntity<DeckDTO> setDeckCover(Integer id, @Valid DeckCoverRequestDTO deckCoverRequestDTO) {
 		final Actor actor = this.currentActorProvider.currentActorOrNull();
-		final var existing = this.deckService.findById(id.longValue())
+		final var existing = this.deckService.findHeader(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireWrite(existing, actor);
 		final Long cardId = deckCoverRequestDTO != null && deckCoverRequestDTO.getCard_id() != null
 				? deckCoverRequestDTO.getCard_id().longValue()
 				: null;
-		final var updated = this.deckService.setCover(id.longValue(), cardId);
-		final var validation = this.deckService.validate(id.longValue());
-		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated, validation));
+		final var updated = this.deckService.setCoverWithValidation(id.longValue(), cardId);
+		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated.deck(), updated.validation()));
 	}
 
 	@Override
 	public ResponseEntity<Void> deleteDeck(Integer id) {
 		final Actor actor = this.currentActorProvider.currentActorOrNull();
-		final var existing = this.deckService.findById(id.longValue())
+		final var existing = this.deckService.findHeader(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireWrite(existing, actor);
 		this.deckService.deleteById(id.longValue());

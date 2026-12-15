@@ -30,18 +30,42 @@ migration appear successful.
 
 ## Migration rollout notes
 
-- `V1` creates `vector` and `V16` creates `pg_trgm`. Confirm the migration role
-  can create both extensions, or have the DBA pre-install them in the target
-  databases; managed PostgreSQL providers may require allowlisting `pg_trgm`.
-- On a populated database, `V16` builds `idx_cards_name_trgm` without
-  `CONCURRENTLY`, which blocks writes while the GIN index is built. Because
-  applied migrations are immutable, either run that migration in a maintenance
-  window or pre-create the extension and run `CREATE INDEX CONCURRENTLY
-  idx_cards_name_trgm ON cards USING gin (lower(card_name) gin_trgm_ops)`
-  before deploying; `V16` will then see the existing index and skip creation.
-- `V22` adds `CHECK (card_deck.quantity <= 9999)` and `V23` normalizes legacy
-  `pending_email` / email-change context values. Check production data for rows
-  outside those bounds before applying; resolve them manually if present.
+`docs/migration-preflight.sql` is a read-only checklist with the queries below.
+Run it against a restored production backup (or read-only snapshot) before
+applying Flyway and again after it finishes. On a clean install there is no
+`flyway_schema_history` yet; skip step 1.
+
+1. **Extensions (`V1` / `V16`).** Confirm `pg_trgm` is available and the
+   migration role can create it, or pre-install it as DBA. The query in step 2
+   shows `installed_version`; if it is null, create the extension before
+   Flyway (or confirm the role is allowed to). Managed PostgreSQL providers may
+   require allowlisting `pg_trgm`. Do the same for `vector` if the target
+   database does not have it.
+2. **Trigram index (`V16`).** If `idx_cards_name_trgm` already exists, check
+   `pg_index.indisvalid`; an invalid index from a failed concurrent build must
+   be dropped and recreated before V16 treats it as present. On a populated
+   `cards` table with no index, either run V16 in a maintenance window or
+   pre-install `pg_trgm` and run, outside a transaction:
+   `CREATE INDEX CONCURRENTLY idx_cards_name_trgm ON cards USING gin (lower(card_name) gin_trgm_ops)`.
+   V16 then sees the valid index and skips creation.
+3. **Quantity cap (`V22`).** Step 5 must return `over_limit = 0` and
+   `null_quantity = 0`. Any `card_deck` rows above `9999` or null are listed for
+   manual resolution with a business decision; do not truncate them silently.
+   The migration adds `CHECK (quantity <= 9999)` and fails if such rows remain.
+4. **Legacy email normalization (`V23`).** Step 7 counts `users.pending_email`
+   and `EMAIL_CHANGE` token contexts that differ from `lower(btrim(...))`.
+   V23 normalizes them; blank values are not removed by the migration, so
+   review the listed blank rows and resolve them before or after the rollout.
+   There is no unique constraint on `pending_email`, so normalization does not
+   fail on duplicates.
+5. **Verification.** After Flyway completes, confirm step 1 ends at `V23` with
+   `success = true`, step 4 reports `indisvalid = true`, step 8 lists both
+   `decks_published_public_check` and `card_deck_quantity_max_check`, and the
+   V22/V23 views return zero unnormalized/over-limit rows. Then run the
+   restore-rehearsal tests described in [Database backups and rollout](#database-backups-and-rollout).
+
+Migration history remains forward-only. Never edit an applied `V*` file and
+never set `baseline-on-migrate=true` to hide a failed migration.
 
 The production configuration validator also rejects loopback databases, Mailpit
 or loopback SMTP, plaintext SMTP, wildcard/non-HTTPS CORS, disabled shared rate

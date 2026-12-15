@@ -47,6 +47,7 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -229,6 +230,69 @@ class DeckServiceImplTest {
 		assertThat(result.getDecks()).isEmpty();
 		verify(this.deckRepository).searchVisible(4L, null, "draft", null, false, Pageable.ofSize(10));
 		verify(this.cardInDeckRepository, never()).sumQuantitiesByDeckIds(anyCollection());
+	}
+
+	@Test
+	@DisplayName("Should batch validation for pending review summaries")
+	void shouldBatchValidationForPendingSummaries() {
+		// Given
+		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
+		final Page<DeckEntity> page = new PageImpl<>(List.of(this.testDeckEntity), PageRequest.of(0, 20), 1);
+		when(this.deckRepository.searchVisible(isNull(), isNull(), eq("pending_review"), eq(1L), eq(true),
+				any(Pageable.class))).thenReturn(page);
+		when(this.cardInDeckRepository.sumQuantitiesByDeckIds(List.of(1L))).thenReturn(List.of());
+		final DeckValidationResult validation = validationResult(
+				DeckIssue.builder().severity(IssueSeverity.ERROR).code(DeckIssueCode.DECK_TOO_SMALL)
+						.message("small").build(),
+				DeckIssue.builder().severity(IssueSeverity.WARNING).code(DeckIssueCode.LEGALITY_UNKNOWN)
+						.message("unknown").build());
+		when(this.deckValidationService.evaluateAll(List.of(this.testDeckEntity)))
+			.thenReturn(Map.of(1L, validation));
+
+		// When
+		final DeckSummaryListResult result = this.deckService.getSummaryPage(20, 0, null, null,
+				DeckStatus.PENDING_REVIEW, ADMIN);
+
+		// Then
+		assertThat(result.getDecks()).singleElement().satisfies(summary -> {
+			assertThat(summary.getErrorCount()).isEqualTo(1);
+			assertThat(summary.getWarningCount()).isEqualTo(1);
+		});
+		verify(this.deckValidationService).evaluateAll(List.of(this.testDeckEntity));
+		verify(this.deckValidationService, never()).evaluate(anyLong());
+	}
+
+	@Test
+	@DisplayName("Should read only the deck header for access checks")
+	void shouldFindHeaderWithoutLoadingContents() {
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+
+		final Optional<Deck> result = this.deckService.findHeader(1L);
+
+		assertThat(result).containsSame(this.testDeck);
+		verify(this.cardInDeckRepository, never()).findByDeckId(anyLong());
+		verify(this.cardRepository, never()).findAllById(any());
+		verify(this.deckCommanderRepository, never()).findByDeckId(anyLong());
+	}
+
+	@Test
+	@DisplayName("Should build a deck and validation from one context")
+	void shouldBuildWithValidationFromOneContext() {
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of(this.testCardInDeck));
+		when(this.cardRepository.findAllById(any())).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of());
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+		final DeckValidationResult validation = validationResult();
+		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList()))
+			.thenReturn(validation);
+
+		final DeckService.DeckWithValidation result = this.deckService.buildWithValidation(this.testDeckEntity);
+
+		assertThat(result.deck().getId()).isEqualTo(1L);
+		assertThat(result.validation()).isSameAs(validation);
+		verify(this.cardInDeckRepository).findByDeckId(1L);
+		verify(this.deckValidationService).evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList());
 	}
 
 	private static CardInDeckRepository.SectionCount sectionCount(Long deckId, String section, Long quantity) {
@@ -480,17 +544,19 @@ class DeckServiceImplTest {
 	@DisplayName("Should duplicate a deck with its cards and commanders")
 	void shouldDuplicateDeck() {
 		// Given
-		final Deck source = this.testDeck.toBuilder()
-				.cards(List.of(new Deck.CardInDeck(10L, 100L, 1L, 4, "main"),
-						new Deck.CardInDeck(11L, 200L, 1L, 2, "sideboard", null)))
-				.commanderCardIds(List.of(100L))
-				.description("Source")
-				.tournament("FNM")
-				.build();
+		this.testDeckEntity.setDescription("Source");
+		this.testDeckEntity.setTournament("FNM");
+		final CardInDeckEntity main = CardInDeckEntity.builder().id(10L).deckId(1L).cardId(100L).quantity(4)
+				.section("main").finish("nonfoil").build();
+		final CardInDeckEntity side = CardInDeckEntity.builder().id(11L).deckId(1L).cardId(200L).quantity(2)
+				.section("sideboard").finish("foil").build();
 		final Deck created = this.testDeck.toBuilder().id(9L).name("Copy of Test Deck").build();
 		final DeckServiceImpl service = spy(this.deckService);
-		doReturn(Optional.of(source)).when(service).findById(1L);
-		doReturn(created).when(service).create(any(Deck.class));
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of(main, side));
+		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of(new DeckCommanderEntity(1L, 100L)));
+		doReturn(new DeckService.DeckWithValidation(created, null)).when(service)
+			.createWithValidation(any(Deck.class));
 
 		// When
 		final Deck result = service.duplicate(1L, null, 7L);
@@ -498,7 +564,7 @@ class DeckServiceImplTest {
 		// Then
 		assertThat(result).isSameAs(created);
 		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
-		verify(service).create(captor.capture());
+		verify(service).createWithValidation(captor.capture());
 		final Deck copy = captor.getValue();
 		assertThat(copy.getName()).isEqualTo("Copy of Test Deck");
 		assertThat(copy.getUserId()).isEqualTo(7L);
@@ -507,6 +573,7 @@ class DeckServiceImplTest {
 		assertThat(copy.getDescription()).isEqualTo("Source");
 		assertThat(copy.getTournament()).isEqualTo("FNM");
 		assertThat(copy.getCards()).extracting(Deck.CardInDeck::getCardId).containsExactly(100L, 200L);
+		assertThat(copy.getCards()).extracting(Deck.CardInDeck::getFinish).containsExactly("nonfoil", "foil");
 		assertThat(copy.getCommanderCardIds()).containsExactly(100L);
 	}
 
@@ -514,17 +581,19 @@ class DeckServiceImplTest {
 	@DisplayName("Should accept a custom name when duplicating a deck")
 	void shouldDuplicateDeckWithCustomName() {
 		// Given
-		final Deck source = this.testDeck.toBuilder().cards(List.of()).commanderCardIds(List.of()).build();
 		final DeckServiceImpl service = spy(this.deckService);
-		doReturn(Optional.of(source)).when(service).findById(1L);
-		doReturn(this.testDeck).when(service).create(any(Deck.class));
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of());
+		doReturn(new DeckService.DeckWithValidation(this.testDeck, null)).when(service)
+			.createWithValidation(any(Deck.class));
 
 		// When
 		service.duplicate(1L, "  My Copy  ", 7L);
 
 		// Then
 		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
-		verify(service).create(captor.capture());
+		verify(service).createWithValidation(captor.capture());
 		assertThat(captor.getValue().getName()).isEqualTo("My Copy");
 	}
 
@@ -533,17 +602,20 @@ class DeckServiceImplTest {
 	void shouldTruncateLongGeneratedName() {
 		// Given
 		final String sourceName = "x".repeat(100);
-		final Deck source = this.testDeck.toBuilder().name(sourceName).cards(null).commanderCardIds(null).build();
+		this.testDeckEntity.setName(sourceName);
 		final DeckServiceImpl service = spy(this.deckService);
-		doReturn(Optional.of(source)).when(service).findById(1L);
-		doReturn(this.testDeck).when(service).create(any(Deck.class));
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of());
+		doReturn(new DeckService.DeckWithValidation(this.testDeck, null)).when(service)
+			.createWithValidation(any(Deck.class));
 
 		// When
 		service.duplicate(1L, null, 7L);
 
 		// Then
 		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
-		verify(service).create(captor.capture());
+		verify(service).createWithValidation(captor.capture());
 		assertThat(captor.getValue().getName()).isEqualTo("Copy of " + "x".repeat(92));
 		assertThat(captor.getValue().getCards()).isEmpty();
 		assertThat(captor.getValue().getCommanderCardIds()).isEmpty();
@@ -553,17 +625,19 @@ class DeckServiceImplTest {
 	@DisplayName("Should truncate a custom copy name longer than the limit")
 	void shouldTruncateLongCustomName() {
 		// Given
-		final Deck source = this.testDeck.toBuilder().cards(List.of()).commanderCardIds(List.of()).build();
 		final DeckServiceImpl service = spy(this.deckService);
-		doReturn(Optional.of(source)).when(service).findById(1L);
-		doReturn(this.testDeck).when(service).create(any(Deck.class));
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of());
+		doReturn(new DeckService.DeckWithValidation(this.testDeck, null)).when(service)
+			.createWithValidation(any(Deck.class));
 
 		// When
 		service.duplicate(1L, "y".repeat(120), 7L);
 
 		// Then
 		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
-		verify(service).create(captor.capture());
+		verify(service).createWithValidation(captor.capture());
 		assertThat(captor.getValue().getName()).hasSize(100);
 	}
 
@@ -571,18 +645,20 @@ class DeckServiceImplTest {
 	@DisplayName("Should ignore a blank requested name")
 	void shouldIgnoreBlankRequestedName() {
 		// Given
-		final Deck source = this.testDeck.toBuilder().name("Source").cards(List.of()).commanderCardIds(List.of())
-				.build();
+		this.testDeckEntity.setName("Source");
 		final DeckServiceImpl service = spy(this.deckService);
-		doReturn(Optional.of(source)).when(service).findById(1L);
-		doReturn(this.testDeck).when(service).create(any(Deck.class));
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of());
+		doReturn(new DeckService.DeckWithValidation(this.testDeck, null)).when(service)
+			.createWithValidation(any(Deck.class));
 
 		// When
 		service.duplicate(1L, "   ", 7L);
 
 		// Then
 		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
-		verify(service).create(captor.capture());
+		verify(service).createWithValidation(captor.capture());
 		assertThat(captor.getValue().getName()).isEqualTo("Copy of Source");
 	}
 
@@ -590,18 +666,20 @@ class DeckServiceImplTest {
 	@DisplayName("Should use a neutral base name when the source name is blank")
 	void shouldUseNeutralBaseNameForBlankSource() {
 		// Given
-		final Deck source = this.testDeck.toBuilder().name("   ").cards(List.of()).commanderCardIds(List.of())
-				.build();
+		this.testDeckEntity.setName("   ");
 		final DeckServiceImpl service = spy(this.deckService);
-		doReturn(Optional.of(source)).when(service).findById(1L);
-		doReturn(this.testDeck).when(service).create(any(Deck.class));
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of());
+		doReturn(new DeckService.DeckWithValidation(this.testDeck, null)).when(service)
+			.createWithValidation(any(Deck.class));
 
 		// When
 		service.duplicate(1L, null, 7L);
 
 		// Then
 		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
-		verify(service).create(captor.capture());
+		verify(service).createWithValidation(captor.capture());
 		assertThat(captor.getValue().getName()).isEqualTo("Copy of Deck");
 	}
 
@@ -609,18 +687,20 @@ class DeckServiceImplTest {
 	@DisplayName("Should use a neutral base name when the source name is null")
 	void shouldUseNeutralBaseNameForNullSource() {
 		// Given
-		final Deck source = this.testDeck.toBuilder().name(null).cards(List.of()).commanderCardIds(List.of())
-				.build();
+		this.testDeckEntity.setName(null);
 		final DeckServiceImpl service = spy(this.deckService);
-		doReturn(Optional.of(source)).when(service).findById(1L);
-		doReturn(this.testDeck).when(service).create(any(Deck.class));
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of());
+		doReturn(new DeckService.DeckWithValidation(this.testDeck, null)).when(service)
+			.createWithValidation(any(Deck.class));
 
 		// When
 		service.duplicate(1L, null, 7L);
 
 		// Then
 		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
-		verify(service).create(captor.capture());
+		verify(service).createWithValidation(captor.capture());
 		assertThat(captor.getValue().getName()).isEqualTo("Copy of Deck");
 	}
 
@@ -629,13 +709,13 @@ class DeckServiceImplTest {
 	void shouldThrowWhenDuplicatingMissingDeck() {
 		// Given
 		final DeckServiceImpl service = spy(this.deckService);
-		doReturn(Optional.empty()).when(service).findById(999L);
+		when(this.deckRepository.findById(999L)).thenReturn(Optional.empty());
 
 		// When/Then
 		assertThatThrownBy(() -> service.duplicate(999L, null, 7L))
 				.isInstanceOf(DeckNotFoundException.class)
 				.hasMessageContaining("Deck not found with id: 999");
-		verify(service, never()).create(any(Deck.class));
+		verify(service, never()).createWithValidation(any(Deck.class));
 	}
 
 	@Test
@@ -995,7 +1075,7 @@ class DeckServiceImplTest {
 	void shouldSubmitLegalDeck() {
 		// Given
 		this.testDeckEntity.setStatus(DeckStatus.DRAFT.getValue());
-		when(this.deckValidationService.evaluate(1L)).thenReturn(validationResult());
+		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList())).thenReturn(validationResult());
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
@@ -1021,7 +1101,7 @@ class DeckServiceImplTest {
 				.message("Unknown legality")
 				.build();
 		this.testDeckEntity.setStatus(DeckStatus.DRAFT.getValue());
-		when(this.deckValidationService.evaluate(1L)).thenReturn(validationResult(warning));
+		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList())).thenReturn(validationResult(warning));
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
@@ -1046,7 +1126,7 @@ class DeckServiceImplTest {
 		final DeckValidationResult illegal = validationResult(error);
 		this.testDeckEntity.setStatus(DeckStatus.DRAFT.getValue());
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckValidationService.evaluate(1L)).thenReturn(illegal);
+		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList())).thenReturn(illegal);
 
 		// When/Then
 		assertThatThrownBy(() -> this.deckService.submitForReview(1L))
@@ -1074,7 +1154,7 @@ class DeckServiceImplTest {
 		// Given
 		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
 		this.testDeckEntity.setSubmittedAt(LocalDateTime.now());
-		when(this.deckValidationService.evaluate(1L)).thenReturn(validationResult());
+		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList())).thenReturn(validationResult());
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
@@ -1096,7 +1176,7 @@ class DeckServiceImplTest {
 	void shouldRejectPendingDeck() {
 		// Given
 		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
-		when(this.deckValidationService.evaluate(1L)).thenReturn(validationResult());
+		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList())).thenReturn(validationResult());
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
@@ -1121,7 +1201,7 @@ class DeckServiceImplTest {
 				.message("Banned card")
 				.build();
 		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
-		when(this.deckValidationService.evaluate(1L)).thenReturn(validationResult(error));
+		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList())).thenReturn(validationResult(error));
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
@@ -1144,7 +1224,7 @@ class DeckServiceImplTest {
 				.message("Banned card")
 				.build();
 		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
-		when(this.deckValidationService.evaluate(1L)).thenReturn(validationResult(error));
+		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList())).thenReturn(validationResult(error));
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 
 		// When/Then
@@ -1158,7 +1238,7 @@ class DeckServiceImplTest {
 	void shouldApproveWithoutNote() {
 		// Given
 		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
-		when(this.deckValidationService.evaluate(1L)).thenReturn(validationResult());
+		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList())).thenReturn(validationResult());
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
@@ -1176,7 +1256,7 @@ class DeckServiceImplTest {
 	void shouldStoreBlankApprovalNoteAsNull() {
 		// Given
 		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
-		when(this.deckValidationService.evaluate(1L)).thenReturn(validationResult());
+		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList())).thenReturn(validationResult());
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);

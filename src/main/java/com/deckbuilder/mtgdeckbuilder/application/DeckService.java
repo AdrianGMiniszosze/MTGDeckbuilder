@@ -1,5 +1,6 @@
 package com.deckbuilder.mtgdeckbuilder.application;
 
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckEntity;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
@@ -18,30 +19,51 @@ public interface DeckService {
 			DeckStatus status, Actor viewer);
 	Optional<Deck> findById(Long id);
 	/**
+	 * Lightweight header read for authorization checks: no card rows, cards,
+	 * sets or commanders are loaded.
+	 */
+	Optional<Deck> findHeader(Long id);
+	/**
 	 * Deck and diagnosis built from one set of row/card reads. Read endpoints use
 	 * it so the validation does not reload the deck it just mapped.
 	 */
 	Optional<DeckWithValidation> findWithValidation(Long id);
+	/**
+	 * Deck and diagnosis for a freshly mutated managed entity, built from one
+	 * set of row/card reads. Used by write services that already hold the entity.
+	 */
+	DeckWithValidation buildWithValidation(DeckEntity deck);
 	List<Deck> findByUserId(Long userId, int pageSize, int pageNumber);
 	DeckListResult findByUserIdPage(Long userId, int pageSize, int pageNumber);
 	List<Deck> findByFormat(Long formatId);
 	Deck create(Deck deck);
+	DeckWithValidation createWithValidation(Deck deck);
 	Deck duplicate(Long sourceDeckId, String deckName, Long ownerUserId);
+	DeckWithValidation duplicateWithValidation(Long sourceDeckId, String deckName, Long ownerUserId);
 	Deck update(Long id, Deck deck);
+	DeckWithValidation updateWithValidation(Long id, Deck deck);
 	boolean deleteById(Long id);
 
 	// Lifecycle: draft -> pending_review -> published, with rejection back to draft
 	DeckValidationResult validate(Long deckId);
 	Deck submitForReview(Long deckId);
+	DeckWithValidation submitForReviewWithValidation(Long deckId);
 	Deck review(Long deckId, DeckReviewDecision decision, String note, Long reviewerId);
+	DeckWithValidation reviewWithValidation(Long deckId, DeckReviewDecision decision, String note, Long reviewerId);
 	Deck unpublish(Long deckId);
+	DeckWithValidation unpublishWithValidation(Long deckId);
 
 	// Card management
 	Deck addCard(Long deckId, Long cardId, int quantity, String section, String finish);
+	DeckWithValidation addCardWithValidation(Long deckId, Long cardId, int quantity, String section, String finish);
 	Deck removeCard(Long deckId, Long cardId, int quantity, String section, String finish);
+	DeckWithValidation removeCardWithValidation(Long deckId, Long cardId, int quantity, String section,
+			String finish);
 	Deck moveToFolder(Long deckId, Long folderId);
+	DeckWithValidation moveToFolderWithValidation(Long deckId, Long folderId);
 
 	Deck setCover(Long deckId, Long cardId);
+	DeckWithValidation setCoverWithValidation(Long deckId, Long cardId);
 
 	record DeckWithValidation(Deck deck, DeckValidationResult validation) {
 	}

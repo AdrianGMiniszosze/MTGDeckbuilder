@@ -25,7 +25,7 @@ public interface DeckRepository extends JpaRepository<DeckEntity, Long> {
 			LEFT JOIN FETCH d.coverCard
 			WHERE (:admin = TRUE
 			       OR d.userId = :viewerId
-			       OR d.status = 'published')
+			       OR (d.status = 'published' AND d.isPrivate = FALSE))
 			  AND (:userId IS NULL OR d.userId = :userId)
 			  AND (:formatId IS NULL OR d.formatId = :formatId)
 			  AND (:status IS NULL OR d.status = :status)

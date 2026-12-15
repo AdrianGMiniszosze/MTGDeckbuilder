@@ -16,4 +16,5 @@ public class DeckImportResult {
 	private DeckImportSummary summary;
 	private List<DeckImportIssue> issues;
 	private Deck deck;
+	private DeckValidationResult validation;
 }

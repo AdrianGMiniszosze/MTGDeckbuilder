@@ -34,6 +34,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -97,6 +98,89 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 		final Map<Long, String> legality = format.isTracksLegality()
 				? this.legalityByCardId(format.getId(), cardsById.keySet())
 				: Map.of();
+		return this.evaluateWithContext(deck, entries, cardsById, commanders, format, legality, null);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Map<Long, DeckValidationResult> evaluateAll(List<DeckEntity> decks) {
+		if (decks == null || decks.isEmpty()) {
+			return Map.of();
+		}
+
+		final Set<Long> formatIds = new LinkedHashSet<>();
+		for (final DeckEntity deck : decks) {
+			if (deck.getFormatId() == null) {
+				throw new InvalidDeckCompositionException("Deck format is not specified");
+			}
+			formatIds.add(deck.getFormatId());
+		}
+		final Map<Long, FormatEntity> formatsById = this.formatRepository.findAllById(formatIds)
+			.stream()
+			.collect(Collectors.toMap(FormatEntity::getId, format -> format, (first, second) -> first));
+		for (final DeckEntity deck : decks) {
+			if (!formatsById.containsKey(deck.getFormatId())) {
+				throw new FormatNotFoundException(deck.getFormatId());
+			}
+		}
+
+		final List<Long> deckIds = decks.stream().map(DeckEntity::getId).toList();
+		final List<CardInDeckEntity> allEntries = this.cardInDeckRepository.findByDeckIdIn(deckIds);
+		final Map<Long, List<CardInDeckEntity>> entriesByDeck = allEntries.stream()
+			.collect(Collectors.groupingBy(CardInDeckEntity::getDeckId));
+		final Map<Long, CardEntity> cardsById = this.cardsById(allEntries);
+
+		final boolean needsCommanders = formatsById.values().stream().anyMatch(FormatEntity::isRequiresCommander);
+		final Map<Long, List<Long>> commandersByDeck = needsCommanders
+				? this.deckCommanderRepository.findByDeckIdIn(deckIds)
+					.stream()
+					.collect(Collectors.groupingBy(DeckCommanderEntity::getDeckId,
+							Collectors.mapping(DeckCommanderEntity::getCardId,
+									Collectors.collectingAndThen(Collectors.toList(),
+											ids -> ids.stream().sorted().toList()))))
+				: Map.of();
+
+		final Map<Long, List<Long>> deckIdsByFormat = decks.stream()
+			.collect(Collectors.groupingBy(DeckEntity::getFormatId,
+					Collectors.mapping(DeckEntity::getId, Collectors.toList())));
+		final Map<Long, Map<Long, String>> legalityByFormat = new LinkedHashMap<>();
+		for (final Map.Entry<Long, List<Long>> entry : deckIdsByFormat.entrySet()) {
+			final FormatEntity format = formatsById.get(entry.getKey());
+			if (!format.isTracksLegality()) {
+				continue;
+			}
+			final Set<Long> deckIdsForFormat = Set.copyOf(entry.getValue());
+			final Set<Long> cardIds = allEntries.stream()
+				.filter(row -> deckIdsForFormat.contains(row.getDeckId()))
+				.map(CardInDeckEntity::getCardId)
+				.collect(Collectors.toSet());
+			legalityByFormat.put(format.getId(), this.legalityByCardId(format.getId(), cardIds));
+		}
+
+		final Set<Long> companionIds = decks.stream()
+			.map(DeckEntity::getCompanionCardId)
+			.filter(Objects::nonNull)
+			.collect(Collectors.toSet());
+		final Map<Long, CardEntity> companionsById = companionIds.isEmpty() ? Map.of()
+				: this.cardRepository.findAllById(companionIds)
+					.stream()
+					.collect(Collectors.toMap(CardEntity::getId, card -> card, (first, second) -> first));
+
+		final Map<Long, DeckValidationResult> results = new LinkedHashMap<>();
+		for (final DeckEntity deck : decks) {
+			final FormatEntity format = formatsById.get(deck.getFormatId());
+			final List<CardInDeckEntity> entries = entriesByDeck.getOrDefault(deck.getId(), List.of());
+			final List<Long> commanders = commandersByDeck.getOrDefault(deck.getId(), List.of());
+			final Map<Long, String> legality = legalityByFormat.getOrDefault(format.getId(), Map.of());
+			results.put(deck.getId(), this.evaluateWithContext(deck, entries, cardsById, commanders, format, legality,
+					companionsById));
+		}
+		return results;
+	}
+
+	private DeckValidationResult evaluateWithContext(DeckEntity deck, List<CardInDeckEntity> entries,
+			Map<Long, CardEntity> cardsById, List<Long> commanders, FormatEntity format,
+			Map<Long, String> legality, Map<Long, CardEntity> companionsById) {
 		final List<DeckIssue> issues = new ArrayList<>();
 
 		this.checkCopyLimits(entries, cardsById, format, legality, issues);
@@ -108,7 +192,7 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 			this.checkCommanderRules(entries, cardsById, commanders, issues);
 		}
 		if (deck.getCompanionCardId() != null) {
-			this.checkCompanionRules(deck, entries, cardsById, format, issues);
+			this.checkCompanionRules(deck, entries, cardsById, format, issues, companionsById);
 		}
 
 		return this.buildResult(deck, issues);
@@ -297,8 +381,11 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 	// ---------------------------------------------------------------------
 
 	private void checkCompanionRules(DeckEntity deck, List<CardInDeckEntity> entries,
-			Map<Long, CardEntity> cardsById, FormatEntity format, List<DeckIssue> issues) {
-		final Optional<CardEntity> companion = this.cardRepository.findById(deck.getCompanionCardId());
+			Map<Long, CardEntity> cardsById, FormatEntity format, List<DeckIssue> issues,
+			Map<Long, CardEntity> companionsById) {
+		final Optional<CardEntity> companion = companionsById != null
+				? Optional.ofNullable(companionsById.get(deck.getCompanionCardId()))
+				: this.cardRepository.findById(deck.getCompanionCardId());
 		if (companion.isEmpty()) {
 			log.warn("Deck {} references companion card {} which does not exist", deck.getId(),
 					deck.getCompanionCardId());

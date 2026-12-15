@@ -23,12 +23,28 @@ class DeckAccessPolicyTest {
 	private final DeckAccessPolicy policy = new DeckAccessPolicy();
 
 	@Test
-	@DisplayName("Should treat a published non-private deck as public")
+	@DisplayName("Should treat only a published non-private deck as public")
 	void shouldDetectPublicDeck() {
 		assertThat(this.policy.isPublic(deck(DeckStatus.PUBLISHED, false))).isTrue();
-		assertThat(this.policy.isPublic(deck(DeckStatus.PUBLISHED, true))).isTrue();
+		assertThat(this.policy.isPublic(deck(DeckStatus.PUBLISHED, true))).isFalse();
+		assertThat(this.policy.isPublic(deck(DeckStatus.PUBLISHED, null))).isFalse();
 		assertThat(this.policy.isPublic(deck(DeckStatus.DRAFT, false))).isFalse();
 		assertThat(this.policy.isPublic(deck(DeckStatus.DRAFT, null))).isFalse();
+	}
+
+	@Test
+	@DisplayName("Should hide a published private deck from anonymous and other users")
+	void shouldHidePublishedPrivateDeck() {
+		final Deck hidden = deck(DeckStatus.PUBLISHED, true);
+
+		assertThatThrownBy(() -> this.policy.requireRead(hidden, null))
+			.isInstanceOf(DeckNotFoundException.class);
+		assertThatThrownBy(() -> this.policy.requireRead(hidden, OTHER))
+			.isInstanceOf(DeckNotFoundException.class);
+		assertThatThrownBy(() -> this.policy.requireWrite(hidden, OTHER))
+			.isInstanceOf(DeckNotFoundException.class);
+		assertThatCode(() -> this.policy.requireRead(hidden, OWNER)).doesNotThrowAnyException();
+		assertThatCode(() -> this.policy.requireRead(hidden, ADMIN)).doesNotThrowAnyException();
 	}
 
 	@Test

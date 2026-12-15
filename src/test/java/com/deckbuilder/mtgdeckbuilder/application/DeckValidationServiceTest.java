@@ -40,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -900,6 +901,126 @@ class DeckValidationServiceTest {
 				List.of(commander), legalitiesFor(1), 1L);
 
 		assertThat(this.deckValidationService.evaluate(DECK_ID).getIssues()).isEmpty();
+	}
+
+	// ==================== BATCH EVALUATION ====================
+
+	@Test
+	@DisplayName("Should return an empty map for null or empty batch input")
+	void shouldReturnEmptyMapForEmptyBatch() {
+		assertThat(this.deckValidationService.evaluateAll(null)).isEmpty();
+		assertThat(this.deckValidationService.evaluateAll(List.of())).isEmpty();
+		verify(this.formatRepository, never()).findAllById(any());
+	}
+
+	@Test
+	@DisplayName("Should evaluate a page of decks with batched reads")
+	void shouldEvaluateBatchWithBatchedReads() {
+		final DeckEntity second = new DeckEntity();
+		second.setId(2L);
+		second.setFormatId(FORMAT_ID);
+		second.setStatus(DeckStatus.PENDING_REVIEW.getValue());
+		final CardEntity bolt = card(1L, "Lightning Bolt", "Instant");
+		final CardEntity counterspell = card(2L, "Counterspell", "Instant");
+		final CardInDeckEntity overLimit = entry(10L, 1L, 5, "main");
+		final CardInDeckEntity legal = CardInDeckEntity.builder().id(11L).deckId(2L).cardId(2L).quantity(1)
+				.section("main").build();
+
+		when(this.formatRepository.findAllById(java.util.Set.of(FORMAT_ID)))
+			.thenReturn(List.of(baseFormat()));
+		when(this.cardInDeckRepository.findByDeckIdIn(List.of(1L, 2L)))
+			.thenReturn(List.of(overLimit, legal));
+		when(this.cardRepository.findAllById(any())).thenReturn(List.of(bolt, counterspell));
+		when(this.cardLegalityRepository.findByFormatIdAndCardIdIn(eq(FORMAT_ID), any()))
+			.thenReturn(List.of(legality(1L, FORMAT_ID, "legal"), legality(2L, FORMAT_ID, "legal")));
+
+		final var results = this.deckValidationService.evaluateAll(List.of(this.deck, second));
+
+		assertThat(results).containsOnlyKeys(1L, 2L);
+		assertThat(results.get(1L).getErrors()).extracting(DeckIssue::getCode)
+			.containsExactly(DeckIssueCode.MAX_COPIES_EXCEEDED);
+		assertThat(results.get(2L).getIssues()).isEmpty();
+		verify(this.formatRepository).findAllById(java.util.Set.of(FORMAT_ID));
+		verify(this.formatRepository, never()).findById(any());
+		verify(this.cardInDeckRepository).findByDeckIdIn(List.of(1L, 2L));
+		verify(this.cardRepository).findAllById(any());
+		verify(this.cardLegalityRepository).findByFormatIdAndCardIdIn(eq(FORMAT_ID), any());
+		verify(this.deckCommanderRepository, never()).findByDeckIdIn(any());
+		verify(this.deckRepository, never()).findById(any());
+	}
+
+	@Test
+	@DisplayName("Should skip legality and commander queries when no deck needs them")
+	void shouldSkipOptionalBatchQueries() {
+		final CardEntity card = card(1L, "Anything", "Instant");
+		when(this.formatRepository.findAllById(java.util.Set.of(FORMAT_ID)))
+			.thenReturn(List.of(format(FORMAT_ID, 0, null, 15, 4, false, false)));
+		when(this.cardInDeckRepository.findByDeckIdIn(List.of(1L))).thenReturn(List.of(entry(10L, 1L, 1, "main")));
+		when(this.cardRepository.findAllById(any())).thenReturn(List.of(card));
+
+		final var results = this.deckValidationService.evaluateAll(List.of(this.deck));
+
+		assertThat(results.get(1L).getIssues()).isEmpty();
+		verify(this.deckCommanderRepository, never()).findByDeckIdIn(any());
+		verify(this.deckCommanderRepository, never()).findByDeckId(any());
+		verify(this.cardLegalityRepository, never()).findByFormatIdAndCardIdIn(any(), any());
+		verify(this.cardRepository, never()).findById(any());
+	}
+
+	@Test
+	@DisplayName("Should batch commander and companion reads for a page")
+	void shouldBatchCommanderAndCompanionReads() {
+		final DeckEntity second = new DeckEntity();
+		second.setId(2L);
+		second.setFormatId(FORMAT_ID);
+		second.setCompanionCardId(98L);
+		second.setStatus(DeckStatus.PENDING_REVIEW.getValue());
+		this.deck.setCompanionCardId(99L);
+		final CardEntity legend = commanderCard(1L, "Legend", "Legendary Creature — Human", null, "W");
+		final CardEntity lurrus = card(99L, "Lurrus of the Dream-Den", "Creature");
+		final CardInDeckEntity firstEntry = entry(10L, 1L, 1, "main");
+		final CardInDeckEntity secondEntry = CardInDeckEntity.builder().id(11L).deckId(2L).cardId(1L).quantity(1)
+				.section("main").build();
+
+		when(this.formatRepository.findAllById(java.util.Set.of(FORMAT_ID)))
+			.thenReturn(List.of(commanderFormat()));
+		when(this.cardInDeckRepository.findByDeckIdIn(List.of(1L, 2L)))
+			.thenReturn(List.of(firstEntry, secondEntry));
+		when(this.cardRepository.findAllById(any()))
+			.thenReturn(List.of(legend))
+			.thenReturn(List.of(lurrus));
+		when(this.cardLegalityRepository.findByFormatIdAndCardIdIn(eq(FORMAT_ID), any()))
+			.thenReturn(List.of(legality(1L, FORMAT_ID, "legal")));
+		when(this.deckCommanderRepository.findByDeckIdIn(List.of(1L, 2L)))
+			.thenReturn(List.of(new DeckCommanderEntity(2L, 1L), new DeckCommanderEntity(1L, 1L)));
+
+		final var results = this.deckValidationService.evaluateAll(List.of(this.deck, second));
+
+		assertThat(results).containsOnlyKeys(1L, 2L);
+		assertThat(results.get(1L).getIssues()).isEmpty();
+		assertThat(results.get(2L).getIssues()).isEmpty();
+		verify(this.deckCommanderRepository).findByDeckIdIn(List.of(1L, 2L));
+		verify(this.cardRepository, times(2)).findAllById(any());
+		verify(this.cardRepository, never()).findById(any());
+	}
+
+	@Test
+	@DisplayName("Should reject a batch deck without a format")
+	void shouldRejectBatchDeckWithoutFormat() {
+		this.deck.setFormatId(null);
+
+		assertThatThrownBy(() -> this.deckValidationService.evaluateAll(List.of(this.deck)))
+			.isInstanceOf(InvalidDeckCompositionException.class)
+			.hasMessageContaining("Deck format is not specified");
+	}
+
+	@Test
+	@DisplayName("Should reject a batch deck whose format does not exist")
+	void shouldRejectBatchDeckWithMissingFormat() {
+		when(this.formatRepository.findAllById(java.util.Set.of(FORMAT_ID))).thenReturn(List.of());
+
+		assertThatThrownBy(() -> this.deckValidationService.evaluateAll(List.of(this.deck)))
+			.isInstanceOf(FormatNotFoundException.class);
 	}
 
 	// ==================== FIXTURES ====================
