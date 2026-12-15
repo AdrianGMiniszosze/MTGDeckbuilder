@@ -2116,3 +2116,14 @@ ni del historial de chat.
 - **Alternativas descartadas:** Rechazar la portada durante la revision (obliga a retirar el envio para cambiarla y anade un estado especial); dejarla como metadato no bloqueante (el revisor aprobaria una portada distinta de la enviada); resetear tambien al mover de carpeta (rompe D-064).
 - **Consecuencias:** El test de servicio/HTTP cubre `pending_review -> draft` al cambiar portada; `published` sigue siendo inmutable; mover carpeta conserva `pending_review`. La UI ya permite editar la portada mientras no sea publicado. No hay migracion nueva.
 - **Revisar si:** se quiere permitir cambiar solo la portada sin retirar el envio, o se introduce un historial de versiones enviadas.
+
+### D-078 - Cierre de forma en card_deck y normalizacion heredada de pending_email
+
+- **Fecha:** 2026-12-15
+- **Estado:** Aceptada e implementada
+- **Decision:** `V22` anade `CHECK (card_deck.quantity <= 9999)` como respaldo de la API, y `V23` normaliza `users.pending_email` y `account_action_tokens.context` de proposito `EMAIL_CHANGE` con `lower(btrim(...))` para filas heredadas. No se edita `V16` (migracion aplicada): su extension `pg_trgm` y su indice GIN se documentan como gates operativos en `docs/PRODUCTION_READINESS.md`, con opcion de precrear el indice concurrentemente antes de desplegar en una base poblada.
+- **Contexto:** La API ya capaba 9999 en todas las rutas, pero la BD solo tenia `quantity > 0`; V17 normalizo `email` y `username` pero no `pending_email`; y V16 crea un indice GIN bloqueante que exige privilegios sobre `pg_trgm`.
+- **Por que:** La forma del dato debe vivir tambien en la BD, y las filas heredadas de correo pendiente no deben quedar en mayusculas respecto a la identidad normalizada.
+- **Alternativas descartadas:** Editar V1/V16/V17 (migraciones inmutables); dejar el limite 9999 solo en Java (riesgo con escritores directos); ignorar `pending_email` heredado (enlaces de confirmacion antiguos fallarian).
+- **Consecuencias:** Cualquier base existente con `card_deck.quantity > 9999` debe corregirse antes de aplicar V22. El smoke test migra V1-V23, comprueba el rechazo de 10000 y la normalizacion de `pending_email`. No cambia el contrato HTTP.
+- **Revisar si:** aparecen datos heredados fuera de rango o se decide cambiar la politica del tope de cantidad.

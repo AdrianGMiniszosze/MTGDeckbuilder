@@ -58,11 +58,11 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(13);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(15);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
-                            "15", "16", "17", "18", "19", "20", "21");
+                            "15", "16", "17", "18", "19", "20", "21", "22", "23");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -110,6 +110,7 @@ class FlywayMigrationSmokeIntegrationTest {
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
                 userId = insertUser(connection);
+                execute(connection, "UPDATE users SET pending_email = ' Legacy@Example.COM ' WHERE id = " + userId);
                 formatId = formatId(connection, "Standard");
                 deckId = insertDeck(connection, "V17 Deck", formatId, userId);
                 cardId = insertCard(connection, "V17 Card", false, null);
@@ -120,10 +121,13 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(6);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                assertThat(readString(connection,
+                        "SELECT pending_email FROM users WHERE id = " + userId))
+                        .isEqualTo("legacy@example.com");
                 assertThat(readString(connection,
                         "SELECT finish FROM card_deck WHERE deck_id = " + deckId + " AND card_id = " + cardId))
                         .isEqualTo("nonfoil");
@@ -341,6 +345,8 @@ class FlywayMigrationSmokeIntegrationTest {
 
         // Shape is still enforced: quantity and section.
         assertThatThrownBy(() -> insertDeckCard(connection, deckId, legalCard, 0, "main"))
+                .isInstanceOf(SQLException.class);
+        assertThatThrownBy(() -> insertDeckCard(connection, deckId, legalCard, 10_000, "sideboard"))
                 .isInstanceOf(SQLException.class);
         assertThatThrownBy(() -> insertDeckCard(connection, deckId, legalCard, 1, "banana"))
                 .isInstanceOf(SQLException.class);

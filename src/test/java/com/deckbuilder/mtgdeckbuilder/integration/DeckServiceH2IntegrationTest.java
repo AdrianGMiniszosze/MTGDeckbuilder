@@ -185,11 +185,11 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         final DeckEntity publicPublished = createDeckEntity(testUser, "Public published", "published", false);
         final DeckEntity ownDraft = createDeckEntity(testUser, "Own draft", "draft", true);
         final DeckEntity otherPublicPublished = createDeckEntity(other, "Other public published", "published", false);
-        final DeckEntity otherPrivatePublished = createDeckEntity(other, "Other private published", "published", true);
+        final DeckEntity otherPrivateDraft = createDeckEntity(other, "Other private draft", "draft", true);
         addCards(publicPublished, 4, 2);
         addCards(ownDraft, 1, 0);
         addCards(otherPublicPublished, 3, 0);
-        addCards(otherPrivatePublished, 2, 0);
+        addCards(otherPrivateDraft, 2, 0);
 
         // When
         final DeckSummaryListResult anonymous = this.deckService.getSummaryPage(20, 0, null, null, null, null);
@@ -201,21 +201,19 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
                 null);
 
         // Then
-        assertThat(anonymous.getTotalCount()).isEqualTo(3);
+        assertThat(anonymous.getTotalCount()).isEqualTo(2);
         assertThat(anonymous.getDecks()).extracting(DeckSummary::getDeckName)
-            .containsExactlyInAnyOrder("Public published", "Other public published",
-                "Other private published");
-        assertThat(owner.getTotalCount()).isEqualTo(4);
+            .containsExactlyInAnyOrder("Public published", "Other public published");
+        assertThat(owner.getTotalCount()).isEqualTo(3);
         assertThat(owner.getDecks()).extracting(DeckSummary::getDeckName)
-            .containsExactlyInAnyOrder("Public published", "Own draft", "Other public published",
-                "Other private published");
+            .containsExactlyInAnyOrder("Public published", "Own draft", "Other public published");
         assertThat(admin.getTotalCount()).isEqualTo(4);
         assertThat(admin.getDecks()).extracting(DeckSummary::getDeckName)
             .containsExactlyInAnyOrder("Public published", "Own draft", "Other public published",
-                "Other private published");
-        assertThat(otherFiltered.getTotalCount()).isEqualTo(2);
+                "Other private draft");
+        assertThat(otherFiltered.getTotalCount()).isEqualTo(1);
         assertThat(otherFiltered.getDecks()).extracting(DeckSummary::getDeckName)
-            .containsExactlyInAnyOrder("Other public published", "Other private published");
+            .containsExactlyInAnyOrder("Other public published");
 
         final DeckSummary publicSummary = anonymous.getDecks().stream()
             .filter(deck -> deck.getDeckName().equals("Public published"))

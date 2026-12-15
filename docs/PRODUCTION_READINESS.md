@@ -25,8 +25,23 @@ The `prod` profile fails startup unless these are configured:
 `BOOTSTRAP_ADMIN_ENABLED` defaults to false. If enabled for initial provisioning,
 use a secret-manager value, create the first admin, then disable it and restart.
 `application-prod.properties` disables Flyway auto-baselining; provision a clean
-schema with `V1`–`V9`. Do not set `baseline-on-migrate=true` to make a failed
+schema with `V1`–`V23`. Do not set `baseline-on-migrate=true` to make a failed
 migration appear successful.
+
+## Migration rollout notes
+
+- `V1` creates `vector` and `V16` creates `pg_trgm`. Confirm the migration role
+  can create both extensions, or have the DBA pre-install them in the target
+  databases; managed PostgreSQL providers may require allowlisting `pg_trgm`.
+- On a populated database, `V16` builds `idx_cards_name_trgm` without
+  `CONCURRENTLY`, which blocks writes while the GIN index is built. Because
+  applied migrations are immutable, either run that migration in a maintenance
+  window or pre-create the extension and run `CREATE INDEX CONCURRENTLY
+  idx_cards_name_trgm ON cards USING gin (lower(card_name) gin_trgm_ops)`
+  before deploying; `V16` will then see the existing index and skip creation.
+- `V22` adds `CHECK (card_deck.quantity <= 9999)` and `V23` normalizes legacy
+  `pending_email` / email-change context values. Check production data for rows
+  outside those bounds before applying; resolve them manually if present.
 
 The production configuration validator also rejects loopback databases, Mailpit
 or loopback SMTP, plaintext SMTP, wildcard/non-HTTPS CORS, disabled shared rate
