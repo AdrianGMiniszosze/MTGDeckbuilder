@@ -155,8 +155,7 @@ public class CardImportService {
 		final int[] totals = new int[3];
 		try {
 			transactionTemplate.executeWithoutResult(status -> {
-				for (final ImportCard card : batch) {
-					final CardImportDao.UpsertResult result = cardImportDao.upsert(card, runId);
+				for (final CardImportDao.UpsertResult result : cardImportDao.upsertBatch(batch, runId)) {
 					totals[result.inserted() ? 0 : 1]++;
 				}
 			});

@@ -15,8 +15,8 @@ La importación es una **CLI Java** dentro del JAR de la aplicación, activada c
 - No arranca Tomcat (`spring.main.web-application-type=none`): es un proceso que lee,
   escribe y termina.
 - Recorre el JSONL en streaming (`ScryfallBulkReader`), sin cargar los ~600 MB en memoria.
-- Escribe con **JDBC plano**, sin Hibernate: lotes de 500 filas, sin unidad de trabajo ni
-  colecciones gestionadas.
+- Escribe con **JDBC plano**, sin Hibernate: lotes de 500 filas, upserts por carta y
+  borrado/inserción agrupada de hijos por lote, sin unidad de trabajo ni colecciones gestionadas.
 - Es idempotente por `scryfall_id` y nunca borra cartas: las que dejan de venir se marcan
   `is_obsolete = TRUE`. La API las oculta por defecto; `include_obsolete=true` las devuelve
   en `/cards` y `/cards/search` (D-034).
@@ -29,7 +29,7 @@ La importación es una **CLI Java** dentro del JAR de la aplicación, activada c
 | Identidad de impresión | `scryfall_id` = campo `id` de Scryfall; `oracle_id` aparte y no único |
 | Una fila por impresión | Varias impresiones del mismo `oracle_id` conviven |
 | Upsert idempotente | `ON CONFLICT (scryfall_id) DO UPDATE`; `xmax = 0` distingue insertada de actualizada |
-| Hijos reemplazados | Colores, identidad, tipos, supertipos, subtipos, keywords, legalidades y caras se borran y se reinsertan por carta (D-027) |
+| Hijos reemplazados | Colores, identidad, tipos, supertipos, subtipos, keywords, legalidades y caras se borran y se reinsertan por lote (D-027, D-079) |
 | Caras múltiples | Una fila por cara en `card_faces`, con `face_index`, textos, colores, poder/resistencia e imágenes |
 | Precios | `usd`, `usd_foil`, `usd_etched`, `eur`, `eur_foil`, `eur_etched`, `tix` + `price_observed_at` |
 | Legalidades | Solo formatos sembrados en `formats`; el resto se ignora |

@@ -418,7 +418,7 @@ class CardImportIntegrationTest {
 	}
 
 	private static long upsertAll(List<ImportCard> cards, UUID runId) {
-		return cards.stream().filter(card -> dao.upsert(card, runId).inserted()).count();
+		return dao.upsertBatch(cards, runId).stream().filter(CardImportDao.UpsertResult::inserted).count();
 	}
 
 	private static int count(String sql, Object... args) {

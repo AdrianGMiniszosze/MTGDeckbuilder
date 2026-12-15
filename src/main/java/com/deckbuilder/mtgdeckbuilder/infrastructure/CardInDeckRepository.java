@@ -21,8 +21,6 @@ public interface CardInDeckRepository extends JpaRepository<CardInDeckEntity, Lo
 	 */
 	List<CardInDeckEntity> findByDeckIdIn(Collection<Long> deckIds);
 
-	Optional<CardInDeckEntity> findByDeckIdAndCardIdAndSection(Long deckId, Long cardId, String section);
-
 	Optional<CardInDeckEntity> findByDeckIdAndCardIdAndSectionAndFinish(Long deckId, Long cardId, String section,
 			String finish);
 
@@ -56,17 +54,6 @@ public interface CardInDeckRepository extends JpaRepository<CardInDeckEntity, Lo
 
 	boolean existsByDeckIdAndCardId(Long deckId, Long cardId);
 
-	/**
-	 * Bulk delete. A JPQL statement avoids loading the row and marking it as
-	 * removed in the persistence context: merging the deck afterwards would
-	 * cascade into a collection that still references the deleted instance
-	 * and throw {@code ObjectDeletedException}.
-	 */
-	@Modifying
-	@Query("DELETE FROM CardInDeckEntity c WHERE c.deckId = :deckId AND c.cardId = :cardId AND c.section = :section")
-	void deleteByDeckIdAndCardIdAndSection(@Param("deckId") Long deckId, @Param("cardId") Long cardId,
-			@Param("section") String section);
-
 	@Modifying
 	@Query("DELETE FROM CardInDeckEntity c WHERE c.deckId = :deckId AND c.cardId = :cardId AND c.section = :section "
 			+ "AND c.finish = :finish")
@@ -81,25 +68,6 @@ public interface CardInDeckRepository extends JpaRepository<CardInDeckEntity, Lo
 	@Modifying
 	@Query("DELETE FROM CardInDeckEntity c WHERE c.deckId = :deckId")
 	void deleteByDeckId(@Param("deckId") Long deckId);
-
-	boolean existsByDeckIdAndCardIdAndSection(Long deckId, Long cardId, String section);
-
-	boolean existsByDeckIdAndCardIdAndSectionAndFinish(Long deckId, Long cardId, String section, String finish);
-
-	/**
-	 * Calculate total cards in a deck section, excluding a specific card
-	 */
-	@Query("SELECT COALESCE(SUM(cid.quantity), 0) " + "FROM CardInDeckEntity cid "
-			+ "WHERE cid.deckId = :deckId AND cid.section = :section AND cid.cardId != :excludeCardId")
-	Integer sumQuantityByDeckIdAndSectionExcludingCard(@Param("deckId") Long deckId, @Param("section") String section,
-			@Param("excludeCardId") Long excludeCardId);
-
-	/**
-	 * Calculate total cards in a deck section
-	 */
-	@Query("SELECT COALESCE(SUM(cid.quantity), 0) " + "FROM CardInDeckEntity cid "
-			+ "WHERE cid.deckId = :deckId AND cid.section = :section")
-	Integer sumQuantityByDeckIdAndSection(@Param("deckId") Long deckId, @Param("section") String section);
 
 	/**
 	 * Section totals for several decks in one query. Used by the lightweight

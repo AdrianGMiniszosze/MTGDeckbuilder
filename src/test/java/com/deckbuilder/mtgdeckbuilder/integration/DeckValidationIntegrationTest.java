@@ -206,55 +206,6 @@ class DeckValidationIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Nested
-    @DisplayName("Card In Deck Repository Tests")
-    class CardInDeckRepositoryTests {
-
-        @Test
-        @DisplayName("Should calculate deck totals correctly")
-        void shouldCalculateDeckTotalsCorrectly() {
-            // Given - Add some cards to deck
-            cardInDeckRepository.save(createCardInDeck(lightningBolt.getId(), 4, "main"));
-            cardInDeckRepository.save(createCardInDeck(basicMountain.getId(), 20, "main"));
-            cardInDeckRepository.save(createCardInDeck(bannedCard.getId(), 2, "sideboard"));
-
-            // When
-            Integer mainDeckTotal = cardInDeckRepository.sumQuantityByDeckIdAndSection(testDeck.getId(), "main");
-            Integer sideboardTotal = cardInDeckRepository.sumQuantityByDeckIdAndSection(testDeck.getId(), "sideboard");
-
-            // Then
-            assertThat(mainDeckTotal).isEqualTo(24); // 4 + 20
-            assertThat(sideboardTotal).isEqualTo(2);
-        }
-
-        @Test
-        @DisplayName("Should calculate totals excluding specific cards")
-        void shouldCalculateTotalsExcludingSpecificCards() {
-            // Given
-            cardInDeckRepository.save(createCardInDeck(lightningBolt.getId(), 4, "main"));
-            cardInDeckRepository.save(createCardInDeck(basicMountain.getId(), 20, "main"));
-            cardInDeckRepository.save(createCardInDeck(restrictedCard.getId(), 1, "main"));
-
-            // When - Exclude lightning bolt from total
-            Integer totalExcludingLightning = cardInDeckRepository.sumQuantityByDeckIdAndSectionExcludingCard(
-                testDeck.getId(), "main", lightningBolt.getId());
-
-            // Then
-            assertThat(totalExcludingLightning).isEqualTo(21); // 20 + 1, excluding 4
-        }
-
-        private CardInDeckEntity createCardInDeck(Long cardId, int quantity, String section) {
-            return cardInDeckRepository.save(
-                CardInDeckEntity.builder()
-                    .cardId(cardId)
-                    .deckId(testDeck.getId())
-                    .quantity(quantity)
-                    .section(section)
-                    .build()
-            );
-        }
-    }
-
-    @Nested
     @DisplayName("Deck Evaluation Tests")
     class DeckEvaluationTests {
 

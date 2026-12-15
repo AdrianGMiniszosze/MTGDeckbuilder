@@ -2127,3 +2127,14 @@ ni del historial de chat.
 - **Alternativas descartadas:** Editar V1/V16/V17 (migraciones inmutables); dejar el limite 9999 solo en Java (riesgo con escritores directos); ignorar `pending_email` heredado (enlaces de confirmacion antiguos fallarian).
 - **Consecuencias:** Cualquier base existente con `card_deck.quantity > 9999` debe corregirse antes de aplicar V22. El smoke test migra V1-V23, comprueba el rechazo de 10000 y la normalizacion de `pending_email`. No cambia el contrato HTTP.
 - **Revisar si:** aparecen datos heredados fuera de rango o se decide cambiar la politica del tope de cantidad.
+
+### D-079 - Importador agrupado y limpieza de repositorios residuales
+
+- **Fecha:** 2026-12-15
+- **Estado:** Aceptada e implementada
+- **Decision:** El importador usa `upsertBatch` por lote: hace upserts por carta, agrupa los ocho `DELETE` de hijos en una sentencia por tabla y agrupa los `INSERT` de hijos y `import_seen` en `batchUpdate`; si el lote falla, conserva el reintento fila a fila. Se eliminan de `CardInDeckRepository` los metodos sin llamadas de produccion (variantes sin `finish`, `exists...` sin uso y los dos agregados que solo usaban tests); se conservan las variantes con `finish` y `sumQuantitiesByDeckIds`.
+- **Contexto:** El importador ya agrupaba inserts por carta, pero seguia pagando round trips por cada `DELETE` de tabla hija; y el repositorio mantenia metodos residuales que solo cubrian tests.
+- **Por que:** Un lote de 500 cartas pasa de miles de sentencias a cientos de upserts y unas pocas sentencias agrupadas; eliminar superficie muerta reduce el mantenimiento sin tocar el contrato.
+- **Alternativas descartadas:** Mantener los deletes por carta (cuello de botella en 100k cartas); usar JPA/Hibernate en el importador (D-024); borrar las variantes con `finish` usadas por add/remove; dejar los agregados solo para tests (ruido y cobertura falsa).
+- **Consecuencias:** `CardImportIntegrationTest` ejecuta el camino agrupado; el fallback fila a fila sigue usando `upsert`. Los tests de agregados eliminados se retiran; `CardInDeckRepositoryExtendedTest` queda solo con `sumQuantitiesByDeckIds`. No hay cambios de esquema ni de API.
+- **Revisar si:** el importador necesita lotes mayores, copia masiva (`COPY`) o paralelismo; o si aparece un consumidor real de los agregados eliminados.

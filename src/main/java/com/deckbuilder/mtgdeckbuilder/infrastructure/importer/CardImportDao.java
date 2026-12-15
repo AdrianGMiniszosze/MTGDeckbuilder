@@ -13,7 +13,9 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -166,6 +168,33 @@ public class CardImportDao {
 	}
 
 	/**
+	 * Upserts a batch of cards and replaces their children with grouped deletes
+	 * and batch inserts: the row-by-row fallback uses {@link #upsert}.
+	 */
+	public List<UpsertResult> upsertBatch(List<ImportCard> cards, UUID runId) {
+		if (cards.isEmpty()) {
+			return List.of();
+		}
+		final List<UpsertResult> results = new ArrayList<>(cards.size());
+		final Map<Long, ImportCard> lastCardById = new LinkedHashMap<>();
+		for (final ImportCard card : cards) {
+			final Long setId = resolveSet(card);
+			final UpsertResult result = upsertCard(card, setId);
+			results.add(result);
+			// If the same printing appears twice, the last occurrence wins, as
+			// in the row-by-row path.
+			lastCardById.put(result.cardId(), card);
+		}
+		final List<Long> cardIds = new ArrayList<>(lastCardById.keySet());
+		replaceChildrenBatch(cardIds, lastCardById);
+		jdbcTemplate.batchUpdate(INSERT_SEEN, cards, cards.size(), (statement, card) -> {
+			statement.setObject(1, runId);
+			statement.setObject(2, card.scryfallId());
+		});
+		return results;
+	}
+
+	/**
 	 * Marks printings that were not seen by {@code runId} as obsolete.
 	 * @throws IllegalStateException when the run saw nothing, because an empty or
 	 * truncated file must never retire the whole catalogue.
@@ -251,6 +280,90 @@ public class CardImportDao {
 			setIds.put(name, id);
 		}
 		return id;
+	}
+
+	private void replaceChildrenBatch(List<Long> cardIds, Map<Long, ImportCard> cardsById) {
+		deleteByCardIds(DELETE_COLORS, cardIds);
+		deleteByCardIds(DELETE_COLOR_IDENTITY, cardIds);
+		deleteByCardIds(DELETE_TYPES, cardIds);
+		deleteByCardIds(DELETE_SUPERTYPES, cardIds);
+		deleteByCardIds(DELETE_SUBTYPES, cardIds);
+		deleteByCardIds(DELETE_KEYWORDS, cardIds);
+		deleteByCardIds(DELETE_LEGALITIES, cardIds);
+		deleteByCardIds(DELETE_FACES, cardIds);
+
+		final List<Object[]> colors = new ArrayList<>();
+		final List<Object[]> colorIdentities = new ArrayList<>();
+		final List<Object[]> types = new ArrayList<>();
+		final List<Object[]> supertypes = new ArrayList<>();
+		final List<Object[]> subtypes = new ArrayList<>();
+		final List<Object[]> keywords = new ArrayList<>();
+		final List<Object[]> legalities = new ArrayList<>();
+		final List<Object[]> faces = new ArrayList<>();
+		for (final Map.Entry<Long, ImportCard> entry : cardsById.entrySet()) {
+			final long cardId = entry.getKey();
+			final ImportCardAttributes attributes = entry.getValue().attributes();
+			addStringRows(colors, cardId, attributes.colors());
+			addStringRows(colorIdentities, cardId, attributes.colorIdentity());
+			addStringRows(types, cardId, attributes.types());
+			addStringRows(supertypes, cardId, attributes.supertypes());
+			addStringRows(subtypes, cardId, attributes.subtypes());
+			addStringRows(keywords, cardId, attributes.keywords());
+			for (final Map.Entry<String, String> legality : attributes.legalities().entrySet()) {
+				final Long formatId = formats().get(legality.getKey());
+				if (formatId != null) {
+					legalities.add(new Object[] { cardId, formatId, legality.getValue() });
+				}
+			}
+			addFaceRows(faces, cardId, attributes.faces());
+		}
+		batchInsert(INSERT_COLOR, colors);
+		batchInsert(INSERT_COLOR_IDENTITY, colorIdentities);
+		batchInsert(INSERT_TYPE, types);
+		batchInsert(INSERT_SUPERTYPE, supertypes);
+		batchInsert(INSERT_SUBTYPE, subtypes);
+		batchInsert(INSERT_KEYWORD, keywords);
+		batchInsert(INSERT_LEGALITY, legalities);
+		batchInsert(INSERT_FACE, faces);
+	}
+
+	private void deleteByCardIds(String deleteSql, List<Long> cardIds) {
+		final String placeholders = String.join(",", Collections.nCopies(cardIds.size(), "?"));
+		jdbcTemplate.update(deleteSql.replace("card_id = ?", "card_id IN (" + placeholders + ")"),
+				cardIds.toArray());
+	}
+
+	private static void addStringRows(List<Object[]> rows, long cardId, List<String> values) {
+		for (final String value : values) {
+			rows.add(new Object[] { cardId, value });
+		}
+	}
+
+	private void addFaceRows(List<Object[]> rows, long cardId, List<ImportFace> faces) {
+		for (int index = 0; index < faces.size(); index++) {
+			final ImportFace face = faces.get(index);
+			rows.add(new Object[] {
+					cardId,
+					index,
+					face.name(),
+					face.manaCost(),
+					face.typeLine(),
+					face.oracleText(),
+					json(face.colors()),
+					json(face.colorIndicator()),
+					face.power(),
+					face.toughness(),
+					face.loyalty(),
+					face.defense(),
+					json(face.imageUris()),
+					json(face.faceData()) });
+		}
+	}
+
+	private void batchInsert(String sql, List<Object[]> rows) {
+		if (!rows.isEmpty()) {
+			jdbcTemplate.batchUpdate(sql, rows);
+		}
 	}
 
 	private void replaceChildren(long cardId, ImportCardAttributes attributes) {
