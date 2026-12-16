@@ -275,7 +275,8 @@ El MVP no se publica sin esta pista.
 | Importación por link de todas las plataformas | Después del texto y de Archidekt |
 | Varios planes de suscripción | Después de validar Plus |
 | Colaboración en tiempo real | Post-MVP |
-| Colección y wishlist | Backend de colección listo (D-057); falta frontend, import/export y wishlist |
+| Colección y wishlist | La colección ya tiene pantalla y API (D-057); falta wishlist |
+| Import/export de colección | Aparcado (2026-12-16): no es necesario para el constructor de mazos. Retomar solo si la colección se usa como inventario grande o para migrar desde Moxfield/Archidekt/CSV; requiere endpoint backend y UI. |
 | Precios/alertas | Post-MVP, dentro de Plus |
 
 ## 7. Puertas de decisión

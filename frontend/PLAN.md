@@ -385,6 +385,11 @@ No está en los mocks: es inventario privado, no una lista de deseos.
 **Aceptación:** la colección de otro usuario no es accesible ni por URL; sin sesión se
 redirige a entrar; los filtros se reflejan en la URL.
 
+**Aparcado (2026-12-16):** import/export masivo de colección (texto/CSV). No es una
+necesidad del constructor de mazos; solo tendría sentido si la colección pasa a ser un
+inventario grande con migración desde Moxfield/Archidekt o si se quiere garantizar la
+salida de datos. Requiere endpoint de backend y UI.
+
 ---
 
 ## 7. Cuenta y acceso — Hecho
