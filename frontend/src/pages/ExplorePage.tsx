@@ -155,7 +155,7 @@ function isSplitCard(card: Card): boolean {
 
 function ResultsSkeleton({ count }: { count: number }) {
   return (
-    <div className={styles.skeletonGrid} aria-hidden="true">
+    <div className={styles.skeletonGrid} data-testid="results-skeleton" aria-hidden="true">
       {Array.from({ length: count }, (_, index) => (
         <div key={index} className={styles.skeletonCard}>
           <span className={`${styles.skeletonMedia} ${styles.skeleton}`} />
@@ -853,7 +853,7 @@ export function ExplorePage() {
               })}
             </ul>
           ) : (
-            <div className="card-table-list">
+            <div className="card-table-list" data-testid="explore-list">
               <div className={styles.listHead} aria-hidden="true">
                 <span />
                 <span>{t('explore.columnCard')}</span>

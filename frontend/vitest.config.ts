@@ -17,6 +17,25 @@ export default mergeConfig(
       restoreMocks: true,
       unstubEnvs: true,
       unstubGlobals: true,
+      coverage: {
+        provider: 'v8',
+        reporter: ['text', 'html', 'json-summary'],
+        reportsDirectory: './coverage',
+        include: ['src/**/*.{ts,tsx}'],
+        exclude: [
+          'src/**/*.test.{ts,tsx}',
+          'src/test/**',
+          'src/main.tsx',
+          'src/vite-env.d.ts',
+          'src/api/schema.d.ts',
+        ],
+        thresholds: {
+          statements: 76,
+          branches: 70,
+          functions: 67,
+          lines: 79,
+        },
+      },
     },
   }),
 );

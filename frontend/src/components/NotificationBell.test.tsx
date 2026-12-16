@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../i18n';
+import { json, toRequest, waitFor } from '../test/helpers';
 
 const session = vi.hoisted(() => ({
   status: 'authenticated' as 'loading' | 'anonymous' | 'authenticated',
@@ -11,17 +12,6 @@ const session = vi.hoisted(() => ({
 }));
 
 vi.mock('../session/SessionProvider', () => ({ useSession: () => session }));
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
-
-function toRequest(input: RequestInfo | URL, init?: RequestInit): Request {
-  return input instanceof Request ? input : new Request(input, init);
-}
 
 let host: HTMLDivElement;
 let root: Root;
@@ -42,15 +32,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   delete (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function settle() {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-}
 
 describe('NotificationBell', () => {
   it('shows unread decisions and marks one read when opened', async () => {
@@ -92,16 +73,17 @@ describe('NotificationBell', () => {
         </QueryClientProvider>,
       );
     });
-    await settle();
-
-    expect(host.textContent).toContain('1');
-    expect(host.textContent).toContain('Deck approved');
-    expect(host.textContent).toContain('Krenko');
+    await waitFor(() => {
+      expect(host.textContent).toContain('1');
+      expect(host.textContent).toContain('Deck approved');
+      expect(host.textContent).toContain('Krenko');
+    });
 
     const link = host.querySelector<HTMLAnchorElement>('a[href="/decks/10"]');
     expect(link).not.toBeNull();
     await act(async () => link?.click());
-    await settle();
-    expect(marked).toBe(true);
+    await waitFor(() => {
+      expect(marked).toBe(true);
+    });
   });
 });

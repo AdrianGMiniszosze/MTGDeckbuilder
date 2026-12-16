@@ -262,6 +262,7 @@ export function CommanderPickerDialog({
                 <button
                   key={pick.id}
                   className={styles.chip}
+                  data-testid="commander-chip"
                   type="button"
                   onClick={() => {
                     const next = selected.filter((item) => item.id !== pick.id);

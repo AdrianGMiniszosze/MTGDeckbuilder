@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../i18n';
+import { json, toRequest, waitFor } from '../test/helpers';
 
 const session = vi.hoisted(() => ({
   status: 'authenticated' as 'loading' | 'anonymous' | 'authenticated',
@@ -11,17 +12,6 @@ const session = vi.hoisted(() => ({
 }));
 
 vi.mock('../session/SessionProvider', () => ({ useSession: () => session }));
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
-
-function toRequest(input: RequestInfo | URL, init?: RequestInit): Request {
-  return input instanceof Request ? input : new Request(input, init);
-}
 
 const PAGE_INFO = {
   current_page: 0,
@@ -50,15 +40,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   delete (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function settle() {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-}
 
 describe('ReviewsPage', () => {
   it('lists pending decks and approves one', async () => {
@@ -130,30 +111,32 @@ describe('ReviewsPage', () => {
         </QueryClientProvider>,
       );
     });
-    await settle();
-
-    expect(host.textContent).toContain('Krenko');
-    expect(host.textContent).toContain('Commander');
-    expect(host.textContent).toContain('2 errors');
-    expect(host.textContent).toContain('1 warning');
+    await waitFor(() => {
+      expect(host.textContent).toContain('Krenko');
+      expect(host.textContent).toContain('Commander');
+      expect(host.textContent).toContain('2 errors');
+      expect(host.textContent).toContain('1 warning');
+    });
 
     const details = host.querySelector<HTMLDetailsElement>('details');
     expect(details).not.toBeNull();
     await act(async () => {
       details?.querySelector<HTMLElement>('summary')?.click();
     });
-    await settle();
-    expect(host.textContent).toContain('You exceed the maximum number of copies allowed.');
-    expect(host.textContent).toContain('5 copies exceed the limit');
-    expect(host.textContent).toContain('There is no legality data for this card');
-    expect(host.querySelector('a[href="/decks/10?from=reviews"]')).not.toBeNull();
+    await waitFor(() => {
+      expect(host.textContent).toContain('You exceed the maximum number of copies allowed.');
+      expect(host.textContent).toContain('5 copies exceed the limit');
+      expect(host.textContent).toContain('There is no legality data for this card');
+      expect(host.querySelector('a[href="/decks/10?from=reviews"]')).not.toBeNull();
+    });
 
     const approve = Array.from(host.querySelectorAll('button')).find(
       (button) => button.textContent === 'Approve',
     );
     await act(async () => approve?.click());
-    await settle();
-    expect(approved).toBe(true);
+    await waitFor(() => {
+      expect(approved).toBe(true);
+    });
   });
 
   it('paginates the pending review queue', async () => {
@@ -202,16 +185,17 @@ describe('ReviewsPage', () => {
         </QueryClientProvider>,
       );
     });
-    await settle();
-    expect(host.textContent).toContain('First pending');
+    await waitFor(() => {
+      expect(host.textContent).toContain('First pending');
+    });
 
     const next = Array.from(host.querySelectorAll('button')).find((button) =>
       button.textContent?.includes('Next'),
     );
     await act(async () => next?.click());
-    await settle();
-
-    expect(host.textContent).toContain('Second pending');
-    expect(pages).toEqual(['0', '1']);
+    await waitFor(() => {
+      expect(host.textContent).toContain('Second pending');
+      expect(pages).toEqual(['0', '1']);
+    });
   });
 });

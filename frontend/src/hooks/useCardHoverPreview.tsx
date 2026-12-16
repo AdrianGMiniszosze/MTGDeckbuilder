@@ -102,6 +102,7 @@ export function useCardHoverPreview({
     ? createPortal(
         <div
           className={styles.preview}
+          data-testid="card-hover-preview"
           style={{ top: position.top, left: position.left }}
           aria-hidden="true"
         >

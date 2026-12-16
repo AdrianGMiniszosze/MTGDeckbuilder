@@ -4,6 +4,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../i18n';
+import {
+  click,
+  getButton,
+  getByRole,
+  getField,
+  getOpenDialog,
+  json,
+  toRequest,
+  typeInto,
+  waitFor,
+} from '../test/helpers';
 
 const session = vi.hoisted(() => ({
   status: 'authenticated' as 'loading' | 'anonymous' | 'authenticated',
@@ -15,17 +26,6 @@ const session = vi.hoisted(() => ({
 vi.mock('../session/SessionProvider', () => ({
   useSession: () => session,
 }));
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
-
-function toRequest(input: RequestInfo | URL, init?: RequestInit): Request {
-  return input instanceof Request ? input : new Request(input, init);
-}
 
 const PAGE_INFO = {
   current_page: 0,
@@ -101,15 +101,6 @@ async function render() {
   });
 }
 
-async function settle() {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-}
-
 function stubFetch(
   summaries: () => Response,
   folders: () => Response = () => json([]),
@@ -131,62 +122,61 @@ describe('DecksPage', () => {
     stubFetch(() => json({ decks: [summary()], total_count: 1, page_info: PAGE_INFO }));
 
     await render();
-    await settle();
-
-    expect(host.textContent).toContain('Mono Red');
-    expect(host.textContent).toContain('Draft');
-    expect(host.textContent).toContain('Main: 4');
-    expect(host.querySelector('a[href="/decks/10"]')).not.toBeNull();
+    await waitFor(() => {
+      expect(host.textContent).toContain('Mono Red');
+      expect(host.textContent).toContain('Draft');
+      expect(host.textContent).toContain('Main: 4');
+      expect(host.querySelector('a[href="/decks/10"]')).not.toBeNull();
+    });
   });
 
   it('prefills the duplicate name and blocks an empty copy', async () => {
     stubFetch(() => json({ decks: [summary()], total_count: 1, page_info: PAGE_INFO }));
 
     await render();
-    await settle();
-
-    const menuButton = Array.from(host.querySelectorAll('button')).find(
-      (button) => button.textContent === 'Duplicate',
-    );
-    await act(async () => menuButton?.click());
-    await settle();
-
-    const input = host.querySelector<HTMLInputElement>('input[maxlength="100"]');
-    expect(input?.value).toBe('Mono Red (duplicate)');
-
-    const submit = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
-      (button) => button.textContent === 'Duplicate' && button.type === 'submit',
-    );
-    expect(submit?.disabled).toBe(false);
-
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-    await act(async () => {
-      setter?.call(input, '   ');
-      input?.dispatchEvent(new Event('input', { bubbles: true }));
+    await waitFor(() => {
+      expect(getButton(host, 'Duplicate')).toBeDefined();
     });
 
+    await click(getButton(host, 'Duplicate'));
+    await waitFor(() => {
+      expect(getOpenDialog(host)).toBeDefined();
+    });
+    const dialog = getOpenDialog(host);
+    const input = dialog.querySelector<HTMLInputElement>('input[placeholder="Copy name"]');
+    expect(input?.value).toBe('Mono Red (duplicate)');
+
+    const submitButton = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent === 'Duplicate' && button.type === 'submit',
+    );
+    expect(submitButton?.disabled).toBe(false);
+
+    await typeInto(input, '   ');
     expect(input?.value).toBe('   ');
-    expect(
-      Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
+    await waitFor(() => {
+      const disabled = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(
         (button) => button.textContent === 'Duplicate' && button.type === 'submit',
-      )?.disabled,
-    ).toBe(true);
+      )?.disabled;
+      expect(disabled).toBe(true);
+    });
   });
 
   it('hides the sideboard count for commander decks', async () => {
     stubFetch(() =>
       json({
-        decks: [summary({ id: 12, deck_name: 'Krenko', format: 2, main_count: 100, sideboard_count: 0 })],
+        decks: [
+          summary({ id: 12, deck_name: 'Krenko', format: 2, main_count: 100, sideboard_count: 0 }),
+        ],
         total_count: 1,
         page_info: PAGE_INFO,
       }),
     );
 
     await render();
-    await settle();
-
-    expect(host.textContent).toContain('Main: 100');
-    expect(host.textContent).not.toContain('Sideboard: 0');
+    await waitFor(() => {
+      expect(host.textContent).toContain('Main: 100');
+      expect(host.textContent).not.toContain('Sideboard: 0');
+    });
   });
 
   it('shows big folder cards and opens their decks', async () => {
@@ -219,11 +209,11 @@ describe('DecksPage', () => {
     );
 
     await render();
-    await settle();
-
-    expect(host.textContent).toContain('Torneo');
-    expect(host.textContent).toContain('1 deck');
-    expect(host.textContent).not.toContain('Dragones');
+    await waitFor(() => {
+      expect(host.textContent).toContain('Torneo');
+      expect(host.textContent).toContain('1 deck');
+      expect(host.textContent).not.toContain('Dragones');
+    });
 
     const folderItem = Array.from(host.querySelectorAll('li')).find(
       (item) => item.querySelector('h2')?.textContent === 'Torneo',
@@ -233,22 +223,22 @@ describe('DecksPage', () => {
     const open = Array.from(host.querySelectorAll('a')).find(
       (link) => link.textContent === 'Torneo',
     );
-    await act(async () => open?.click());
-    await settle();
-
-    expect(host.textContent).toContain('Dragones');
-    expect(host.textContent).toContain('Commander');
-    expect(host.textContent).toContain('0 decks');
-    expect(host.textContent).not.toContain('Folder: Torneo');
+    await click(open);
+    await waitFor(() => {
+      expect(host.textContent).toContain('Dragones');
+      expect(host.textContent).toContain('Commander');
+      expect(host.textContent).toContain('0 decks');
+      expect(host.textContent).not.toContain('Folder: Torneo');
+    });
   });
 
   it('shows the empty state when the user has no decks', async () => {
     stubFetch(() => json({ decks: [], total_count: 0, page_info: { ...PAGE_INFO, total_pages: 0 } }));
 
     await render();
-    await settle();
-
-    expect(host.textContent).toContain('You have no decks yet');
+    await waitFor(() => {
+      expect(host.textContent).toContain('You have no decks yet');
+    });
   });
 
   it('filters the library by name and status without refetching', async () => {
@@ -265,43 +255,34 @@ describe('DecksPage', () => {
     );
 
     await render();
-    await settle();
-
-    const search = host.querySelector<HTMLInputElement>('input[type="search"]');
-    expect(search).not.toBeNull();
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-    await act(async () => {
-      setter?.call(search, 'drag');
-      search?.dispatchEvent(new Event('input', { bubbles: true }));
+    await waitFor(() => {
+      expect(host.textContent).toContain('Dragones');
     });
-    await settle();
 
-    expect(host.textContent).toContain('Dragones');
-    expect(host.textContent).not.toContain('Mono Red');
-
-    await act(async () => {
-      setter?.call(search, '');
-      search?.dispatchEvent(new Event('input', { bubbles: true }));
+    const search = getField<HTMLInputElement>(
+      host,
+      'Search decks',
+    );
+    await typeInto(search, 'drag');
+    await waitFor(() => {
+      expect(host.textContent).toContain('Dragones');
+      expect(host.textContent).not.toContain('Mono Red');
     });
-    const published = Array.from(host.querySelectorAll('button')).find(
-      (button) => button.textContent === 'Published',
-    );
-    await act(async () => published?.click());
-    await settle();
 
-    expect(host.textContent).toContain('Dragones');
-    expect(host.textContent).not.toContain('Mono Red');
-    expect(host.textContent).not.toContain('En cola');
+    await typeInto(search, '');
+    await click(getButton(host, 'Published'));
+    await waitFor(() => {
+      expect(host.textContent).toContain('Dragones');
+      expect(host.textContent).not.toContain('Mono Red');
+      expect(host.textContent).not.toContain('En cola');
+    });
 
-    const inReview = Array.from(host.querySelectorAll('button')).find(
-      (button) => button.textContent === 'In review',
-    );
-    await act(async () => inReview?.click());
-    await settle();
-
-    expect(host.textContent).toContain('En cola');
-    expect(host.textContent).not.toContain('Dragones');
-    expect(host.textContent).not.toContain('Mono Red');
+    await click(getButton(host, 'In review'));
+    await waitFor(() => {
+      expect(host.textContent).toContain('En cola');
+      expect(host.textContent).not.toContain('Dragones');
+      expect(host.textContent).not.toContain('Mono Red');
+    });
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
@@ -348,57 +329,55 @@ describe('DecksPage', () => {
     );
 
     await render();
-    await settle();
-
-    const open = Array.from(host.querySelectorAll('button')).find(
-      (button) => button.textContent === 'Import list',
-    );
-    expect(open).not.toBeUndefined();
-    await act(async () => open?.click());
-    await settle();
-
-    const dialog = host.querySelector('dialog[open]');
-    const name = dialog?.querySelector<HTMLInputElement>('input[maxlength="100"]');
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-    await act(async () => {
-      setter?.call(name, 'Imported');
-      name?.dispatchEvent(new Event('input', { bubbles: true }));
+    await waitFor(() => {
+      expect(getButton(host, 'Import list')).toBeDefined();
     });
-    const textarea = dialog?.querySelector('textarea');
-    const textSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
-    await act(async () => {
-      textSetter?.call(textarea, '4 Lightning Bolt');
-      textarea?.dispatchEvent(new Event('input', { bubbles: true }));
+
+    await click(getButton(host, 'Import list'));
+    await waitFor(() => {
+      expect(getOpenDialog(host)).toBeDefined();
     });
-    await act(async () =>
-      Array.from(dialog?.querySelectorAll('button') ?? [])
-        .find((button) => button.textContent === 'Preview')
-        ?.click(),
-    );
-    await settle();
-    expect(dialog?.textContent).toContain('1 of 1 lines resolved');
-    await act(async () =>
-      Array.from(dialog?.querySelectorAll('button') ?? [])
-        .find((button) => button.textContent === 'Import')
-        ?.click(),
-    );
-    await settle();
+    const dialog = getOpenDialog(host);
+    const name = dialog.querySelector<HTMLInputElement>('input[maxlength="100"]');
+    await typeInto(name, 'Imported');
+    const textarea = getField<HTMLTextAreaElement>(dialog, 'Card list');
+    await typeInto(textarea, '4 Lightning Bolt');
+    await waitFor(() => {
+      expect(getButton(dialog, 'Preview').disabled).toBe(false);
+    });
+    await click(getButton(dialog, 'Preview'));
+    await waitFor(() => {
+      expect(dialog.textContent).toContain('1 of 1 lines resolved');
+    });
+    await click(getButton(dialog, 'Import'));
+    await waitFor(() => {
+      expect(requests).toHaveLength(3);
+    });
 
     expect(requests[0]?.path).toContain('/decks');
     expect(requests[0]?.body).toMatchObject({ deck_name: 'Imported', format: 1 });
-    expect(requests[1]?.body).toMatchObject({ text: '4 Lightning Bolt', mode: 'replace', dry_run: true });
-    expect(requests[2]?.body).toMatchObject({ text: '4 Lightning Bolt', mode: 'replace', dry_run: false });
+    expect(requests[1]?.body).toMatchObject({
+      text: '4 Lightning Bolt',
+      mode: 'replace',
+      dry_run: true,
+    });
+    expect(requests[2]?.body).toMatchObject({
+      text: '4 Lightning Bolt',
+      mode: 'replace',
+      dry_run: false,
+    });
   });
 
   it('closes the deck actions menu when clicking elsewhere or pressing Escape', async () => {
     stubFetch(() => json({ decks: [summary()], total_count: 1, page_info: PAGE_INFO }));
 
     await render();
-    await settle();
+    await waitFor(() => {
+      expect(host.querySelector('details[data-card-menu]')).not.toBeNull();
+    });
 
     const details = host.querySelector<HTMLDetailsElement>('details[data-card-menu]');
     expect(details).not.toBeNull();
-
     details!.open = true;
     await act(async () => {
       document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
@@ -416,10 +395,10 @@ describe('DecksPage', () => {
     stubFetch(() => json({ error: 'BOOM' }, 500));
 
     await render();
-    await settle();
-
-    expect(host.querySelector('[role="alert"]')).not.toBeNull();
-    expect(host.textContent).toContain('Retry');
+    await waitFor(() => {
+      expect(getByRole(host, 'alert')).toBeDefined();
+      expect(host.textContent).toContain('Retry');
+    });
   });
 
   it('asks anonymous visitors to sign in', async () => {
@@ -428,10 +407,10 @@ describe('DecksPage', () => {
     stubFetch(() => json({ decks: [], total_count: 0, page_info: PAGE_INFO }));
 
     await render();
-    await settle();
-
-    expect(host.textContent).toContain('Sign in to see your decks');
-    expect(host.querySelector('a[href="/login"]')).not.toBeNull();
+    await waitFor(() => {
+      expect(host.textContent).toContain('Sign in to see your decks');
+      expect(host.querySelector('a[href="/login"]')).not.toBeNull();
+    });
   });
 
   it('shows a loading status while the summaries are in flight', async () => {
@@ -448,11 +427,13 @@ describe('DecksPage', () => {
     });
 
     await render();
-    await settle();
-
-    expect(host.textContent).toContain('Loading your decks');
+    await waitFor(() => {
+      expect(host.textContent).toContain('Loading your decks');
+    });
 
     release(json({ decks: [], total_count: 0, page_info: PAGE_INFO }));
-    await settle();
+    await waitFor(() => {
+      expect(host.textContent).toContain('You have no decks yet');
+    });
   });
 });

@@ -3,17 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../i18n';
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
-
-function toRequest(input: RequestInfo | URL, init?: RequestInit): Request {
-  return input instanceof Request ? input : new Request(input, init);
-}
+import { json, toRequest, waitFor } from '../test/helpers';
 
 const DECK = {
   id: 10,
@@ -76,15 +66,6 @@ afterEach(() => {
   delete (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
 });
 
-async function settle() {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-}
-
 describe('DeckEditDialog', () => {
   it('prefills the name and saves the chosen cover', async () => {
     let coverBody: unknown = null;
@@ -112,15 +93,16 @@ describe('DeckEditDialog', () => {
         </QueryClientProvider>,
       );
     });
-    await settle();
-
-    const input = host.querySelector<HTMLInputElement>('input');
-    expect(input?.value).toBe('Mono Red');
+    await waitFor(() => {
+      expect(host.querySelector<HTMLInputElement>('input')?.value).toBe('Mono Red');
+      expect(
+        host.querySelector('button[role="radio"][aria-label="Lightning Bolt"]'),
+      ).not.toBeNull();
+    });
 
     const cover = host.querySelector<HTMLButtonElement>(
       'button[role="radio"][aria-label="Lightning Bolt"]',
     );
-    expect(cover).not.toBeNull();
     await act(async () => cover?.click());
 
     const submit = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
@@ -131,10 +113,10 @@ describe('DeckEditDialog', () => {
     await act(async () => {
       form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
-    await settle();
-
-    expect(coverBody).toEqual({ card_id: 2 });
-    expect(onSaved).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(coverBody).toEqual({ card_id: 2 });
+      expect(onSaved).toHaveBeenCalled();
+    });
   });
 
   it('blocks saving an empty name', async () => {
@@ -152,7 +134,9 @@ describe('DeckEditDialog', () => {
         </QueryClientProvider>,
       );
     });
-    await settle();
+    await waitFor(() => {
+      expect(host.querySelector<HTMLInputElement>('input')?.value).toBe('Mono Red');
+    });
 
     const input = host.querySelector<HTMLInputElement>('input');
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
@@ -164,6 +148,8 @@ describe('DeckEditDialog', () => {
     const submit = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
       (button) => button.type === 'submit',
     );
-    expect(submit?.disabled).toBe(true);
+    await waitFor(() => {
+      expect(submit?.disabled).toBe(true);
+    });
   });
 });

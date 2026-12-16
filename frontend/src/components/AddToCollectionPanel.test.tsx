@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../i18n';
+import { json, waitFor } from '../test/helpers';
 
 const session = vi.hoisted(() => ({
   status: 'authenticated' as 'loading' | 'anonymous' | 'authenticated',
@@ -10,13 +11,6 @@ const session = vi.hoisted(() => ({
 }));
 
 vi.mock('../session/SessionProvider', () => ({ useSession: () => session }));
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
 
 let host: HTMLDivElement;
 let root: Root;
@@ -104,17 +98,16 @@ describe('AddToCollectionPanel', () => {
     const submit = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
     expect(submit).not.toBeNull();
     await act(async () => submit?.click());
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+    await waitFor(() => {
+      expect(bodies[0]).toEqual({
+        card_id: 7,
+        quantity: 2,
+        finish: 'foil',
+        condition: 'near_mint',
+        language: 'es',
+      });
     });
 
     expect(fetchMock).toHaveBeenCalled();
-    expect(bodies[0]).toEqual({
-      card_id: 7,
-      quantity: 2,
-      finish: 'foil',
-      condition: 'near_mint',
-      language: 'es',
-    });
   });
 });

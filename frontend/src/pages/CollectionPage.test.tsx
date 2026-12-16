@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../i18n';
+import { json, toRequest, typeInto, waitFor } from '../test/helpers';
 
 const session = vi.hoisted(() => ({
   status: 'authenticated' as 'loading' | 'anonymous' | 'authenticated',
@@ -13,17 +14,6 @@ const session = vi.hoisted(() => ({
 vi.mock('../session/SessionProvider', () => ({
   useSession: () => session,
 }));
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
-
-function toRequest(input: RequestInfo | URL, init?: RequestInit): Request {
-  return input instanceof Request ? input : new Request(input, init);
-}
 
 function entry(overrides: Record<string, unknown> = {}) {
   return {
@@ -78,15 +68,6 @@ afterEach(() => {
   delete (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
 });
 
-async function settle() {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-}
-
 async function render() {
   const { CollectionPage } = await import('./CollectionPage');
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -136,26 +117,28 @@ describe('CollectionPage', () => {
     );
 
     await render();
-    await settle();
-
-    expect(host.textContent).toContain('Lightning Bolt');
-    expect(host.textContent).toContain('2X2 · #117');
-    expect(host.textContent).toContain('1 entries · 4 cards');
+    await waitFor(() => {
+      expect(host.textContent).toContain('Lightning Bolt');
+      expect(host.textContent).toContain('2X2 · #117');
+      expect(host.textContent).toContain('1 entries · 4 cards');
+    });
 
     const increase = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Add one copy of Lightning Bolt"]',
     );
     expect(increase).not.toBeNull();
     await act(async () => increase?.click());
-    await settle();
-    expect(requests.find((r) => r.method === 'PUT')?.body).toEqual({ quantity: 5 });
+    await waitFor(() => {
+      expect(requests.find((r) => r.method === 'PUT')?.body).toEqual({ quantity: 5 });
+    });
 
     const remove = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Remove Lightning Bolt from the collection"]',
     );
     await act(async () => remove?.click());
-    await settle();
-    expect(requests.some((r) => r.method === 'DELETE')).toBe(true);
+    await waitFor(() => {
+      expect(requests.some((r) => r.method === 'DELETE')).toBe(true);
+    });
   });
 
   it('sends the search filter to the API', async () => {
@@ -170,19 +153,14 @@ describe('CollectionPage', () => {
     );
 
     await render();
-    await settle();
+    await waitFor(() => {
+      expect(urls.length).toBeGreaterThan(0);
+    });
 
     const search = host.querySelector<HTMLInputElement>('input[type="search"]');
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-    await act(async () => {
-      setter?.call(search, 'bolt');
-      search?.dispatchEvent(new Event('input', { bubbles: true }));
+    await typeInto(search, 'bolt');
+    await waitFor(() => {
+      expect(urls.some((url) => url.includes('search=bolt'))).toBe(true);
     });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 320));
-    });
-    await settle();
-
-    expect(urls.some((url) => url.includes('search=bolt'))).toBe(true);
   });
 });
