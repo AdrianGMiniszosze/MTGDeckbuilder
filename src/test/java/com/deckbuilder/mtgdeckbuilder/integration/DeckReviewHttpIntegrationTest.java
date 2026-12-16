@@ -183,6 +183,60 @@ class DeckReviewHttpIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("Should mark all notifications read for the caller idempotently")
+	void shouldMarkAllNotificationsRead() throws Exception {
+		this.mockMvc.perform(post("/decks/{id}/submit", this.deck.getId())
+				.header("Authorization", bearer(this.owner))).andExpect(status().isOk());
+		this.mockMvc.perform(post("/decks/{id}/review", this.deck.getId())
+				.header("Authorization", bearer(this.admin))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"decision\":\"reject\",\"note\":\"Fix\"}")).andExpect(status().isOk());
+		this.mockMvc.perform(post("/decks/{id}/submit", this.deck.getId())
+				.header("Authorization", bearer(this.owner))).andExpect(status().isOk());
+		this.mockMvc.perform(post("/decks/{id}/review", this.deck.getId())
+				.header("Authorization", bearer(this.admin))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"decision\":\"approve\"}")).andExpect(status().isOk());
+
+		this.mockMvc.perform(post("/notifications/read-all")
+				.header("Authorization", bearer(this.other)))
+			.andExpect(status().isNoContent());
+		this.mockMvc.perform(get("/notifications")
+				.header("Authorization", bearer(this.owner)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$", hasSize(2)))
+			.andExpect(jsonPath("$[0].read_at").doesNotExist())
+			.andExpect(jsonPath("$[1].read_at").doesNotExist());
+
+		this.mockMvc.perform(post("/notifications/read-all")
+				.header("Authorization", bearer(this.owner)))
+			.andExpect(status().isNoContent());
+		this.mockMvc.perform(post("/notifications/read-all")
+				.header("Authorization", bearer(this.owner)))
+			.andExpect(status().isNoContent());
+		this.mockMvc.perform(get("/notifications")
+				.header("Authorization", bearer(this.owner)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$[0].read_at").isNotEmpty())
+			.andExpect(jsonPath("$[1].read_at").isNotEmpty());
+	}
+
+	@Test
+	@DisplayName("Should list pending review decks for an admin")
+	void shouldListPendingReviewDecksForAdmin() throws Exception {
+		this.mockMvc.perform(post("/decks/{id}/submit", this.deck.getId())
+				.header("Authorization", bearer(this.owner))).andExpect(status().isOk());
+
+		this.mockMvc.perform(get("/decks")
+				.param("status", "pending_review")
+				.header("Authorization", bearer(this.admin)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.total_count").value(1))
+			.andExpect(jsonPath("$.decks[0].id").value(this.deck.getId().intValue()))
+			.andExpect(jsonPath("$.decks[0].status").value("pending_review"));
+	}
+
+	@Test
 	@DisplayName("Should mark notifications read only for their owner")
 	void shouldMarkReadForOwnerOnly() throws Exception {
 		this.mockMvc.perform(post("/decks/{id}/submit", this.deck.getId())

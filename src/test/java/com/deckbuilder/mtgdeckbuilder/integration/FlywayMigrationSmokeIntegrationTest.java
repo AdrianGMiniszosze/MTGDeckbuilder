@@ -18,11 +18,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Verifies that a completely empty database can be provisioned by Flyway alone
- * (V1 baseline + V2 format seed + V3 deck validation model + V4 commander +
- * V5 import support + V6 ruling staging + V7 refresh tokens + V8 auth
- * rate-limit buckets + V9 account-action tokens + V10 collection entries +
- * V11 email-change confirmation + V12 card loyalty + V13 card layout +
- * V14 deck folders + V15 deck cover and card order) and that
+ * through V23 (baseline, format seed, validation/commander/import/rulings,
+ * auth tokens/rate limits/account actions, collection, email change, card
+ * metadata, folders/covers/order, finish, manual cover, review/notifications,
+ * published-public, quantity cap and pending-email normalization) and that
  * the resulting schema keeps data shape while format policy lives in Java.
  */
 class FlywayMigrationSmokeIntegrationTest {
@@ -111,6 +110,11 @@ class FlywayMigrationSmokeIntegrationTest {
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
                 userId = insertUser(connection);
                 execute(connection, "UPDATE users SET pending_email = ' Legacy@Example.COM ' WHERE id = " + userId);
+                execute(connection, """
+                        INSERT INTO account_action_tokens(user_id, purpose, token_hash, created_at, expires_at, context)
+                        VALUES (%d, 'EMAIL_CHANGE', 'v23-legacy-token-hash', now(), now() + interval '1 day',
+                                ' Legacy@Example.COM ')
+                        """.formatted(userId));
                 formatId = formatId(connection, "Standard");
                 deckId = insertDeck(connection, "V17 Deck", formatId, userId);
                 cardId = insertCard(connection, "V17 Card", false, null);
@@ -127,6 +131,9 @@ class FlywayMigrationSmokeIntegrationTest {
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
                 assertThat(readString(connection,
                         "SELECT pending_email FROM users WHERE id = " + userId))
+                        .isEqualTo("legacy@example.com");
+                assertThat(readString(connection,
+                        "SELECT context FROM account_action_tokens WHERE token_hash = 'v23-legacy-token-hash'"))
                         .isEqualTo("legacy@example.com");
                 assertThat(readString(connection,
                         "SELECT finish FROM card_deck WHERE deck_id = " + deckId + " AND card_id = " + cardId))

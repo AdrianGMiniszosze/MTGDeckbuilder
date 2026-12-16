@@ -296,11 +296,22 @@ class DeckServiceImplTest {
 	}
 
 	private static CardInDeckRepository.SectionCount sectionCount(Long deckId, String section, Long quantity) {
-		final CardInDeckRepository.SectionCount row = mock(CardInDeckRepository.SectionCount.class);
-		lenient().when(row.getDeckId()).thenReturn(deckId);
-		lenient().when(row.getSection()).thenReturn(section);
-		lenient().when(row.getQuantity()).thenReturn(quantity);
-		return row;
+		return new CardInDeckRepository.SectionCount() {
+			@Override
+			public Long getDeckId() {
+				return deckId;
+			}
+
+			@Override
+			public String getSection() {
+				return section;
+			}
+
+			@Override
+			public Long getQuantity() {
+				return quantity;
+			}
+		};
 	}
 
 	@Test
@@ -541,43 +552,6 @@ class DeckServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should duplicate a deck with its cards and commanders")
-	void shouldDuplicateDeck() {
-		// Given
-		this.testDeckEntity.setDescription("Source");
-		this.testDeckEntity.setTournament("FNM");
-		final CardInDeckEntity main = CardInDeckEntity.builder().id(10L).deckId(1L).cardId(100L).quantity(4)
-				.section("main").finish("nonfoil").build();
-		final CardInDeckEntity side = CardInDeckEntity.builder().id(11L).deckId(1L).cardId(200L).quantity(2)
-				.section("sideboard").finish("foil").build();
-		final Deck created = this.testDeck.toBuilder().id(9L).name("Copy of Test Deck").build();
-		final DeckServiceImpl service = spy(this.deckService);
-		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of(main, side));
-		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of(new DeckCommanderEntity(1L, 100L)));
-		doReturn(new DeckService.DeckWithValidation(created, null)).when(service)
-			.createWithValidation(any(Deck.class));
-
-		// When
-		final Deck result = service.duplicate(1L, null, 7L);
-
-		// Then
-		assertThat(result).isSameAs(created);
-		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
-		verify(service).createWithValidation(captor.capture());
-		final Deck copy = captor.getValue();
-		assertThat(copy.getName()).isEqualTo("Copy of Test Deck");
-		assertThat(copy.getUserId()).isEqualTo(7L);
-		assertThat(copy.getParentDeckId()).isEqualTo(1L);
-		assertThat(copy.getIsPrivate()).isTrue();
-		assertThat(copy.getDescription()).isEqualTo("Source");
-		assertThat(copy.getTournament()).isEqualTo("FNM");
-		assertThat(copy.getCards()).extracting(Deck.CardInDeck::getCardId).containsExactly(100L, 200L);
-		assertThat(copy.getCards()).extracting(Deck.CardInDeck::getFinish).containsExactly("nonfoil", "foil");
-		assertThat(copy.getCommanderCardIds()).containsExactly(100L);
-	}
-
-	@Test
 	@DisplayName("Should accept a custom name when duplicating a deck")
 	void shouldDuplicateDeckWithCustomName() {
 		// Given
@@ -719,31 +693,6 @@ class DeckServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should persist deck contents when creating a deck")
-	void shouldPersistDeckContents_WhenCreatingDeck() {
-		// Given
-		final Deck.CardInDeck mainCard = new Deck.CardInDeck(null, 10L, null, 2, "main", null);
-		final Deck.CardInDeck sideCard = new Deck.CardInDeck(null, 10L, null, 1, "sideboard", null);
-		final Deck newDeck = this.testDeck.toBuilder().id(null).created(null).modified(null)
-				.cards(List.of(mainCard, sideCard)).build();
-
-		when(this.deckEntityMapper.toEntity(any(Deck.class))).thenReturn(this.testDeckEntity);
-		when(this.deckRepository.save(any(DeckEntity.class))).thenReturn(this.testDeckEntity);
-		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
-
-		// When
-		this.deckService.create(newDeck);
-
-		// Then
-		verify(this.cardInDeckRepository).deleteByDeckId(1L);
-		final ArgumentCaptor<CardInDeckEntity> captor = ArgumentCaptor.forClass(CardInDeckEntity.class);
-		verify(this.cardInDeckRepository, times(2)).save(captor.capture());
-		assertThat(captor.getAllValues()).allMatch(card -> card.getDeckId().equals(1L));
-		assertThat(captor.getAllValues()).extracting(CardInDeckEntity::getSection)
-				.containsExactlyInAnyOrder("main", "sideboard");
-	}
-
-	@Test
 	@DisplayName("Should merge duplicate cards of the same section when creating a deck")
 	void shouldMergeDuplicateCards_WhenCreatingDeck() {
 		// Given
@@ -764,43 +713,6 @@ class DeckServiceImplTest {
 		verify(this.cardInDeckRepository).save(captor.capture());
 		assertThat(captor.getValue().getSection()).isEqualTo("main");
 		assertThat(captor.getValue().getQuantity()).isEqualTo(5);
-	}
-
-	@Test
-	@DisplayName("Should persist commanders when creating a deck")
-	void shouldPersistCommanders_WhenCreatingDeck() {
-		// Given
-		final Deck newDeck = this.testDeck.toBuilder().id(null).created(null).modified(null)
-				.commanderCardIds(List.of(100L, 200L)).build();
-		when(this.deckEntityMapper.toEntity(any(Deck.class))).thenReturn(this.testDeckEntity);
-		when(this.deckRepository.save(any(DeckEntity.class))).thenReturn(this.testDeckEntity);
-		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
-
-		// When
-		this.deckService.create(newDeck);
-
-		// Then
-		verify(this.deckCommanderRepository).deleteByDeckId(1L);
-		verify(this.deckCommanderRepository).save(new DeckCommanderEntity(1L, 100L));
-		verify(this.deckCommanderRepository).save(new DeckCommanderEntity(1L, 200L));
-	}
-
-	@Test
-	@DisplayName("Should replace commanders when updating a deck")
-	void shouldReplaceCommanders_WhenUpdatingDeck() {
-		// Given
-		final Deck update = this.testDeck.toBuilder().id(1L).commanderCardIds(List.of(200L, 300L)).build();
-		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckRepository.save(any(DeckEntity.class))).thenReturn(this.testDeckEntity);
-		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
-
-		// When
-		this.deckService.update(1L, update);
-
-		// Then
-		verify(this.deckCommanderRepository).deleteByDeckId(1L);
-		verify(this.deckCommanderRepository).save(new DeckCommanderEntity(1L, 200L));
-		verify(this.deckCommanderRepository).save(new DeckCommanderEntity(1L, 300L));
 	}
 
 	@Test
@@ -960,25 +872,6 @@ class DeckServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should preserve privacy when the update omits it")
-	void shouldPreservePrivacy_WhenUpdateOmitsIt() {
-		// Given
-		this.testDeckEntity.setIsPrivate(false);
-		final Deck update = this.testDeck.toBuilder().isPrivate(null).build();
-		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckRepository.save(any(DeckEntity.class))).thenReturn(this.testDeckEntity);
-		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
-
-		// When
-		this.deckService.update(1L, update);
-
-		// Then
-		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
-		verify(this.deckEntityMapper).updateEntity(captor.capture(), any(DeckEntity.class));
-		assertThat(captor.getValue().getIsPrivate()).isFalse();
-	}
-
-	@Test
 	@DisplayName("Should throw exception when updating non-existent deck")
 	void shouldThrowException_WhenUpdatingNonExistentDeck() {
 		// Given
@@ -1026,35 +919,6 @@ class DeckServiceImplTest {
 	// ==================== LIFECYCLE TESTS ====================
 
 	@Test
-	@DisplayName("Should delegate validation to the validation service")
-	void shouldValidateDeck() {
-		// Given
-		final DeckValidationResult expected = validationResult();
-		when(this.deckValidationService.evaluate(1L)).thenReturn(expected);
-
-		// When
-		final DeckValidationResult result = this.deckService.validate(1L);
-
-		// Then
-		assertThat(result).isSameAs(expected);
-		verify(this.deckValidationService).evaluate(1L);
-	}
-
-	@Test
-	@DisplayName("Should refuse to edit a published deck")
-	void shouldRefuseEditingPublishedDeck() {
-		// Given
-		this.testDeckEntity.setStatus(DeckStatus.PUBLISHED.getValue());
-		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
-
-		// When/Then
-		assertThatThrownBy(() -> this.deckService.update(1L, this.testDeck))
-				.isInstanceOf(InvalidDeckCompositionException.class)
-				.hasMessageContaining("read-only");
-		verify(this.deckRepository, never()).save(any());
-	}
-
-	@Test
 	@DisplayName("Should refuse to add or remove cards on a published deck")
 	void shouldRefuseCardChangesOnPublishedDeck() {
 		// Given
@@ -1068,27 +932,6 @@ class DeckServiceImplTest {
 		assertThatThrownBy(() -> this.deckService.removeCard(1L, 100L, 1, "main", null))
 				.isInstanceOf(InvalidDeckCompositionException.class)
 				.hasMessageContaining("read-only");
-	}
-
-	@Test
-	@DisplayName("Should submit a legal draft for review")
-	void shouldSubmitLegalDeck() {
-		// Given
-		this.testDeckEntity.setStatus(DeckStatus.DRAFT.getValue());
-		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList())).thenReturn(validationResult());
-		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
-		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
-
-		// When
-		this.deckService.submitForReview(1L);
-
-		// Then
-		final ArgumentCaptor<DeckEntity> captor = ArgumentCaptor.forClass(DeckEntity.class);
-		verify(this.deckRepository).save(captor.capture());
-		assertThat(captor.getValue().getStatus()).isEqualTo(DeckStatus.PENDING_REVIEW.getValue());
-		assertThat(captor.getValue().getSubmittedAt()).isNotNull();
-		assertThat(captor.getValue().getPublishedAt()).isNull();
 	}
 
 	@Test
@@ -1146,49 +989,6 @@ class DeckServiceImplTest {
 		assertThatThrownBy(() -> this.deckService.submitForReview(1L))
 				.isInstanceOf(InvalidDeckCompositionException.class)
 				.hasMessageContaining("Only draft decks");
-	}
-
-	@Test
-	@DisplayName("Should approve a pending deck and notify the owner")
-	void shouldApprovePendingDeck() {
-		// Given
-		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
-		this.testDeckEntity.setSubmittedAt(LocalDateTime.now());
-		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList())).thenReturn(validationResult());
-		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
-		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
-
-		// When
-		this.deckService.review(1L, DeckReviewDecision.APPROVE, "Looks good", 7L);
-
-		// Then
-		assertThat(this.testDeckEntity.getStatus()).isEqualTo(DeckStatus.PUBLISHED.getValue());
-		assertThat(this.testDeckEntity.getPublishedAt()).isNotNull();
-		assertThat(this.testDeckEntity.getSubmittedAt()).isNull();
-		assertThat(this.testDeckEntity.getReviewedBy()).isEqualTo(7L);
-		assertThat(this.testDeckEntity.getIsPrivate()).isFalse();
-		verify(this.notificationService).notifyReview(1L, 1L, DeckReviewDecision.APPROVE, "Looks good");
-	}
-
-	@Test
-	@DisplayName("Should reject a pending deck with a note and notify the owner")
-	void shouldRejectPendingDeck() {
-		// Given
-		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
-		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList())).thenReturn(validationResult());
-		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
-		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
-
-		// When
-		this.deckService.review(1L, DeckReviewDecision.REJECT, "  Fix the mana base  ", 7L);
-
-		// Then
-		assertThat(this.testDeckEntity.getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
-		assertThat(this.testDeckEntity.getPublishedAt()).isNull();
-		assertThat(this.testDeckEntity.getReviewNote()).isEqualTo("Fix the mana base");
-		verify(this.notificationService).notifyReview(1L, 1L, DeckReviewDecision.REJECT, "Fix the mana base");
 	}
 
 	@Test
@@ -1266,19 +1066,6 @@ class DeckServiceImplTest {
 
 		// Then
 		assertThat(this.testDeckEntity.getReviewNote()).isNull();
-	}
-
-	@Test
-	@DisplayName("Should require a note when rejecting without one")
-	void shouldRequireNoteWhenRejectingNull() {
-		// Given
-		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
-		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
-
-		// When/Then
-		assertThatThrownBy(() -> this.deckService.review(1L, DeckReviewDecision.REJECT, null, 7L))
-				.isInstanceOf(InvalidDeckCompositionException.class)
-				.hasMessageContaining("rejection note");
 	}
 
 	@Test
@@ -1361,63 +1148,6 @@ class DeckServiceImplTest {
 	}
 
 	// ==================== ADD CARD TESTS ====================
-
-	@Test
-	@DisplayName("Should add new card to deck section")
-	void shouldAddNewCardToDeck() {
-		// Given
-		final Long deckId = 1L;
-		final Long cardId = 100L;
-		final int quantity = 4;
-		final String section = "main";
-
-		when(this.deckRepository.existsById(deckId)).thenReturn(true);
-		when(this.cardRepository.existsById(cardId)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil"))
-				.thenReturn(Optional.empty());
-		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(this.testCardInDeck);
-		when(this.deckRepository.findById(deckId)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
-
-		// When
-		final Deck result = this.deckService.addCard(deckId, cardId, quantity, section, null);
-
-		// Then
-		assertThat(result).isNotNull();
-		assertThat(result.getId()).isEqualTo(deckId);
-		verify(this.deckRepository).existsById(deckId);
-		verify(this.cardInDeckRepository).findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil");
-		verify(this.cardInDeckRepository).save(any(CardInDeckEntity.class));
-	}
-
-	@Test
-	@DisplayName("Should increment quantity when adding existing card")
-	void shouldIncrementQuantity_WhenAddingExistingCard() {
-		// Given
-		final Long deckId = 1L;
-		final Long cardId = 100L;
-		final int addQuantity = 2;
-		final String section = "main";
-
-		final CardInDeckEntity existingCard = CardInDeckEntity.builder().id(1L).deckId(deckId).cardId(cardId)
-				.quantity(2).section(section).build();
-
-		when(this.deckRepository.existsById(deckId)).thenReturn(true);
-		when(this.cardRepository.existsById(cardId)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil"))
-				.thenReturn(Optional.of(existingCard));
-		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(existingCard);
-		when(this.deckRepository.findById(deckId)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
-
-		// When
-		final Deck result = this.deckService.addCard(deckId, cardId, addQuantity, section, null);
-
-		// Then
-		assertThat(result).isNotNull();
-		assertThat(existingCard.getQuantity()).isEqualTo(4); // 2 + 2
-		verify(this.cardInDeckRepository).save(existingCard);
-	}
 
 	@Test
 	@DisplayName("Should add card to different sections independently")
@@ -1559,90 +1289,6 @@ class DeckServiceImplTest {
 	}
 
 	// ==================== REMOVE CARD TESTS ====================
-
-	@Test
-	@DisplayName("Should decrease quantity when removing card")
-	void shouldDecreaseQuantity_WhenRemovingCard() {
-		// Given
-		final Long deckId = 1L;
-		final Long cardId = 100L;
-		final int removeQuantity = 1;
-		final String section = "main";
-
-		final CardInDeckEntity existingCard = CardInDeckEntity.builder().id(1L).deckId(deckId).cardId(cardId)
-				.quantity(4).section(section).build();
-
-		when(this.deckRepository.existsById(deckId)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil"))
-				.thenReturn(Optional.of(existingCard));
-		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(existingCard);
-		when(this.deckRepository.findById(deckId)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
-
-		// When
-		final Deck result = this.deckService.removeCard(deckId, cardId, removeQuantity, section, null);
-
-		// Then
-		assertThat(result).isNotNull();
-		assertThat(existingCard.getQuantity()).isEqualTo(3); // 4 - 1
-		verify(this.cardInDeckRepository).save(existingCard);
-		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSectionAndFinish(any(), any(), any(), any());
-	}
-
-	@Test
-	@DisplayName("Should delete card when quantity reaches zero")
-	void shouldDeleteCard_WhenQuantityReachesZero() {
-		// Given
-		final Long deckId = 1L;
-		final Long cardId = 100L;
-		final int removeQuantity = 4;
-		final String section = "main";
-
-		final CardInDeckEntity existingCard = CardInDeckEntity.builder().id(1L).deckId(deckId).cardId(cardId)
-				.quantity(4).section(section).build();
-
-		when(this.deckRepository.existsById(deckId)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil"))
-				.thenReturn(Optional.of(existingCard));
-		doNothing().when(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil");
-		when(this.deckRepository.findById(deckId)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
-
-		// When
-		final Deck result = this.deckService.removeCard(deckId, cardId, removeQuantity, section, null);
-
-		// Then
-		assertThat(result).isNotNull();
-		verify(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil");
-		verify(this.cardInDeckRepository, never()).save(any());
-	}
-
-	@Test
-	@DisplayName("Should delete card when removing more than available quantity")
-	void shouldDeleteCard_WhenRemovingMoreThanAvailable() {
-		// Given
-		final Long deckId = 1L;
-		final Long cardId = 100L;
-		final int removeQuantity = 10;
-		final String section = "main";
-
-		final CardInDeckEntity existingCard = CardInDeckEntity.builder().id(1L).deckId(deckId).cardId(cardId)
-				.quantity(4).section(section).build();
-
-		when(this.deckRepository.existsById(deckId)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil"))
-				.thenReturn(Optional.of(existingCard));
-		doNothing().when(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil");
-		when(this.deckRepository.findById(deckId)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
-
-		// When
-		final Deck result = this.deckService.removeCard(deckId, cardId, removeQuantity, section, null);
-
-		// Then
-		assertThat(result).isNotNull();
-		verify(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil");
-	}
 
 	@Test
 	@DisplayName("Should throw exception when removing card from non-existent deck")
@@ -1840,44 +1486,6 @@ class DeckServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should update the deck modification time when adding a card")
-	void shouldUpdateModificationTime_WhenAddingCard() {
-		// Given
-		final LocalDateTime before = LocalDateTime.of(2020, 1, 1, 0, 0);
-		this.testDeckEntity.setModified(before);
-
-		when(this.deckRepository.existsById(1L)).thenReturn(true);
-		when(this.cardRepository.existsById(100L)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
-				.thenReturn(Optional.empty());
-		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(this.testCardInDeck);
-		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
-
-		// When
-		this.deckService.addCard(1L, 100L, 4, "main", null);
-
-		// Then - the managed deck is mutated and dirty checking persists it
-		assertThat(this.testDeckEntity.getModified()).isAfter(before);
-		assertThat(this.testDeckEntity.getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
-		assertThat(this.testDeckEntity.getPublishedAt()).isNull();
-	}
-
-	@Test
-	@DisplayName("Should refuse to add cards to a published deck")
-	void shouldRefuseAddingCardsToPublishedDeck() {
-		// Given
-		when(this.deckRepository.existsById(1L)).thenReturn(true);
-		when(this.deckRepository.findStatusById(1L)).thenReturn(Optional.of(DeckStatus.PUBLISHED.getValue()));
-
-		// When/Then
-		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 4, "main", null))
-				.isInstanceOf(InvalidDeckCompositionException.class)
-				.hasMessageContaining("read-only");
-		verify(this.cardInDeckRepository, never()).save(any());
-	}
-
-	@Test
 	@DisplayName("Should reject adding a non-existent card")
 	void shouldThrowException_WhenAddingNonExistentCard() {
 		// Given
@@ -1893,29 +1501,34 @@ class DeckServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should update the deck modification time when removing a card")
-	void shouldUpdateModificationTime_WhenRemovingCard() {
-		// Given
-		final LocalDateTime before = LocalDateTime.of(2020, 1, 1, 0, 0);
-		this.testDeckEntity.setModified(before);
-		final CardInDeckEntity existingCard = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L)
-				.quantity(4).section("main").build();
-
-		when(this.deckRepository.existsById(1L)).thenReturn(true);
-		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
-				.thenReturn(Optional.of(existingCard));
-		doNothing().when(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil");
-		when(this.cardInDeckRepository.existsByDeckIdAndCardId(1L, 100L)).thenReturn(false);
+	@DisplayName("Should require a note for null and blank rejections")
+	void shouldRequireNoteWhenRejectingNullOrBlank() {
+		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
-		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
-		// When
-		this.deckService.removeCard(1L, 100L, 4, "main", null);
+		assertThatThrownBy(() -> this.deckService.review(1L, DeckReviewDecision.REJECT, null, 7L))
+			.isInstanceOf(InvalidDeckCompositionException.class)
+			.hasMessageContaining("rejection note");
+		assertThatThrownBy(() -> this.deckService.review(1L, DeckReviewDecision.REJECT, "   ", 7L))
+			.isInstanceOf(InvalidDeckCompositionException.class)
+			.hasMessageContaining("rejection note");
+		verify(this.notificationService, never()).notifyReview(any(), any(), any(), any());
+	}
 
-		// Then - the managed deck is mutated and dirty checking persists it
-		assertThat(this.testDeckEntity.getModified()).isAfter(before);
-		assertThat(this.testDeckEntity.getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
-		assertThat(this.testDeckEntity.getPublishedAt()).isNull();
+	@Test
+	@DisplayName("Should forward both anonymous and signed-in viewers to visibility")
+	void shouldForwardViewersToVisibilityFilter() {
+		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), isNull(), eq(false),
+				any(Pageable.class))).thenReturn(Page.empty());
+		when(this.deckRepository.searchVisible(eq(4L), isNull(), eq("draft"), eq(4L), eq(false),
+				any(Pageable.class))).thenReturn(Page.empty());
+
+		assertThat(this.deckService.getAll(10, 0, null, null, null, null)).isEmpty();
+		final Actor viewer = new Actor(4L, "janedoe", false);
+		assertThat(this.deckService.getAll(10, 0, 4L, null, DeckStatus.DRAFT, viewer)).isEmpty();
+
+		verify(this.deckRepository).searchVisible(null, null, null, null, false, Pageable.ofSize(10));
+		verify(this.deckRepository).searchVisible(4L, null, "draft", 4L, false, Pageable.ofSize(10));
 	}
 
 	private static DeckValidationResult validationResult(DeckIssue... issues) {
@@ -1926,37 +1539,6 @@ class DeckServiceImplTest {
 				.validationStatus(hasError ? ValidationStatus.ILLEGAL : ValidationStatus.LEGAL)
 				.issues(List.of(issues))
 				.build();
-	}
-
-	@Test
-	@DisplayName("Should pass an anonymous viewer to the visibility filter")
-	void shouldQueryVisibilityForAnonymous() {
-		// Given
-		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), isNull(), eq(false),
-				any(Pageable.class))).thenReturn(Page.empty());
-
-		// When
-		final List<Deck> result = this.deckService.getAll(10, 0, null, null, null, null);
-
-		// Then
-		assertThat(result).isEmpty();
-		verify(this.deckRepository).searchVisible(null, null, null, null, false, Pageable.ofSize(10));
-	}
-
-	@Test
-	@DisplayName("Should pass a signed-in viewer to the visibility filter")
-	void shouldQueryVisibilityForAuthenticatedViewer() {
-		// Given
-		final Actor viewer = new Actor(4L, "janedoe", false);
-		when(this.deckRepository.searchVisible(eq(4L), isNull(), eq("draft"), eq(4L), eq(false),
-				any(Pageable.class))).thenReturn(Page.empty());
-
-		// When
-		final List<Deck> result = this.deckService.getAll(10, 0, 4L, null, DeckStatus.DRAFT, viewer);
-
-		// Then
-		assertThat(result).isEmpty();
-		verify(this.deckRepository).searchVisible(4L, null, "draft", 4L, false, Pageable.ofSize(10));
 	}
 
 	@Test

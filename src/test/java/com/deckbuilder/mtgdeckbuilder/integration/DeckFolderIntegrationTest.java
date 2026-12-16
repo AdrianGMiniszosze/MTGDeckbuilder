@@ -145,6 +145,46 @@ class DeckFolderIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("Should enforce folder renames and non-empty delete over HTTP")
+	void shouldEnforceRenameAndDeleteRules() throws Exception {
+		final Integer firstId = this.deckFolderService.create(this.user.getId(), "Trading", null).getId().intValue();
+		final Integer secondId = this.deckFolderService.create(this.user.getId(), "Binder", null).getId().intValue();
+		final Integer childId = this.deckFolderService.create(this.user.getId(), "Child", firstId.longValue()).getId()
+			.intValue();
+
+		this.mockMvc.perform(put("/folders/{id}", firstId)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Trading\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.name").value("Trading"));
+		this.mockMvc.perform(put("/folders/{id}", firstId)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Binder\"}"))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.error").value("FOLDER_NAME_CONFLICT"));
+		this.mockMvc.perform(post("/folders").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Binder\",\"parent_id\":" + firstId + "}"))
+			.andExpect(status().isCreated());
+		this.mockMvc.perform(post("/folders").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Binder\",\"parent_id\":" + firstId + "}"))
+			.andExpect(status().isConflict());
+		this.mockMvc.perform(post("/folders").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Orphan\",\"parent_id\":999999}"))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.error").value("FOLDER_NOT_FOUND"));
+		this.mockMvc.perform(post("/folders").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"   \"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("INVALID_FOLDER_DATA"));
+
+		this.deckRepository.findById(this.deck.getId()).orElseThrow().setFolderId(secondId.longValue());
+		this.deckRepository.flush();
+		this.mockMvc.perform(delete("/folders/{id}", secondId))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.error").value("FOLDER_NOT_EMPTY"));
+		this.mockMvc.perform(delete("/folders/{id}", childId))
+			.andExpect(status().isNoContent());
+	}
+
+	@Test
 	@DisplayName("Should reject a third level and foreign folders")
 	void shouldRejectInvalidHierarchyAndForeignFolders() throws Exception {
 		// Given - a root and a child owned by the caller, plus a folder of another user

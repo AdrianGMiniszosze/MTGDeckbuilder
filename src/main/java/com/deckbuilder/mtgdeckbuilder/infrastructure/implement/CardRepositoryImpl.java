@@ -424,7 +424,7 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                 (String) row[3], toLocalDate(row[4]));
     }
 
-    private static LocalDate toLocalDate(Object value) {
+    static LocalDate toLocalDate(Object value) {
         if (value == null) {
             return null;
         }

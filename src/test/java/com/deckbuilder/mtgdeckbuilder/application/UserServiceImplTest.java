@@ -654,4 +654,33 @@ class UserServiceImplTest {
 		// When/Then
 		assertThatThrownBy(() -> this.userService.recordLogin(99L)).isInstanceOf(UserNotFoundException.class);
 	}
+
+	@Test
+	@DisplayName("Should treat null and blank identity lookups as empty")
+	void shouldTreatBlankIdentityLookupsAsEmpty() {
+		when(this.userRepository.findByUsernameIgnoreCase(null)).thenReturn(Optional.empty());
+
+		assertThat(this.userService.findByUsername(null)).isEmpty();
+		assertThat(this.userService.findByUsername(" ")).isEmpty();
+		assertThat(this.userService.findByUsernameOrEmail(null)).isEmpty();
+		assertThat(this.userService.findByUsernameOrEmail(" ")).isEmpty();
+		assertThat(this.userService.findByEmail(null)).isEmpty();
+		assertThat(this.userService.findByEmail(" ")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("Should reject every account mutation for an unknown user")
+	void shouldRejectAccountMutationsForUnknownUser() {
+		when(this.userRepository.findById(99L)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> this.userService.verifyEmail(99L)).isInstanceOf(UserNotFoundException.class);
+		assertThatThrownBy(() -> this.userService.resetPassword(99L, "new-secret-123"))
+			.isInstanceOf(UserNotFoundException.class);
+		assertThatThrownBy(() -> this.userService.changePassword(99L, "new-secret-123"))
+			.isInstanceOf(UserNotFoundException.class);
+		assertThatThrownBy(() -> this.userService.stageEmailChange(99L, "new@example.com"))
+			.isInstanceOf(UserNotFoundException.class);
+		assertThatThrownBy(() -> this.userService.confirmEmailChange(99L, "new@example.com"))
+			.isInstanceOf(UserNotFoundException.class);
+	}
 }

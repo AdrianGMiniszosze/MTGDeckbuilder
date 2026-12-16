@@ -127,6 +127,9 @@ class CardTagIntegrationTest extends PostgresIntegrationTest {
 				.content("{\"tag_id\":" + this.removal.getId() + "}"))
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.error").value("CARD_NOT_FOUND"));
+		this.mockMvc.perform(get("/cards/{id}/tags", 999_999L))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.error").value("CARD_NOT_FOUND"));
 	}
 
 	@Test
@@ -174,6 +177,19 @@ class CardTagIntegrationTest extends PostgresIntegrationTest {
 		assertThat(persisted).isPresent();
 		assertThat(persisted.get().getWeight()).isEqualTo(3.0);
 		assertThat(persisted.get().getConfidence()).isEqualTo(0.5);
+	}
+
+	@Test
+	@DisplayName("Should update only the confidence of a tag")
+	void shouldUpdateOnlyConfidence() throws Exception {
+		assign("{\"tag_id\":" + this.removal.getId() + ",\"weight\":2.0,\"confidence\":0.5}");
+
+		this.mockMvc
+			.perform(put("/cards/{id}/tags/{tagId}", this.card.getId(), this.removal.getId())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"confidence\":0.8}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.weight").value(2.0))
+			.andExpect(jsonPath("$.confidence").value(0.8));
 	}
 
 	@Test

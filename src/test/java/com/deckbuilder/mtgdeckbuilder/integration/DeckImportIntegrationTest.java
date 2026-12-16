@@ -1,5 +1,8 @@
 package com.deckbuilder.mtgdeckbuilder.integration;
 
+import com.deckbuilder.mtgdeckbuilder.application.DeckImportService;
+import com.deckbuilder.mtgdeckbuilder.model.DeckImportMode;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardInDeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckCommanderRepository;
@@ -69,6 +72,9 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 
 	@Autowired
 	private DeckCommanderRepository deckCommanderRepository;
+
+	@Autowired
+	private DeckImportService deckImportService;
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -504,6 +510,14 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 		importRequest(deck, "1 Lightning Bolt", "merge", false)
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.error").value("INVALID_DECK_COMPOSITION"));
+	}
+
+	@Test
+	@DisplayName("Fails importing into a missing deck")
+	void shouldFailImportIntoMissingDeck() {
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> this.deckImportService.importDeck(999_999L,
+				DeckImportMode.MERGE, "1 Lightning Bolt", false))
+			.isInstanceOf(DeckNotFoundException.class);
 	}
 
 	@Test

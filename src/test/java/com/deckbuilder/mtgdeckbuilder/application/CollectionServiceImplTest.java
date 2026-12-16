@@ -26,8 +26,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.mockito.junit.jupiter.MockitoSettings;
-import org.mockito.quality.Strictness;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -44,7 +42,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-@MockitoSettings(strictness = Strictness.LENIENT)
 @DisplayName("Collection Service Tests")
 class CollectionServiceImplTest {
 
@@ -69,34 +66,11 @@ class CollectionServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should create a new entry and expose the card summary")
-	void shouldCreateNewEntry() {
-		final CollectionEntryEntity entity = entity(10L, 2);
-		stubEnrichment(entity);
-		when(this.cardRepository.existsById(5L)).thenReturn(true);
-		when(this.collectionEntryRepository.upsert(1L, 5L, "foil", "mint", "en", 2, 9999))
-			.thenReturn(new CollectionUpsertResult(10L, true));
-		when(this.collectionEntryRepository.findById(10L)).thenReturn(Optional.of(entity));
-
-		final CollectionEntryResult result = this.service.addEntry(1L, CollectionEntry.builder()
-			.cardId(5L)
-			.quantity(2)
-			.finish("foil")
-			.condition("mint")
-			.language("en")
-			.build());
-
-		assertThat(result.created()).isTrue();
-		assertThat(result.entry().getCardName()).isEqualTo("Lightning Bolt");
-		assertThat(result.entry().getSetCode()).isEqualTo("DMU");
-		assertThat(result.entry().getQuantity()).isEqualTo(2);
-	}
-
-	@Test
 	@DisplayName("Should apply the identity defaults on add")
 	void shouldApplyIdentityDefaults() {
 		final CollectionEntryEntity entity = entity(10L, 1);
 		stubEnrichment(entity);
+		when(this.setRepository.findAllById(any())).thenReturn(List.of(set()));
 		when(this.cardRepository.existsById(5L)).thenReturn(true);
 		when(this.collectionEntryRepository.upsert(1L, 5L, "nonfoil", "near_mint", "en", 1, 9999))
 			.thenReturn(new CollectionUpsertResult(10L, false));
@@ -139,32 +113,11 @@ class CollectionServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should reject an unknown card")
-	void shouldRejectUnknownCard() {
-		when(this.cardRepository.existsById(5L)).thenReturn(false);
-
-		assertThatThrownBy(() -> this.service.addEntry(1L,
-				CollectionEntry.builder().cardId(5L).quantity(1).build()))
-			.isInstanceOf(CardNotFoundException.class);
-	}
-
-	@Test
-	@DisplayName("Should translate a skipped upsert into the quantity limit error")
-	void shouldRejectQuantityLimit() {
-		when(this.cardRepository.existsById(5L)).thenReturn(true);
-		when(this.collectionEntryRepository.upsert(1L, 5L, "nonfoil", "near_mint", "en", 1, 9999))
-			.thenReturn(new CollectionUpsertResult(null, false));
-
-		assertThatThrownBy(() -> this.service.addEntry(1L,
-				CollectionEntry.builder().cardId(5L).quantity(1).build()))
-			.isInstanceOf(CollectionQuantityLimitException.class);
-	}
-
-	@Test
 	@DisplayName("Should list the caller's page with totals and stable defaults")
 	void shouldListCollection() {
 		final CollectionEntryEntity entity = entity(10L, 2);
 		stubEnrichment(entity);
+		when(this.setRepository.findAllById(any())).thenReturn(List.of(set()));
 		when(this.collectionEntryRepository.search(any(), eq(0), eq(20)))
 			.thenReturn(new CollectionQueryResult(List.of(entity), 1, 2));
 		final CollectionSearchCriteria criteria = CollectionSearchCriteria.builder().userId(1L).build();
@@ -232,29 +185,6 @@ class CollectionServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should update only the quantity of the caller's entry")
-	void shouldUpdateQuantity() {
-		final CollectionEntryEntity entity = entity(10L, 2);
-		stubEnrichment(entity);
-		when(this.collectionEntryRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.of(entity));
-		when(this.collectionEntryRepository.saveAndFlush(entity)).thenReturn(entity);
-
-		final CollectionEntry result = this.service.updateQuantity(1L, 10L, 7);
-
-		assertThat(entity.getQuantity()).isEqualTo(7);
-		assertThat(result.getQuantity()).isEqualTo(7);
-	}
-
-	@Test
-	@DisplayName("Should hide another user's entry on update")
-	void shouldHideForeignEntryOnUpdate() {
-		when(this.collectionEntryRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.empty());
-
-		assertThatThrownBy(() -> this.service.updateQuantity(1L, 10L, 7))
-			.isInstanceOf(CollectionEntryNotFoundException.class);
-	}
-
-	@Test
 	@DisplayName("Should reject an invalid update quantity")
 	void shouldRejectInvalidUpdateQuantity() {
 		assertThatThrownBy(() -> this.service.updateQuantity(1L, 10L, 0))
@@ -263,27 +193,6 @@ class CollectionServiceImplTest {
 			.isInstanceOf(InvalidCollectionDataException.class);
 		assertThatThrownBy(() -> this.service.updateQuantity(1L, 10L, null))
 			.isInstanceOf(InvalidCollectionDataException.class);
-	}
-
-	@Test
-	@DisplayName("Should delete the caller's entry")
-	void shouldDeleteEntry() {
-		final CollectionEntryEntity entity = entity(10L, 2);
-		when(this.collectionEntryRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.of(entity));
-
-		this.service.deleteEntry(1L, 10L);
-
-		verify(this.collectionEntryRepository).delete(entity);
-	}
-
-	@Test
-	@DisplayName("Should hide another user's entry on delete")
-	void shouldHideForeignEntryOnDelete() {
-		when(this.collectionEntryRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.empty());
-
-		assertThatThrownBy(() -> this.service.deleteEntry(1L, 10L))
-			.isInstanceOf(CollectionEntryNotFoundException.class);
-		verify(this.collectionEntryRepository, never()).delete(any());
 	}
 
 	@Test
@@ -325,6 +234,7 @@ class CollectionServiceImplTest {
 	void shouldDefaultBlankIdentity() {
 		final CollectionEntryEntity entity = entity(10L, 1);
 		stubEnrichment(entity);
+		when(this.setRepository.findAllById(any())).thenReturn(List.of(set()));
 		when(this.cardRepository.existsById(5L)).thenReturn(true);
 		when(this.collectionEntryRepository.upsert(1L, 5L, "nonfoil", "near_mint", "en", 1, 9999))
 			.thenReturn(new CollectionUpsertResult(10L, true));
@@ -424,7 +334,6 @@ class CollectionServiceImplTest {
 				.build();
 		});
 		when(this.cardRepository.findAllById(any())).thenReturn(List.of(card()));
-		when(this.setRepository.findAllById(any())).thenReturn(List.of(set()));
 	}
 
 	private static CollectionEntryEntity entity(Long id, int quantity) {

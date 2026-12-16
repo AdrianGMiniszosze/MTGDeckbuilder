@@ -47,7 +47,7 @@ class DeckFolderControllerTest {
 
 	@BeforeEach
 	void setUp() {
-		lenient().when(this.currentActorProvider.requireActor()).thenReturn(ACTOR);
+		when(this.currentActorProvider.requireActor()).thenReturn(ACTOR);
 	}
 
 	@Test

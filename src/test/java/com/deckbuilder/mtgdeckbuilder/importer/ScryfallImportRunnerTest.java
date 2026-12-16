@@ -53,18 +53,6 @@ class ScryfallImportRunnerTest {
 	}
 
 	@Test
-	@DisplayName("Should describe counters and flags in the summary")
-	void shouldDescribeSummary() {
-		final ImportSummary summary = summary(2, 1);
-
-		assertThat(summary.hasFailures()).isTrue();
-		assertThat(summary.toString())
-			.isEqualTo("cards inserted=1 updated=2 skipped=3 failed=2 obsolete=4; "
-				+ "rulings staged=3 inserted=5 deleted=6 skipped=7 failed=1; "
-				+ "partial=false sweepSkipped=false rulingMirrorSkipped=false; duration=12ms");
-	}
-
-	@Test
 	@DisplayName("Should report success when no row failed")
 	void shouldReportNoFailures() {
 		assertThat(summary(0, 0).hasFailures()).isFalse();

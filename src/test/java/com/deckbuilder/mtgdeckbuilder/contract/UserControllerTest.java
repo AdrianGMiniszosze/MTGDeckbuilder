@@ -76,7 +76,6 @@ class UserControllerTest {
 
 	@BeforeEach
 	void setUp() {
-		lenient().when(this.currentActorProvider.requireActor()).thenReturn(ACTOR);
 		this.testUser = new User();
 		this.testUser.setId(1L);
 		this.testUser.setName("John Doe");
@@ -164,6 +163,7 @@ class UserControllerTest {
 	@DisplayName("Should update existing user")
 	void shouldUpdateUser() {
 		// Given
+		when(this.currentActorProvider.requireActor()).thenReturn(ACTOR);
 		when(this.userService.findById(1L)).thenReturn(Optional.of(this.testUser));
 		when(this.userMapper.toUser(this.testUserDTO)).thenReturn(this.testUser);
 		when(this.userService.update(1L, this.testUser)).thenReturn(this.testUser);
@@ -182,6 +182,7 @@ class UserControllerTest {
 	@Test
 	@DisplayName("Should refuse a self password change through the generic update")
 	void shouldRefuseSelfPasswordChange() {
+		when(this.currentActorProvider.requireActor()).thenReturn(ACTOR);
 		final UserDTO dto = UserDTO.builder().id(1).name("John Doe").username("johndoe")
 				.email("john@example.com").country("USA").hashed_password("new-secret-123").build();
 		when(this.userService.findById(1L)).thenReturn(Optional.of(this.testUser));
@@ -195,6 +196,7 @@ class UserControllerTest {
 	@Test
 	@DisplayName("Should refuse a self email change through the generic update")
 	void shouldRefuseSelfEmailChange() {
+		when(this.currentActorProvider.requireActor()).thenReturn(ACTOR);
 		final UserDTO dto = UserDTO.builder().id(1).name("John Doe").username("johndoe")
 				.email("new@example.com").country("USA").build();
 		when(this.userService.findById(1L)).thenReturn(Optional.of(this.testUser));

@@ -7,6 +7,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckCommanderRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.FormatRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotLegalException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
@@ -47,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @Transactional
 @DisplayName("Deck Service Integration Tests")
-class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
+class DeckServiceIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private DeckService deckService;
@@ -928,6 +929,27 @@ class DeckServiceH2IntegrationTest extends PostgresIntegrationTest {
         DeckEntity entity = deckRepository.findById(deck.getId()).orElseThrow();
         assertThat(entity.getStatus()).isEqualTo("draft");
         assertThat(entity.getPublishedAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("Should merge repeated card additions for the same finish")
+    void shouldMergeRepeatedCardAdditions() {
+        final Deck deck = createDeck(casualFormat());
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", null);
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", null);
+
+        final List<CardInDeckEntity> rows = cardInDeckRepository.findByDeckId(deck.getId());
+        assertThat(rows).singleElement().satisfies(row -> assertThat(row.getQuantity()).isEqualTo(2));
+    }
+
+    @Test
+    @DisplayName("Should reject lifecycle and edit operations on missing decks")
+    void shouldRejectOperationsOnMissingDecks() {
+        assertThatThrownBy(() -> deckService.review(999999L, DeckReviewDecision.APPROVE, null, 1L))
+            .isInstanceOf(DeckNotFoundException.class);
+        assertThatThrownBy(() -> deckService.unpublish(999999L)).isInstanceOf(DeckNotFoundException.class);
+        assertThatThrownBy(() -> deckService.moveToFolder(999999L, null)).isInstanceOf(DeckNotFoundException.class);
+        assertThatThrownBy(() -> deckService.setCover(999999L, null)).isInstanceOf(DeckNotFoundException.class);
     }
 
     @Test

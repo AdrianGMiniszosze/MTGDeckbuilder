@@ -296,6 +296,74 @@ class CardCatalogHttpIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("Should clamp page size and negative page numbers over HTTP")
+    void shouldClampPaginationOverHttp() throws Exception {
+        this.mockMvc.perform(get("/cards/search")
+                .param("pagesize", "0")
+                .param("pagenumber", "-3"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.page_info.page_size").value(1))
+            .andExpect(jsonPath("$.page_info.current_page").value(0));
+
+        this.mockMvc.perform(get("/cards/search")
+                .param("pagesize", "1000")
+                .param("pagenumber", "0"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.page_info.page_size").value(100));
+    }
+
+    @Test
+    @DisplayName("Should map every legality status and printing rarity")
+    void shouldMapLegalityStatusesAndPrintingRarities() throws Exception {
+        for (final String status : List.of("restricted", "not_legal", "banned")) {
+            final FormatEntity extra = this.formatRepository.save(FormatEntity.builder()
+                .name("Catalog " + status).description("Fixture").minDeckSize(0).maxCopies(4).build());
+            final CardLegalityEntity row = new CardLegalityEntity();
+            row.setCardId(this.bolt.getId());
+            row.setFormatId(extra.getId());
+            row.setLegalityStatus(status);
+            this.cardLegalityRepository.saveAndFlush(row);
+        }
+        this.entityManager.flush();
+        this.entityManager.clear();
+        this.mockMvc.perform(get("/cards/{id}/legalities", this.bolt.getId()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[*].status", hasItems("legal", "restricted", "not_legal", "banned")));
+
+        final UUID oracle = UUID.randomUUID();
+        final CardEntity base = this.cardRepository.save(card("Rarity Base", oracle, this.set, "common", 1,
+            "Instant", null, null, "R", false));
+        int collector = 10;
+        for (final String rarity : List.of("uncommon", "rare", "mythic", "bonus", "special")) {
+            final CardEntity printing = card("Rarity Base", oracle, this.set, rarity, 1,
+                "Instant", null, null, "R", false);
+            printing.setCollectorNumber(String.valueOf(collector++));
+            this.cardRepository.save(printing);
+        }
+        this.cardRepository.flush();
+        this.mockMvc.perform(get("/cards/{id}/printings", base.getId()).param("pagesize", "20"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(6))
+            .andExpect(jsonPath("$.items[*].rarity",
+                hasItems("common", "uncommon", "rare", "mythic", "bonus", "special")));
+    }
+
+    @Test
+    @DisplayName("Should bind commander_only and keep commander-eligible cards")
+    void shouldBindCommanderOnly() throws Exception {
+        final CardEntity legend = card("Catalog Legend", UUID.randomUUID(), this.set, "rare", 3,
+            "Creature", "3", "3", "W", false);
+        legend.setTypeLine("Legendary Creature — Human");
+        legend.setCardSupertype("Legendary");
+        this.cardRepository.saveAndFlush(legend);
+
+        this.mockMvc.perform(get("/cards/search").param("commander_only", "true"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.cards[0].card_name").value("Catalog Legend"));
+    }
+
+    @Test
     @DisplayName("Should reject an unknown colors_match value")
     void shouldRejectUnknownColorsMatch() throws Exception {
         this.mockMvc.perform(get("/cards/search")

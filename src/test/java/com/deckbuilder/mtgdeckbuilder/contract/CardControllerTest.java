@@ -177,151 +177,6 @@ class CardControllerTest {
 		verify(this.cardService, times(1)).getAllCardsPage(10, 0, true);
 	}
 
-	@Test
-	@DisplayName("Should get card by ID when exists")
-	void shouldGetCardByIdWhenExists() {
-		// Given
-		when(this.cardService.getCardById(1L)).thenReturn(Optional.of(this.testCard));
-		when(this.cardMapper.toDto(this.testCard)).thenReturn(this.testCardDTO);
-
-		// When
-		final ResponseEntity<CardDTO> response = this.cardController.getCardById(1);
-
-		// Then
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		assertThat(response.getBody()).isNotNull();
-		assertThat(response.getBody().getCard_name()).isEqualTo("Lightning Bolt");
-		assertThat(response.getBody().getLoyalty()).isEqualTo("3");
-		verify(this.cardService, times(1)).getCardById(1L);
-		verify(this.cardMapper, times(1)).toDto(this.testCard);
-	}
-
-	@Test
-	@DisplayName("Should throw exception when card not found")
-	void shouldReturn404WhenCardNotFound() {
-
-		// When/Then
-		assertThatThrownBy(() -> this.cardController.getCardById(999)).isInstanceOf(CardNotFoundException.class)
-				.hasMessageContaining("Card not found with id: 999");
-
-		verify(this.cardService, times(1)).getCardById(999L);
-		verify(this.cardMapper, never()).toDto(any(Card.class));
-	}
-
-	@Test
-	@DisplayName("Should list tags for card")
-	void shouldListTagsForCard() {
-		// Given
-		final CardTag tag1 = CardTag.builder().cardId(1L).tagId(1L).weight(0.9).build();
-		final CardTag tag2 = CardTag.builder().cardId(1L).tagId(2L).weight(0.8).build();
-		final List<CardTag> tags = Arrays.asList(tag1, tag2);
-
-		final CardTagDTO tagDTO1 = CardTagDTO.builder().card_id(1).tag_id(1).weight(0.9f).confidence(0.95f)
-				.source(CardTagDTO.Source.MANUAL).build();
-
-		final CardTagDTO tagDTO2 = CardTagDTO.builder().card_id(1).tag_id(2).weight(0.8f).confidence(0.90f)
-				.source(CardTagDTO.Source.MANUAL).build();
-
-		final List<CardTagDTO> tagDTOs = Arrays.asList(tagDTO1, tagDTO2);
-
-		when(this.cardTagService.findByCardId(1L)).thenReturn(tags);
-		when(this.cardTagMapper.toCardTagDTOs(tags)).thenReturn(tagDTOs);
-
-		// When
-		final ResponseEntity<List<CardTagDTO>> response = this.cardController.listTagsForCard(1);
-
-		// Then
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		assertThat(response.getBody()).hasSize(2);
-		verify(this.cardTagService, times(1)).findByCardId(1L);
-		verify(this.cardTagMapper, times(1)).toCardTagDTOs(tags);
-	}
-
-	@Test
-	@DisplayName("Should assign a tag to a card")
-	void shouldCreateCardTag() {
-		// Given
-		final CardTagRequestDTO request = CardTagRequestDTO.builder().tag_id(2).weight(0.8f).confidence(0.9f).build();
-		final CardTag domain = CardTag.builder().tagId(2L).weight((double) 0.8f).confidence((double) 0.9f).build();
-		final CardTag created = CardTag.builder().cardId(1L).tagId(2L).weight(0.8).confidence(0.9).source("manual")
-				.build();
-		final CardTagDTO createdDTO = CardTagDTO.builder().card_id(1).tag_id(2).weight(0.8f).confidence(0.9f)
-				.source(CardTagDTO.Source.MANUAL).build();
-
-		when(this.cardTagService.createCardTag(1L, domain)).thenReturn(created);
-		when(this.cardTagMapper.toCardTagDTO(created)).thenReturn(createdDTO);
-
-		// When
-		final ResponseEntity<CardTagDTO> response = this.cardController.createCardTag(1, request);
-
-		// Then
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-		assertThat(response.getBody()).isEqualTo(createdDTO);
-		verify(this.cardTagService, times(1)).createCardTag(1L, domain);
-	}
-
-	@Test
-	@DisplayName("Should create a card tag without optional scores")
-	void shouldCreateCardTagWithoutScores() {
-		// Given
-		final CardTagRequestDTO request = CardTagRequestDTO.builder().tag_id(2).build();
-		final CardTag domain = CardTag.builder().tagId(2L).build();
-		final CardTag created = CardTag.builder().cardId(1L).tagId(2L).weight(1.0).confidence(1.0).source("manual")
-				.build();
-		final CardTagDTO createdDTO = CardTagDTO.builder().card_id(1).tag_id(2).weight(1.0f).confidence(1.0f)
-				.source(CardTagDTO.Source.MANUAL).build();
-
-		when(this.cardTagService.createCardTag(1L, domain)).thenReturn(created);
-		when(this.cardTagMapper.toCardTagDTO(created)).thenReturn(createdDTO);
-
-		// When
-		final ResponseEntity<CardTagDTO> response = this.cardController.createCardTag(1, request);
-
-		// Then
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-		assertThat(response.getBody()).isEqualTo(createdDTO);
-	}
-
-	@Test
-	@DisplayName("Should update card tag when exists")
-	void shouldUpdateCardTagWhenExists() {
-		// Given
-		final CardTagUpdateDTO update = CardTagUpdateDTO.builder().weight(0.95f).build();
-		final CardTag domain = CardTag.builder().weight((double) 0.95f).build();
-		final CardTag updatedTag = CardTag.builder().cardId(1L).tagId(1L).weight(0.95).confidence(0.99).build();
-		final CardTagDTO updatedDTO = CardTagDTO.builder().card_id(1).tag_id(1).weight(0.95f).confidence(0.99f)
-				.source(CardTagDTO.Source.AI_TEXT).build();
-
-		when(this.cardTagService.updateCardTag(1L, 1L, domain)).thenReturn(updatedTag);
-		when(this.cardTagMapper.toCardTagDTO(updatedTag)).thenReturn(updatedDTO);
-
-		// When
-		final ResponseEntity<CardTagDTO> response = this.cardController.updateCardTag(1, 1, update);
-
-		// Then
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		assertThat(response.getBody()).isEqualTo(updatedDTO);
-		verify(this.cardTagService, times(1)).updateCardTag(1L, 1L, domain);
-	}
-
-	@Test
-	@DisplayName("Should throw exception when updating non-existent card tag")
-	void shouldReturn404WhenUpdatingNonExistentCardTag() {
-		// Given
-		final CardTagUpdateDTO update = CardTagUpdateDTO.builder().confidence(0.5f).build();
-		final CardTag domain = CardTag.builder().confidence(0.5).build();
-
-		when(this.cardTagService.updateCardTag(999L, 999L, domain))
-			.thenThrow(new CardTagNotFoundException(999L, 999L));
-
-		// When/Then
-		assertThatThrownBy(() -> this.cardController.updateCardTag(999, 999, update))
-				.isInstanceOf(CardTagNotFoundException.class)
-				.hasMessageContaining("Card tag not found for card 999 and tag 999");
-
-		verify(this.cardTagService, times(1)).updateCardTag(999L, 999L, domain);
-	}
-
 	// ========================================
 	// Card Variant Tests (Critical Missing)
 	// ========================================
@@ -367,20 +222,6 @@ class CardControllerTest {
 		assertThat(response.getBody().getFoil()).isTrue();
 		assertThat(response.getBody().getPromo()).isTrue();
 		assertThat(response.getBody().getVariation()).isTrue();
-	}
-
-	@Test
-	@DisplayName("Should delete card tag")
-	void shouldDeleteCardTag() {
-		// Given
-		doNothing().when(this.cardTagService).deleteCardTag(1L, 1L);
-
-		// When
-		final ResponseEntity<Void> response = this.cardController.deleteCardTag(1, 1);
-
-		// Then
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
-		verify(this.cardTagService, times(1)).deleteCardTag(1L, 1L);
 	}
 
 	// ========================================
@@ -445,30 +286,6 @@ class CardControllerTest {
 	}
 
 	@Test
-	@DisplayName("Should forward the commander_only flag to the search criteria")
-	void shouldForwardCommanderOnlyFlag() {
-		// Given
-		when(cardService.searchCardsWithCriteria(any(CardSearchCriteria.class), eq(20), eq(0)))
-			.thenReturn(CardSearchResult.of(List.of(testCard), 1));
-		when(cardMapper.toDto(testCard)).thenReturn(testCardDTO);
-
-		// When
-		cardController.searchCards(
-			null, null, null, null, null,
-			null, null, null, null,
-			null, null, null, null,
-			null, null, null, null,
-			null, null, null, null,
-			null, null, null, true
-		);
-
-		// Then
-		final ArgumentCaptor<CardSearchCriteria> criteriaCaptor = ArgumentCaptor.forClass(CardSearchCriteria.class);
-		verify(cardService).searchCardsWithCriteria(criteriaCaptor.capture(), eq(20), eq(0));
-		assertThat(criteriaCaptor.getValue().getCommanderOnly()).isTrue();
-	}
-
-	@Test
 	@DisplayName("Should forward colors_match to the search criteria")
 	void shouldForwardColorsMatch() {
 		// Given
@@ -491,61 +308,6 @@ class CardControllerTest {
 		verify(cardService).searchCardsWithCriteria(criteriaCaptor.capture(), eq(20), eq(0));
 		assertThat(criteriaCaptor.getValue().getColors()).isEqualTo("WU");
 		assertThat(criteriaCaptor.getValue().getColorsMatch()).isEqualTo(ColorMatchMode.WITHIN);
-	}
-
-	@Test
-	@DisplayName("Should reject an unknown colors_match value")
-	void shouldRejectUnknownColorsMatch() {
-		assertThatThrownBy(() -> cardController.searchCards(
-			null, null, null, "WU", "subset",
-			null, null, null, null,
-			null, null, null, null,
-			null, null, null, null,
-			null, null, null, null,
-			null, null
-		, null, null))
-			.isInstanceOf(InvalidQueryParameterException.class)
-			.hasMessageContaining("colors_match");
-	}
-
-	@Test
-	@DisplayName("Should parse text_contains into AND terms")
-	void shouldForwardTextTerms() {
-		// Given
-		when(cardService.searchCardsWithCriteria(any(CardSearchCriteria.class), eq(20), eq(0)))
-			.thenReturn(CardSearchResult.of(List.of(testCard), 1));
-		when(cardMapper.toDto(testCard)).thenReturn(testCardDTO);
-
-		// When
-		cardController.searchCards(
-			null, null, null, null, null,
-			null, null, null, null,
-			null, null, null, null,
-			"draw, discard", null, null, null,
-			null, null, null, null,
-			null, null
-		, null, null);
-
-		// Then
-		final ArgumentCaptor<CardSearchCriteria> criteriaCaptor = ArgumentCaptor.forClass(CardSearchCriteria.class);
-		verify(cardService).searchCardsWithCriteria(criteriaCaptor.capture(), eq(20), eq(0));
-		assertThat(criteriaCaptor.getValue().getTextContains()).isEqualTo("draw, discard");
-		assertThat(criteriaCaptor.getValue().getTextTerms()).containsExactly("draw", "discard");
-	}
-
-	@Test
-	@DisplayName("Should reject more than ten text terms")
-	void shouldRejectTooManyTextTerms() {
-		assertThatThrownBy(() -> cardController.searchCards(
-			null, null, null, null, null,
-			null, null, null, null,
-			null, null, null, null,
-			"a,b,c,d,e,f,g,h,i,j,k", null, null, null,
-			null, null, null, null,
-			null, null
-		, null, null))
-			.isInstanceOf(InvalidQueryParameterException.class)
-			.hasMessageContaining("at most 10");
 	}
 
 	@Test
@@ -769,94 +531,6 @@ class CardControllerTest {
 	// ========================================
 
 	@Test
-	@DisplayName("Should map every card legality status")
-	void shouldGetCardLegalities() {
-		// Given
-		final List<CardLegality> legalities = List.of(
-				CardLegality.builder().formatId(1L).formatName("Standard").status("legal").build(),
-				CardLegality.builder().formatId(2L).formatName("Modern").status("not_legal").build(),
-				CardLegality.builder().formatId(3L).formatName("Vintage").status("restricted").build(),
-				CardLegality.builder().formatId(4L).formatName("Legacy").status("banned").build(),
-				CardLegality.builder().formatId(5L).formatName("Pauper").status("unknown").build());
-		when(this.cardService.getCardLegalities(1L)).thenReturn(legalities);
-
-		// When
-		final ResponseEntity<List<CardLegalityDTO>> response = this.cardController.getCardLegalities(1);
-
-		// Then
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		assertThat(response.getBody()).hasSize(5);
-		assertThat(response.getBody().get(0).getFormat_id()).isEqualTo(1);
-		assertThat(response.getBody().get(0).getFormat_name()).isEqualTo("Standard");
-		assertThat(response.getBody().get(0).getStatus()).isEqualTo(CardLegalityDTO.Status.LEGAL);
-		assertThat(response.getBody().get(1).getStatus()).isEqualTo(CardLegalityDTO.Status.NOT_LEGAL);
-		assertThat(response.getBody().get(2).getStatus()).isEqualTo(CardLegalityDTO.Status.RESTRICTED);
-		assertThat(response.getBody().get(3).getStatus()).isEqualTo(CardLegalityDTO.Status.BANNED);
-		assertThat(response.getBody().get(4).getStatus()).isEqualTo(CardLegalityDTO.Status.NOT_LEGAL);
-		verify(this.cardService).getCardLegalities(1L);
-	}
-
-	@Test
-	@DisplayName("Should map card rulings")
-	void shouldGetCardRulings() {
-		// Given
-		final CardRuling ruling = CardRuling.builder()
-				.publishedAt(LocalDate.of(2024, 3, 1))
-				.source("wotc")
-				.comment("Lightning Bolt can target any target.")
-				.build();
-		when(this.cardService.getCardRulings(1L)).thenReturn(List.of(ruling));
-
-		// When
-		final ResponseEntity<List<CardRulingDTO>> response = this.cardController.getCardRulings(1);
-
-		// Then
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		assertThat(response.getBody()).hasSize(1);
-		assertThat(response.getBody().get(0).getPublished_at()).isEqualTo(LocalDate.of(2024, 3, 1));
-		assertThat(response.getBody().get(0).getSource()).isEqualTo("wotc");
-		assertThat(response.getBody().get(0).getComment()).isEqualTo("Lightning Bolt can target any target.");
-		verify(this.cardService).getCardRulings(1L);
-	}
-
-	@Test
-	@DisplayName("Should return printings paginated with every rarity")
-	void shouldGetCardPrintings() {
-		// Given
-		final List<CardPrinting> printings = List.of(
-				printing(1, "common", true),
-				printing(2, "uncommon", false),
-				printing(3, "rare", false),
-				printing(4, "mythic", false),
-				printing(5, "bonus", false),
-				printing(6, "special", false));
-		when(this.cardService.getCardPrintings(1L, 10, 0, null))
-				.thenReturn(CardPrintingsResult.of(printings, 6));
-
-		// When
-		final ResponseEntity<CardPrintingsResponseDTO> response = this.cardController.getCardPrintings(1, 10, 0, null);
-
-		// Then
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		assertThat(response.getBody().getTotal_count()).isEqualTo(6);
-		assertThat(response.getBody().getItems()).hasSize(6);
-		assertThat(response.getBody().getPage_info().getCurrent_page()).isEqualTo(0);
-		assertThat(response.getBody().getPage_info().getPage_size()).isEqualTo(10);
-		assertThat(response.getBody().getPage_info().getTotal_pages()).isEqualTo(1);
-		assertThat(response.getBody().getPage_info().getHas_next_page()).isFalse();
-		assertThat(response.getBody().getItems().get(0).getIs_current()).isTrue();
-		assertThat(response.getBody().getItems().get(0).getSet_code()).isEqualTo("TST");
-		assertThat(response.getBody().getItems().get(0).getLayout()).isEqualTo("split");
-		assertThat(response.getBody().getItems().get(0).getRarity()).isEqualTo(CardPrintingDTO.Rarity.COMMON);
-		assertThat(response.getBody().getItems().get(1).getRarity()).isEqualTo(CardPrintingDTO.Rarity.UNCOMMON);
-		assertThat(response.getBody().getItems().get(2).getRarity()).isEqualTo(CardPrintingDTO.Rarity.RARE);
-		assertThat(response.getBody().getItems().get(3).getRarity()).isEqualTo(CardPrintingDTO.Rarity.MYTHIC);
-		assertThat(response.getBody().getItems().get(4).getRarity()).isEqualTo(CardPrintingDTO.Rarity.BONUS);
-		assertThat(response.getBody().getItems().get(5).getRarity()).isEqualTo(CardPrintingDTO.Rarity.SPECIAL);
-		verify(this.cardService).getCardPrintings(1L, 10, 0, null);
-	}
-
-	@Test
 	@DisplayName("Should map a printing without a set id")
 	void shouldMapPrintingWithoutSetId() {
 		// Given
@@ -881,37 +555,6 @@ class CardControllerTest {
 
 		// Then
 		assertThat(response.getBody().getItems().get(0).getSet_id()).isNull();
-	}
-
-	@Test
-	@DisplayName("Should forward the printing filter")
-	void shouldForwardPrintingFilter() {
-		// Given
-		when(this.cardService.getCardPrintings(1L, 10, 0, "mh3"))
-				.thenReturn(CardPrintingsResult.of(List.of(printing(1, "rare", true)), 1));
-
-		// When
-		final ResponseEntity<CardPrintingsResponseDTO> response = this.cardController.getCardPrintings(1, 10, 0, "mh3");
-
-		// Then
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		verify(this.cardService).getCardPrintings(1L, 10, 0, "mh3");
-	}
-
-	@Test
-	@DisplayName("Should default printing pagination")
-	void shouldDefaultPrintingPagination() {
-		// Given
-		when(this.cardService.getCardPrintings(1L, 20, 0, null))
-				.thenReturn(CardPrintingsResult.of(List.of(printing(1, "rare", true)), 1));
-
-		// When
-		final ResponseEntity<CardPrintingsResponseDTO> response = this.cardController.getCardPrintings(1, null, null, null);
-
-		// Then
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		assertThat(response.getBody().getItems()).hasSize(1);
-		verify(this.cardService).getCardPrintings(1L, 20, 0, null);
 	}
 
 	private static CardPrinting printing(int id, String rarity, boolean current) {

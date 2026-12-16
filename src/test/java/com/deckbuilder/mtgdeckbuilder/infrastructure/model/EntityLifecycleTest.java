@@ -92,6 +92,18 @@ class EntityLifecycleTest {
     }
 
     @Test
+    @DisplayName("Should default an omitted card finish and added timestamp on insert")
+    void shouldDefaultCardInDeckLifecycleValues() {
+        final CardInDeckEntity entry = CardInDeckEntity.builder().cardId(1L).deckId(2L).quantity(1)
+                .section("main").finish(null).build();
+
+        entry.onCreate();
+
+        assertThat(entry.getAddedAt()).isNotNull();
+        assertThat(entry.getFinish()).isEqualTo("nonfoil");
+    }
+
+    @Test
     @DisplayName("Should refresh the collection update timestamp")
     void shouldRefreshCollectionUpdatedAt() {
         final CollectionEntryEntity entry = new CollectionEntryEntity();
