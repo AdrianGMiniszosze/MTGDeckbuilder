@@ -416,7 +416,7 @@
     "shareFailed": "Could not copy the link. Copy it from the address bar.",
     "moreActions": "More actions",
     "exportTitle": "Export list",
-    "exportHint": "Copy the list or download it. Commander decks split into Commander and Deck; 1v1 decks use Maindeck and Sideboard.",
+    "exportHint": "Copy the list or download it. Commander decks split into Commander, Companion and Deck; 1v1 decks use Maindeck and Sideboard.",
     "exportFormat": "Export format",
     "exportDetailed": "Detailed",
     "exportSimple": "Simple",

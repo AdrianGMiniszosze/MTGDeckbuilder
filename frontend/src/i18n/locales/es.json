@@ -416,7 +416,7 @@
     "shareFailed": "No se pudo copiar el enlace. Cópialo desde la barra de direcciones.",
     "moreActions": "Más acciones",
     "exportTitle": "Exportar lista",
-    "exportHint": "Copia la lista o descárgala. En Commander se separan Commander y Deck; en 1v1, Maindeck y Sideboard.",
+    "exportHint": "Copia la lista o descárgala. En Commander se separan Commander, Compañero y Deck; en 1v1, Maindeck y Sideboard.",
     "exportFormat": "Formato de exportación",
     "exportDetailed": "Detallado",
     "exportSimple": "Simple",

@@ -1,16 +1,26 @@
-import type { CompleteDeck, DeckCard, DeckFinish } from '../api/decks';
+import type { CompleteDeck, DeckFinish } from '../api/decks';
 
 export type DeckExportStyle = 'detailed' | 'simple';
+
+export interface DeckExportCard {
+  card_id?: number;
+  quantity?: number;
+  card_name?: string;
+  set_code?: string | null;
+  collector_number?: string | null;
+  finish?: DeckFinish;
+}
 
 const FINISH_MARK: Partial<Record<DeckFinish, string>> = {
   foil: '*F*',
   etched: '*E*',
 };
 
-function lineFor(card: DeckCard, style: DeckExportStyle): string {
-  const name = card.card_name ?? `#${card.card_id}`;
+function lineFor(card: DeckExportCard, style: DeckExportStyle): string {
+  const name = card.card_name ?? `#${card.card_id ?? 0}`;
+  const quantity = card.quantity ?? 1;
   if (style === 'simple') {
-    return `${card.quantity} ${name}`;
+    return `${quantity} ${name}`;
   }
 
   const set = card.set_code?.toUpperCase();
@@ -18,7 +28,7 @@ function lineFor(card: DeckCard, style: DeckExportStyle): string {
   const printing = set && collector ? ` (${set}) ${collector}` : '';
   const finish =
     card.finish && card.finish !== 'nonfoil' ? ` ${FINISH_MARK[card.finish] ?? ''}`.trimEnd() : '';
-  return `${card.quantity} ${name}${printing}${finish}`;
+  return `${quantity} ${name}${printing}${finish}`;
 }
 
 /**
@@ -29,12 +39,14 @@ export function buildDeckExport(
   deck: CompleteDeck,
   style: DeckExportStyle,
   commander: boolean,
+  companion?: DeckExportCard | null,
 ): string {
   const commanderIds = new Set(deck.commander_card_ids ?? []);
   const main = deck.main_board ?? [];
-  const sections: Array<[string, DeckCard[]]> = commander
+  const sections: Array<[string, DeckExportCard[]]> = commander
     ? [
         ['Commander', main.filter((card) => commanderIds.has(card.card_id))],
+        ['Companion', companion ? [{ ...companion, quantity: 1 }] : []],
         ['Deck', main.filter((card) => !commanderIds.has(card.card_id))],
       ]
     : [

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CompleteDeck } from '../api/decks';
+import type { Card } from '../api/cards';
 import { buildDeckExport, type DeckExportStyle } from '../utils/deckExport';
 import styles from './DeckExportDialog.module.css';
 
@@ -18,10 +19,12 @@ function fileSlug(name: string): string {
 export function DeckExportDialog({
   deck,
   commander,
+  companion,
   onClose,
 }: {
   deck: CompleteDeck;
   commander: boolean;
+  companion?: Card | null;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -30,8 +33,8 @@ export function DeckExportDialog({
   const [format, setFormat] = useState<DeckExportStyle>('detailed');
   const [copied, setCopied] = useState(false);
   const text = useMemo(
-    () => buildDeckExport(deck, format, commander),
-    [deck, format, commander],
+    () => buildDeckExport(deck, format, commander, companion),
+    [deck, format, commander, companion],
   );
   const empty = text.trim().length === 0;
 

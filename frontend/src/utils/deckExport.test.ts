@@ -94,6 +94,41 @@ describe('buildDeckExport', () => {
     expect(text).toBe('Maindeck\n4 Lightning Bolt\n\nSideboard\n2 Pyroblast\n');
   });
 
+  it('exports the companion section in a Commander list', () => {
+    const text = buildDeckExport(
+      deck({
+        commander_card_ids: [1],
+        main_board: [
+          card({
+            card_id: 1,
+            quantity: 1,
+            card_name: 'Krenko, Mob Boss',
+            set_code: 'dmu',
+            collector_number: '123',
+          }),
+        ],
+      }),
+      'detailed',
+      true,
+      {
+        card_name: 'Lurrus of the Dream-Den',
+        set_code: 'iko',
+        collector_number: '226',
+      },
+    );
+
+    expect(text).toBe(
+      [
+        'Commander',
+        '1 Krenko, Mob Boss (DMU) 123',
+        '',
+        'Companion',
+        '1 Lurrus of the Dream-Den (IKO) 226',
+        '',
+      ].join('\n'),
+    );
+  });
+
   it('omits the printing when set or collector is missing', () => {
     const text = buildDeckExport(
       deck({
