@@ -88,6 +88,15 @@ export function updateDeck(deckId: number, body: Deck): Promise<Deck> {
     .then(unwrap);
 }
 
+export function setDeckCompanion(deckId: number, cardId: number | null): Promise<Deck> {
+  return client
+    .PUT('/decks/{id}/companion', {
+      params: { path: { id: deckId } },
+      body: { card_id: cardId },
+    })
+    .then(unwrap);
+}
+
 /** `null` clears the manual choice and restores the derived cover. */
 export function setDeckCover(deckId: number, cardId: number | null): Promise<Deck> {
   return client

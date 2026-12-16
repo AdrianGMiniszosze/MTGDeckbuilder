@@ -498,7 +498,10 @@ export interface paths {
         };
         /** Get a deck by ID */
         get: operations["getDeckById"];
-        /** Update a deck */
+        /**
+         * Update a deck
+         * @description Updates deck metadata, contents and commanders. companion_card_id is read-only here and the stored companion is always preserved; use PUT /decks/{id}/companion to change it.
+         */
         put: operations["updateDeck"];
         post?: never;
         /** Delete a deck */
@@ -519,7 +522,7 @@ export interface paths {
         put?: never;
         /**
          * Duplicate a deck
-         * @description Creates a draft copy owned by the authenticated user. Copies the format, description, tournament, card rows and commanders. Requires read access to the source; a hidden foreign deck answers 404.
+         * @description Creates a draft copy owned by the authenticated user. Copies the format, description, tournament, card rows, commanders and companion. Requires read access to the source; a hidden foreign deck answers 404.
          */
         post: operations["duplicateDeck"];
         delete?: never;
@@ -539,7 +542,7 @@ export interface paths {
         put?: never;
         /**
          * Preview or apply a deck list import
-         * @description Parses an Arena/Moxfield-style list and resolves cards against the catalogue. dry_run=true reports the result without writing. merge keeps existing rows and applies what resolves; replace is all-or-nothing and rejects any blocking parser, resolution, composition or quantity issue. Published decks are read-only.
+         * @description Parses an Arena/Moxfield-style list and resolves cards against the catalogue. dry_run=true reports the result without writing. merge keeps existing rows and applies what resolves; replace is all-or-nothing and rejects any blocking parser, resolution, composition or quantity issue. A Companion section selects the deck companion without adding a card_deck row. Published decks are read-only.
          */
         post: operations["importDeck"];
         delete?: never;
@@ -701,6 +704,26 @@ export interface paths {
          * @description The card must belong to the deck. Sending a null card_id clears the manual choice and restores the derived cover (newest non-land main card). Changing the cover counts as an edit: a pending_review deck returns to draft and clears submitted/review fields; published decks are read-only.
          */
         put: operations["setDeckCover"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/decks/{id}/companion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or clear the deck companion
+         * @description Sets, changes or clears the single companion referenced by the deck. Sending a null card_id clears it. The card must exist. Drafts may store an illegal companion; validation reports companion rule violations as COMPANION_RULE_VIOLATION. Changing the companion counts as an edit: a pending_review deck returns to draft and clears submitted/review fields; published decks are read-only. This endpoint never changes the cover or folder.
+         */
+        put: operations["setDeckCompanion"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1187,6 +1210,10 @@ export interface components {
             /** @description Card in the deck used as cover; null restores the derived cover. */
             card_id?: number | null;
         };
+        DeckCompanionRequest: {
+            /** @description Card used as the deck companion; null clears it. */
+            card_id?: number | null;
+        };
         DeckReviewRequest: {
             /** @enum {string} */
             decision: "approve" | "reject";
@@ -1233,6 +1260,8 @@ export interface components {
             readonly user_id?: number;
             /** @description Cards from deck_contents (section main) that act as the deck's commander. At most two, for partner pairs. Ignored by formats that do not require a commander. */
             commander_card_ids?: number[];
+            /** @description Deck companion card. Set or cleared only through PUT /decks/{id}/companion; PUT /decks/{id} preserves it. */
+            readonly companion_card_id?: number | null;
             deck_contents?: components["schemas"]["CardDeck"][];
             /**
              * @description Lifecycle state; editing a published deck returns it to draft
@@ -1286,6 +1315,8 @@ export interface components {
             format?: number;
             /** @description Cards from main_board that act as the deck's commander. At most two, for partner pairs. Ignored by formats that do not require a commander. */
             commander_card_ids?: number[];
+            /** @description Deck companion card. Set or cleared only through PUT /decks/{id}/companion; PUT /decks/{id} preserves it. */
+            readonly companion_card_id?: number | null;
             /** @enum {string} */
             readonly status?: "draft" | "pending_review" | "published";
             /** Format: date-time */
@@ -1470,7 +1501,7 @@ export interface components {
             issues: components["schemas"]["DeckIssue"][];
         };
         DeckImportRequest: {
-            /** @description Arena/Moxfield-style list, at most 100000 characters and 1000 non-empty lines. Section headers are case-insensitive; lines are `quantity name (SET) collector *F*|*E*`. Comments start with `//` or `#`. */
+            /** @description Arena/Moxfield-style list, at most 100000 characters and 1000 non-empty lines. Section headers are case-insensitive; lines are `quantity name (SET) collector *F*|*E*`. Comments start with `//` or `#`. Companion/Compañero selects the companion (quantity 1, one line) instead of adding a deck row. */
             text: string;
             /** @enum {string} */
             mode: "merge" | "replace";
@@ -1495,7 +1526,7 @@ export interface components {
             line: number;
             text: string;
             /** @enum {string} */
-            code: "INVALID_LINE" | "INVALID_QUANTITY" | "QUANTITY_LIMIT" | "CARD_NOT_FOUND" | "PRINTING_NOT_FOUND" | "TOO_MANY_COMMANDERS" | "COMMANDERS_NOT_ALLOWED" | "SIDEBOARD_NOT_ALLOWED" | "UNSUPPORTED_SECTION";
+            code: "INVALID_LINE" | "INVALID_QUANTITY" | "QUANTITY_LIMIT" | "CARD_NOT_FOUND" | "PRINTING_NOT_FOUND" | "TOO_MANY_COMMANDERS" | "COMMANDERS_NOT_ALLOWED" | "SIDEBOARD_NOT_ALLOWED" | "TOO_MANY_COMPANIONS" | "UNSUPPORTED_SECTION";
             message: string;
         };
         DeckCardRequest: {
@@ -3413,6 +3444,46 @@ export interface operations {
                 content?: never;
             };
             /** @description Deck not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setDeckCompanion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeckCompanionRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated deck */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deck"];
+                };
+            };
+            /** @description Published deck or invalid payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deck not found or companion card not found (CARD_NOT_FOUND) */
             404: {
                 headers: {
                     [name: string]: unknown;
