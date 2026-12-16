@@ -10,18 +10,23 @@ npm install
 npm run codegen     # ../src/main/resources/api/openapi.yml -> src/api/schema.d.ts
 npm run dev         # http://localhost:3000, proxies /api-proxy -> http://localhost:8080
 npm run typecheck
-npm run test        # Vitest: session/refresh, errors, i18n parity and pure utilities
+npm run test        # Vitest: pages, auth/account, session/refresh, errors, i18n parity and utilities
+npm run test:coverage # Vitest v8 coverage report + thresholds (76/70/67/79)
 npm run test:watch
 npm run build
 ```
 
+The real-stack Playwright smoke is documented in [`../e2e/README.md`](../e2e/README.md).
+
 Run `npm run codegen` after any change to `src/main/resources/api/openapi.yml`.
 `src/api/schema.d.ts` is generated; never edit it by hand.
 
-Tests run in jsdom without Testing Library, Playwright or a real network. They cover
-session refresh single-flight, the session hint, error normalisation, ES/EN key parity,
-formatting, mana symbols, image URLs, the debounce hook and page flows rendered with
-`createRoot` (decks, reviews, import/export and collection).
+Unit and page tests run in jsdom without Testing Library or a real network. They cover
+session refresh single-flight and StrictMode remounts, app shell/error boundary/lazy
+routes, error normalisation, ES/EN key parity, formatting, mana symbols, image URLs,
+the debounce hook, card detail, auth/account flows and deck pages (header/list,
+editing, import/export, commander and review). Prefer role/text or `data-testid`
+selectors and condition-based waits; do not assert page-title blocks or CSS classes.
 
 ## API access
 

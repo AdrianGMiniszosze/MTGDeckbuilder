@@ -448,7 +448,7 @@ Integración (implementadas):
   `404 CARD_NOT_FOUND`.
 - `GET /decks` devuelve los tableros de cada mazo (`main_board` con la carta y su
   cantidad), no solo las cabeceras.
-- `DeckServiceH2IntegrationTest` (PostgreSQL/Testcontainers) guarda, publica y
+- `DeckServiceIntegrationTest` (PostgreSQL/Testcontainers) guarda, publica y
   despublica contra la base real, comprueba que un `publish` rechazado deja el
   mazo en `draft` sin `published_at` y recorre el ciclo de comandantes: crear con dos,
   reemplazar conservando uno, preservar al omitir el campo y limpiar con `[]`.

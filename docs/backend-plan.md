@@ -254,7 +254,7 @@ CREATE INDEX idx_decks_cover ON decks(cover_card_id);
 
 **Resultado (2026-12-08):** 951 unitarios, 1 smoke, 203 integracion; JaCoCo
 100 % lineas y 97,26 % ramas. `DeckFolderIntegrationTest` cubre el HTTP de
-carpetas y el movimiento de mazos; `DeckServiceH2IntegrationTest` cubre
+carpetas y el movimiento de mazos; `DeckServiceIntegrationTest` cubre
 duplicado, portada, `added_at` y art crop.
 
 **Actualizacion (2026-12-08, D-067):** la poda de tests tautologicos deja 863

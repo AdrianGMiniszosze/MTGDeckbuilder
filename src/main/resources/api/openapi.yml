@@ -1520,8 +1520,9 @@ paths:
       summary: Set or clear the deck cover card
       description: >
         The card must belong to the deck. Sending a null card_id clears the manual
-        choice and restores the derived cover (newest non-land main card). Choosing
-        a cover does not change publication status.
+        choice and restores the derived cover (newest non-land main card). Changing
+        the cover counts as an edit: a pending_review deck returns to draft and
+        clears submitted/review fields; published decks are read-only.
       operationId: setDeckCover
       tags:
         - Decks

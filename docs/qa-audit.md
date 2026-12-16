@@ -1,505 +1,419 @@
-# Auditoría de la suite de tests
+# Auditoría de la suite de tests (v2)
 
-- **Fecha:** 2026-12-08
-- **Autor:** QA Staff Engineer (auditoría estática + línea base ejecutada)
+- **Fecha:** 2026-12-15
 - **Alcance:** `src/test`, `frontend/src/**/*.test.*`, `pom.xml` (JaCoCo), `.github/workflows/ci.yml`
 - **Estado:** informe de solo lectura. No se ha modificado ningún test ni código de producción.
-- **Método:** lectura de los 108 archivos de test del backend y 9 del frontend, conteo de casos y
-  líneas, análisis de mocks/verificaciones, y una ejecución del job unitario sin Docker. Los tests de
-  integración no se han ejecutado en esta auditoría (requieren Docker); se han revisado por lectura.
+- **Método:** lectura de los 102 archivos de test backend y 25 de frontend, conteo de casos y líneas,
+  análisis de mocks/verificaciones, ejecución completa del backend (959 tests) y del frontend
+  (149 tests), y medición de cobertura con JaCoCo.
+- **Historial:** sustituye a la auditoría del 2026-12-08. Aquella poda se aplicó en el commit
+  `834259f` (D-067) y dejó 863 tests. Desde entonces se han añadido D-070 a D-075, la búsqueda
+  ampliada (`colors_match`, `commander_only`, `text_contains`), acabados de carta, portada manual,
+  revisión/notificaciones, importación de listas y buena parte del frontend.
 
-## 0. Veredicto
+## 0. Veredicto y delta
 
-La suite **no es demasiado grande por volumen** (1,8 líneas de test por línea de producción), pero
-**sí está mal distribuida**: alrededor del **61 % del código de test son unitarios con Mockito**,
-y una parte importante de esos tests no prueba comportamiento del producto, sino el propio mock.
-Los tests de integración que existen son buenos y cubren los flujos de más riesgo (autenticación,
-visibilidad, colección, importación, validación de mazos). El problema es que conviven con una capa
-grande de tests tautológicos que dan una falsa sensación de cobertura y penalizan cada refactor.
+La suite está **verde y ha mejorado mucho en cobertura de comportamiento**:
 
-Los tres huecos que más riesgo concentran:
+- Backend: **959 tests** (741 unitarios en 75 clases + 218 de integración/smoke en 24 clases),
+  0 fallos. Cobertura **99,20 % líneas / 97,17 % ramas** (suelo 99 / 97).
+- Frontend: **149 tests en 25 archivos**, 0 fallos. Se pasó de 9 archivos / 537 líneas a
+  25 archivos / 4.215 líneas, con tests de páginas, sesión, contrato de query params y utilidades.
+- Se cerraron los huecos más graves de la v1: catálogo HTTP (`CardCatalogHttpIntegrationTest`),
+  resúmenes HTTP (`DeckSummariesHttpIntegrationTest`), contrato de query params
+  (`frontend/src/api/contract.test.ts`) y sesión (`SessionProvider.test.tsx`).
+- La poda de la v1 se mantuvo: no han vuelto los tests de repositorio con `@Mock`.
 
-1. **Los endpoints de detalle de carta que usa el frontend no tienen ningún test HTTP con base de
-   datos real**: `/cards/{id}`, `/legalities`, `/rulings`, `/printings` y `/cards/random` solo se
-   prueban con servicio y mapper mockeados.
-2. **La sesión del frontend (401 → refresh → reintento) no tiene test de integración de UI**; solo
-   se prueba el cliente y el almacén de tokens por separado.
-3. **La atomicidad de la rotación de refresh tokens y del rate limit no se prueba en concurrencia**,
-   pese a ser controles de seguridad explícitos en D-046 y D-050.
+El problema ahora es de **duplicación vertical y volumen en las capas unitarias**:
 
-Línea base: el job unitario arrancó con ~819 casos reales (la cifra inicial de 973 incluía
-reportes Surefire obsoletos de ejecuciones anteriores). Tras aplicar la poda, la suite completa
-queda en **863 casos (710 unitarios + 153 de integración/smoke), 0 fallos**. El detalle está en la
-sección 6.
+1. **Los flujos de mazo están probados tres o cuatro veces** (servicio unitario con mocks, servicio
+   contra PostgreSQL, controller con mocks y HTTP con `MockMvc`). `DeckServiceImplTest` tiene
+   91 tests, 1.642 líneas y 101 `verify()`, y contiene al menos tres duplicados exactos.
+2. **Los tests de controller mockean servicio y mapper**: 34 tests en `CardControllerTest`,
+   37 en `DeckControllerTest`, 15 en `AuthControllerTest`, etc. Muchos afirman el DTO que devolvió
+   el mapper mockeado y ahora duplican un test HTTP real.
+3. **Sigue sin haber tests de concurrencia** (rotación de refresh D-046, rate limit D-050) ni
+   **E2E real backend + frontend**. Las páginas de autenticación y `CardPage` no tienen tests.
 
 ---
 
-## 1. Diagnóstico de volumen
+## 1. Volumen actualizado
 
 ### 1.1 Cifras
 
-> Las cifras de esta sección son el retrato del momento de la auditoría, antes de la poda. El
-> estado aplicado y medido después está en la sección 6.
-
 | Métrica | Backend | Frontend |
 |---|---:|---:|
-| Archivos de producción | 217 (12.184 líneas) | 46 archivos (9.062 líneas) |
-| Archivos de test | 108 (21.646 líneas) | 9 (537 líneas) |
-| Casos declarados | ~1.190 | 39 bloques |
-| Casos ejecutados en el job unitario | 973 | 39 declarados |
-| Ratio líneas test / producción | 1,78 : 1 | 0,06 : 1 |
+| Archivos de producción | 242 (13.150 líneas) | 75 módulos (12.482 líneas) |
+| Archivos de test | 102 (21.882 líneas) | 25 (4.215 líneas) |
+| Clases con tests ejecutadas | 99 | 25 archivos |
+| Casos ejecutados | 959 | 149 |
+| Ratio líneas test / producción | 1,66 : 1 | 0,34 : 1 |
 
 Desglose del backend:
 
-| Tipo | Archivos | Casos | Líneas | % del código de test |
+| Tipo | Archivos | Casos | Líneas | % líneas de test |
 |---|---:|---:|---:|---:|
-| Unitarios con Mockito | 38 | 596 | 13.176 | 60,9 % |
-| Integración real (Spring Boot o `@DataJpaTest` + PostgreSQL) | 21 | 220 | 6.029 | 27,9 % |
-| Sin mocks ni Spring (modelo, reglas, mappers, configuración) | 49 | 359 | 2.441 | 11,3 % |
+| Unitarios con Mockito | 30 | 509 | 9.300 | 42,5 % |
+| Integración real (PostgreSQL/Testcontainers, incl. smoke y `@DataJpaTest`) | 25 | 218 | 7.887 | 36,0 % |
+| Sin mocks ni Spring (reglas, parsers, mappers, seguridad/config) | 47 | 232 | 4.695 | 21,5 % |
 
-> Nota: las categorías se solapan (p. ej. `DeckValidationServiceTest` usa mocks pero prueba reglas
-> reales). El dato relevante es que **596 casos (≈51 %) viven en clases con `MockitoExtension`**.
+La mitad de los casos (509/959, 53 %) viven todavía en clases con `MockitoExtension`.
 
-No hay un problema de escala: 973 tests unitarios se ejecutan en un job de CI razonable. El problema
-es de **señal por test**.
+### 1.2 Archivos más grandes
 
-### 1.2 Tests de repositorio que mockean el repositorio (75 casos, 1.324 líneas)
+| Archivo | Tests | Líneas | `verify()` |
+|---|---:|---:|---:|
+| `application/DeckServiceImplTest.java` | 91 | 1.642 | 101 |
+| `integration/DeckServiceH2IntegrationTest.java` | 38 | 903 | 0 |
+| `application/DeckValidationServiceTest.java` | 56 | 841 | 1 |
+| `contract/CardControllerTest.java` | 34 | 792 | 32 |
+| `integration/DeckValidationIntegrationTest.java` | 28 | 707 | 0 |
+| `contract/DeckControllerTest.java` | 37 | 701 | 47 |
+| `application/CardServiceImplTest.java` | 25 | 693 | 27 |
+| `integration/FlywayMigrationSmokeIntegrationTest.java` | 2 | 646 | 0 |
+| `application/UserServiceImplTest.java` | 35 | 547 | 36 |
+| `integration/DeckImportIntegrationTest.java` | 32 | 536 | 0 |
+| `frontend/src/pages/DeckPage.test.tsx` | 29 | 1.358 | 26 `vi.fn`/`vi.mock` |
 
-El bloque más claro de tests sin valor. El sujeto de prueba es el propio mock:
+No es una suite sobredimensionada en conjunto; el exceso está concentrado en los tests unitarios
+de mazo/carta y en los tests de controller.
 
-```java
-@Mock private SetRepository setRepository;
+---
 
-when(setRepository.findById(1L)).thenReturn(Optional.of(entity));
-Optional<SetEntity> result = setRepository.findById(1L);
-assertThat(result).isPresent();     // afirma el stub, no la consulta
-verify(setRepository).findById(1L); // verifica el stub
-```
+## 2. Diagnóstico de volumen
 
-Archivos afectados:
+### 2.1 Duplicación vertical en el dominio de mazos
 
-| Archivo | Casos | Líneas |
-|---|---:|---:|
-| `infrastructure/CardRepositoryTest.java` | 14 | 276 |
-| `infrastructure/CardInDeckRepositoryTest.java` | 9 | 157 |
-| `infrastructure/CardTagRepositoryTest.java` | 8 | 135 |
-| `infrastructure/DeckRepositoryTest.java` | 8 | 155 |
-| `infrastructure/FormatRepositoryTest.java` | 8 | 139 |
-| `infrastructure/SetRepositoryTest.java` | 8 | 134 |
-| `infrastructure/TagRepositoryTest.java` | 8 | 134 |
-| `infrastructure/UserRepositoryTest.java` | 12 | 194 |
+Un mismo comportamiento se valida en varias capas a la vez:
 
-Qué NO detectan si el código se rompe:
+| Flujo | `DeckServiceImplTest` | `DeckServiceH2IntegrationTest` | HTTP de integración |
+|---|---|---|---|
+| Mazo publicado es de solo lectura | 3 tests | 1 | 1 (`DeckValidationIntegrationTest`) |
+| `finish` por defecto / desconocido | 1 | 4 | 3 (`DeckValidationIntegrationTest`) |
+| Enviar / aprobar / rechazar revisión | ~15 | 3 | 5 (`DeckReviewHttpIntegrationTest` + `DeckValidationIntegrationTest`) |
+| Portada manual / derivada | 3 | 4 | 5 (`DeckImportIntegrationTest`), ninguno del endpoint `/cover` |
+| Comandantes | 6 | 2 | 1 |
+| Duplicar mazo | 9 | 0 | 1 |
 
-- Renombrar o romper una `@Query` de `SetRepository.findAllOrdered` (el test usa el método mockeado).
-- Cambiar la semántica de `CardRepository.searchCardsWithDetailedCriteria`, `existsByEmail`,
-  `sumQuantitiesByDeckIds`, etc.
-- Cambiar índices, nulabilidad o el `ORDER BY` de cualquier consulta derivada.
+Los tests HTTP y los de servicio con PostgreSQL son los que aportan señal real. Los unitarios
+equivalentes solo añaden `verify()` sobre la secuencia de llamadas a repositorios.
 
-Los repositorios ya tienen cobertura real en `CardRepositorySearchIntegrationTest`,
-`SetRepositoryIntegrationTest`, `CardInDeckRepositoryExtendedTest`, `CardLegalityRepositoryTest`
-y en los flujos HTTP. Estos ocho archivos son redundantes y deben eliminarse.
+### 2.2 Duplicados exactos dentro de `DeckServiceImplTest`
 
-### 1.3 El falso test de flujo completo
-
-`integration/FullWorkflowMockTest.java` (5 casos, 299 líneas) mockea `UserController`,
-`CardController` y `DeckController`, y después:
-
-- afirma valores que devolvió el propio stub;
-- implementa **dentro del test** `validateDeckConstruction`, `validateVariantQuantities`,
-  `validateCommanderDeckRules` y `exportDeckToString`;
-- valida esas funciones locales, no las de producción.
-
-Pasaría verde aunque los servicios de validación y exportación no existieran. Es el único archivo
-con casos del paquete `integration` que no es una prueba de integración, y su nombre induce a error.
-
-### 1.4 Duplicación por capas y entre suites
-
-| Solapamiento | Detalle |
+| Test a eliminar | Duplicado de |
 |---|---|
-| `DeckValidationServiceTest` (72) vs `DeckValidationIntegrationTest` (29) | Repiten "contar copias en main+sideboard", "ignorar maybeboard", "no avisar si el formato no rastrea legalidad" y "mazo draft bajo el mínimo". |
-| `CardImportIntegrationTest` (8) vs `CardImportServiceIntegrationTest` (12) | Ambos prueban "importar dos veces sin duplicar" y "marcar obsoletas y reactivar". |
-| `infrastructure/CardEntityMapperTest` vs `infrastructure/mapper/CardEntityMapperTest` | Dos archivos con el mismo nombre y el mismo mapper (campos distintos). |
-| `UserServiceImplTest` vs `UserRepositoryTest` | Los 6 finders + 2 `existsBy` del servicio se limitan a delegar en el repositorio. |
-| `FormatServiceImplTest`, `SetServiceImplTest`, `TagServiceImplTest` | Repiten el patrón CRUD "encuentra / no encuentra / crea / actualiza / borra" sobre mocks. |
-| `GlobalExceptionHandlerTest` (42) | Un test por excepción que repite exactamente las mismas 6 aserciones. |
+| `shouldRefuseEditingPublishedDeck` ("Should refuse to edit a published deck", L964) | `shouldReturnDeckToDraft_WhenUpdating` ("Should refuse to update a published deck", L1747): mismo setup, misma excepción, mismo `never().save`. |
+| `shouldRefuseAddingCardsToPublishedDeck` (L1787) | Rama de `addCard` de `shouldRefuseCardChangesOnPublishedDeck` (L978). |
+| `shouldRequireNoteWhenRejectingNull` (L1192) | `shouldRequireNoteWhenRejecting` (L1224): solo cambia `null` por `"   "`. |
+| `shouldValidateDeck` ("Should delegate validation to the validation service") | Delegación pura: `isSameAs(expected)` + `verify(evaluate)`. Cubierto por `DeckValidationServiceTest` y los endpoints de validación. |
+| `shouldQueryVisibilityForAnonymous` + `shouldQueryVisibilityForAuthenticatedViewer` | Mismo camino con distinto actor; fusionables en un test parametrizado. |
+| `shouldUpdateModificationTime_WhenAddingCard` + `_WhenRemovingCard` | Misma aserción de metadato; fusionables. |
 
-### 1.5 Tests triviales o acoplados a detalles internos
+Otros candidatos claros a podar dentro de este archivo por estar ya cubiertos en PostgreSQL/HTTP:
+`shouldAddNewCardToDeck`, `shouldIncrementQuantity_WhenAddingExistingCard`,
+`shouldDecreaseQuantity_WhenRemovingCard`, `shouldDeleteCard_WhenQuantityReachesZero`,
+`shouldDeleteCard_WhenRemovingMoreThanAvailable`, `shouldSubmitALegalDraftForReview`,
+`shouldApproveAPendingDeckAndNotifyTheOwner`, `shouldRejectAPendingDeckWithANoteAndNotifyTheOwner`,
+`shouldPersistDeckContentsWhenCreatingADeck`, `shouldPersistCommandersWhenCreatingADeck`,
+`shouldReplaceCommandersWhenUpdatingADeck`, `shouldPreservePrivacyWhenTheUpdateOmitsIt`,
+`shouldDuplicateADeckWithItsCardsAndCommanders`. Conviene conservar las ramas de validación que no
+tienen equivalente (límite por fila, secciones inválidas, truncado de nombres, nulos, reglas de
+comandante, notas vacías).
+
+### 2.3 Tests de controller que mockean servicio y mapper
+
+| Archivo | Tests | `verify()` | Mocks | Qué duplica en HTTP |
+|---|---:|---:|---:|---|
+| `contract/DeckControllerTest.java` | 37 | 47 | 5 | `DeckValidationIntegrationTest`, `DeckReviewHttpIntegrationTest`, `DeckSummariesHttpIntegrationTest`, `DeckFolderIntegrationTest` |
+| `contract/CardControllerTest.java` | 34 | 32 | 4 | `CardCatalogHttpIntegrationTest`, `CardTagIntegrationTest` |
+| `contract/AuthControllerTest.java` | 15 | 10 | 7 | `AuthIntegrationTest` |
+| `contract/UserControllerTest.java` | 12 | 12 | 6 | `SecurityIntegrationTest` (solo autorización; CRUD `/users` sigue sin HTTP) |
+| `contract/FormatControllerTest.java` | 9 | 8 | 4 | No hay HTTP de `/formats` |
+| `contract/SetControllerTest.java` | 7 | 7 | 2 | `SetIntegrationTest` |
+| `contract/TagControllerTest.java` | 7 | 7 | 2 | No hay HTTP de `/tags` |
+| `contract/CollectionControllerTest.java` | 5 | 2 | 3 | `CollectionIntegrationTest` (incluye `no-store`) |
+| `contract/NotificationControllerTest.java` | 4 | 2 | 2 | `DeckReviewHttpIntegrationTest` (salvo `read-all`, ver huecos) |
+
+Los tests de controller afirman a menudo el objeto que devolvió el mapper mock; no validan el JSON
+real. Ejemplos redundantes concretos:
+
+- `DeckControllerTest`: `shouldGetDeckById_WhenExists`, `shouldCreateDeck`,
+  `shouldUpdateDeck_WhenExists`, `shouldGetDeckValidation`, `shouldSubmitDeck`, `shouldReviewDeck`,
+  `shouldRefuseSelfReview`, `shouldUnpublishDeck`, `shouldRejectDeck`, `shouldReadDeckAnonymously`,
+  `shouldAddCardToDeck`, `shouldRemoveCardFromDeck`, `shouldAddCardWithFinish`,
+  `shouldRemoveCardWithFinish`, `shouldRejectUnknownStatusFilter`, `shouldFilterDecks`,
+  `shouldForwardSummaryFilters`, `shouldListDeckSummariesWithDefaults`.
+  Conservar hasta tener HTTP propio: los 3 de portada, los 2 de mover a raíz con cuerpo vacío,
+  duplicado con nombre personalizado/404, borrar 204/404, `shouldGetForeignDeckAsAdmin`,
+  `shouldAcceptDraftStatusFilter`, `shouldRejectUnknownSummaryStatus` y los de sección por defecto.
+- `CardControllerTest`: todos los de tags (`Should list tags for card`, `Should assign a tag to a
+  card`, `Should create a card tag without optional scores`, `Should update card tag when exists`,
+  `Should throw exception when updating non-existent card tag`, `Should delete card tag`), los de
+  detalle (`Should get card by ID when exists`, `Should throw exception when card not found`,
+  `Should map every card legality status`, `Should map card rulings`,
+  `Should return printings paginated with every rarity`, `Should forward the printing filter`,
+  `Should default printing pagination`), `Should reject an unknown colors_match value` (ya existe
+  en `CardCatalogHttpIntegrationTest`) y `Should parse text_contains into AND terms`
+  (`TextSearchTermsTest` cubre el parser). Antes de borrar `Should forward the commander_only flag`
+  y `Should reject more than ten text terms`, añadir esos dos casos al HTTP.
+- `AuthControllerTest`: los 14 tests de login/registro/refresh/logout/verificación/reset/cambio de
+  email duplican `AuthIntegrationTest`; conservar solo `fail when the authenticated user no longer
+  exists` si no se cubre por HTTP. Las propiedades de la cookie ya están en `RefreshCookieServiceTest`
+  y `AuthIntegrationTest`.
+- `CollectionControllerTest`: los 5 tests están cubiertos por `CollectionIntegrationTest`, incluido
+  `Cache-Control: no-store`; se puede borrar el archivo.
+- `NotificationControllerTest`: borrar los 4 tras mover `read-all` a HTTP.
+
+### 2.4 Tests triviales o acoplados a detalles internos
 
 | Archivo / test | Problema |
 |---|---|
-| `model/ValidationStatusTest.java` | Afirma los tres literales del enum. Un cambio de contrato lo detecta el test HTTP; este no aporta. |
-| `infrastructure/exception/DomainExceptionTest.java` (6) | Afirma literales de `getMessage()` de excepciones. Duplica lo que ya comprueba el handler. |
-| `MtgdeckbuilderApplicationTest.java` | Mockea estáticamente `SpringApplication.run` y verifica la llamada. Prueba el framework, no la app. |
-| `RulingImportDaoTest.java` | Un test que hace que `JdbcTemplate` devuelva `null` y comprueba que se convierte en 0. |
-| `ScryfallImportRunnerTest.shouldBuildForSpring` | `assertThat(new ScryfallImportRunner(...)).isNotNull()`. |
-| `JacksonConfigTest.shouldConstructThePasswordMixin` | Instancia una clase anónima y comprueba que no es null. |
-| `CardServiceImplTest.shouldExposeAliasMethods` | Verifica que `findById`/`create` delegan. |
-| `AuthRateLimitBucketCleanupTest` | Afirma la cadena SQL exacta (`DELETE FROM ... WHERE updated_at < ?`). Cualquier reformateo rompe el test. |
-| `ImportLockTest` (5) | Afirma la secuencia exacta de llamadas JDBC (`prepareStatement`, `executeQuery`, `close`). Prueba el guion del mock; la lógica de liberar una sola vez sí vale, pero está sobremodelada. |
-| `ScryfallImportRunnerTest.shouldDescribeSummary` | Afirma el `toString()` completo con 14 contadores. Se rompe por un cambio cosmético del log. |
-| `DeckValidationIntegrationTest.shouldSetupTestDataCorrectly` | Verifica su propio fixture; si el fixture está mal, los demás tests ya fallan. |
-| `AuthRateLimitPropertiesTest` | Hardcodea los 11 límites por defecto, también presentes en producción y en la documentación. Es un detector de cambios deliberado; se mantiene, pero conviene saberlo. |
+| `application/NotificationServiceImplTest.shouldListNotifications` | Mockea la proyección `DeckNotificationRepository.NotificationRow` y afirma los getters mockeados; el HTTP equivalente ya valida la respuesta real. |
+| `infrastructure/importer/ImportLockTest` | Afirma la secuencia exacta de llamadas JDBC (`prepareStatement`, `executeQuery`, `close`). |
+| `infrastructure/security/AuthRateLimitBucketCleanupTest` | Afirma el texto exacto del `DELETE`; un reformateo rompe el test. |
+| `importer/ScryfallImportRunnerTest.shouldDescribeSummary` | Afirma el `toString()` completo con 14 contadores. |
+| `ContractConformanceTest` | Correcto y barato; no tocar. |
+| `integration/FlywayMigrationSmokeIntegrationTest` | 2 métodos gigantes (646 líneas) con Javadoc desactualizado (dice V1-V15; ya hay V21). Funciona, pero un fallo es difícil de localizar. |
+| `application/CollectionServiceImplTest` (22 tests) | `@MockitoSettings(strictness = LENIENT)` anula la detección de stubs sin usar. |
+| `contract/CollectionControllerTest` (5) | Igual: `LENIENT`. También `lenient()` en `DeckControllerTest` (3), `DeckFolderControllerTest` (1), `UserControllerTest` (1) y `DeckServiceImplTest` (3). |
+| `contract/DeckControllerTest` setUp | Stubs en `@BeforeEach` para todos los tests (`lenient`); oculta qué stub necesita cada test. |
+| Frontend `DeckPage.test.tsx` | 29 usos de `querySelector('[class*="..."]')` acoplados a nombres de CSS Modules y 8 esperas con `setTimeout(0)`; el archivo mezcla 29 escenarios en 1.358 líneas. |
+| Frontend (9 archivos) | Helper `settle()` con dos `setTimeout(0)`; esperas por tiempo en lugar de condición. |
+
+### 2.5 Frontend: volumen sano, forma mejorable
+
+149 tests en 25 archivos para 75 módulos es una proporción razonable. `explore.test.ts`,
+`deckLibrary.test.ts`, `deckView.test.ts`, `cards.test.ts`, `deckExport.test.ts`, `contract.test.ts`,
+`client.test.ts` y `SessionProvider.test.tsx` son tests de comportamiento buenos. No recomiendo
+borrar tests de UI; sí dividir `DeckPage.test.tsx` por área (cabecera/lista, edición, import/export,
+comandante, revisión) y sustituir los selectores por rol/texto o `data-testid`.
 
 ---
 
-## 2. Calidad real: comportamiento vs. implementación
+## 3. Calidad real: comportamiento vs implementación
 
-Principio aplicado (TDD): **un test vale lo que vale su rojo**. Si no se puede describir el cambio de
-producción que lo hace fallar —y comprobarlo—, es documentación ejecutable del código actual, no una
-prueba. Ese criterio clasifica las secciones siguientes.
+### 3.1 Tests que pasarían con el código roto
 
-### 2.1 Tests que pasarían con el código roto
-
-| Test | Por qué no detecta la rotura |
+| Test | Por qué |
 |---|---|
-| Los 8 `*RepositoryTest` con `@Mock` | El repositorio es el mock. Ninguna consulta se ejecuta. |
-| `FullWorkflowMockTest` (5) | Los controladores son mocks y la validación/export se implementa en el test. |
-| `CardServiceImplTest` (búsquedas, detalle, printings, rulings) | `CardEntityMapper` es mock; las aserciones leen el DTO que el test inyectó. Si el mapper real perdiera campos, el test sigue verde. |
-| `CardControllerTest`, `DeckControllerTest`, `*ControllerTest` | El mapper de contrato es mock; el JSON real (nombres snake_case, `null` omitidos) no se ejerce. |
-| `FormatServiceImplTest.shouldGetAllFormats` | El mapper devuelve una lista preparada; la aserción comprueba esa lista, no el mapeo. |
-| `UserServiceImplTest` (finders CRUD) | Si `findByEmail` devolviera el usuario equivocado, el mock gobierna el resultado. |
-| `ImportLockTest` | Si el SQL de `pg_try_advisory_lock` cambiara por uno incorrecto, el test seguiría verde. |
-| `AuthRateLimitBucketCleanupTest` | Comprueba el SQL como texto; una consulta sintácticamente rota que coincida con el string pasaría hasta producción. |
+| `CardControllerTest` (la mayoría) | `CardService` y `CardMapper` son mocks; se afirma el `CardDTO` que el test inyectó. Si el mapper real perdiera campos o el JSON cambiara, el test sigue verde. Lo cubre `CardCatalogHttpIntegrationTest`. |
+| `DeckControllerTest` (la mayoría) | `DeckService`, `DeckMapper`, `DeckValidationMapper` y `DeckAccessPolicy` son mocks; afirma DTOs preparados y `verify()` de llamadas. |
+| `AuthControllerTest` | Mockea `RefreshCookieService`; las propiedades reales de la cookie solo las prueba `RefreshCookieServiceTest` y el HTTP. |
+| `DeckServiceImplTest` con mapper/validation mockeados | Las aserciones sobre modelos devueltos por `DeckEntityMapper` no detectan fallos del mapper; la persistencia real está en `DeckServiceH2IntegrationTest`. |
+| `CardServiceImplTest` (printings/rulings/legalities) | `CardEntityMapper` y repositorios mockeados; el orden y la consulta reales solo los cubren `CardRepositorySearchIntegrationTest` y `CardCatalogHttpIntegrationTest`. |
+| `NotificationServiceImplTest.shouldListNotifications` | El mock de `NotificationRow` devuelve exactamente lo que el test afirma. |
+| `CollectionServiceImplTest` con `LENIENT` | Un stub que deje de usarse no hace fallar el test; se pierde la señal de test mal montado. |
+| `ImportLockTest` y `AuthRateLimitBucketCleanupTest` | Prueban el guion del mock / el string SQL, no la base de datos. |
 
-Conclusión: **esos tests no prueban el producto, prueban el doble de prueba**, y en conjunto dan
-una cobertura de líneas alta sin cubrir el riesgo real.
+Conclusión: **los mocks de mappers y de repositorios no son un problema por sí mismos cuando la capa
+HTTP/PostgreSQL equivalente existe**; el problema es mantener ambos y presentar el unitario como
+prueba de contrato. La regla debe ser: unitario para reglas puras y ramas de validación; HTTP+DB
+para contrato y persistencia; eliminar la capa intermedia duplicada.
 
-### 2.2 Tests frágiles (se rompen sin cambio de comportamiento)
+### 3.2 Tests frágiles
 
-- Aserciones sobre SQL literal o secuencia exacta de JDBC (`AuthRateLimitBucketCleanupTest`,
-  `ImportLockTest`).
-- `verifyNoInteractions(this.cardRepository, this.setRepository)` y
-  `verify(..., never()).findByDeckIdIn(...)` en `DeckServiceImplTest`: cualquier refactor interno de
-  la carga de resúmenes los rompe.
-- `verify(this.cardEntityMapper).updateEntity(updatedFormat, this.testFormatEntity)` en
-  `FormatServiceImplTest`: acopla el test a la firma interna del mapper.
-- `ImportSummary.toString()` completo en `ScryfallImportRunnerTest`.
-- Duplicación de constantes (20/5 min login, 10/h registro, etc.) entre test, producción y docs:
-  cambiar un límite obliga a tocar tres sitios.
-- Varios tests construyen `PageRequest.of(0, 10)` y lo comparan por igualdad dentro del service
-  (`eq(pageable)`), lo que fija el layout de paginación aunque el comportamiento sea correcto.
+- `DeckServiceImplTest` (101 `verify()`): `verify(searchVisible(... Pageable.ofSize(10)))`,
+  `verify(cardInDeckRepository, never()).findByDeckId(...)`, `sumQuantitiesByDeckIds(List.of(...))`…
+  cualquier cambio de estrategia de consulta rompe tests sin cambiar comportamiento.
+- `DeckControllerTest` (47 `verify()`), `CardControllerTest` (32), `UserServiceImplTest` (36),
+  `CardServiceImplTest` (27): acoplan el test a la firma interna de colaboradores.
+- SQL literal y secuencia JDBC: `AuthRateLimitBucketCleanupTest`, `ImportLockTest`.
+- `ScryfallImportRunnerTest.shouldDescribeSummary`: texto exacto del resumen.
+- Frontend: 48 usos de `querySelector('[class*="..."]')` / `className` (29 en `DeckPage.test.tsx`,
+  8 en `ExplorePage.test.tsx`, 7 en `DecksPage.test.tsx`) y esperas con `setTimeout(0)`.
+- `GlobalExceptionHandlerTest` (48 ejecuciones en 16 métodos) es correcto, pero cualquier cambio de
+  copy de `message` exige tocar la tabla; asumible porque también valida códigos/estado.
 
-### 2.3 Tests que sí prueban comportamiento (conservar)
+### 3.3 Tests que sí prueban comportamiento (conservar)
 
-- `FlywayMigrationSmokeIntegrationTest`: esquema canónico, seeds, constraints y triggers.
-- `SchemaValidationIntegrationTest`: detecta drift entidad ↔ migración.
-- `AuthIntegrationTest`: registro, login, verificación, rotación del refresh, reuso, logout,
-  cambio de contraseña y doble opt-in de email, sobre HTTP real y PostgreSQL.
-- `SecurityIntegrationTest`: matriz de visibilidad y autorización (D-048), CORS con credenciales.
-- `CollectionIntegrationTest`: identidad de fila, merge, filtros, aislamiento entre usuarios.
-- `DeckFolderIntegrationTest` y flujos de duplicado en `DeckValidationIntegrationTest`.
-- `CardRepositorySearchIntegrationTest`: búsqueda, filtros y deduplicación reales.
-- `DeckValidationServiceTest` + `CommanderRulesTest` + `CompanionRulesTest` + `CopyLimitRulesTest`:
-  reglas de negocio puras, rápidas y con casos límite bien elegidos.
-- `ContractConformanceTest`: evita el 501 silencioso de operaciones sin override. Es barato y de alto
-  valor.
-- Frontend `client.test.ts`: coalescing de refresh, reintento único, `navigator.locks`, hint de
-  sesión y degradación sin `localStorage`. Es el mejor test del frontend.
-- Frontend `i18nParity.test.ts`, `errors.test.ts`, `deckLibrary.test.ts`: comportamiento puro.
-
----
-
-## 3. Huecos críticos
-
-### 3.1 Backend: detalle de carta sin prueba HTTP/DB
-
-El frontend (`frontend/src/pages/CardPage.tsx`, `CardPrintings.tsx`, `AddToDeckPanel.tsx`) depende de:
-
-- `GET /cards/{id}`
-- `GET /cards/{id}/legalities`
-- `GET /cards/{id}/rulings`
-- `GET /cards/{id}/printings?pagesize&pagenumber&q`
-- `GET /cards/random?count&rarity&type&format_id`
-
-Ninguno tiene test con `MockMvc` + PostgreSQL. Solo existen unitarios con servicio y mapper mockeados
-(`CardControllerTest`, `CardServiceImplTest`). Un fallo de serialización, de nombre de parámetro o de
-consulta (p. ej. rulings por `oracle_id` en vez de `card_id`, o el filtro `q` de printings) llega al
-usuario sin que CI lo note.
-
-### 3.2 Backend: filtros de `/cards` y `/cards/search` sin binding probado
-
-`AGENTS.md` advierte de que el generador emite `@RequestParam` sin nombre y de que un filtro puede
-desaparecer en silencio. Los filtros de `/cards` (`cmc_min`, `power_min`, `toughness_max`, `set_id`,
-`format_id`, `text_contains`, `keywords`, `is_foil`, `is_promo`, `include_obsolete`, etc.) solo están
-cubiertos por unitarios que llaman al controller con los parámetros ya resueltos. Ningún test HTTP
-envía los nombres del spec (`cmc_min`, no `cmcMin`). Un filtro mal anotado devolvería la lista
-completa sin error visible.
-
-### 3.3 Backend: resúmenes de mazos por HTTP
-
-`GET /decks/summaries` es la llamada que usa `frontend/src/api/decks.ts` para "Mis mazos", pero el
-test de servicio invoca `getSummaryPage` directamente y `DeckFolderIntegrationTest` no usa ese
-endpoint. No se prueba el binding de `user_id`, `status`, `pagesize`/`pagenumber`, ni el JSON de
-`folder_id`, `cover_art_crop_url` y contadores. Tampoco hay un test que garantice el límite de 3
-consultas por página a nivel HTTP (solo a nivel de servicio).
-
-### 3.4 Seguridad: concurrencia no cubierta
-
-- **Rotación de refresh (D-046):** no hay test con dos refresh simultáneos sobre la misma cookie.
-  El comportamiento esperado (exactamente uno gana y el reuso revoca las sesiones) es una condición
-  de carrera; los tests secuenciales no la demuestran.
-- **Rate limit (D-050):** `AuthRateLimitServiceTest` mockea el repositorio y los tests HTTP son
-  secuenciales. Un `SELECT` + `UPDATE` no atómico puede dejar pasar más peticiones de las permitidas
-  bajo carga y ningún test lo detectaría.
-- **CORS:** se prueba el origen permitido en una petición normal, pero no el preflight `OPTIONS` con
-  credenciales, que es el caso que rompe el navegador.
-
-### 3.5 Frontend: capa de UI sin tests
-
-- 29 archivos `.tsx` (páginas, `SessionProvider`, `AddToDeckPanel`, `CardSearchCombobox`,
-  `GlobalSearch`, `Pagination`, formularios de auth) **sin un solo test de componente**.
-- No se prueba el flujo real de sesión: primera carga con hint → refresh → `/auth/me`, 401 en una
-  query → refresh → reintento, segundo 401 → sesión limpiada y UI deslogueada. `SessionProvider`
-  concentra esa lógica y no está cubierto.
-- No hay E2E (Playwright/Cypress) que arranque backend y frontend juntos. El contrato se protege con
-  `schema.d.ts` regenerado en CI, pero eso solo valida tipos: no valida que el runtime devuelva los
-  campos ni que los query params se llamen como toca.
-
-### 3.6 Frontend: módulos de API sin tests
-
-`cards.ts`, `decks.ts`, `sets.ts` y `auth.ts` no tienen tests. Es exactamente donde vive la
-inconsistencia deliberada del contrato (`pagesize`/`pagenumber` en casi todo, `pageSize`/`pageNumber`
-en `/sets`) y donde un mapeo manual (`formatId` → `format_id`, `user_id`, `q`) puede desviarse sin
-que TypeScript lo note si el parámetro es opcional.
-
-### 3.7 Huecos menores
-
-- CRUD de referencia (`/formats`, `/tags`) solo se prueba en unitarios con mocks y en autorización;
-  no hay test de persistencia real (riesgo bajo, son admin-only).
-- No hay test de arranque con `prod` real (los validadores de configuración sí están cubiertos).
-- No hay medición de mutación (PIT); por eso los tests tautológicos sobreviven sin que nadie lo note.
+- `CardCatalogHttpIntegrationTest`, `DeckSummariesHttpIntegrationTest`,
+  `DeckReviewHttpIntegrationTest`, `DeckImportIntegrationTest`, `DeckValidationIntegrationTest`.
+- `DeckServiceH2IntegrationTest`: cubre persistencia real, agregados por `finish`, portada,
+  comandantes y límite de 3 consultas en resúmenes.
+- `CardRepositorySearchIntegrationTest` (54 casos): consulta Criteria/nativa real, colores
+  `exact|within`, `unique`, orden, random y bind de parámetros.
+- `AuthIntegrationTest`, `SecurityIntegrationTest`, `CollectionIntegrationTest`,
+  `DeckFolderIntegrationTest`, `CardTagIntegrationTest`, `SetIntegrationTest`,
+  `AuthRateLimitIntegrationTest`.
+- `FlywayMigrationSmokeIntegrationTest` y `SchemaValidationIntegrationTest`: esquema canónico,
+  restricciones V18-V21, migración de datos existentes y drift entidad↔migración.
+- Reglas y utilidades puras: `DeckValidationServiceTest`, `CommanderRulesTest`, `CompanionRulesTest`,
+  `CopyLimitRulesTest`, `DeckListImportParserTest`, `TextSearchTermsTest`,
+  `ScryfallCardMapperTest`, mappers MapStruct.
+- Frontend: `client.test.ts`, `contract.test.ts`, `SessionProvider.test.tsx`,
+  `ExplorePage.test.tsx`, `DecksPage.test.tsx`, `CollectionPage.test.tsx`, `DeckEditDialog.test.tsx`,
+  `ReviewsPage.test.tsx`, `NotificationBell.test.tsx`, `deckExport`/`deckLibrary`/`explore`/`cards`.
 
 ---
 
-## 4. Plan de poda y mejora
+## 4. Huecos críticos
 
-### Fase 0 — Preparación
+### 4.1 Concurrencia y atomicidad (sin cambios desde v1)
 
-1. Ejecutar y guardar la línea base (hecho: 973 tests, 0 fallos).
-2. Anotar el tiempo del job unitario y del de integración antes de tocar nada.
-3. Congelar nuevas incorporaciones de tests de repositorio con mocks.
+No existe ningún test con hilos/ejecutores (`ExecutorService`, `CountDownLatch`,
+`CompletableFuture`) en todo el repo:
 
-### Fase 1 — Eliminar (≈146 casos, ≈2.400 líneas)
+- **Rotación de refresh (D-046):** falta un test con dos refresh simultáneos sobre la misma cookie;
+  el reuso debe revocar las sesiones y solo una petición debe ganar.
+- **Rate limit (D-050):** `AuthRateLimitServiceTest` mockea el repositorio y
+  `AuthRateLimitIntegrationTest` es secuencial. Un `SELECT` + `UPDATE` no atómico puede superar el
+  cupo bajo carga.
 
-| Acción | Archivo | Casos |
+### 4.2 Endpoints nuevos sin prueba HTTP
+
+- **`PUT /decks/{id}/cover`**: solo hay unitarios (`DeckServiceImplTest`, `DeckControllerTest`).
+  No hay test HTTP de fijar portada manual, volver a derivada con `null`, tarjeta fuera del mazo,
+  mazo ajeno ni mazo publicado (solo lectura). Las pruebas de portada de
+  `DeckServiceH2IntegrationTest`/`DeckImportIntegrationTest` verifican derivación e importación,
+  no el endpoint.
+- **`commander_only=true`**: cubierto en `CardRepositorySearchIntegrationTest` (consulta) y en
+  `CardControllerTest` (llamada directa), pero **no** en `CardCatalogHttpIntegrationTest`, así que
+  el binding real del parámetro OpenAPI no está probado (a diferencia de `colors_match` y
+  `text_contains`).
+- **`POST /notifications/read-all`**: solo unitario (`NotificationControllerTest`,
+  `NotificationServiceImplTest`); falta HTTP self-only, idempotencia y `read_at`.
+- **Cola de revisión por HTTP**: `GET /decks?status=pending_review` no se prueba con `MockMvc`
+  (solo unitario en `DeckControllerTest` y servicio en `DeckServiceH2IntegrationTest`).
+- **CRUD de referencia**: `/formats` y `/tags` siguen sin test HTTP contra base de datos; solo hay
+  unitarios con mocks y autorización en `SecurityIntegrationTest`.
+
+### 4.3 Divergencia de esquema en los tests de integración (hallazgo concreto)
+
+Los tests de integración usan `@ActiveProfiles("testcontainers")` con `ddl-auto=create-drop` y
+Flyway desactivado. Por eso no aplican las restricciones de las migraciones:
+
+- `DeckSummariesHttpIntegrationTest` crea un mazo `status="published", is_private=true`
+  (`"Other private"`, línea 81) y espera que sea visible para anónimos (línea 94).
+- La migración `V21` normaliza publicados a públicos y añade el `CHECK` que prohíbe
+  `published + is_private=true`; `FlywayMigrationSmokeIntegrationTest` lo verifica.
+- La consulta `DeckRepository.searchVisible` (línea 28) filtra solo por `status = 'published'`, no
+  por `is_private = false`.
+
+Es un estado imposible en producción, pero el test lo usa como fixture y el filtro no lo protege
+por sí mismo. Riesgo si algún dato legado o camino de código lo produce. Recomendación: corregir el
+fixture (y la aserción), añadir defensa en `searchVisible` (`AND (d.status = 'published' AND
+d.is_private = FALSE)` o equivalente) y cubrir la invariante con un test que use el esquema real
+(Flyway) en lugar de `create-drop`.
+
+### 4.4 Frontend: flujos de usuario sin test
+
+- **Páginas de autenticación/cuenta sin ningún test**: `LoginPage.tsx`, `RegisterPage.tsx`,
+  `AccountPage.tsx`, `VerifyEmailPage.tsx`, `ConfirmEmailPage.tsx`, `ResetPasswordPage.tsx`,
+  `LandingPage.tsx`. Son los flujos de entrada y recuperación del producto y no están cubiertos ni
+  indirectamente (`App.tsx`/router tampoco).
+- **`CardPage.tsx` sin test**: es la pantalla principal del lector (ficha, legalidades, rulings,
+  impresiones, añadir a mazo). `CardPrintings`, `AddToDeckPanel` y `CardSearchCombobox` no tienen
+  test directo.
+- **`AppShell`, `AppErrorBoundary`, carga perezosa de rutas (`React.lazy`)**: sin tests.
+- **Sin E2E**: no hay Playwright/Cypress ni un job que arranque backend+frontend. El contrato se
+  protege con `schema.d.ts` regenerado en CI y `contract.test.ts`, pero este último usa `fetch`
+  simulado: no detecta errores de runtime del backend real.
+- `SessionProvider.test.tsx` tiene solo 2 casos; faltan StrictMode, carrera de dos montajes y
+  `bootstrapSession` compartido.
+
+### 4.5 Cobertura: líneas y ramas sin cubrir
+
+Cobertura combinada: **99,20 % líneas (4.596/4.633)** y **97,17 % ramas (2.233/2.298)**; el margen
+sobre el suelo (99/97) es de solo 0,20 y 0,17 puntos. Líneas/ramas fuera de cobertura:
+
+- `CardRepositoryImpl.toLocalDate`: 5 líneas y 16 ramas (ramas `LocalDate`/`java.sql.Date`/
+  `java.util.Date` del fallback JDBC; probablemente código defensivo que se puede simplificar).
+- `UserServiceImpl`: 2 líneas y 5 ramas — las ramas `orElseThrow(UserNotFoundException)` de
+  `recordLogin`, `verifyEmail`, `resetPassword`, `changePassword`, `stageEmailChange` y
+  `confirmEmailChange` no tienen test de usuario inexistente.
+- `DeckReviewDecision`, `CardInDeckEntity`, `ValidationStatus`, constructor de dos argumentos de
+  `ScryfallImportRunner`, mixin de `JacksonConfig`, `MtgdeckbuilderApplication.main` y constructores
+  alternativos de excepciones de dominio.
+- **Frontend sin medición de cobertura**: `vitest.config.ts` no define `coverage`; no se sabe qué
+  porcentaje de páginas/componentes se ejecuta.
+
+---
+
+## 5. Plan de poda y mejora
+
+### 5.1 Eliminar o fusionar (backend)
+
+Objetivo razonable: pasar de 959 a ~800 tests eliminando duplicación entre capas, sin tocar los
+tests HTTP/PostgreSQL ni las reglas puras.
+
+| Archivo | Acción | Casos |
 |---|---|---:|
-| Borrar archivo | `src/test/.../infrastructure/CardRepositoryTest.java` | 14 |
-| Borrar archivo | `.../infrastructure/CardInDeckRepositoryTest.java` | 9 |
-| Borrar archivo | `.../infrastructure/CardTagRepositoryTest.java` | 8 |
-| Borrar archivo | `.../infrastructure/DeckRepositoryTest.java` | 8 |
-| Borrar archivo | `.../infrastructure/FormatRepositoryTest.java` | 8 |
-| Borrar archivo | `.../infrastructure/SetRepositoryTest.java` | 8 |
-| Borrar archivo | `.../infrastructure/TagRepositoryTest.java` | 8 |
-| Borrar archivo | `.../infrastructure/UserRepositoryTest.java` | 12 |
-| Borrar archivo | `.../integration/FullWorkflowMockTest.java` | 5 |
-| Borrar archivo | `.../model/ValidationStatusTest.java` | 1 |
-| Borrar archivo | `.../infrastructure/exception/DomainExceptionTest.java` | 6 |
-| Borrar archivo | `.../MtgdeckbuilderApplicationTest.java` | 1 |
-| Borrar archivo | `.../infrastructure/importer/RulingImportDaoTest.java` | 1 |
-| Borrar test | `ScryfallImportRunnerTest.shouldBuildForSpring` | 1 |
-| Borrar test | `JacksonConfigTest.shouldConstructThePasswordMixin` | 1 |
-| Borrar test | `CardServiceImplTest.shouldExposeAliasMethods` | 1 |
-| Borrar test | `DeckValidationIntegrationTest.shouldSetupTestDataCorrectly` | 1 |
-| Fusionar | `UserServiceImplTest`: los 6 finders y los 2 `existsBy` → 2 tests | −6 |
-| Fusionar | `FormatServiceImplTest`: 4 finders → 1 | −3 |
-| Fusionar | `SetServiceImplTest`: 4 finders → 1 | −3 |
-| Fusionar | `TagServiceImplTest`: 4 finders → 1 | −3 |
-| Fusionar | `infrastructure/CardEntityMapperTest` dentro de `infrastructure/mapper/CardEntityMapperTest` | 2 archivos → 1 |
-| Fusionar | `DeckValidationIntegrationTest`: quitar 3 escenarios de reglas ya cubiertos por el unitario | −3 |
-| Fusionar | `CardImportIntegrationTest`: quitar "importar dos veces sin duplicar" (ya está en el de servicio) | −1 |
-| Reescribir | `GlobalExceptionHandlerTest`: tabla parametrizada de (excepción, status, código) | 42 → 13 métodos / 40 invocaciones |
+| `application/DeckServiceImplTest.java` | Borrar los 6 duplicados/delegación de §2.2 y los 13 happy-path equivalentes a integración listados en §2.2 | −19 a −25 |
+| `contract/DeckControllerTest.java` | Borrar los 18 tests equivalentes a HTTP listados en §2.3 (conservar los indicados) | −18 |
+| `contract/CardControllerTest.java` | Borrar tags, detalle/printings/rulings/legalities y `colors_match`/texto ya cubiertos; mover `commander_only` y >10 términos a HTTP antes | −16 a −20 |
+| `contract/AuthControllerTest.java` | Borrar los 14 flujos ya cubiertos por `AuthIntegrationTest` | −14 |
+| `contract/CollectionControllerTest.java` | Borrar el archivo (cubierto por `CollectionIntegrationTest`) | −5 |
+| `contract/NotificationControllerTest.java` | Mover `read-all` a HTTP y borrar el archivo | −4 |
+| `application/CardTagServiceImplTest.java` | Conservar 2-3 validaciones de rango no cubiertas por HTTP; borrar el resto | −14 |
+| `application/DeckFolderServiceImplTest.java` | Conservar orden por nombre y nombre inválido; borrar duplicados de HTTP | −10 a −12 |
+| `application/CollectionServiceImplTest.java` | Quitar `@MockitoSettings(LENIENT)`; borrar happy paths cubiertos por HTTP (`shouldCreateNewEntry`, `shouldUpdateOnlyQuantity`, `shouldDeleteCallersEntry`, `shouldHideAnotherUsersEntryOnUpdate`, `shouldHideAnotherUsersEntryOnDelete`, `shouldRejectUnknownCard`, `shouldRejectQuantityLimit`); conservar casos límite de enriquecimiento/offset | −7 |
+| `application/NotificationServiceImplTest.java` | Conservar lógica de "ya leída"/ajena; borrar aprobación/rechazo/listado cubiertos por HTTP | −3 a −4 |
+| `integration/CardImportIntegrationTest.java` | Sin cambios: mapeo DAO sigue siendo valioso | 0 |
 
-Notas sobre casos concretos:
+Resultado esperado: **~100-115 tests y ~2.500-3.000 líneas menos** (≈10-12 % de la suite), misma
+cobertura funcional.
 
-- `RulingImportDaoTest` y `DomainExceptionTest` se borran porque no ejecutan SQL real ni lógica de
-  negocio. Si se quiere conservar el contrato de mensajes, mover dos aserciones al handler de errores.
-- Los finders de `Format`, `Set`, `Tag` y `User` se reducen a "existe" y "no existe" en un solo test
-  por servicio; el resto es delegación idéntica.
-- `DeckValidationIntegrationTest.shouldSetupTestDataCorrectly` solo valida el fixture.
+### 5.2 Fusionar o limpiar sin borrar cobertura
 
-Criterio aplicado: si el test no falla al romper la implementación, no es un test.
+- Fusionar como parametrizados: los dos tests de nota de rechazo, los dos de visibilidad
+  anónima/autenticada y los dos de `modified` en `DeckServiceImplTest`.
+- Sustituir `@MockitoSettings(LENIENT)` y `lenient()` por stubs por test (o `@Nested`).
+- Renombrar `DeckServiceH2IntegrationTest` → `DeckServiceIntegrationTest` y actualizar su Javadoc.
+- Actualizar el Javadoc de `FlywayMigrationSmokeIntegrationTest` (V1-V21) y, si se toca, dividir sus
+  dos métodos por bloques (núcleo, auth/collection, mazos/revisión/import) para localizar fallos.
+- En frontend: dividir `DeckPage.test.tsx` por áreas, centralizar `settle()` y reemplazar
+  selectores de clase CSS por rol/texto/`data-testid`. Añadir `coverage` (v8) a Vitest con un suelo
+  inicial medido.
+- Mantener la regla de la v1: un test de repositorio solo con base de datos real.
 
-> Efecto colateral esperado: al borrar tests tautológicos bajará la cobertura de líneas y
-> `jacoco:check` fallará hasta recalibrar el suelo. La poda y el ajuste del suelo deben ir en el
-> mismo PR para no dejar `master` en rojo.
+### 5.3 Añadir 5 tests de alto valor
 
-### Fase 2 — Detalle de las fusiones (≈−290 líneas)
-
-- **`GlobalExceptionHandlerTest`**: una `@ParameterizedTest` con
-  `MethodSource` de excepciones y un `assertMapped` común. Dejar aparte los casos especiales
-  (validación agregada, `Retry-After`, `Max-Age=0`).
-- **`DeckValidationServiceTest` vs `DeckValidationIntegrationTest`**: el unitario se queda con las
-  reglas puras (rápido, sin DB); el de integración se queda con acceso a repositorios y endpoints.
-  Eliminar los escenarios repetidos, no los dos lados.
-- **Importación**: `CardImportIntegrationTest` se queda con DAO/reader (hijos, set code, staging,
-  lock); `CardImportServiceIntegrationTest` se queda con el ciclo completo y los contadores.
-- **Renombrar** `DeckServiceH2IntegrationTest` → `DeckServiceIntegrationTest`. El nombre miente
-  desde la migración a Testcontainers y despista en los filtros de CI.
-- **`AuthRateLimitPropertiesTest`**: mantener, pero mover las constantes a una tabla compartida o
-  aceptar explícitamente que es un test de configuración.
-
-### Fase 3 — Añadir 5 tests de alto valor
-
-| # | Test | Qué cubre | Qué rotura habría evitado |
+| # | Test | Qué cubre | Rotura que evita |
 |---|---|---|---|
-| 1 | `CardCatalogHttpIntegrationTest` (`@SpringBootTest` + `MockMvc` + PostgreSQL) | `GET /cards` y `/cards/search` con los nombres del spec (`cmc_min`, `power_min`, `set_id`, `format_id`, `include_obsolete`, `q`...), más `/cards/{id}`, `/legalities`, `/rulings`, `/printings` y `/cards/random` con datos reales: snake_case, 404, paginación, rulings por `oracle_id`, random sin obsoletas | El flujo principal del catálogo y la ficha de carta del frontend, y el binding silencioso de filtros. Hoy solo hay mocks. |
-| 2 | `DeckSummariesHttpIntegrationTest` | `GET /decks/summaries?user_id&status&pagesize` con mazos en carpetas y portadas; visibilidad de borradores privados; contadores; ≤3 consultas por página | El listado de "Mis mazos" y la portada derivada (D-064/D-065). |
-| 3 | `frontend/src/api/contract.test.ts` | Con `fetch` stubbeado, invocar `searchCards`, `getCardPrintings`, `listDraftDecks`, `listSets` y afirmar la URL exacta: `pagesize`/`pagenumber` vs `pageSize`/`pageNumber`, `user_id`, `format_id`, `q` | Un typo de query param que TypeScript no ve y que deja filtros vacíos. |
-| 4 | `frontend/src/session/SessionProvider.test.tsx` (con `createRoot`, como el test del hook) | Primera carga con hint, refresh single-flight bajo StrictMode, 401 → refresh → reintento, segundo 401 → sesión limpiada y render deslogueado, fallo de `signIn` revoca la cookie | La lógica de sesión que hoy solo está probada por piezas (`tokenStore`, `client`). |
-| 5 | `AuthConcurrencyIntegrationTest` | N refresh paralelos con la misma cookie (exactamente uno gana; el reuso revoca), N logins paralelos contra el rate limit (no se supera el cupo) y preflight `OPTIONS` con credenciales | Condiciones de carrera en D-046/D-050 y CORS, hoy no verificadas. |
+| 1 | `integration/AuthConcurrencyIntegrationTest` | N refresh paralelos con la misma cookie (exactamente uno gana; el reuso revoca), N logins paralelos contra el rate limit (no se supera el cupo) y preflight `OPTIONS` con credenciales | Condiciones de carrera en D-046/D-050 y CORS real |
+| 2 | `integration/DeckCoverHttpIntegrationTest` | `PUT /decks/{id}/cover`: fijar portada manual, `null` restaura la derivada, tarjeta fuera del mazo, mazo ajeno, mazo publicado (solo lectura) y campos de portada en la respuesta | Endpoint nuevo sin contrato HTTP; hoy solo mocks |
+| 3 | `frontend/src/pages/CardPage.test.tsx` | Carga de ficha, legalidades, rulings, impresiones (filtro/selección), añadir a mazo y estados de error/carga | Flujo principal del lector; `CardPage` no se ejecuta en ningún test |
+| 4 | `frontend/src/pages/AuthPages.test.tsx` | Login (éxito/401/429), registro y validación, verificación, reset y cambio de email/contraseña en cuenta; errores de red y redirecciones | Flujos de entrada/recuperación sin cobertura |
+| 5 | E2E smoke Playwright (`e2e/smoke.spec.ts`) | Registrar → buscar carta → abrir ficha → añadir a mazo → importar lista → enviar → admin aprueba → propietario ve notificación | Deriva real backend↔frontend que ni `schema.d.ts` ni `fetch` simulado detectan |
 
-Opcional para una fase posterior: un smoke E2E (`Playwright`) que arranque `docker compose` +
-`vite preview` y recorra registro → búsqueda → ficha → añadir a mazo. No sustituye a los cinco
-anteriores; los complementa.
+Ampliaciones pequeñas recomendadas en suites existentes (no son tests nuevos completos):
 
-### Fase 4 — Evitar que vuelva a acumularse
-
-1. **Regla de mock:** ningún test puede mockear el tipo bajo prueba. Los repositorios solo se prueban
-   con `@DataJpaTest`/`@SpringBootTest`; si no hay DB, no se prueba el repositorio.
-2. **Regla de valor:** cada test debe nombrar el cambio de producción que lo haría fallar. Si no se
-   puede nombrar, no se escribe.
-3. **JaCoCo:** el suelo previo (100 % líneas, 97,2 % ramas) premiaba cubrir líneas, no riesgos. La
-   política de ratchet es razonable, pero la cobertura no debe ser el único criterio: añadir un
-   suelo por clase en los paquetes críticos (`application/implement`, `infrastructure/security`) y
-   acompañarlo de mutación (punto 4). Si se mantiene el 100 %, que sea con tests de comportamiento,
-   no con un test por línea.
-4. **Mutación:** ejecutar PIT de forma puntual sobre `application/implement` y `model` (no en cada
-   PR si el tiempo es alto). Un mutante superviviente en `DeckValidationService` o `AuthServiceImpl`
-   es una señal mucho más fuerte que la cobertura de línea.
-5. **CI:** mantener el gate de `schema.d.ts` y añadir el test 3 (contrato de query params) al job
-   `frontend`.
-6. **Plantilla de PR:** casilla "¿este test falla si rompo la implementación?" y "¿mockea el sujeto
-   de prueba?".
-
-### Fase 5 — Verificación
-
-Tras aplicar Fase 1–3, comprobar en este orden:
-
-```powershell
-# Unidad (rápido, sin Docker)
-.\mvnw.cmd test "-Dtest=*Test,!*IntegrationTest,!CardLegalityRepositoryTest,!CardInDeckRepositoryExtendedTest" -DfailIfNoTests=false
-
-# Integración (Docker Desktop arriba)
-.\mvnw.cmd test "-Dtest=*IntegrationTest,!FlywayMigrationSmokeIntegrationTest,CardLegalityRepositoryTest,CardInDeckRepositoryExtendedTest" -DfailIfNoTests=false -DforkCount=1 -DreuseForks=true
-
-# Migraciones
-.\mvnw.cmd test -Dtest=FlywayMigrationSmokeIntegrationTest -DfailIfNoTests=false -DforkCount=1 -DreuseForks=true
-
-# Cobertura
-.\mvnw.cmd jacoco:report jacoco:check
-
-# Frontend
-cd frontend
-npm run test
-npm run typecheck
-```
-
-Criterios de aceptación de la poda:
-
-- El job unitario baja al menos un 10 % de tiempo sin perder ningún test de integración.
-- Los 5 tests nuevos fallan si se muta a mano su comportamiento (comprobar el rojo antes del verde).
-- `jacoco:check` sigue en verde con el suelo ajustado.
-- Ningún archivo `*RepositoryTest` contiene `@Mock` de su propio repositorio.
+- `CardCatalogHttpIntegrationTest`: casos para `commander_only=true` y para más de 10 términos de
+  texto (`400 INVALID_PARAMETER`).
+- `DeckReviewHttpIntegrationTest`: `POST /notifications/read-all` y `GET /decks?status=pending_review`
+  como admin.
+- `DeckSummariesHttpIntegrationTest`: corregir el fixture `published + is_private=true`; añadir una
+  prueba respaldada por Flyway (o en `FlywayMigrationSmokeIntegrationTest`) de que la consulta no
+  expone un mazo privado aunque estuviera publicado.
+- `UserServiceImplTest` o HTTP de auth: usuario inexistente en `recordLogin`/`verifyEmail`/
+  `resetPassword`/`changePassword`/`stageEmailChange`/`confirmEmailChange` (ramas `orElseThrow`
+  descubiertas).
+- `CardRepositoryImpl`: decidir si `toLocalDate` debe soportar `java.util.Date` (entonces testear)
+  o reducirse a `LocalDate`/`null` (entonces borrar ramas muertas). Si sube la cobertura, subir el
+  suelo (99,20 / 97,17 → p. ej. 99,3 / 97,2).
 
 ---
 
-## 5. Anexo: mapa rápido de la suite
+## 6. Verificación de esta auditoría
 
-| Paquete / carpeta | Archivos | Valor |
-|---|---:|---|
-| `contract/` (+ `config/`) | 18 | Medio: cubre status y defaults, pero con mappers mockeados. Conservar, reforzar en HTTP. |
-| `application/` (incl. `implement/` e `importing/`) | 24 | Mixto: reglas de mazo y colección son excelentes; CRUD de format/set/tag/user es delegación. |
-| `infrastructure/` (raíz) | 15 | Aquí está el grueso a podar (8 repos mockeados) y también los mejores tests de repositorio real. |
-| `infrastructure/security/` | 16 | Bueno en validación de propiedades y handlers; frágil en SQL/JDBC; falta concurrencia. |
-| `infrastructure/importer/` | 4 | `ImportLockTest` sobremodelado; el resto útil. |
-| `model/` | 4 | `CardColorTest` y `CardSearchCriteriaTest` con valor; `ValidationStatusTest` y `DeckValidationResultTest` marginales. |
-| `integration/` | 17 | El activo real del proyecto. Un solo intruso (`FullWorkflowMockTest`). |
-| `frontend/src/api/` | 3 tests | Muy buenos, pero no cubren los módulos de API (`cards`, `decks`, `sets`, `auth`). |
-| `frontend/src/{components,pages,session}` | 0 tests | Hueco principal del frontend. |
+Ejecución completa el 2026-12-15 (sin cambios de código):
 
----
+- Backend: `.\mvnw.cmd test` (unitarios + integración + smoke) → **959 tests, 0 fallos, 0 errores**;
+  99 clases. Distribución: 741 unitarios / 75 clases; 218 integración/smoke / 24 clases.
+- JaCoCo: `\.\mvnw.cmd jacoco:report` → **99,20 % líneas (4.596/4.633)**, **97,17 % ramas
+  (2.233/2.298)**, 186 clases; `jacoco:check` (suelo 0,99/0,97) en verde.
+- Frontend: `npm run test` → **149 tests, 0 fallos**, 25 archivos, 8,66 s.
+- Nota de entorno: durante la auditoría hubo procesos Maven concurrentes sobre el mismo
+  `target/` (incluida una compilación mientras corría integración) que produjeron fallos espurios
+  del tipo `NoClassDefFoundError: Set$SetBuilder` y `UnsatisfiableDependencyException`. La
+  ejecución limpia y completa posterior (959/0) es la cifra válida; conviene no lanzar dos builds
+  a la vez sobre este workspace.
 
-## 6. Estado de aplicación (2026-12-08)
+## 7. Estado final tras la sesion de cierre (2026-12-16)
 
-Se aplicó la Fase 1 y el recalibrado de `jacoco:check`. **No se modificó código de producción.**
-
-### 6.1 Cambios aplicados
-
-Archivos eliminados (14):
-
-- Los 8 `*RepositoryTest` que mockeaban su propio repositorio.
-- `integration/FullWorkflowMockTest.java`.
-- `model/ValidationStatusTest.java`.
-- `infrastructure/exception/DomainExceptionTest.java`.
-- `MtgdeckbuilderApplicationTest.java`.
-- `infrastructure/importer/RulingImportDaoTest.java`.
-- `infrastructure/CardEntityMapperTest.java` (fusionado en `infrastructure/mapper/CardEntityMapperTest`).
-
-Tests eliminados o fusionados dentro de archivos existentes:
-
-- `ScryfallImportRunnerTest.shouldBuildForSpring`.
-- `JacksonConfigTest.shouldConstructThePasswordMixin`.
-- `CardServiceImplTest.shouldExposeAliasMethods`.
-- `DeckValidationIntegrationTest`: `shouldSetupTestDataCorrectly` y tres escenarios de reglas ya
-  cubiertos por `DeckValidationServiceTest` (copias entre secciones, copias por `oracle_id`,
-  maybeboard).
-- `UserServiceImplTest`: 8 finders/existence → 2 tests.
-- `FormatServiceImplTest`, `SetServiceImplTest`, `TagServiceImplTest`: 4 finders → 1 test cada uno.
-- `GlobalExceptionHandlerTest`: 42 tests → 13 métodos (40 invocaciones) con tablas parametrizadas.
-
-Desviación consciente del plan:
-
-- `CardImportIntegrationTest` **no se borró**: contiene la única verificación de mapeo de hijos,
-  legalidades y caras del importador. Se eliminó solo el segundo pase de idempotencia (ya cubierto
-  por `CardImportServiceIntegrationTest`) y se renombró el test a
-  "Should import card rows with their children and legalities".
-
-### 6.2 Métricas verificadas
-
-| Métrica | Antes | Después |
-|---|---:|---:|
-| Casos unitarios | 819 | 710 |
-| Casos integración + smoke | 157 | 153 |
-| Total ejecutado | 976 | 863 |
-| Fallos | 0 | 0 |
-| Líneas de test backend | 21.646 | 19.520 |
-| Cobertura de líneas | 100 % | 99,28 % (4.117/4.147) |
-| Cobertura de ramas | 97,27 % | 97,18 % (2.031/2.090) |
-| Suelo JaCoCo | 1,0 / 0,972 | 0,99 / 0,97 |
-| Tests frontend | 44 | 44 |
-
-Comandos ejecutados (Docker 29.10.1, API `1.57`):
-
-```powershell
-.\mvnw.cmd test "-Dtest=*Test,!*IntegrationTest,!CardLegalityRepositoryTest,!CardInDeckRepositoryExtendedTest" -DfailIfNoTests=false
-.\mvnw.cmd test "-Dtest=*IntegrationTest,!FlywayMigrationSmokeIntegrationTest,CardLegalityRepositoryTest,CardInDeckRepositoryExtendedTest" -DfailIfNoTests=false -DforkCount=1 -DreuseForks=true "-Dapi.version=1.57"
-.\mvnw.cmd test -Dtest=FlywayMigrationSmokeIntegrationTest -DfailIfNoTests=false -DforkCount=1 -DreuseForks=true "-Dapi.version=1.57"
-.\mvnw.cmd jacoco:check
-cd frontend; npm run test
-```
-
-Todas en verde. El `jacoco.exec` se borró antes de la medición final para no arrastrar datos de
-tests eliminados.
-
-### 6.3 Cobertura residual no cubierta (aceptada)
-
-Las 30 líneas sin cubrir son glue o contratos triviales que solo cubrían los tests eliminados:
-
-- `MtgdeckbuilderApplication.main` (2 líneas) y el constructor de 2 argumentos de
-  `ScryfallImportRunner` (2).
-- Constructores alternativos de excepciones de dominio (22 líneas): mensajes por id, por nombre y
-  por causa.
-- Métodos alias de `CardService` (2), `ValidationStatus.getValue` (1) y la línea del mixin de
-  `JacksonConfig` (1).
-
-Si en el futuro se quiere volver a exigir 100 % de líneas, el primer paso razonable es un test
-parametrizado de mensajes de excepción (6 casos), no seis tests separados.
-
-### 6.4 Pendiente
-
-- Fase 2: renombrar `DeckServiceH2IntegrationTest` → `DeckServiceIntegrationTest`.
-- Fase 3: los 5 tests de alto valor (catálogo HTTP, resúmenes HTTP, contrato de query params,
-  sesión UI y concurrencia de auth).
-- Fase 4: PIT sobre `application/implement` y `model`, y checklist de PR.
-
+- Poda aplicada: 109 metodos redundantes eliminados; `CollectionControllerTest`, `NotificationControllerTest`, `ImportLockTest` y `AuthRateLimitBucketCleanupTest` retirados (estos dos ultimos reemplazados por integracion PostgreSQL real); cero `@MockitoSettings(LENIENT)` y cero `lenient()` en `setUp`.
+- Endurecimiento: `DeckServiceH2IntegrationTest` -> `DeckServiceIntegrationTest`; Javadoc del smoke actualizado a V1-V23; `ScryfallImportRunnerTest` ya no afirma el `toString()` completo.
+- Huecos cerrados en backend: `DeckCoverHttpIntegrationTest` (manual/derivada/ajena/publicada/D-077 y carpeta), `AuthConcurrencyIntegrationTest` (refresh y rate-limit reales + preflight CORS), `ReferenceDataHttpIntegrationTest` (CRUD formatos/tags), `CardCatalogHttpIntegrationTest` (`commander_only`, clamping, estados de legalidad y rarezas), `DeckReviewHttpIntegrationTest` (`read-all`, cola admin), ramas de usuario inexistente en `UserServiceImpl`, `CardRepositoryImpl.toLocalDate` cubierto, V23 tambien para contexto de token, y `EntityLifecycleTest` para `CardInDeckEntity`.
+- Frontend: tests nuevos de `CardPage`, paginas auth/cuenta, `AppShell`, `AppErrorBoundary`, carga lazy y StrictMode; `DeckPage.test.tsx` dividido en 5 suites con helpers compartidos, sin selectores CSS Module ni `setTimeout(0)`; cobertura v8 con umbrales 76/70/67/79.
+- E2E: Playwright en `e2e/` con un smoke real verde y job informativo en CI; documentado en `e2e/README.md`.
+- Verificacion final: backend `1095` casos Surefire (877 en XML directo), 0 fallos; JaCoCo `4776/4810 = 99,29 %` lineas y `2268/2328 = 97,42 %` ramas (suelo 0.992/0.973); frontend `201` tests, 34 archivos; cobertura frontend statements 76,31 %, branches 70,29 %, functions 67,91 %, lines 79,38 %; E2E 1 passed.

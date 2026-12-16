@@ -539,7 +539,7 @@ export interface paths {
         put?: never;
         /**
          * Preview or apply a deck list import
-         * @description Parses an Arena/Moxfield-style list and resolves cards against the catalogue. dry_run=true reports the result without writing. merge keeps existing rows; replace only applies when every card line resolves. Published decks are read-only.
+         * @description Parses an Arena/Moxfield-style list and resolves cards against the catalogue. dry_run=true reports the result without writing. merge keeps existing rows and applies what resolves; replace is all-or-nothing and rejects any blocking parser, resolution, composition or quantity issue. Published decks are read-only.
          */
         post: operations["importDeck"];
         delete?: never;
@@ -698,7 +698,7 @@ export interface paths {
         get?: never;
         /**
          * Set or clear the deck cover card
-         * @description The card must belong to the deck. Sending a null card_id clears the manual choice and restores the derived cover (newest non-land main card). Choosing a cover does not change publication status.
+         * @description The card must belong to the deck. Sending a null card_id clears the manual choice and restores the derived cover (newest non-land main card). Changing the cover counts as an edit: a pending_review deck returns to draft and clears submitted/review fields; published decks are read-only.
          */
         put: operations["setDeckCover"];
         post?: never;
@@ -3077,7 +3077,7 @@ export interface operations {
                     "application/json": components["schemas"]["DeckImportResponse"];
                 };
             };
-            /** @description Invalid text, unresolved replace, published deck or limits */
+            /** @description Invalid text, blocked replace, published deck or limits */
             400: {
                 headers: {
                     [name: string]: unknown;

@@ -265,8 +265,8 @@
                         <!-- Ratchet: floors sit below the combined unit + smoke
                              + integration figures, so they block regressions
                              without turning every partial test run into a gate.
-                             Recalibrated on 2026-12-08 after pruning tautological
-                             tests: measured 99.28% lines and 97.18% branches.
+                             Recalibrated on 2026-12-16 after the test-suite cleanup
+                             audit: measured 99.29% lines and 97.42% branches.
                              Raise them when coverage improves. -->
                         <rule>
                             <element>BUNDLE</element>
@@ -274,12 +274,12 @@
                                 <limit>
                                     <counter>LINE</counter>
                                     <value>COVEREDRATIO</value>
-                                    <minimum>0.99</minimum>
+                                    <minimum>0.992</minimum>
                                 </limit>
                                 <limit>
                                     <counter>BRANCH</counter>
                                     <value>COVEREDRATIO</value>
-                                    <minimum>0.97</minimum>
+                                    <minimum>0.973</minimum>
                                 </limit>
                             </limits>
                         </rule>

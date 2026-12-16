@@ -100,6 +100,17 @@ It is idempotent by `scryfall_id`, never deletes cards (missing printings are ma
 
 `SchemaValidationIntegrationTest` applies the migrations to an empty database and boots with `ddl-auto=validate`, so entity/schema drift fails the suite. JaCoCo writes `target/site/jacoco/index.html`; the gate (`jacoco:check`, 99 % lines and 97 % branches) runs in CI and `./mvnw verify`. Floors were recalibrated after pruning tautological tests (D-067) and only go up when coverage improves.
 
+```bash
+# Frontend
+cd frontend
+npm run test
+npm run test:coverage   # Vitest v8 report and coverage thresholds
+npm run typecheck
+npm run build
+```
+
+The real-stack Playwright smoke lives in [`e2e/`](e2e/README.md) (register, verify through Mailpit, create a deck, search a card, add it, import a list, submit and approve as admin, observe the notification). It is an informational CI job because it needs the dev database, Mailpit, a seeded card and an admin bootstrap.
+
 On Windows use `mvnw.cmd`; keep the `-Dtest=` expression quoted.
 
 > Docker Desktop 29.x may reject the API version used by Testcontainers. Detect it with `docker version --format '{{.Server.APIVersion}}'` and pass `-Dapi.version=<version>` to Maven.
@@ -175,7 +186,7 @@ Never edit `target/generated-sources/` or `frontend/src/api/schema.d.ts`: both a
 
 ## CI
 
-`ci.yml` runs on PRs to `master`/`develop` and pushes to `master`: tracked-path casing check, codegen, compile, unit tests, Flyway smoke test, integration tests and the JaCoCo gate. `build-check.yml` packages the JAR on PRs. The `Frontend` job installs dependencies, regenerates the API types, checks the generated file is committed, runs the Vitest suite and typechecks/builds the app.
+`ci.yml` runs on PRs to `master`/`develop` and pushes to `master`: tracked-path casing check, codegen, compile, unit tests, Flyway smoke test, integration tests and the JaCoCo gate. `build-check.yml` packages the JAR on PRs. The `Frontend` job installs dependencies, regenerates the API types, checks the generated file is committed, runs the Vitest suite with v8 coverage thresholds and typechecks/builds the app. The separate informational `E2E Smoke` job starts PostgreSQL, Mailpit, the backend and the frontend, seeds a Lightning Bolt, and runs the Playwright smoke.
 
 ---
 
