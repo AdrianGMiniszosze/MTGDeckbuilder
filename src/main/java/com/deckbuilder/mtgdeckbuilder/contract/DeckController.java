@@ -8,6 +8,7 @@ import com.deckbuilder.apigenerator.openapi.api.model.DeckSummaryListResponseDTO
 import com.deckbuilder.apigenerator.openapi.api.model.DeckValidationDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCardRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCopyRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckCompanionRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCoverRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckFolderRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckImportRequestDTO;
@@ -285,6 +286,19 @@ public class DeckController implements DecksApi {
 				? deckCoverRequestDTO.getCard_id().longValue()
 				: null;
 		final var updated = this.deckService.setCoverWithValidation(id.longValue(), cardId);
+		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated.deck(), updated.validation()));
+	}
+
+	@Override
+	public ResponseEntity<DeckDTO> setDeckCompanion(Integer id, @Valid DeckCompanionRequestDTO deckCompanionRequestDTO) {
+		final Actor actor = this.currentActorProvider.currentActorOrNull();
+		final var existing = this.deckService.findHeader(id.longValue())
+			.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
+		this.deckAccessPolicy.requireWrite(existing, actor);
+		final Long cardId = deckCompanionRequestDTO != null && deckCompanionRequestDTO.getCard_id() != null
+				? deckCompanionRequestDTO.getCard_id().longValue()
+				: null;
+		final var updated = this.deckService.setCompanionWithValidation(id.longValue(), cardId);
 		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated.deck(), updated.validation()));
 	}
 

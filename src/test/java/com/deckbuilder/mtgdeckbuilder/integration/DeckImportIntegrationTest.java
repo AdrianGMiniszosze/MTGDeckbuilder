@@ -251,6 +251,138 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("Imports a companion without adding a card_deck row")
+	void shouldImportCompanionWithoutAddingRow() throws Exception {
+		final DeckEntity deck = deck(this.standard, this.owner, false);
+
+		importRequest(deck, "Companion\n1 Negate\nDeck\n1 Lightning Bolt", "merge", false)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.summary.lines").value(2))
+			.andExpect(jsonPath("$.summary.resolved").value(2))
+			.andExpect(jsonPath("$.summary.unresolved").value(0))
+			.andExpect(jsonPath("$.deck.companion_card_id").value(this.negate.getId().intValue()))
+			.andExpect(jsonPath("$.deck.main_board[*].card_id", hasItem(this.boltNew.getId().intValue())));
+
+		final List<CardInDeckEntity> rows = this.cardInDeckRepository.findByDeckId(deck.getId());
+		assertThat(rows).hasSize(1);
+		assertThat(rows.getFirst().getCardId()).isEqualTo(this.boltNew.getId());
+		assertThat(row(deck, this.negate, "main", "nonfoil")).isNull();
+		assertThat(this.deckRepository.findById(deck.getId()).orElseThrow().getCompanionCardId())
+			.isEqualTo(this.negate.getId());
+	}
+
+	@Test
+	@DisplayName("Keeps the stored companion on merge and clears it on replace without a section")
+	void shouldPreserveOrClearCompanionDependingOnMode() throws Exception {
+		final DeckEntity deck = deck(this.standard, this.owner, false);
+		deck.setCompanionCardId(this.counterspell.getId());
+		this.deckRepository.saveAndFlush(deck);
+
+		importRequest(deck, "1 Negate", "merge", false)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.deck.companion_card_id").value(this.counterspell.getId().intValue()));
+		assertThat(this.deckRepository.findById(deck.getId()).orElseThrow().getCompanionCardId())
+			.isEqualTo(this.counterspell.getId());
+
+		importRequest(deck, "1 Negate", "replace", false)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.deck.companion_card_id").doesNotExist());
+		assertThat(this.deckRepository.findById(deck.getId()).orElseThrow().getCompanionCardId()).isNull();
+		assertThat(row(deck, this.negate, "main", "nonfoil").getQuantity()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("Replaces the companion on merge and accepts the Spanish header on replace")
+	void shouldReplaceCompanionOnMergeAndReplace() throws Exception {
+		final DeckEntity deck = deck(this.standard, this.owner, false);
+		deck.setCompanionCardId(this.counterspell.getId());
+		this.deckRepository.saveAndFlush(deck);
+
+		importRequest(deck, "Companion\n1 Negate\nDeck\n1 Lightning Bolt", "merge", false)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.deck.companion_card_id").value(this.negate.getId().intValue()));
+		assertThat(this.deckRepository.findById(deck.getId()).orElseThrow().getCompanionCardId())
+			.isEqualTo(this.negate.getId());
+
+		importRequest(deck, "Compa\u00f1ero\n1 Counterspell\nDeck\n1 Lightning Bolt", "replace", false)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.deck.companion_card_id").value(this.counterspell.getId().intValue()));
+		assertThat(this.deckRepository.findById(deck.getId()).orElseThrow().getCompanionCardId())
+			.isEqualTo(this.counterspell.getId());
+		assertThat(row(deck, this.counterspell, "main", "nonfoil")).isNull();
+	}
+
+	@Test
+	@DisplayName("Rejects companion quantity other than one and keeps merge state")
+	void shouldRejectInvalidCompanionQuantity() throws Exception {
+		final DeckEntity deck = deck(this.standard, this.owner, false);
+		deck.setCompanionCardId(this.counterspell.getId());
+		this.deckRepository.saveAndFlush(deck);
+
+		importRequest(deck, "Companion\n2 Negate\nDeck\n1 Lightning Bolt", "merge", false)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.issues[*].code", hasItem("INVALID_QUANTITY")))
+			.andExpect(jsonPath("$.deck.companion_card_id").value(this.counterspell.getId().intValue()));
+
+		assertThat(row(deck, this.negate, "main", "nonfoil")).isNull();
+		assertThat(row(deck, this.boltNew, "main", "nonfoil").getQuantity()).isEqualTo(1);
+		assertThat(this.deckRepository.findById(deck.getId()).orElseThrow().getCompanionCardId())
+			.isEqualTo(this.counterspell.getId());
+	}
+
+	@Test
+	@DisplayName("Reports multiple companions and preview matches the applied result")
+	void shouldReportMultipleCompanionsWithMatchingDryRun() throws Exception {
+		final DeckEntity deck = deck(this.standard, this.owner, false);
+		final String text = "Companion\n1 Negate\n1 Counterspell\nDeck\n1 Lightning Bolt";
+
+		final String preview = importRequest(deck, text, "merge", true)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.dry_run").value(true))
+			.andExpect(jsonPath("$.issues[*].code", hasItem("TOO_MANY_COMPANIONS")))
+			.andExpect(jsonPath("$.deck").isEmpty())
+			.andReturn().getResponse().getContentAsString();
+		assertThat(this.deckRepository.findById(deck.getId()).orElseThrow().getCompanionCardId()).isNull();
+
+		final String applied = importRequest(deck, text, "merge", false)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.dry_run").value(false))
+			.andExpect(jsonPath("$.deck.companion_card_id").value(this.negate.getId().intValue()))
+			.andReturn().getResponse().getContentAsString();
+
+		assertThat(this.objectMapper.readTree(applied).get("summary"))
+			.isEqualTo(this.objectMapper.readTree(preview).get("summary"));
+		assertThat(this.objectMapper.readTree(applied).get("issues"))
+			.isEqualTo(this.objectMapper.readTree(preview).get("issues"));
+		assertThat(row(deck, this.negate, "main", "nonfoil")).isNull();
+		assertThat(row(deck, this.counterspell, "main", "nonfoil")).isNull();
+		assertThat(row(deck, this.boltNew, "main", "nonfoil").getQuantity()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("Blocks replace on an unresolved companion and reports it on merge")
+	void shouldHandleUnresolvedCompanion() throws Exception {
+		final DeckEntity deck = deck(this.standard, this.owner, false);
+		addRow(deck, this.counterspell, 2, "main", "nonfoil");
+		deck.setCompanionCardId(this.negate.getId());
+		this.deckRepository.saveAndFlush(deck);
+
+		importRequest(deck, "Companion\n1 Unknown Companion\nDeck\n1 Lightning Bolt", "merge", true)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.summary.unresolved").value(1))
+			.andExpect(jsonPath("$.issues[*].code", hasItem("CARD_NOT_FOUND")));
+
+		importRequest(deck, "Companion\n1 Unknown Companion\nDeck\n1 Lightning Bolt", "replace", false)
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("IMPORT_HAS_UNRESOLVED"));
+
+		final DeckEntity stored = this.deckRepository.findById(deck.getId()).orElseThrow();
+		assertThat(stored.getCompanionCardId()).isEqualTo(this.negate.getId());
+		assertThat(row(deck, this.counterspell, "main", "nonfoil").getQuantity()).isEqualTo(2);
+		assertThat(row(deck, this.boltNew, "main", "nonfoil")).isNull();
+	}
+
+	@Test
 	@DisplayName("Reports a missing printing without falling back to the name")
 	void shouldReportMissingPrinting() throws Exception {
 		final DeckEntity deck = deck(this.standard, this.owner, false);

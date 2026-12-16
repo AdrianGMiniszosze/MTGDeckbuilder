@@ -34,6 +34,7 @@ public interface DeckEntityMapper {
 	@Mapping(target = "cards", ignore = true)
 	@Mapping(target = "coverCard", ignore = true)
 	@Mapping(target = "coverManual", ignore = true)
+	@Mapping(target = "companionCardId", ignore = true)
 	@Mapping(target = "submittedAt", ignore = true)
 	@Mapping(target = "reviewedAt", ignore = true)
 	@Mapping(target = "reviewedBy", ignore = true)
@@ -41,8 +42,8 @@ public interface DeckEntityMapper {
 	@Mapping(target = "status", source = "status", qualifiedByName = "statusToDb")
 	void updateEntity(Deck model, @MappingTarget DeckEntity entity);
 
-	// MapStruct will map companionCardId automatically as names match.
-	// Commanders live in deck_commander and are attached by DeckServiceImpl.
+	// companionCardId maps by name; updates ignore it so PUT preserves the stored
+	// companion. Commanders live in deck_commander and are attached by DeckServiceImpl.
 	@Mapping(target = "commanderCardIds", ignore = true)
 	@Mapping(target = "coverArtCropUrl", ignore = true)
 	@Mapping(target = "status", source = "status", qualifiedByName = "dbToStatus")

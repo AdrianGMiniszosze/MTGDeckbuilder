@@ -552,6 +552,70 @@ class DeckServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should set and clear the companion only for editable decks")
+	void shouldSetAndClearCompanion() {
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardRepository.existsById(100L)).thenReturn(true);
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+
+		final Deck result = this.deckService.setCompanion(1L, 100L);
+
+		assertThat(result).isNotNull();
+		assertThat(this.testDeckEntity.getCompanionCardId()).isEqualTo(100L);
+
+		this.deckService.setCompanion(1L, null);
+
+		assertThat(this.testDeckEntity.getCompanionCardId()).isNull();
+		verify(this.cardRepository).existsById(100L);
+		verifyNoMoreInteractions(this.cardRepository);
+	}
+
+	@Test
+	@DisplayName("Should reject a missing companion card")
+	void shouldRejectMissingCompanionCard() {
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardRepository.existsById(999L)).thenReturn(false);
+
+		assertThatThrownBy(() -> this.deckService.setCompanion(1L, 999L))
+				.isInstanceOf(CardNotFoundException.class)
+				.hasMessageContaining("999");
+	}
+
+	@Test
+	@DisplayName("Should reject changing the companion of a published deck")
+	void shouldRejectPublishedCompanionChange() {
+		this.testDeckEntity.setStatus(DeckStatus.PUBLISHED.getValue());
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+
+		assertThatThrownBy(() -> this.deckService.setCompanion(1L, 100L))
+				.isInstanceOf(InvalidDeckCompositionException.class)
+				.hasMessageContaining("Published decks are read-only");
+		verify(this.cardRepository, never()).existsById(anyLong());
+	}
+
+	@Test
+	@DisplayName("Should return a pending deck to draft when the companion changes")
+	void shouldResetPendingReviewWhenCompanionChanges() {
+		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
+		this.testDeckEntity.setSubmittedAt(LocalDateTime.now());
+		this.testDeckEntity.setReviewedAt(LocalDateTime.now());
+		this.testDeckEntity.setReviewedBy(5L);
+		this.testDeckEntity.setReviewNote("Old note");
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardRepository.existsById(100L)).thenReturn(true);
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+
+		this.deckService.setCompanion(1L, 100L);
+
+		assertThat(this.testDeckEntity.getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
+		assertThat(this.testDeckEntity.getSubmittedAt()).isNull();
+		assertThat(this.testDeckEntity.getReviewedAt()).isNull();
+		assertThat(this.testDeckEntity.getReviewedBy()).isNull();
+		assertThat(this.testDeckEntity.getReviewNote()).isNull();
+		assertThat(this.testDeckEntity.getCompanionCardId()).isEqualTo(100L);
+	}
+
+	@Test
 	@DisplayName("Should accept a custom name when duplicating a deck")
 	void shouldDuplicateDeckWithCustomName() {
 		// Given
@@ -577,6 +641,7 @@ class DeckServiceImplTest {
 		// Given
 		final String sourceName = "x".repeat(100);
 		this.testDeckEntity.setName(sourceName);
+		this.testDeckEntity.setCompanionCardId(55L);
 		final DeckServiceImpl service = spy(this.deckService);
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of());
@@ -593,6 +658,7 @@ class DeckServiceImplTest {
 		assertThat(captor.getValue().getName()).isEqualTo("Copy of " + "x".repeat(92));
 		assertThat(captor.getValue().getCards()).isEmpty();
 		assertThat(captor.getValue().getCommanderCardIds()).isEmpty();
+		assertThat(captor.getValue().getCompanionCardId()).isEqualTo(55L);
 	}
 
 	@Test

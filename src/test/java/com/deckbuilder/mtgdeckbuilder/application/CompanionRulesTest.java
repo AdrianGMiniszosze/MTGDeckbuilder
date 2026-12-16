@@ -4,6 +4,8 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -38,6 +40,59 @@ class CompanionRulesTest {
     void shouldIgnoreUnknownCompanion() {
         assertThat(CompanionRules.validateByCompanionName("umori", card("Creature", 5))).isNull();
         assertThat(CompanionRules.validateByCompanionName("yorion", card("Creature", 5))).isNull();
+    }
+
+    @Test
+    @DisplayName("Should recognize the Companion keyword and official names")
+    void shouldRecognizeCompanionCards() {
+        final CardEntity keyword = card("Creature", 3);
+        keyword.setKeywords(List.of(" Companion "));
+        assertThat(CompanionRules.isCompanionCard(keyword)).isTrue();
+        final CardEntity nullKeyword = card("Creature", 3);
+        nullKeyword.setKeywords(java.util.Arrays.asList("Companion", null));
+        assertThat(CompanionRules.isCompanionCard(nullKeyword)).isTrue();
+        assertThat(CompanionRules.isCompanionCard(null)).isFalse();
+
+        final CardEntity official = card("Creature", 3);
+        official.setName("Lutri, the Spellchaser");
+        assertThat(CompanionRules.isOfficialCompanion(official)).isTrue();
+        assertThat(CompanionRules.isCompanionCard(official)).isTrue();
+        assertThat(CompanionRules.isOfficialCompanion(null)).isFalse();
+
+        final CardEntity text = card("Creature", 3);
+        text.setCardText("Flying\nCompanion — Your starting deck has no cards.");
+        assertThat(CompanionRules.isCompanionCard(text)).isTrue();
+
+        final CardEntity doctorsCompanion = card("Creature", 3);
+        doctorsCompanion.setName("Clara Oswald");
+        doctorsCompanion.setCardText("Doctor's companion");
+        assertThat(CompanionRules.isCompanionCard(doctorsCompanion)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Lutri, the Spellchaser", "Lurrus of the Dream-Den", "Obosh, the Preypiercer",
+            "Gyruda, Doom of Depths", "Keruga, the Macrosage", "Kaheera, the Orphanguard",
+            "Jegantha, the Wellspring", "Umori, the Collector", "Yorion, Sky Nomad", "Zirda, the Dawnwaker"})
+    @DisplayName("Should accept every official companion by name")
+    void shouldAcceptOfficialCompanionNames(String name) {
+        final CardEntity card = card("Creature", 3);
+        card.setName(name);
+        assertThat(CompanionRules.isCompanionCard(card)).isTrue();
+        assertThat(CompanionRules.validateCompanionCard(card)).isNull();
+    }
+
+    @Test
+    @DisplayName("Should explain why a card cannot be a companion")
+    void shouldExplainInvalidCompanionCard() {
+        final CardEntity named = card("Creature", 3);
+        named.setName("Grizzly Bears");
+        assertThat(CompanionRules.validateCompanionCard(named))
+                .isEqualTo("Grizzly Bears does not have the Companion ability and is not a supported companion.");
+        final CardEntity unnamed = card("Creature", 3);
+        unnamed.setId(7L);
+        assertThat(CompanionRules.validateCompanionCard(unnamed))
+                .isEqualTo("card 7 does not have the Companion ability and is not a supported companion.");
+        assertThat(CompanionRules.validateCompanionCard(null)).isNull();
     }
 
     @Test

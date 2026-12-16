@@ -64,6 +64,8 @@ public interface DeckService {
 
 	Deck setCover(Long deckId, Long cardId);
 	DeckWithValidation setCoverWithValidation(Long deckId, Long cardId);
+	Deck setCompanion(Long deckId, Long cardId);
+	DeckWithValidation setCompanionWithValidation(Long deckId, Long cardId);
 
 	record DeckWithValidation(Deck deck, DeckValidationResult validation) {
 	}

@@ -250,6 +250,7 @@ public class DeckServiceImpl implements DeckService {
 			.parentDeckId(source.getId())
 			.cards(cards)
 			.commanderCardIds(this.commanderCardIds(sourceDeckId))
+			.companionCardId(source.getCompanionCardId())
 			.build();
 		return this.createWithValidation(copy);
 	}
@@ -460,6 +461,28 @@ public class DeckServiceImpl implements DeckService {
 			deck.setCoverCardId(cardId);
 			deck.setCoverManual(true);
 		}
+		markDraftAfterEdit(deck, wasDraft);
+		deck.setModified(LocalDateTime.now());
+		return this.buildDeckWithValidation(deck);
+	}
+
+	@Override
+	@Transactional
+	public Deck setCompanion(Long deckId, Long cardId) {
+		return this.setCompanionWithValidation(deckId, cardId).deck();
+	}
+
+	@Override
+	@Transactional
+	public DeckWithValidation setCompanionWithValidation(Long deckId, Long cardId) {
+		final DeckEntity deck = this.deckRepository.findById(deckId)
+			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		requireEditable(deck);
+		if (cardId != null && !this.cardRepository.existsById(cardId)) {
+			throw new CardNotFoundException(cardId);
+		}
+		final boolean wasDraft = DeckStatus.DRAFT.getValue().equals(deck.getStatus());
+		deck.setCompanionCardId(cardId);
 		markDraftAfterEdit(deck, wasDraft);
 		deck.setModified(LocalDateTime.now());
 		return this.buildDeckWithValidation(deck);

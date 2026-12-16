@@ -1,7 +1,7 @@
 # API contract - resumen para frontend
 
 - **Fuente de verdad:** `src/main/resources/api/openapi.yml`.
-- **Actualizado:** 2026-12-14.
+- **Actualizado:** 2026-12-16.
 - **Uso:** resumen operativo para el frontend. Si hay conflicto, manda `openapi.yml`.
 - **Generacion:** tras cambiar el contrato, `.\mvnw.cmd generate-sources` y, en
   `frontend/`, `npm run codegen`. No editar `frontend/src/api/schema.d.ts`.
@@ -62,6 +62,8 @@
 | DELETE | `/decks/{id}/cards/{card_id}?quantity=&section=&finish=` | dueno/admin | 200 `Deck` |
 | POST | `/decks/{id}/duplicate` | lector del mazo | 201 `Deck` |
 | POST | `/decks/{id}/import` | dueno/admin | 200 `DeckImportResponse` |
+| PUT | `/decks/{id}/cover` | dueno/admin | 200 `Deck` |
+| PUT | `/decks/{id}/companion` | dueno/admin | 200 `Deck`; 404 `CARD_NOT_FOUND` si la carta no existe |
 | PUT | `/decks/{id}/folder` | dueno/admin | 200 `Deck` |
 | GET | `/folders` | bearer | `Folder[]` |
 | POST | `/folders` | bearer | 201 `Folder` |
@@ -118,9 +120,16 @@ copias suma todos los acabados por `oracle_id`.
 `id`, `deck_name`, `description`, `format`, `user_id`, `is_private`, `tournament`,
 `share_url`, `parent_deck_id`, `folder_id`, `cover_card_id`, `cover_art_crop_url`,
 `creation_date`, `last_modification`, `status`
-(`draft|published`), `commander_card_ids[]`, `deck_contents[]` (o
+(`draft|pending_review|published`), `commander_card_ids[]`, `companion_card_id`
+(nullable, solo lectura), `deck_contents[]` (o
 `main_board|side_board|maybe_board` en `CompleteDeck`) y el diagnostico
 (`validation_status`, `issue_count`, `issues`).
+`companion_card_id` solo cambia con `PUT /decks/{id}/companion`
+(`DeckCompanionRequest { card_id }`; `null` lo quita): `PUT /decks/{id}` lo
+conserva y `duplicate` lo copia. Cambiarlo es una edicion (pendiente -> draft,
+limpia revision, conserva portada/carpeta); un publicado responde
+`400 INVALID_DECK_COMPOSITION`; permisos de escritura normales (ajeno privado
+404, publico ajeno 403, admin permitido).
 
 ### `DeckSummary`
 `id`, `user_id`, `deck_name`, `format`, `folder_id`, `cover_card_id`,
@@ -136,7 +145,15 @@ Request: `{ text, mode: merge|replace, dry_run? }`. `text` es obligatorio
 `dry_run=false`. Los codigos por linea son `INVALID_LINE`,
 `INVALID_QUANTITY`, `QUANTITY_LIMIT`, `CARD_NOT_FOUND`,
 `PRINTING_NOT_FOUND`, `TOO_MANY_COMMANDERS`, `COMMANDERS_NOT_ALLOWED`,
-`SIDEBOARD_NOT_ALLOWED` y `UNSUPPORTED_SECTION`.
+`SIDEBOARD_NOT_ALLOWED`, `TOO_MANY_COMPANIONS` y `UNSUPPORTED_SECTION`.
+`Companion`/`Compañero` (sin distinguir mayusculas) selecciona el companion:
+cantidad obligatoria 1, una sola linea por lista, resolucion igual que las
+cartas y nunca crea fila en `card_deck`. `merge` con linea valida lo fija o
+reemplaza y sin linea valida conserva el almacenado; `replace` fija el indicado
+o lo limpia si no hay seccion, y cualquier issue bloqueante mantiene el
+todo-o-nada. `dry_run` calcula el mismo plan y devuelve el mismo resumen e
+issues sin escribir. En `dry_run=false` la respuesta incluye `deck`
+(`CompleteDeck`) con `companion_card_id` actualizado.
 
 ### `CollectionEntry`
 `id`, `card_id`, `quantity`, `finish`, `condition`, `language`, `card` (resumen),
@@ -215,3 +232,28 @@ Request: `{ text, mode: merge|replace, dry_run? }`. `text` es obligatorio
   la lista nunca se registra en logs.
 - Pendiente de Fase 17: export de texto, enlace publico y "importar copia"
   desde un enlace.
+
+## Companion (D-083)
+
+- `PUT /decks/{id}/companion` acepta `{ card_id }` o `{ card_id: null }` y
+  responde `200 Deck`; una carta inexistente responde `404 CARD_NOT_FOUND`.
+  El backend acepta companions legales en cualquier formato; la UI decide en
+  qué formatos mostrar el selector.
+- La validación emite `COMPANION_RULE_VIOLATION` para carta inexistente, falta
+  de habilidad `Companion`, legalidad `banned`/`not_legal`, carta presente en el
+  mazo por `oracle_id`, identidad de color fuera del comandante en Commander y
+  reglas oficiales de los diez companions. La falta de fila de legalidad del
+  companion usa el warning existente `LEGALITY_UNKNOWN`.
+- Un companion válido no cuenta como fila del mazo ni suma copias, tamaño o
+  secciones. Los borradores pueden guardar companions ilegales: el diagnóstico
+  lo reporta y solo bloquea publicar.
+- Reglas oficiales: Lurrus, Obosh, Gyruda, Keruga, Kaheera, Jegantha, Zirda,
+  Umori y Yorion; Lutri exige nombres únicos de instantáneos/conjuros y está
+  prohibido como companion en Commander. Yorion exige `min_deck_size + 20`; si
+  el formato tiene `max_deck_size` menor (Commander exacto de 100), la
+  combinación es ilegal y se reporta `COMPANION_RULE_VIOLATION`.
+- Importación: `Companion` y `Compañero` dejan de ser sección no soportada.
+  Códigos estables nuevos: `TOO_MANY_COMPANIONS`; cantidad distinta de 1 usa
+  `INVALID_QUANTITY`; nombres/impresiones sin resolver usan
+  `CARD_NOT_FOUND`/`PRINTING_NOT_FOUND`. La sección no consume el límite de
+  250 filas por tablero.

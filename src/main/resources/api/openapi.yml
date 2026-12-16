@@ -1146,6 +1146,10 @@ paths:
           description: Deck not found
     put:
       summary: Update a deck
+      description: >
+        Updates deck metadata, contents and commanders. companion_card_id is
+        read-only here and the stored companion is always preserved; use
+        PUT /decks/{id}/companion to change it.
       operationId: updateDeck
       tags:
         - Decks
@@ -1190,8 +1194,8 @@ paths:
       summary: Duplicate a deck
       description: >
         Creates a draft copy owned by the authenticated user. Copies the format,
-        description, tournament, card rows and commanders. Requires read access
-        to the source; a hidden foreign deck answers 404.
+        description, tournament, card rows, commanders and companion. Requires
+        read access to the source; a hidden foreign deck answers 404.
       operationId: duplicateDeck
       tags:
         - Decks
@@ -1226,7 +1230,8 @@ paths:
         catalogue. dry_run=true reports the result without writing. merge keeps
         existing rows and applies what resolves; replace is all-or-nothing and
         rejects any blocking parser, resolution, composition or quantity issue.
-        Published decks are read-only.
+        A Companion section selects the deck companion without adding a card_deck
+        row. Published decks are read-only.
       operationId: importDeck
       tags:
         - Decks
@@ -1550,6 +1555,45 @@ paths:
           description: The card does not belong to the deck
         '404':
           description: Deck not found
+
+  /decks/{id}/companion:
+    put:
+      summary: Set or clear the deck companion
+      description: >
+        Sets, changes or clears the single companion referenced by the deck.
+        Sending a null card_id clears it. The card must exist. Drafts may store an
+        illegal companion; validation reports companion rule violations as
+        COMPANION_RULE_VIOLATION. Changing the companion counts as an edit: a
+        pending_review deck returns to draft and clears submitted/review fields;
+        published decks are read-only. This endpoint never changes the cover or
+        folder.
+      operationId: setDeckCompanion
+      tags:
+        - Decks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeckCompanionRequest'
+      responses:
+        '200':
+          description: Updated deck
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deck'
+        '400':
+          description: Published deck or invalid payload
+        '404':
+          description: Deck not found or companion card not found (CARD_NOT_FOUND)
 
   /folders:
     get:
@@ -2876,6 +2920,15 @@ components:
           nullable: true
           description: Card in the deck used as cover; null restores the derived cover.
 
+    DeckCompanionRequest:
+      type: object
+      properties:
+        card_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: Card used as the deck companion; null clears it.
+
     DeckReviewRequest:
       type: object
       required:
@@ -3003,6 +3056,14 @@ components:
             Cards from deck_contents (section main) that act as the deck's
             commander. At most two, for partner pairs. Ignored by formats
             that do not require a commander.
+        companion_card_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          readOnly: true
+          description: >-
+            Deck companion card. Set or cleared only through
+            PUT /decks/{id}/companion; PUT /decks/{id} preserves it.
         deck_contents:
           type: array
           items:
@@ -3133,6 +3194,14 @@ components:
             Cards from main_board that act as the deck's commander. At most
             two, for partner pairs. Ignored by formats that do not require a
             commander.
+        companion_card_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          readOnly: true
+          description: >-
+            Deck companion card. Set or cleared only through
+            PUT /decks/{id}/companion; PUT /decks/{id} preserves it.
         status:
           type: string
           enum: [draft, pending_review, published]
@@ -3588,7 +3657,8 @@ components:
             Arena/Moxfield-style list, at most 100000 characters and 1000
             non-empty lines. Section headers are case-insensitive; lines are
             `quantity name (SET) collector *F*|*E*`. Comments start with `//`
-            or `#`.
+            or `#`. Companion/Compañero selects the companion (quantity 1, one
+            line) instead of adding a deck row.
         mode:
           type: string
           enum: [merge, replace]
@@ -3661,6 +3731,7 @@ components:
             - TOO_MANY_COMMANDERS
             - COMMANDERS_NOT_ALLOWED
             - SIDEBOARD_NOT_ALLOWED
+            - TOO_MANY_COMPANIONS
             - UNSUPPORTED_SECTION
         message:
           type: string

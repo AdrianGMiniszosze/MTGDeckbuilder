@@ -26,6 +26,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -410,6 +412,325 @@ class DeckValidationServiceTest {
 		verify(this.cardRepository, never()).findById(99L);
 	}
 
+	@Test
+	@DisplayName("Should reject a card without the Companion ability")
+	void shouldRejectCardWithoutCompanionAbility() {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity notCompanion = card(99L, "Grizzly Bears", "Creature");
+		final CardEntity bolt = card(1L, "Lightning Bolt", "Instant");
+
+		given(baseFormat(), List.of(entry(10L, 1L, 1, "main")), List.of(notCompanion, bolt),
+				List.of(legality(1L, FORMAT_ID, "legal")));
+
+		final DeckIssue issue = singleIssue(this.deckValidationService.evaluate(DECK_ID));
+		assertThat(issue.getCode()).isEqualTo(DeckIssueCode.COMPANION_RULE_VIOLATION);
+		assertThat(issue.getCardId()).isEqualTo(99L);
+		assertThat(issue.getMessage()).contains("does not have the Companion ability");
+	}
+
+	@Test
+	@DisplayName("Should accept a keyword companion and not count it as a deck row")
+	void shouldAcceptKeywordCompanionAndExcludeItFromDeckSize() {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity companion = card(99L, "Custom Companion", "Creature");
+		companion.setKeywords(List.of("Companion"));
+		final FormatEntity format = format(FORMAT_ID, 1, null, 15, 4, false, true);
+
+		given(format, List.of(), List.of(companion), List.of());
+
+		final DeckValidationResult result = this.deckValidationService.evaluate(DECK_ID);
+
+		final DeckIssue issue = singleIssue(result);
+		assertThat(issue.getCode()).isEqualTo(DeckIssueCode.DECK_TOO_SMALL);
+		assertThat(result.getIssues()).noneMatch(row -> row.getCode() == DeckIssueCode.COMPANION_RULE_VIOLATION);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"banned", "not_legal"})
+	@DisplayName("Should reject a companion that is not legal in the format")
+	void shouldRejectIllegalCompanion(String status) {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity companion = card(99L, "Lurrus of the Dream-Den", "Creature");
+
+		given(baseFormat(), List.of(), List.of(companion),
+				List.of(legality(99L, FORMAT_ID, status)));
+
+		final DeckIssue issue = singleIssue(this.deckValidationService.evaluate(DECK_ID));
+		assertThat(issue.getCode()).isEqualTo(DeckIssueCode.COMPANION_RULE_VIOLATION);
+		assertThat(issue.getCardId()).isEqualTo(99L);
+		assertThat(issue.getMessage()).contains("cannot be a companion");
+	}
+
+	@Test
+	@DisplayName("Should warn when the companion has no legality data")
+	void shouldWarnUnknownCompanionLegality() {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity companion = card(99L, "Lurrus of the Dream-Den", "Creature");
+		final CardEntity bolt = card(1L, "Lightning Bolt", "Instant");
+		when(this.deckRepository.findById(DECK_ID)).thenReturn(Optional.of(this.deck));
+		when(this.formatRepository.findById(FORMAT_ID)).thenReturn(Optional.of(baseFormat()));
+		when(this.cardInDeckRepository.findByDeckId(DECK_ID)).thenReturn(List.of(entry(10L, 1L, 1, "main")));
+		when(this.cardRepository.findAllById(any())).thenReturn(List.of(bolt));
+		when(this.cardRepository.findById(99L)).thenReturn(Optional.of(companion));
+		when(this.cardLegalityRepository.findByFormatIdAndCardIdIn(eq(FORMAT_ID), any()))
+				.thenReturn(List.of(legality(1L, FORMAT_ID, "legal")));
+
+		final DeckValidationResult result = this.deckValidationService.evaluate(DECK_ID);
+
+		final DeckIssue issue = singleIssue(result);
+		assertThat(issue.getCode()).isEqualTo(DeckIssueCode.LEGALITY_UNKNOWN);
+		assertThat(issue.getSeverity()).isEqualTo(IssueSeverity.WARNING);
+		assertThat(issue.getCardId()).isEqualTo(99L);
+		assertThat(result.getValidationStatus()).isEqualTo(ValidationStatus.UNKNOWN);
+	}
+
+	@Test
+	@DisplayName("Should reject a companion that also appears in the deck")
+	void shouldRejectCompanionPresentInDeck() {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity companion = card(99L, "Custom Companion", "Creature");
+		companion.setKeywords(List.of("Companion"));
+
+		given(baseFormat(), List.of(entry(10L, 99L, 1, "main")), List.of(companion),
+				List.of(legality(99L, FORMAT_ID, "legal")));
+
+		final DeckIssue issue = singleIssue(this.deckValidationService.evaluate(DECK_ID));
+		assertThat(issue.getCode()).isEqualTo(DeckIssueCode.COMPANION_RULE_VIOLATION);
+		assertThat(issue.getCardId()).isEqualTo(99L);
+		assertThat(issue.getDeckContentId()).isEqualTo(10L);
+		assertThat(issue.getMessage()).contains("both the companion and a card in the deck");
+	}
+
+	@Test
+	@DisplayName("Should match another printing by oracle identity")
+	void shouldRejectCompanionPrintingByOracleIdentity() {
+		this.deck.setCompanionCardId(99L);
+		final UUID oracleId = UUID.randomUUID();
+		final CardEntity companion = card(99L, "Custom Companion", "Creature");
+		companion.setKeywords(List.of("Companion"));
+		companion.setOracleId(oracleId);
+		final CardEntity printing = card(1L, "Custom Companion", "Creature");
+		printing.setOracleId(oracleId);
+
+		given(baseFormat(), List.of(entry(10L, 1L, 1, "sideboard")), List.of(companion, printing),
+				List.of(legality(1L, FORMAT_ID, "legal")));
+
+		final DeckIssue issue = singleIssue(this.deckValidationService.evaluate(DECK_ID));
+		assertThat(issue.getCode()).isEqualTo(DeckIssueCode.COMPANION_RULE_VIOLATION);
+		assertThat(issue.getCardId()).isEqualTo(1L);
+		assertThat(issue.getSection()).isEqualTo("sideboard");
+	}
+
+	private static CardEntity customCompanion(long id, String colorIdentity) {
+		final CardEntity companion = card(id, "Custom Companion", "Creature");
+		companion.setKeywords(List.of("Companion"));
+		companion.setColorIdentity(colorIdentity);
+		return companion;
+	}
+
+	@Test
+	@DisplayName("Should reject a commander companion outside the color identity")
+	void shouldRejectCommanderCompanionColorIdentity() {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity commander = commanderCard(1L, "Legend", "Legendary Creature - Human", null, "W");
+		final CardEntity companion = customCompanion(99L, "U");
+
+		givenCommanders(commanderFormat(), List.of(entry(10L, 1L, 1, "main")), List.of(commander, companion),
+				List.of(legality(1L, FORMAT_ID, "legal")), 1L);
+
+		final DeckIssue issue = singleIssue(this.deckValidationService.evaluate(DECK_ID));
+		assertThat(issue.getCode()).isEqualTo(DeckIssueCode.COMPANION_RULE_VIOLATION);
+		assertThat(issue.getCardId()).isEqualTo(99L);
+		assertThat(issue.getMessage()).contains("color identity").contains("outside the commander identity");
+	}
+
+	@Test
+	@DisplayName("Should accept a commander companion inside the color identity")
+	void shouldAcceptCommanderCompanionInsideColorIdentity() {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity commander = commanderCard(1L, "Legend", "Legendary Creature - Human", null, "W");
+		final CardEntity companion = customCompanion(99L, "W");
+
+		givenCommanders(commanderFormat(), List.of(entry(10L, 1L, 1, "main")), List.of(commander, companion),
+				List.of(legality(1L, FORMAT_ID, "legal")), 1L);
+
+		assertThat(this.deckValidationService.evaluate(DECK_ID).getIssues()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("Should skip companion color checks when no commander is declared")
+	void shouldSkipCompanionColorCheckWithoutCommander() {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity companion = customCompanion(99L, "U");
+
+		givenCommanders(commanderFormat(), List.of(), List.of(companion), List.of());
+
+		final DeckIssue issue = singleIssue(this.deckValidationService.evaluate(DECK_ID));
+		assertThat(issue.getCode()).isEqualTo(DeckIssueCode.MISSING_COMMANDER);
+	}
+
+	@Test
+	@DisplayName("Should ban Lutri as a Commander companion explicitly")
+	void shouldRejectLutriCompanionInCommander() {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity commander = commanderCard(1L, "Legend", "Legendary Creature - Human", null, "W");
+		final CardEntity lutri = card(99L, "Lutri, the Spellchaser", "Creature");
+
+		givenCommanders(commanderFormat(), List.of(entry(10L, 1L, 1, "main")), List.of(commander, lutri),
+				List.of(legality(1L, FORMAT_ID, "legal")), 1L);
+
+		final DeckIssue issue = singleIssue(this.deckValidationService.evaluate(DECK_ID));
+		assertThat(issue.getCode()).isEqualTo(DeckIssueCode.COMPANION_RULE_VIOLATION);
+		assertThat(issue.getCardId()).isEqualTo(99L);
+		assertThat(issue.getMessage()).contains("banned in Commander");
+	}
+
+	@Test
+	@DisplayName("Should reject repeated instant and sorcery names under Lutri")
+	void shouldRejectLutriDuplicateCardNames() {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity lutri = card(99L, "Lutri, the Spellchaser", "Creature");
+		final CardEntity bolt = card(1L, "Lightning Bolt", "Instant");
+		final CardEntity boltPrinting = card(2L, "Lightning Bolt", "Instant");
+
+		given(baseFormat(),
+				List.of(entry(10L, 1L, 1, "main"), entry(11L, 2L, 1, "main")),
+				List.of(lutri, bolt, boltPrinting),
+				List.of(legality(1L, FORMAT_ID, "legal"), legality(2L, FORMAT_ID, "legal")));
+
+		final DeckIssue issue = singleIssue(this.deckValidationService.evaluate(DECK_ID));
+		assertThat(issue.getCode()).isEqualTo(DeckIssueCode.COMPANION_RULE_VIOLATION);
+		assertThat(issue.getCardId()).isEqualTo(2L);
+		assertThat(issue.getDeckContentId()).isEqualTo(11L);
+		assertThat(issue.getMessage()).contains("Lutri").contains("different name");
+	}
+
+	@Test
+	@DisplayName("Should reject repeated copies of one instant under Lutri and ignore other cards")
+	void shouldRejectLutriRepeatedInstantQuantity() {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity lutri = card(99L, "Lutri, the Spellchaser", "Creature");
+		final CardEntity bolt = card(1L, "Lightning Bolt", "Instant");
+		final CardEntity creature = card(2L, "Grizzly Bears", "Creature");
+		creature.setCardText("Vanilla.");
+
+		given(baseFormat(),
+				List.of(entry(10L, 2L, 2, "main"), entry(11L, 1L, 2, "main")),
+				List.of(lutri, bolt, creature),
+				List.of(legality(1L, FORMAT_ID, "legal"), legality(2L, FORMAT_ID, "legal")));
+
+		final DeckIssue issue = singleIssue(this.deckValidationService.evaluate(DECK_ID));
+		assertThat(issue.getCode()).isEqualTo(DeckIssueCode.COMPANION_RULE_VIOLATION);
+		assertThat(issue.getCardId()).isEqualTo(1L);
+		assertThat(issue.getMessage()).contains("Lutri");
+	}
+
+	@Test
+	@DisplayName("Should accept unique instants and sorceries under Lutri")
+	void shouldAcceptLutriUniqueNames() {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity lutri = card(99L, "Lutri, the Spellchaser", "Creature");
+		final CardEntity bolt = card(1L, "Lightning Bolt", "Instant");
+		final CardEntity sorcery = card(2L, "Ponder", "Sorcery");
+		final CardEntity creature = card(3L, "Grizzly Bears", "Creature");
+		final CardEntity nameless = card(4L, null, "Instant");
+
+		given(baseFormat(),
+				List.of(entry(10L, 1L, 1, "main"), entry(11L, 2L, 1, "main"), entry(12L, 3L, 2, "main"),
+						entry(13L, 4L, 1, "main")),
+				List.of(lutri, bolt, sorcery, creature, nameless),
+				List.of(legality(1L, FORMAT_ID, "legal"), legality(2L, FORMAT_ID, "legal"),
+						legality(3L, FORMAT_ID, "legal"), legality(4L, FORMAT_ID, "legal")));
+
+		assertThat(this.deckValidationService.evaluate(DECK_ID).getIssues()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("Should ignore a companion in the maybeboard when checking deck membership")
+	void shouldIgnoreCompanionIdentityInMaybeboard() {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity companion = customCompanion(99L, null);
+		final CardEntity bolt = card(1L, "Lightning Bolt", "Instant");
+
+		given(baseFormat(), List.of(entry(10L, 1L, 1, "maybeboard")), List.of(companion, bolt),
+				List.of(legality(1L, FORMAT_ID, "legal")));
+
+		assertThat(this.deckValidationService.evaluate(DECK_ID).getIssues()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("Should skip companion color checks when the declared commander card is missing")
+	void shouldSkipCompanionColorWhenCommanderCardMissing() {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity companion = customCompanion(99L, "U");
+
+		givenCommanders(commanderFormat(), List.of(), List.of(companion), List.of(), 77L);
+
+		final DeckIssue issue = singleIssue(this.deckValidationService.evaluate(DECK_ID));
+		assertThat(issue.getCode()).isEqualTo(DeckIssueCode.INVALID_COMMANDER);
+	}
+
+	@Test
+	@DisplayName("Should ignore missing card rows under Lutri")
+	void shouldIgnoreMissingCardRowsUnderLutri() {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity lutri = card(99L, "Lutri, the Spellchaser", "Creature");
+
+		given(baseFormat(), List.of(entry(10L, 90L, 1, "main")), List.of(lutri), List.of());
+
+		assertThat(this.deckValidationService.evaluate(DECK_ID).getIssues()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("Should ignore non-instant rows and blank names under Lutri")
+	void shouldIgnoreNonInstantsAndBlankNamesUnderLutri() {
+		this.deck.setCompanionCardId(99L);
+		final CardEntity lutri = card(99L, "Lutri, the Spellchaser", "Creature");
+		final CardEntity typeless = card(1L, "Typeless", null);
+		final CardEntity blank = card(2L, "   ", "Instant");
+
+		given(baseFormat(), List.of(entry(10L, 1L, 1, "main"), entry(11L, 2L, 1, "main")),
+				List.of(lutri, typeless, blank),
+				List.of(legality(1L, FORMAT_ID, "legal"), legality(2L, FORMAT_ID, "legal")));
+
+		assertThat(this.deckValidationService.evaluate(DECK_ID).getIssues()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("Should accept Yorion when the exact maximum still allows min plus twenty")
+	void shouldAcceptYorionWhenMaxAllowsRequiredSize() {
+		this.deck.setCompanionCardId(99L);
+		final FormatEntity format = format(FORMAT_ID, 60, 80, 15, 4, false, true);
+		final CardEntity mountain = card(1L, "Mountain", "Land");
+		mountain.setIsBasicLand(true);
+		final CardEntity yorion = card(99L, "Yorion, Sky Nomad", "Creature");
+
+		given(format, List.of(entry(10L, 1L, 80, "main")), List.of(mountain, yorion),
+				List.of(legality(1L, FORMAT_ID, "legal")));
+
+		assertThat(this.deckValidationService.evaluate(DECK_ID).getIssues()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("Should report Yorion when the format max is below min plus twenty")
+	void shouldRejectYorionWhenFormatMaxIsTooSmall() {
+		this.deck.setCompanionCardId(99L);
+		final FormatEntity commander = commanderFormat().toBuilder().minDeckSize(100).maxDeckSize(100).build();
+		final CardEntity legend = commanderCard(1L, "Legend", "Legendary Creature - Human", null, "W");
+		final CardEntity mountain = card(2L, "Mountain", "Land");
+		mountain.setIsBasicLand(true);
+		final CardEntity yorion = card(99L, "Yorion, Sky Nomad", "Creature");
+
+		givenCommanders(commander,
+				List.of(entry(10L, 1L, 1, "main"), entry(11L, 2L, 99, "main")),
+				List.of(legend, mountain, yorion),
+				List.of(legality(1L, FORMAT_ID, "legal"), legality(2L, FORMAT_ID, "legal")), 1L);
+
+		final DeckIssue issue = singleIssue(this.deckValidationService.evaluate(DECK_ID));
+		assertThat(issue.getCode()).isEqualTo(DeckIssueCode.COMPANION_RULE_VIOLATION);
+		assertThat(issue.getMessage()).contains("Yorion").contains("at most 100").contains("120");
+	}
+
 	// ==================== ERRORS AND QUERIES ====================
 
 	@Test
@@ -472,8 +793,8 @@ class DeckValidationServiceTest {
 	}
 
 	@Test
-	@DisplayName("Should skip companion rules when the companion card is missing")
-	void shouldSkipMissingCompanion() {
+	@DisplayName("Should report an orphan companion without failing validation")
+	void shouldReportMissingCompanion() {
 		this.deck.setCompanionCardId(99L);
 		final CardEntity bolt = card(1L, "Lightning Bolt", "Instant");
 		when(this.deckRepository.findById(DECK_ID)).thenReturn(Optional.of(this.deck));
@@ -486,7 +807,11 @@ class DeckValidationServiceTest {
 
 		final DeckValidationResult result = this.deckValidationService.evaluate(DECK_ID);
 
-		assertThat(result.getIssues()).isEmpty();
+		final DeckIssue issue = singleIssue(result);
+		assertThat(issue.getCode()).isEqualTo(DeckIssueCode.COMPANION_RULE_VIOLATION);
+		assertThat(issue.getCardId()).isEqualTo(99L);
+		assertThat(issue.getMessage()).contains("does not exist");
+		assertThat(result.getValidationStatus()).isEqualTo(ValidationStatus.ILLEGAL);
 	}
 
 	@Test
@@ -494,6 +819,7 @@ class DeckValidationServiceTest {
 	void shouldIgnoreCompanionEntriesWithoutCard() {
 		this.deck.setCompanionCardId(99L);
 		final CardEntity companion = card(99L, "Test Companion", "Creature");
+		companion.setKeywords(List.of("Companion"));
 		final CardEntity bolt = card(1L, "Lightning Bolt", "Instant");
 		given(baseFormat(), List.of(entry(10L, 1L, 1, "main"), entry(11L, 90L, 1, "main")),
 				List.of(companion, bolt), List.of(legality(1L, FORMAT_ID, "legal")));
@@ -613,6 +939,7 @@ class DeckValidationServiceTest {
 	void shouldSkipUnnamedCompanion() {
 		this.deck.setCompanionCardId(99L);
 		final CardEntity companion = card(99L, null, "Creature");
+		companion.setKeywords(List.of("Companion"));
 		final CardEntity bolt = card(1L, "Lightning Bolt", "Instant");
 
 		given(baseFormat(), List.of(entry(10L, 1L, 1, "main")), List.of(companion, bolt),
@@ -978,6 +1305,7 @@ class DeckValidationServiceTest {
 		this.deck.setCompanionCardId(99L);
 		final CardEntity legend = commanderCard(1L, "Legend", "Legendary Creature — Human", null, "W");
 		final CardEntity lurrus = card(99L, "Lurrus of the Dream-Den", "Creature");
+		final CardEntity obosh = card(98L, "Obosh, the Preypiercer", "Creature");
 		final CardInDeckEntity firstEntry = entry(10L, 1L, 1, "main");
 		final CardInDeckEntity secondEntry = CardInDeckEntity.builder().id(11L).deckId(2L).cardId(1L).quantity(1)
 				.section("main").build();
@@ -988,9 +1316,10 @@ class DeckValidationServiceTest {
 			.thenReturn(List.of(firstEntry, secondEntry));
 		when(this.cardRepository.findAllById(any()))
 			.thenReturn(List.of(legend))
-			.thenReturn(List.of(lurrus));
+			.thenReturn(List.of(lurrus, obosh));
 		when(this.cardLegalityRepository.findByFormatIdAndCardIdIn(eq(FORMAT_ID), any()))
-			.thenReturn(List.of(legality(1L, FORMAT_ID, "legal")));
+			.thenReturn(List.of(legality(1L, FORMAT_ID, "legal"), legality(98L, FORMAT_ID, "legal"),
+					legality(99L, FORMAT_ID, "legal")));
 		when(this.deckCommanderRepository.findByDeckIdIn(List.of(1L, 2L)))
 			.thenReturn(List.of(new DeckCommanderEntity(2L, 1L), new DeckCommanderEntity(1L, 1L)));
 
@@ -1033,16 +1362,21 @@ class DeckValidationServiceTest {
 		if (!entries.isEmpty()) {
 			when(this.cardRepository.findAllById(any())).thenReturn(cards);
 		}
-		if (format.isTracksLegality() && !cards.isEmpty()) {
-			when(this.cardLegalityRepository.findByFormatIdAndCardIdIn(eq(format.getId()), any()))
-					.thenReturn(legalities);
-		}
+		final List<CardLegalityEntity> effectiveLegalities = new ArrayList<>(legalities);
 		if (this.deck.getCompanionCardId() != null) {
 			final CardEntity companion = cards.stream()
 					.filter(card -> card.getId().equals(this.deck.getCompanionCardId()))
 					.findFirst()
 					.orElseThrow(() -> new IllegalArgumentException("Companion card missing from fixture"));
 			when(this.cardRepository.findById(this.deck.getCompanionCardId())).thenReturn(Optional.of(companion));
+			if (format.isTracksLegality() && effectiveLegalities.stream()
+					.noneMatch(legality -> legality.getCardId().equals(this.deck.getCompanionCardId()))) {
+				effectiveLegalities.add(legality(this.deck.getCompanionCardId(), format.getId(), "legal"));
+			}
+		}
+		if (format.isTracksLegality() && !cards.isEmpty()) {
+			when(this.cardLegalityRepository.findByFormatIdAndCardIdIn(eq(format.getId()), any()))
+					.thenReturn(effectiveLegalities);
 		}
 	}
 

@@ -65,10 +65,33 @@ class DeckListImportParserTest {
 	}
 
 	@Test
+	@DisplayName("Parses Companion and Compañero headers as a companion section")
+	void shouldParseCompanionSections() {
+		final String text = """
+				COMPANION:
+				1 Lurrus of the Dream-Den (IKO) 226
+				Deck
+				4 Lightning Bolt
+				Compa\u00f1ero
+				1 Obosh, the Preypiercer
+				""";
+
+		final DeckListImportParser.ParseResult result = DeckListImportParser.parse(text);
+
+		assertThat(result.cardLines()).isEqualTo(3);
+		assertThat(result.issues()).isEmpty();
+		assertThat(result.lines()).extracting(DeckListImportParser.Line::section)
+			.containsExactly(DeckImportSection.COMPANION, DeckImportSection.MAIN, DeckImportSection.COMPANION);
+		assertThat(result.lines()).filteredOn(line -> line.section() == DeckImportSection.COMPANION)
+			.extracting(DeckListImportParser.Line::name)
+			.containsExactly("Lurrus of the Dream-Den", "Obosh, the Preypiercer");
+	}
+
+	@Test
 	@DisplayName("Reports unsupported sections and ignores their card lines")
 	void shouldReportUnsupportedSections() {
 		final String text = """
-				Companion
+				Attractions
 				1 Lutri, the Spellchaser
 				Deck
 				4 Lightning Bolt

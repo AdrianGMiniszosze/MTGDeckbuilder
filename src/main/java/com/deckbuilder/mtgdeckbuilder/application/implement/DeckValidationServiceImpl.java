@@ -36,9 +36,9 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -95,10 +95,16 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 
 		final List<Long> commanders = commanderCardIds != null ? commanderCardIds
 				: (format.isRequiresCommander() ? this.commanderCardIds(deck.getId()) : List.of());
+		final CardEntity companion = deck.getCompanionCardId() == null ? null
+				: this.cardRepository.findById(deck.getCompanionCardId()).orElse(null);
+		final Set<Long> legalityCardIds = new HashSet<>(cardsById.keySet());
+		if (companion != null) {
+			legalityCardIds.add(companion.getId());
+		}
 		final Map<Long, String> legality = format.isTracksLegality()
-				? this.legalityByCardId(format.getId(), cardsById.keySet())
+				? this.legalityByCardId(format.getId(), legalityCardIds)
 				: Map.of();
-		return this.evaluateWithContext(deck, entries, cardsById, commanders, format, legality, null);
+		return this.evaluateWithContext(deck, entries, cardsById, commanders, format, legality, companion);
 	}
 
 	@Override
@@ -140,6 +146,15 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 											ids -> ids.stream().sorted().toList()))))
 				: Map.of();
 
+		final Set<Long> companionIds = decks.stream()
+			.map(DeckEntity::getCompanionCardId)
+			.filter(Objects::nonNull)
+			.collect(Collectors.toSet());
+		final Map<Long, CardEntity> companionsById = companionIds.isEmpty() ? Map.of()
+				: this.cardRepository.findAllById(companionIds)
+					.stream()
+					.collect(Collectors.toMap(CardEntity::getId, card -> card, (first, second) -> first));
+
 		final Map<Long, List<Long>> deckIdsByFormat = decks.stream()
 			.collect(Collectors.groupingBy(DeckEntity::getFormatId,
 					Collectors.mapping(DeckEntity::getId, Collectors.toList())));
@@ -153,18 +168,14 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 			final Set<Long> cardIds = allEntries.stream()
 				.filter(row -> deckIdsForFormat.contains(row.getDeckId()))
 				.map(CardInDeckEntity::getCardId)
-				.collect(Collectors.toSet());
+				.collect(Collectors.toCollection(HashSet::new));
+			decks.stream()
+				.filter(deck -> deck.getFormatId().equals(format.getId()))
+				.map(DeckEntity::getCompanionCardId)
+				.filter(Objects::nonNull)
+				.forEach(cardIds::add);
 			legalityByFormat.put(format.getId(), this.legalityByCardId(format.getId(), cardIds));
 		}
-
-		final Set<Long> companionIds = decks.stream()
-			.map(DeckEntity::getCompanionCardId)
-			.filter(Objects::nonNull)
-			.collect(Collectors.toSet());
-		final Map<Long, CardEntity> companionsById = companionIds.isEmpty() ? Map.of()
-				: this.cardRepository.findAllById(companionIds)
-					.stream()
-					.collect(Collectors.toMap(CardEntity::getId, card -> card, (first, second) -> first));
 
 		final Map<Long, DeckValidationResult> results = new LinkedHashMap<>();
 		for (final DeckEntity deck : decks) {
@@ -172,15 +183,17 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 			final List<CardInDeckEntity> entries = entriesByDeck.getOrDefault(deck.getId(), List.of());
 			final List<Long> commanders = commandersByDeck.getOrDefault(deck.getId(), List.of());
 			final Map<Long, String> legality = legalityByFormat.getOrDefault(format.getId(), Map.of());
+			final CardEntity companion = deck.getCompanionCardId() == null ? null
+					: companionsById.get(deck.getCompanionCardId());
 			results.put(deck.getId(), this.evaluateWithContext(deck, entries, cardsById, commanders, format, legality,
-					companionsById));
+					companion));
 		}
 		return results;
 	}
 
 	private DeckValidationResult evaluateWithContext(DeckEntity deck, List<CardInDeckEntity> entries,
 			Map<Long, CardEntity> cardsById, List<Long> commanders, FormatEntity format,
-			Map<Long, String> legality, Map<Long, CardEntity> companionsById) {
+			Map<Long, String> legality, CardEntity companion) {
 		final List<DeckIssue> issues = new ArrayList<>();
 
 		this.checkCopyLimits(entries, cardsById, format, legality, issues);
@@ -192,7 +205,7 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 			this.checkCommanderRules(entries, cardsById, commanders, issues);
 		}
 		if (deck.getCompanionCardId() != null) {
-			this.checkCompanionRules(deck, entries, cardsById, format, issues, companionsById);
+			this.checkCompanionRules(deck, companion, entries, cardsById, commanders, format, legality, issues);
 		}
 
 		return this.buildResult(deck, issues);
@@ -380,23 +393,89 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 	// Companion rules
 	// ---------------------------------------------------------------------
 
-	private void checkCompanionRules(DeckEntity deck, List<CardInDeckEntity> entries,
-			Map<Long, CardEntity> cardsById, FormatEntity format, List<DeckIssue> issues,
-			Map<Long, CardEntity> companionsById) {
-		final Optional<CardEntity> companion = companionsById != null
-				? Optional.ofNullable(companionsById.get(deck.getCompanionCardId()))
-				: this.cardRepository.findById(deck.getCompanionCardId());
-		if (companion.isEmpty()) {
+	private void checkCompanionRules(DeckEntity deck, CardEntity companion, List<CardInDeckEntity> entries,
+			Map<Long, CardEntity> cardsById, List<Long> commanderIds, FormatEntity format, Map<Long, String> legality,
+			List<DeckIssue> issues) {
+		if (companion == null) {
 			log.warn("Deck {} references companion card {} which does not exist", deck.getId(),
 					deck.getCompanionCardId());
+			issues.add(DeckIssue.builder()
+				.severity(IssueSeverity.ERROR)
+				.code(DeckIssueCode.COMPANION_RULE_VIOLATION)
+				.message(String.format("Companion card %d does not exist; remove the companion.",
+						deck.getCompanionCardId()))
+				.cardId(deck.getCompanionCardId())
+				.build());
 			return;
 		}
-		final String companionName = companion.get().getName();
-		final String normalizedName = companionName != null ? companionName.toLowerCase() : "";
+		final String companionDisplay = companion.getName() != null ? companion.getName() : "card " + companion.getId();
+		final String companionViolation = CompanionRules.validateCompanionCard(companion);
+		if (companionViolation != null) {
+			issues.add(this.companionIssue(companion, companionViolation));
+		}
+
+		if (format.isTracksLegality()) {
+			final String status = legality.get(companion.getId());
+			if (status == null) {
+				issues.add(DeckIssue.builder()
+					.severity(IssueSeverity.WARNING)
+					.code(DeckIssueCode.LEGALITY_UNKNOWN)
+					.message(String.format("%s has no legality data for this format; treated as unknown.",
+							companionDisplay))
+					.cardId(companion.getId())
+					.build());
+			} else if ("banned".equals(status)) {
+				issues.add(this.companionIssue(companion,
+						String.format("%s is banned in this format and cannot be a companion.", companionDisplay)));
+			} else if ("not_legal".equals(status)) {
+				issues.add(this.companionIssue(companion, String.format(
+						"%s is not legal in this format and cannot be a companion.", companionDisplay)));
+			}
+		}
+		final String companionName = companion.getName();
+		final String normalizedName = companionName != null ? companionName.toLowerCase(Locale.ROOT) : "";
+		if (format.isRequiresCommander() && normalizedName.contains("lutri")) {
+			issues.add(this.companionIssue(companion,
+					String.format("%s is banned in Commander and cannot be a companion.", companionDisplay)));
+		}
+
+		final String companionIdentity = this.cardIdentity(companion);
+		for (final CardInDeckEntity entry : entries) {
+			if (!COUNTED_SECTIONS.contains(entry.getSection())) {
+				continue;
+			}
+			final CardEntity card = cardsById.get(entry.getCardId());
+			if (card == null) {
+				continue;
+			}
+			if (companionIdentity.equals(this.cardIdentity(card))) {
+				issues.add(this.cardIssue(IssueSeverity.ERROR, DeckIssueCode.COMPANION_RULE_VIOLATION, card, entry,
+						String.format("%s cannot be both the companion and a card in the deck.", companionDisplay)));
+				break;
+			}
+		}
+
+		if (format.isRequiresCommander() && !commanderIds.isEmpty()) {
+			final List<CardEntity> commanderCards = commanderIds.stream()
+				.map(cardsById::get)
+				.filter(Objects::nonNull)
+				.toList();
+			if (!commanderCards.isEmpty()) {
+				final Set<String> commanderIdentity = commanderCards.stream()
+					.flatMap(commander -> CommanderRules.colorIdentity(commander).stream())
+					.collect(Collectors.toCollection(TreeSet::new));
+				final Set<String> companionIdentityColors = CommanderRules.colorIdentity(companion);
+				if (!commanderIdentity.containsAll(companionIdentityColors)) {
+					issues.add(this.companionIssue(companion, String.format(
+							"%s has companion color identity %s, outside the commander identity %s.", companionDisplay,
+							String.join(",", companionIdentityColors), String.join(",", commanderIdentity))));
+				}
+			}
+		}
+
 		final List<CardInDeckEntity> mainEntries = entries.stream()
 			.filter(entry -> MAIN.equals(entry.getSection()))
 			.toList();
-
 		for (final CardInDeckEntity entry : mainEntries) {
 			final CardEntity card = cardsById.get(entry.getCardId());
 			if (card == null) {
@@ -418,6 +497,18 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 		if (normalizedName.contains("zirda")) {
 			this.checkZirda(mainEntries, cardsById, issues);
 		}
+		if (normalizedName.contains("lutri")) {
+			this.checkLutri(mainEntries, cardsById, issues);
+		}
+	}
+
+	private DeckIssue companionIssue(CardEntity companion, String message) {
+		return DeckIssue.builder()
+			.severity(IssueSeverity.ERROR)
+			.code(DeckIssueCode.COMPANION_RULE_VIOLATION)
+			.message(message)
+			.cardId(companion.getId())
+			.build();
 	}
 
 	private void checkUmori(List<CardInDeckEntity> mainEntries, Map<Long, CardEntity> cardsById,
@@ -470,6 +561,18 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 
 	private void checkYorion(List<CardInDeckEntity> entries, FormatEntity format, List<DeckIssue> issues) {
 		final int required = format.getMinDeckSize() + 20;
+		final Integer maxDeckSize = format.getMaxDeckSize();
+		if (maxDeckSize != null && maxDeckSize < required) {
+			issues.add(DeckIssue.builder()
+				.severity(IssueSeverity.ERROR)
+				.code(DeckIssueCode.COMPANION_RULE_VIOLATION)
+				.message(String.format(
+						"Companion Yorion: the format allows at most %d main-deck cards, fewer than the %d required (%d + 20).",
+						maxDeckSize, required, format.getMinDeckSize()))
+				.section(MAIN)
+				.build());
+			return;
+		}
 		final long mainSize = this.sectionSize(entries, MAIN);
 		if (mainSize < required) {
 			issues.add(DeckIssue.builder()
@@ -479,6 +582,33 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 						format.getMinDeckSize()))
 				.section(MAIN)
 				.build());
+		}
+	}
+
+	private void checkLutri(List<CardInDeckEntity> mainEntries, Map<Long, CardEntity> cardsById,
+			List<DeckIssue> issues) {
+		final Set<String> seenNames = new HashSet<>();
+		for (final CardInDeckEntity entry : mainEntries) {
+			final CardEntity card = cardsById.get(entry.getCardId());
+			if (card == null) {
+				continue;
+			}
+			final String cardType = card.getCardType();
+			if (cardType == null || !(cardType.contains("Instant") || cardType.contains("Sorcery"))) {
+				continue;
+			}
+			final String name = card.getName();
+			if (name == null || name.isBlank()) {
+				continue;
+			}
+			final String normalizedName = name.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+			if (entry.getQuantity() > 1 || !seenNames.add(normalizedName)) {
+				issues.add(this.cardIssue(IssueSeverity.ERROR, DeckIssueCode.COMPANION_RULE_VIOLATION, card, entry,
+						String.format(
+								"Companion Lutri: each instant and sorcery card in the main deck must have a different name; found duplicate %s.",
+								name)));
+				return;
+			}
 		}
 	}
 

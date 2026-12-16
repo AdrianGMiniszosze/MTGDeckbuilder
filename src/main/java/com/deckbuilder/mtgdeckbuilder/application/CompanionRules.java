@@ -3,8 +3,12 @@ package com.deckbuilder.mtgdeckbuilder.application;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * Utility class to validate Companion constraints based on the selected
@@ -12,7 +16,55 @@ import java.util.function.Function;
  * triggers.
  */
 public final class CompanionRules {
+
+	private static final Pattern COMPANION_ABILITY_TEXT = Pattern
+		.compile("(?im)(?:^|[\\n.])\\s*companion\\s*[\\u2014-]");
+
+	private static final Set<String> OFFICIAL_COMPANIONS = Set.of("lutri, the spellchaser", "lurrus of the dream-den",
+			"obosh, the preypiercer", "gyruda, doom of depths", "keruga, the macrosage", "kaheera, the orphanguard",
+			"jegantha, the wellspring", "umori, the collector", "yorion, sky nomad", "zirda, the dawnwaker");
+
 	private CompanionRules() {
+	}
+
+	/**
+	 * A card can be a companion when it carries the Companion keyword or is one
+	 * of the ten official companion cards.
+	 */
+	public static boolean isCompanionCard(CardEntity card) {
+		if (card == null) {
+			return false;
+		}
+		if (card.getKeywords() != null && card.getKeywords()
+			.stream()
+			.filter(Objects::nonNull)
+			.anyMatch(keyword -> "companion".equalsIgnoreCase(keyword.trim()))) {
+			return true;
+		}
+		if (isOfficialCompanion(card)) {
+			return true;
+		}
+		final String text = card.getCardText();
+		return text != null && COMPANION_ABILITY_TEXT.matcher(text.replace('\u2019', '\'')).find();
+	}
+
+	public static boolean isOfficialCompanion(CardEntity card) {
+		return card != null && card.getName() != null && OFFICIAL_COMPANIONS.contains(normalizeName(card.getName()));
+	}
+
+	/**
+	 * Explains why a card cannot be a companion, or returns null when it can.
+	 */
+	public static String validateCompanionCard(CardEntity card) {
+		if (card == null || isCompanionCard(card)) {
+			return null;
+		}
+		return String.format("%s does not have the Companion ability and is not a supported companion.",
+				card.getName() != null ? card.getName() : "card " + card.getId());
+	}
+
+	private static String normalizeName(String name) {
+		return name.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
 	}
 
 	/**
@@ -22,7 +74,7 @@ public final class CompanionRules {
 	public static String validateByCompanionName(String companionName, CardEntity card) {
 		if (companionName == null || card == null)
 			return null;
-		final String n = companionName.toLowerCase();
+		final String n = companionName.toLowerCase(Locale.ROOT);
 
 		// Ordered map: key substring -> validator function (returns violation or null)
 		final Map<String, Function<CardEntity, String>> rules = new LinkedHashMap<>();

@@ -7,6 +7,7 @@ import com.deckbuilder.apigenerator.openapi.api.model.DeckSummaryDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckSummaryListResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCardRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCopyRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckCompanionRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCoverRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckFolderRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckReviewRequestDTO;
@@ -176,6 +177,39 @@ class DeckControllerTest {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		verify(this.deckAccessPolicy).requireWrite(this.testDeck, ACTOR);
 		verify(this.deckService).setCoverWithValidation(1L, 100L);
+	}
+
+	@Test
+	@DisplayName("Should set a deck companion and clear it with null")
+	void shouldSetAndClearDeckCompanion() {
+		final Deck updated = this.testDeck.toBuilder().companionCardId(100L).build();
+		final DeckDTO updatedDTO = DeckDTO.builder().id(1).deck_name("Test Deck").user_id(1).format(1).build();
+		final DeckCompanionRequestDTO request = DeckCompanionRequestDTO.builder().card_id(100).build();
+
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
+		when(this.deckService.findHeader(1L)).thenReturn(Optional.of(this.testDeck));
+		when(this.deckService.setCompanionWithValidation(1L, 100L))
+			.thenReturn(new DeckService.DeckWithValidation(updated, validation()));
+		when(this.deckMapper.toDeckDTO(eq(updated), any(DeckValidationResult.class))).thenReturn(updatedDTO);
+
+		final ResponseEntity<DeckDTO> response = this.deckController.setDeckCompanion(1, request);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		verify(this.deckAccessPolicy).requireWrite(this.testDeck, ACTOR);
+		verify(this.deckService).setCompanionWithValidation(1L, 100L);
+
+		final Deck cleared = this.testDeck.toBuilder().companionCardId(null).build();
+		when(this.deckService.setCompanionWithValidation(1L, null))
+			.thenReturn(new DeckService.DeckWithValidation(cleared, validation()));
+		when(this.deckMapper.toDeckDTO(eq(cleared), any(DeckValidationResult.class))).thenReturn(updatedDTO);
+
+		final ResponseEntity<DeckDTO> clearedResponse = this.deckController
+			.setDeckCompanion(1, DeckCompanionRequestDTO.builder().build());
+		assertThat(clearedResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+		verify(this.deckService).setCompanionWithValidation(1L, null);
+
+		this.deckController.setDeckCompanion(1, null);
+		verify(this.deckService, times(2)).setCompanionWithValidation(1L, null);
 	}
 
 	@Test

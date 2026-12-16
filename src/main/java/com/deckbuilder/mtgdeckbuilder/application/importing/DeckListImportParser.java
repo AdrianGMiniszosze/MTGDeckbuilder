@@ -23,11 +23,13 @@ public final class DeckListImportParser {
 	private static final Pattern PRINTING = Pattern.compile("\\s+\\(([^)]+)\\)\\s+(\\S+)\\s*$");
 
 	private static final Set<String> COMMANDER_HEADERS = Set.of("commander", "comandante");
+	private static final Set<String> COMPANION_HEADERS = Set.of("companion", "companions", "compa\u00f1ero",
+			"companero");
 	private static final Set<String> MAIN_HEADERS = Set.of("deck", "maindeck", "main", "principal", "mazo");
 	private static final Set<String> SIDEBOARD_HEADERS = Set.of("sideboard", "banquillo");
 	private static final Set<String> MAYBE_HEADERS = Set.of("maybeboard", "maybe", "quiza", "quizá");
-	private static final Set<String> UNSUPPORTED_HEADERS = Set.of("companion", "companions", "attractions",
-			"contraptions", "tokens", "stickers", "planes", "schemes", "vanguard");
+	private static final Set<String> UNSUPPORTED_HEADERS = Set.of("attractions", "contraptions", "tokens", "stickers",
+			"planes", "schemes", "vanguard");
 
 	private DeckListImportParser() {
 	}
@@ -58,6 +60,11 @@ public final class DeckListImportParser {
 			}
 			if (COMMANDER_HEADERS.contains(header)) {
 				section = DeckImportSection.COMMANDER;
+				unsupportedSection = false;
+				continue;
+			}
+			if (COMPANION_HEADERS.contains(header)) {
+				section = DeckImportSection.COMPANION;
 				unsupportedSection = false;
 				continue;
 			}

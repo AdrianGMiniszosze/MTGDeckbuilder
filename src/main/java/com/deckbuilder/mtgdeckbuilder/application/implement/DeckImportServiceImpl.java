@@ -92,6 +92,9 @@ public class DeckImportServiceImpl implements DeckImportService {
 		issues.addAll(resolution.issues());
 		issues.addAll(composition.issues());
 
+		final Long companion = mode == DeckImportMode.MERGE
+				? (composition.companion() != null ? composition.companion() : deck.getCompanionCardId())
+				: composition.companion();
 		final PreparedRows rows = prepareRows(deckId, mode, composition.importable(), issues);
 		final int resolvedLines = resolution.resolved().size();
 		final int unresolvedLines = parsed.cardLines() - resolvedLines;
@@ -119,7 +122,7 @@ public class DeckImportServiceImpl implements DeckImportService {
 		final List<Long> commanders = mode == DeckImportMode.MERGE
 				? mergeCommanders(existingCommanders, composition.commanders())
 				: composition.commanders();
-		persist(deck, rows, commanders);
+		persist(deck, rows, commanders, companion);
 
 		final DeckService.DeckWithValidation updated = this.deckService.buildWithValidation(deck);
 		return DeckImportResult.builder().dryRun(false).summary(summary).issues(issues)
@@ -190,9 +193,24 @@ public class DeckImportServiceImpl implements DeckImportService {
 		final List<Importable> importable = new ArrayList<>();
 		final Set<Long> commanders = new LinkedHashSet<>(existingCommanders);
 		final Set<Long> seenCommanders = new LinkedHashSet<>(existingCommanders);
+		Long companion = null;
 
 		for (final Resolved entry : resolved) {
 			final DeckListImportParser.Line line = entry.line();
+			if (line.section() == DeckImportSection.COMPANION) {
+				if (line.quantity() != 1) {
+					issues.add(issue(line, DeckImportIssueCode.INVALID_QUANTITY,
+							"Companion lines must have quantity 1."));
+					continue;
+				}
+				if (companion != null) {
+					issues.add(issue(line, DeckImportIssueCode.TOO_MANY_COMPANIONS,
+							"A deck can have at most one companion."));
+					continue;
+				}
+				companion = entry.printing().id();
+				continue;
+			}
 			if (line.section() == DeckImportSection.COMMANDER) {
 				if (!commanderFormat) {
 					issues.add(issue(line, DeckImportIssueCode.COMMANDERS_NOT_ALLOWED,
@@ -234,7 +252,7 @@ public class DeckImportServiceImpl implements DeckImportService {
 			}
 			importable.add(new Importable(line, entry.printing(), "main", line.quantity()));
 		}
-		return new Composition(importable, List.copyOf(commanders), issues);
+		return new Composition(importable, List.copyOf(commanders), companion, issues);
 	}
 
 	/**
@@ -267,7 +285,7 @@ public class DeckImportServiceImpl implements DeckImportService {
 		return new PreparedRows(quantities, previousAddedAt);
 	}
 
-	private void persist(DeckEntity deck, PreparedRows rows, List<Long> commanders) {
+	private void persist(DeckEntity deck, PreparedRows rows, List<Long> commanders, Long companion) {
 		final Long deckId = deck.getId();
 		this.cardInDeckRepository.deleteByDeckId(deckId);
 		for (final Map.Entry<RowKey, Integer> entry : rows.quantities().entrySet()) {
@@ -290,6 +308,7 @@ public class DeckImportServiceImpl implements DeckImportService {
 		for (final Long cardId : new LinkedHashSet<>(commanders)) {
 			this.deckCommanderRepository.save(new DeckCommanderEntity(deckId, cardId));
 		}
+		deck.setCompanionCardId(companion);
 
 		if (!DeckStatus.DRAFT.getValue().equals(deck.getStatus())) {
 			deck.setReviewNote(null);
@@ -392,6 +411,9 @@ public class DeckImportServiceImpl implements DeckImportService {
 	private static void checkBoardRowLimit(List<DeckListImportParser.Line> lines) {
 		final Map<DeckImportSection, Integer> counts = new EnumMap<>(DeckImportSection.class);
 		for (final DeckListImportParser.Line line : lines) {
+			if (line.section() == DeckImportSection.COMPANION) {
+				continue;
+			}
 			final DeckImportSection target = line.section() == DeckImportSection.COMMANDER
 					? DeckImportSection.MAIN
 					: line.section();
@@ -426,7 +448,8 @@ public class DeckImportServiceImpl implements DeckImportService {
 	private record Resolved(DeckListImportParser.Line line, CardPrintingCandidate printing) {
 	}
 
-	private record Composition(List<Importable> importable, List<Long> commanders, List<DeckImportIssue> issues) {
+	private record Composition(List<Importable> importable, List<Long> commanders, Long companion,
+			List<DeckImportIssue> issues) {
 	}
 
 	private record Importable(DeckListImportParser.Line line, CardPrintingCandidate printing, String section,

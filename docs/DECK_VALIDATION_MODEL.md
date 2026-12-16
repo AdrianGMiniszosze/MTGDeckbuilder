@@ -56,7 +56,7 @@ las reglas de companion (que viven en Java) y no cubre `DELETE`.
 | `INVALID_COMMANDER_PAIR` | error | Dos comandantes sin una mecánica de pareja válida |
 | `COMMANDER_NOT_LEGAL` | error | El comandante tiene `banned` o `not_legal` en el formato |
 | `COLOR_IDENTITY_VIOLATION` | error | Carta de main/sideboard fuera de la identidad de color de los comandantes |
-| `COMPANION_RULE_VIOLATION` | error | `CompanionRules`, Umori, Yorion, Zirda |
+| `COMPANION_RULE_VIOLATION` | error | Companion inexistente, falta de habilidad/legalidad/identidad/ausencia en el mazo y reglas de los diez companions (incluida Lutri) |
 | `LEGALITY_UNKNOWN` | warning | El formato rastrea legalidad pero no hay fila para esa carta |
 
 Reglas de aplicación:
@@ -90,6 +90,51 @@ Reglas de aplicación:
 - Recordar que `MISSING_COMMANDER` es un error de publicación: se puede guardar en
   `draft` sin comandante y verlo como aviso/error en el diagnóstico.
 
+### 4.2 Companion
+
+- `decks.companion_card_id` es opcional (un solo companion por mazo); se expone
+  como `companion_card_id` nullable y de solo lectura en `Deck` y `CompleteDeck`.
+  Se fija, cambia o limpia solo con `PUT /decks/{id}/companion`
+  (`DeckCompanionRequest { card_id|null }`, D-083). `PUT /decks/{id}` conserva
+  siempre el valor almacenado y `duplicate` lo copia. El backend es genérico
+  para cualquier formato; no rechaza un companion válido por el formato.
+- El companion no es una fila de `card_deck`: no cuenta para copias, tamaño de
+  main/sideboard, secciones ni límite de 250 filas importadas. Un borrador puede
+  guardar un companion ilegal y se permite publicar solo si el diagnóstico no
+  tiene errores.
+- Validación (`COMPANION_RULE_VIOLATION` en todos los errores de regla):
+  - **Carta inexistente:** si el id queda huérfano, no se rompe el mazo; se
+    registra un error con el id del companion sin cargar datos de usuario.
+  - **Habilidad:** la carta debe tener la keyword `Companion` o ser uno de los
+    diez companions oficiales (`CompanionRules`).
+  - **Legalidad:** con `tracks_legality`, `banned`/`not_legal` es error
+    `COMPANION_RULE_VIOLATION`; sin fila de legalidad se emite el warning
+    `LEGALITY_UNKNOWN`. La consulta de legalidad del companion entra en el lote
+    de `evaluateAll`, sin N+1.
+  - **No estar en el mazo:** se compara por identidad (`oracle_id` cuando
+    existe; si no, `card_id`) contra `main` y `sideboard`, para detectar otra
+    impresión del mismo nombre. `maybeboard` no es parte del mazo jugable.
+  - **Commander:** con `requires_commander` y comandantes declarados, la
+    identidad de color del companion debe estar dentro de la unión de identidad
+    de los comandantes. Lutri está además prohibido explícitamente como
+    companion en Commander, aunque falte la fila de legalidad.
+  - **Reglas por carta (`CompanionRules`):** Lurrus (permanentes con valor de
+    maná <= 2), Obosh (no tierras con valor impar), Gyruda (no tierras con valor
+    par), Keruga (no tierras con valor >= 3), Kaheera (criaturas solo Cat,
+    Elemental, Nightmare, Dinosaur o Beast), Jegantha (ningún símbolo repetido
+    en el coste, incluyendo híbridos/phyrexian; X y numerales ignorados).
+  - **Umori:** todas las cartas no tierra de `main` comparten al menos un tipo.
+  - **Zirda:** cada permanente de `main` tiene una habilidad activada.
+  - **Yorion:** `main` debe tener al menos `min_deck_size + 20`. Si el formato
+    tiene `max_deck_size` menor que ese mínimo, la combinación es ilegal
+    (`COMPANION_RULE_VIOLATION`); en particular Commander (100 exactas) no
+    admite Yorion como companion. No se suma el companion al tamaño.
+  - **Lutri:** cada instantáneo y conjuro de `main` debe tener un nombre
+    distinto (se compara el nombre normalizado; la cantidad repetida de una
+    línea también cuenta).
+- Las lecturas de companions y sus legalidades se agrupan por página en
+  `evaluateAll`, conservando el coste acotado de `/decks/summaries`.
+
 ## 5. Contrato (`openapi.yml`)
 
 ### 5.1 Campos nuevos y cambios (implementado)
@@ -100,13 +145,14 @@ Reglas de aplicación:
 |---|---|---|
 | `format` | `integer` | **`required`**. Sustituye al 409 por `NOT NULL` |
 | `commander_card_ids` | `array<int>` | `maxItems: 2`; cartas de `deck_contents` (main) que son comandante |
-| `status` | `draft` \| `published` | `readOnly` |
+| `companion_card_id` | `integer` nullable | `readOnly`; se cambia solo por `PUT /decks/{id}/companion` (D-083) |
+| `status` | `draft` \| `pending_review` \| `published` | `readOnly` |
 | `validation_status` | `legal` \| `illegal` \| `unknown` | `readOnly`, calculado; `null` en la lista |
 | `issue_count` | `{errors, warnings}` | `readOnly`, calculado; `null` en la lista |
 | `issues` | `array<DeckIssue>` | `readOnly`, calculado; `null` en la lista |
 
 `CompleteDeck`: expone los mismos cuatro campos de diagnóstico que `Deck` y también
-`commander_card_ids`.
+`commander_card_ids` y `companion_card_id`.
 
 `commander_card_ids` se comporta como `deck_contents`: si el campo llega ausente o
 `null` en `PUT`, la selección actual se conserva; una lista vacía la limpia. En `POST` y
@@ -489,6 +535,8 @@ Integración (implementadas):
 | Identidad de color | Unión de comandantes; main + sideboard, `maybeboard` fuera |
 | Comandante ilegal | `COMMANDER_NOT_LEGAL` en vez de `CARD_BANNED`/`CARD_NOT_LEGAL` |
 | `commander_card_ids` ausente | Conserva la selección; `[]` la limpia |
+| Companion | Un solo `companion_card_id` nullable, solo cambia por endpoint dedicado; `PUT` lo conserva y `duplicate` lo copia (D-083) |
+| Reglas de companion | Habilidad/keyword, legalidad, ausencia en el mazo por `oracle_id`, color en Commander, diez companions oficiales; Lutri prohibido en Commander y nombres únicos; Yorion `min + 20` y falla si `max < min + 20` (D-083) |
 | `issues` por fila | No; solo en el mazo (D-013) |
 | Diagnóstico en la lista | No se calcula; `null` (D-014) |
 
