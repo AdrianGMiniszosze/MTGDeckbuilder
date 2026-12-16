@@ -9,6 +9,7 @@ import {
   getDeck,
   removeCardFromDeck,
   submitDeck,
+  setDeckCompanion,
   unpublishDeck,
   updateDeck,
   type CompleteDeck,
@@ -17,10 +18,11 @@ import {
   type DeckIssue,
   type DeckSection,
 } from '../api/decks';
-import type { CardPrinting } from '../api/cards';
+import { getCard, type CardPrinting } from '../api/cards';
 import { isApiError } from '../api/errors';
 import { listFolders } from '../api/folders';
 import { listFormats } from '../api/formats';
+import { CardArtwork } from '../components/CardArtwork';
 import { FormAlert } from '../components/FormAlert';
 import { ManaCost } from '../components/ManaCost';
 import { StatusBadge } from '../components/StatusBadge';
@@ -44,6 +46,7 @@ import { DeckPrintingDialog } from './DeckPrintingDialog';
 import { DeckReviewButtons } from './DeckReviewButtons';
 import { DeckRowMenu } from './DeckRowMenu';
 import { CommanderPickerDialog } from './CommanderPickerDialog';
+import { CompanionPickerDialog } from './CompanionPickerDialog';
 import styles from './DeckPage.module.css';
 
 type View = 'list' | 'visual';
@@ -671,6 +674,7 @@ export function DeckPage() {
   const [statsOpen, setStatsOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [commanderOpen, setCommanderOpen] = useState(false);
+  const [companionOpen, setCompanionOpen] = useState(false);
   const [printingCard, setPrintingCard] = useState<DeckCard | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -689,6 +693,13 @@ export function DeckPage() {
     queryKey: ['deck', deckId],
     queryFn: () => getDeck(deckId),
     enabled: valid && sessionStatus !== 'loading',
+  });
+
+  const companionId = deck.data?.companion_card_id ?? null;
+  const companionDetail = useQuery({
+    queryKey: ['card', companionId],
+    queryFn: () => getCard(companionId as number),
+    enabled: companionId != null,
   });
 
   const formats = useQuery({
@@ -710,6 +721,17 @@ export function DeckPage() {
     section: DeckSection;
     finish: DeckFinish;
   } | null>(null);
+
+  const removeCompanion = useMutation({
+    mutationFn: () => setDeckCompanion(deckId, null),
+    onMutate: () => setEditError(null),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['deck', deckId], completeDeckFrom(updated));
+      void queryClient.invalidateQueries({ queryKey: ['decks'] });
+      void queryClient.invalidateQueries({ queryKey: ['deck', deckId] });
+    },
+    onError: (error) => setEditError(error),
+  });
 
   const editCards = useMutation({
     mutationFn: ({
@@ -921,6 +943,11 @@ export function DeckPage() {
   const isAdmin = user?.role === 'ADMIN';
   const needsCommander = isCommander && commanderIds.size === 0;
   const issues = data.issues ?? [];
+  const companionIssues = issues.filter(
+    (issue) =>
+      issue.code === 'COMPANION_RULE_VIOLATION' ||
+      (data.companion_card_id != null && issue.card_id === data.companion_card_id),
+  );
   const hasErrors = issues.some((issue) => issue.severity === 'error');
   const issueLabels = issues.map((issue) =>
     t(`issues.${issue.code}`, { defaultValue: issue.message }),
@@ -945,6 +972,21 @@ export function DeckPage() {
                   : t('deckPage.changeCommander'),
                 onClick: () => setCommanderOpen(true),
               },
+              {
+                label:
+                  data.companion_card_id != null
+                    ? t('deckPage.changeCompanion')
+                    : t('deckPage.chooseCompanion'),
+                onClick: () => setCompanionOpen(true),
+              },
+              ...(data.companion_card_id != null
+                ? [
+                    {
+                      label: t('deckPage.removeCompanion'),
+                      onClick: () => removeCompanion.mutate(),
+                    },
+                  ]
+                : []),
             ]
           : []),
         {
@@ -1303,6 +1345,43 @@ export function DeckPage() {
           </div>
         ) : null}
 
+        {isCommander && data.companion_card_id != null ? (
+          <section
+            className={`panel ${styles.companionPanel}`}
+            aria-labelledby="companion-heading"
+          >
+            <h2 id="companion-heading" className={styles.companionTitle}>
+              {t('deckPage.companionBoard')}
+            </h2>
+            {companionDetail.data ? (
+              <div className={styles.companionRow}>
+                <CardArtwork
+                  className={styles.companionThumb}
+                  imageUrl={companionDetail.data.image_url}
+                  layout={companionDetail.data.layout}
+                  size="small"
+                  alt=""
+                  fallbackLabel={companionDetail.data.card_name?.slice(0, 1)}
+                />
+                <span className={styles.companionInfo}>
+                  <Link className={styles.cardName} to={`/cards/${data.companion_card_id}`}>
+                    {companionDetail.data.card_name}
+                  </Link>
+                  <span className={styles.companionType}>
+                    {companionDetail.data.type_line}
+                  </span>
+                </span>
+                <ManaCost value={companionDetail.data.mana_cost} className={styles.mana} />
+                <WarningBadge issues={companionIssues} />
+              </div>
+            ) : companionDetail.isError ? (
+              <p className={styles.boardEmpty}>{t('deckPage.companionUnavailable')}</p>
+            ) : (
+              <p className={styles.boardEmpty}>{t('common.loading')}</p>
+            )}
+          </section>
+        ) : null}
+
         {needsCommander ? null : (
           <DeckBody
             deck={data}
@@ -1332,6 +1411,14 @@ export function DeckPage() {
         <CommanderPickerDialog deck={data} onClose={() => setCommanderOpen(false)} />
       ) : null}
 
+      {companionOpen ? (
+        <CompanionPickerDialog
+          deck={data}
+          commanderFormat={isCommander}
+          onClose={() => setCompanionOpen(false)}
+        />
+      ) : null}
+
       {printingCard ? (
         <DeckPrintingDialog
           card={printingCard}
@@ -1343,7 +1430,12 @@ export function DeckPage() {
       ) : null}
 
       {exportOpen ? (
-        <DeckExportDialog deck={data} commander={isCommander} onClose={() => setExportOpen(false)} />
+        <DeckExportDialog
+          deck={data}
+          commander={isCommander}
+          companion={companionDetail.data ?? null}
+          onClose={() => setExportOpen(false)}
+        />
       ) : null}
 
       {importOpen ? (

@@ -604,6 +604,47 @@
   border-block-end: 1px solid var(--line);
 }
 
+.companionPanel {
+  margin-block: 1rem;
+  padding: 0.75rem 0.9rem;
+}
+
+.companionTitle {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  font-weight: 500;
+}
+
+.companionRow {
+  display: grid;
+  grid-template-columns: 2.6rem minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.companionThumb {
+  inline-size: 2.6rem;
+  aspect-ratio: 488 / 680;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.companionInfo {
+  display: grid;
+  gap: 0.1rem;
+  min-inline-size: 0;
+}
+
+.companionType {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .listLayout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
