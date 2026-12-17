@@ -278,6 +278,43 @@ describe('DeckPage editing', () => {
     });
   });
 
+  it('dismisses a copy-limit error from the floating notice', async () => {
+    stubDeckFetch(
+      async (request, url) => {
+        if (url.pathname.endsWith('/decks/10/cards/1') && request.method === 'PUT') {
+          return json(
+            {
+              success: false,
+              error: 'DUPLICATE_CARD_LIMIT_EXCEEDED',
+              message: 'Copy limit exceeded',
+              status: 400,
+              path: '/decks/10/cards/1',
+              timestamp: '2026-12-18T00:00:00Z',
+            },
+            400,
+          );
+        }
+        return undefined;
+      },
+      () => json(completeDeck()),
+    );
+
+    await renderDeckPage(host, root);
+    await waitFor(() => {
+      expect(host.querySelector('h1')?.textContent).toBe('Mono Red');
+    });
+
+    await click(getByRole(host, 'button', 'Add one copy of Goblin Guide'));
+    await waitFor(() => {
+      expect(host.textContent).toContain('You exceeded the copy limit for that card.');
+    });
+
+    await click(getByRole(host, 'button', 'Close'));
+    await waitFor(() => {
+      expect(host.textContent).not.toContain('You exceeded the copy limit for that card.');
+    });
+  });
+
   it('warns on a stale version and reloads the latest deck before writing again', async () => {
     const requests: Array<{ ifMatch: string | null; quantity: number }> = [];
     let currentDeck = completeDeck({ version: 1 });

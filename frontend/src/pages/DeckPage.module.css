@@ -367,11 +367,56 @@
   flex: none;
 }
 
-.editError {
+.editToast {
+  position: fixed;
+  inset-inline-start: 50%;
+  inset-block-end: 1.25rem;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  inline-size: max-content;
+  max-inline-size: min(92vw, 42rem);
+  transform: translateX(-50%);
+}
+
+.editToast :global(.alert-box) {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  box-shadow: var(--shadow-dialog);
+}
+
+.editToast :global(.button) {
+  min-block-size: 2.4rem;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.78rem;
+}
+
+.editToastClose {
   display: grid;
-  gap: 0.45rem;
-  justify-items: start;
-  margin-block-start: 0.75rem;
+  place-items: center;
+  inline-size: 1.65rem;
+  block-size: 1.65rem;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.editToastClose:hover {
+  background: var(--panel-3);
+  color: var(--text);
+}
+
+@media (max-width: 520px) {
+  .editToast {
+    inset-block-end: 1rem;
+    max-inline-size: calc(100vw - 2rem);
+  }
 }
 
 .undo {

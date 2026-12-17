@@ -1002,6 +1002,13 @@ export function DeckPage() {
     finish: DeckFinish;
   } | null>(null);
 
+  useEffect(() => {
+    if (!editError) return;
+    if (isApiError(editError) && editError.code === 'STALE_DECK_VERSION') return;
+    const timer = window.setTimeout(() => setEditError(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [editError]);
+
   const saveCompanion = useMutation({
     mutationFn: (cardId: number | null) =>
       setDeckCompanion(deckId, cardId, deck.data?.version),
@@ -1346,6 +1353,11 @@ export function DeckPage() {
     void deck.refetch();
   };
 
+  const dismissEditError = () => {
+    setEditError(null);
+    setShareFailed(false);
+  };
+
   const shareDeck = async () => {
     setShareFailed(false);
     const url = `${window.location.origin}/decks/${deckId}`;
@@ -1379,7 +1391,8 @@ export function DeckPage() {
     });
   };
 
-  const staleConflict = isApiError(editError) && editError.code === 'STALE_DECK_VERSION';
+  const staleConflict =
+    !shareFailed && isApiError(editError) && editError.code === 'STALE_DECK_VERSION';
 
   return (
     <section className={pageClass}>
@@ -1596,7 +1609,7 @@ export function DeckPage() {
         ) : null}
 
         {editError || shareFailed ? (
-          <div className={styles.editError}>
+          <div className={styles.editToast}>
             <FormAlert tone="error">
               {shareFailed ? t('deckPage.shareFailed') : messageFor(editError)}
             </FormAlert>
@@ -1605,6 +1618,15 @@ export function DeckPage() {
                 {t('deckPage.reloadDeck')}
               </button>
             ) : null}
+            <button
+              className={styles.editToastClose}
+              type="button"
+              aria-label={t('common.close')}
+              title={t('common.close')}
+              onClick={dismissEditError}
+            >
+              ×
+            </button>
           </div>
         ) : null}
 
