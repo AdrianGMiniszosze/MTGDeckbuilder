@@ -456,3 +456,10 @@ Se aplica en cada pantalla, no como fase final:
   al pasar el ratón o enfocar, sin acciones, para comparar en listas densas. No se
   implementa ahora: la rejilla ya muestra la imagen y el clic abre la ficha. Se retoma
   solo si al usar el explorador o el editor en lista compacta comparar resulta lento.
+- **Identidad visual, logo y rediseño de interfaz (D-086).** Aparcado (2026-12-17) hasta
+  terminar todas las funcionalidades web que el usuario quiera. No se invierte ahora en
+  tema, logo ni rediseño: se mantiene el estilo provisional actual y las reglas de
+  consistencia D-084/D-085; solo se aceptan fixes funcionales, accesibilidad y bugs. Al
+  retomar: 3 adjetivos de producto, referencias y anti-referencias, brief de identidad,
+  logo/wordmark, paleta/tipografía y auditoría de ruido visual (glows, bordes, badges,
+  pills, mayúsculas) a 1440 y móvil.

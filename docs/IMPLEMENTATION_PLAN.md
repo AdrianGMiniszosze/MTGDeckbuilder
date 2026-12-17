@@ -251,6 +251,12 @@ decidido. Incluiría:
 - Asistente RAG con citas obligatorias.
 - Actualizaciones por versión y diff.
 
+### Fase 23 — Identidad visual, logo y rediseño de interfaz
+
+**Estado:** aparcada (2026-12-17) hasta cerrar todas las funcionalidades web que el usuario quiera. Ver D-086.
+
+No se avanza mientras queden features funcionales pendientes. Al retomar: definir posicionamiento y 3 adjetivos, referencias y anti-referencias, brief de identidad, logo/wordmark, paleta/tipografía, y revisar el ruido visual (glows, exceso de bordes/badges/pills/mayúsculas), densidad y consistencia entre páginas con capturas a 1440 y móvil. El sistema actual y las reglas D-084/D-085 sirven de base provisional.
+
 ## 5. Pista paralela de producción
 
 No es una fase de producto, pero corre en paralelo desde la fase 15:
@@ -277,6 +283,7 @@ El MVP no se publica sin esta pista.
 | Colaboración en tiempo real | Post-MVP |
 | Colección y wishlist | La colección ya tiene pantalla y API (D-057); falta wishlist |
 | Import/export de colección | Aparcado (2026-12-16): no es necesario para el constructor de mazos. Retomar solo si la colección se usa como inventario grande o para migrar desde Moxfield/Archidekt/CSV; requiere endpoint backend y UI. |
+| Identidad visual, logo y rediseño de interfaz | Aparcado (2026-12-17, D-086): retomar cuando estén terminadas todas las funcionalidades web que el usuario quiera. Mientras tanto se mantiene el estilo provisional y solo se hacen fixes funcionales o de consistencia. |
 | Precios/alertas | Post-MVP, dentro de Plus |
 
 ## 7. Puertas de decisión
