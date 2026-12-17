@@ -1824,7 +1824,8 @@ class DeckServiceImplTest {
 
 		this.deckService.moveCard(1L, 100L, "main", "nonfoil", "sideboard", "etched", null);
 
-		verify(this.cardInDeckRepository).delete(source);
+		verify(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil");
+		verify(this.cardInDeckRepository, never()).delete(source);
 		final ArgumentCaptor<CardInDeckEntity> captor = ArgumentCaptor.forClass(CardInDeckEntity.class);
 		verify(this.cardInDeckRepository).save(captor.capture());
 		assertThat(captor.getValue().getSection()).isEqualTo("sideboard");

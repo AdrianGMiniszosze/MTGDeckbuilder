@@ -841,7 +841,8 @@ public class DeckServiceImpl implements DeckService {
 			source.setQuantity(remainingSource);
 			this.cardInDeckRepository.save(source);
 		} else {
-			this.cardInDeckRepository.delete(source);
+			this.cardInDeckRepository.deleteByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId,
+					fromSection, normalizedFromFinish);
 		}
 		if (destination != null) {
 			destination.setQuantity(destinationQuantity);

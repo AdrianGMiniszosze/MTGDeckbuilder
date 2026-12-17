@@ -119,6 +119,7 @@ class DeckEditorOpsHttpIntegrationTest extends PostgresIntegrationTest {
 						""".formatted(this.bolt.getId())))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.version").value(2))
+			.andExpect(jsonPath("$.deck_contents.length()").value(2))
 			.andExpect(jsonPath("$.companion_card_id").value(this.companion.getId().intValue()))
 			.andExpect(jsonPath("$.cover_card_id").value(this.bolt.getId().intValue()))
 			.andExpect(jsonPath("$.folder_id").value(this.folderId.intValue()))
