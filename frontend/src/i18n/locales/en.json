@@ -496,6 +496,7 @@
       "quantity": "Quantity",
       "updated_at": "Updated"
     },
+    "updatedAt": "Updated {{date}}",
     "conditions": {
       "mint": "Mint",
       "near_mint": "Near mint",
@@ -767,6 +768,9 @@
     "INVALID_FOLDER_DATA": "Check the folder name.",
     "DECK_NOT_LEGAL": "The deck does not meet the format rules.",
     "INVALID_DECK_COMPOSITION": "The deck composition is not valid.",
+    "INVALID_COLLECTION_DATA": "The collection data is not valid.",
+    "COLLECTION_QUANTITY_LIMIT": "You cannot hold more than 9999 copies of an entry.",
+    "COLLECTION_ENTRY_NOT_FOUND": "The collection entry does not exist.",
     "DUPLICATE_CARD_LIMIT_EXCEEDED": "You exceeded the copy limit for that card.",
     "FORMAT_VIOLATION": "The deck breaks a format rule.",
     "INVALID_CARD_TAG": "The card tag is not valid.",
@@ -784,9 +788,6 @@
     "DECK_TOO_LARGE": "The main deck exceeds the maximum size.",
     "IMPORT_HAS_UNRESOLVED": "The list has blocking issues; the deck was not replaced.",
     "INVALID_IMPORT_TEXT": "The list text is not valid or contains no cards.",
-    "INVALID_COLLECTION_DATA": "The collection data is not valid.",
-    "COLLECTION_QUANTITY_LIMIT": "You cannot hold more than 9999 copies of an entry.",
-    "COLLECTION_ENTRY_NOT_FOUND": "The collection entry does not exist.",
     "DECK_TOO_SMALL": "Cards are missing to reach the minimum size.",
     "MISSING_COMMANDER": "The format requires a commander.",
     "TOO_MANY_COMMANDERS": "There are too many commanders.",

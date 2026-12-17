@@ -4,7 +4,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../i18n';
-import { json, toRequest, typeInto, waitFor } from '../test/helpers';
+import { formatDate } from '../i18n/format';
+import {
+  getButton,
+  getField,
+  json,
+  queryAllByRole,
+  toRequest,
+  typeInto,
+  waitFor,
+} from '../test/helpers';
 
 const session = vi.hoisted(() => ({
   status: 'authenticated' as 'loading' | 'anonymous' | 'authenticated',
@@ -33,7 +42,7 @@ function entry(overrides: Record<string, unknown> = {}) {
     condition: 'near_mint',
     language: 'en',
     quantity: 4,
-    updated_at: '2026-12-13T10:00:00',
+    updated_at: '2026-12-13T10:00:00Z',
     ...overrides,
   };
 }
@@ -123,6 +132,15 @@ describe('CollectionPage', () => {
       expect(host.textContent).toContain('1 entries · 4 cards');
     });
 
+    const updated = host.querySelector('time');
+    expect(updated?.getAttribute('datetime')).toBe('2026-12-13T10:00:00Z');
+    expect(updated?.textContent).toBe(
+      `Updated ${formatDate('2026-12-13T10:00:00Z', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      })}`,
+    );
+
     const increase = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Add one copy of Lightning Bolt"]',
     );
@@ -161,6 +179,121 @@ describe('CollectionPage', () => {
     await typeInto(search, 'bolt');
     await waitFor(() => {
       expect(urls.some((url) => url.includes('search=bolt'))).toBe(true);
+    });
+  });
+
+  it('sends wildcard search characters literally', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const request = toRequest(input);
+        urls.push(request.url);
+        return json({ collection: [], page_info: PAGE_INFO, total_entries: 0, total_cards: 0 });
+      }),
+    );
+
+    await render();
+    await waitFor(() => {
+      expect(urls.length).toBeGreaterThan(0);
+    });
+
+    const search = host.querySelector<HTMLInputElement>('input[type="search"]');
+    await typeInto(search, '50%_\\');
+    await waitFor(() => {
+      const request = urls
+        .map((url) => new URL(url))
+        .find((url) => url.searchParams.get('search') === '50%_\\');
+      expect(request).toBeDefined();
+    });
+  });
+
+  it('shows invalid collection filter errors instead of an empty state', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const request = toRequest(input);
+        const url = new URL(request.url);
+        urls.push(request.url);
+        if (url.searchParams.get('set') === 'NOPE') {
+          return json(
+            {
+              success: false,
+              error: 'INVALID_COLLECTION_DATA',
+              message: 'Invalid collection filter',
+              status: 400,
+              path: '/collection',
+              timestamp: '2026-12-17T22:00:00Z',
+            },
+            400,
+          );
+        }
+        return json({ collection: [], page_info: PAGE_INFO, total_entries: 0, total_cards: 0 });
+      }),
+    );
+
+    await render();
+    await waitFor(() => {
+      expect(urls.length).toBeGreaterThan(0);
+    });
+
+    await typeInto(getField<HTMLInputElement>(host, 'Set'), 'NOPE');
+    await waitFor(() => {
+      expect(urls.some((url) => new URL(url).searchParams.get('set') === 'NOPE')).toBe(true);
+      expect(host.textContent).toContain('The collection data is not valid.');
+    });
+    expect(host.textContent).not.toContain('No cards match');
+    expect(host.textContent).not.toContain('Something unexpected happened');
+
+    const clearButtons = queryAllByRole<HTMLButtonElement>(host, 'button', 'Clear filters');
+    expect(clearButtons).toHaveLength(1);
+    await act(async () => clearButtons[0]?.click());
+    await waitFor(() => {
+      expect(host.textContent).not.toContain('The collection data is not valid.');
+      expect(host.textContent).toContain('Your collection is empty');
+    });
+  });
+
+  it('shows collection mutation errors with their translated code', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const pathname = new URL(request.url).pathname;
+        if (pathname.endsWith('/collection') && request.method === 'GET') {
+          return json({
+            collection: [entry()],
+            page_info: PAGE_INFO,
+            total_entries: 1,
+            total_cards: 4,
+          });
+        }
+        if (pathname.endsWith('/collection/1') && request.method === 'PUT') {
+          return json(
+            {
+              success: false,
+              error: 'COLLECTION_QUANTITY_LIMIT',
+              message: 'Quantity limit',
+              status: 400,
+              path: '/collection/1',
+              timestamp: '2026-12-17T22:00:00Z',
+            },
+            400,
+          );
+        }
+        return json({});
+      }),
+    );
+
+    await render();
+    await waitFor(() => {
+      expect(host.textContent).toContain('Lightning Bolt');
+    });
+
+    await act(async () => getButton(host, 'Add one copy of Lightning Bolt').click());
+    await waitFor(() => {
+      expect(host.textContent).toContain('You cannot hold more than 9999 copies of an entry.');
     });
   });
 });

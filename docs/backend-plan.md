@@ -28,7 +28,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 | `B-DATA-IMPORT` | Importador Scryfall y migraciones Flyway | Hecho | — | — (alimenta todas las pantallas) |
 | `B-DECK-FILTERS` | Filtros de mazos y validacion agregada en resumenes | Hecho | Baja | `F-DECKS-FILTERS` (Hecho; D-088) |
 | `B-EDITOR-OPS` | Mover carta atomico, cantidad absoluta y version/ETag | Pendiente | Media | `F-EDITOR-OPS` |
-| `B-COLLECTION-EDGES` | Escape/validacion de filtros y zona horaria en coleccion | Hecho | Baja | `F-COLLECTION-EDGES` (pendiente de sesion frontend) |
+| `B-COLLECTION-EDGES` | Escape/validacion de filtros y zona horaria en coleccion | Hecho | Baja | `F-COLLECTION-EDGES` (Hecho; D-090) |
 | `B-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` opcionales | Opcional | Baja | `F-SEARCH-RELEVANCE` |
 | `B-PRIVATE-LINKS` | Enlaces privados con token y enlaces externos | Pendiente post-MVP | Media | `F-PRIVATE-LINKS` |
 | `B-RULES-CR` | Indice/temas de reglas CR | Aparcado (puerta legal) | Baja | `F-RULES-CR` |
@@ -113,7 +113,7 @@ normal, pero impiden paridad total o eficiencia a escala.
 
 ### `B-COLLECTION-EDGES` - Bordes de coleccion — Hecho
 
-- **Pareja:** `F-COLLECTION-EDGES` (pendiente de sesion frontend; contrato backend cerrado).
+- **Pareja:** `F-COLLECTION-EDGES` (Hecho; D-090).
 - **Auditoria:** el escape con `SqlLikePattern` y la validacion de `rarity`, `set`,
   `finish`, `condition`, `language`, `sort` y `direction` ya estaban implementados en
   `CollectionServiceImpl`/`CollectionEntryRepositoryImpl`; se mantuvieron sin reescribir y
@@ -135,8 +135,9 @@ normal, pero impiden paridad total o eficiencia a escala.
   integracion HTTP/PostgreSQL con nombres que contienen comodines, normalizacion,
   combinacion de filtros, envelope de error, `no-store` y serializacion UTC en las tres
   respuestas. Suite completa y JaCoCo verdes.
-- **Estado frontend pareja:** `Pendiente`; el frontend actual sigue siendo compatible. La
-  sesion frontend puede consumir `F-COLLECTION-EDGES` sin cambios de contrato.
+- **Estado frontend pareja:** `Hecho`; `Mi coleccion` envia busqueda literal, muestra
+  `INVALID_COLLECTION_DATA` traducido y separado del vacio con `Limpiar filtros`, y presenta
+  `updated_at` con `Z` en hora local (D-090).
 
 ### `B-SEARCH-RELEVANCE` - Mejora opcional de busqueda
 

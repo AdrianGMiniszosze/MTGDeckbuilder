@@ -9,11 +9,13 @@ import {
   type CollectionEntry,
   type CollectionSort,
 } from '../api/collection';
+import { isApiError } from '../api/errors';
 import { CardArtwork } from '../components/CardArtwork';
 import { FormAlert } from '../components/FormAlert';
 import { ManaCost } from '../components/ManaCost';
 import { Pagination } from '../components/Pagination';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { formatDate } from '../i18n/format';
 import { useErrorMessage } from '../i18n/useErrorMessage';
 import { useSession } from '../session/SessionProvider';
 import styles from './CollectionPage.module.css';
@@ -96,6 +98,11 @@ export function CollectionPage() {
   const hasFilters = Boolean(
     querySearch || querySet || rarity || finish || condition || language || sort !== 'name' || direction !== 'asc',
   );
+  const invalidFilterError =
+    collection.isError &&
+    isApiError(collection.error) &&
+    collection.error.code === 'INVALID_COLLECTION_DATA' &&
+    hasFilters;
   const busy =
     quantityMutation.isPending
       ? quantityMutation.variables?.entry.id
@@ -256,7 +263,7 @@ export function CollectionPage() {
             <span aria-hidden="true">{direction === 'asc' ? '↑' : '↓'}</span>{' '}
             {t(direction === 'asc' ? 'collection.ascending' : 'collection.descending')}
           </button>
-          {hasFilters ? (
+          {hasFilters && !invalidFilterError ? (
             <button className="button ghost" type="button" onClick={clearFilters}>
               {t('collection.clear')}
             </button>
@@ -269,9 +276,15 @@ export function CollectionPage() {
       {collection.isError ? (
         <div className={styles.state}>
           <FormAlert tone="error">{messageFor(collection.error)}</FormAlert>
-          <button className="button" type="button" onClick={() => collection.refetch()}>
-            {t('common.retry')}
-          </button>
+          {invalidFilterError ? (
+            <button className="button" type="button" onClick={clearFilters}>
+              {t('collection.clear')}
+            </button>
+          ) : (
+            <button className="button" type="button" onClick={() => collection.refetch()}>
+              {t('common.retry')}
+            </button>
+          )}
         </div>
       ) : collection.isPending ? (
         <p className={styles.state} role="status">
@@ -301,6 +314,10 @@ export function CollectionPage() {
             {entries.map((entry) => {
               const name = entry.card_name;
               const isBusy = busy === entry.id;
+              const updated = formatDate(entry.updated_at, {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              });
               return (
                 <li key={entry.id} className={styles.row}>
                   <Link className={styles.thumb} to={`/cards/${entry.card_id}`} aria-label={name}>
@@ -333,6 +350,11 @@ export function CollectionPage() {
                         })}
                       </span>
                     </span>
+                    {updated ? (
+                      <time className={styles.updated} dateTime={entry.updated_at}>
+                        {t('collection.updatedAt', { date: updated })}
+                      </time>
+                    ) : null}
                   </div>
                   <ManaCost value={entry.mana_cost} className={styles.mana} />
                   <span className={styles.stepper}>

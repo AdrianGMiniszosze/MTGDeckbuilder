@@ -496,6 +496,7 @@
       "quantity": "Cantidad",
       "updated_at": "Actualizado"
     },
+    "updatedAt": "Actualizado {{date}}",
     "conditions": {
       "mint": "Menta",
       "near_mint": "Casi nueva",
@@ -768,6 +769,9 @@
     "INVALID_FOLDER_DATA": "Revisa el nombre de la carpeta.",
     "DECK_NOT_LEGAL": "El mazo no cumple las reglas del formato.",
     "INVALID_DECK_COMPOSITION": "La composición del mazo no es válida.",
+    "INVALID_COLLECTION_DATA": "Los datos de la colección no son válidos.",
+    "COLLECTION_QUANTITY_LIMIT": "No puedes tener más de 9999 copias de una entrada.",
+    "COLLECTION_ENTRY_NOT_FOUND": "La entrada de colección no existe.",
     "DUPLICATE_CARD_LIMIT_EXCEEDED": "Has superado el límite de copias de esa carta.",
     "FORMAT_VIOLATION": "El mazo incumple una regla del formato.",
     "INVALID_CARD_TAG": "La etiqueta de la carta no es válida.",
@@ -785,9 +789,6 @@
     "DECK_TOO_LARGE": "El mazo principal supera el tamaño máximo.",
     "IMPORT_HAS_UNRESOLVED": "La lista tiene incidencias bloqueantes; no se ha reemplazado el mazo.",
     "INVALID_IMPORT_TEXT": "El texto de la lista no es válido o no contiene cartas.",
-    "INVALID_COLLECTION_DATA": "Los datos de la colección no son válidos.",
-    "COLLECTION_QUANTITY_LIMIT": "No puedes tener más de 9999 copias de una entrada.",
-    "COLLECTION_ENTRY_NOT_FOUND": "La entrada de colección no existe.",
     "DECK_TOO_SMALL": "Faltan cartas para alcanzar el tamaño mínimo.",
     "MISSING_COMMANDER": "El formato requiere un comandante.",
     "TOO_MANY_COMMANDERS": "Hay demasiados comandantes.",

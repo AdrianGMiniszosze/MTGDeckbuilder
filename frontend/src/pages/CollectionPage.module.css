@@ -107,6 +107,13 @@
   font-weight: 650;
 }
 
+.updated {
+  color: var(--muted);
+  font-size: 0.66rem;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
 .mana {
   color: var(--muted);
 }

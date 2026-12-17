@@ -16,6 +16,7 @@ async function loadApi() {
   vi.stubEnv('VITE_API_BASE_URL', 'http://localhost/api');
   return {
     cards: await import('./cards'),
+    collection: await import('./collection'),
     decks: await import('./decks'),
     sets: await import('./sets'),
     auth: await import('./auth'),
@@ -218,6 +219,37 @@ describe('API contract query parameters', () => {
       expect(url.searchParams.get('pagesize')).toBe('100');
       expect(url.searchParams.get('pagenumber')).toBe(String(index));
     }
+  });
+
+  it('maps every collection option to its OpenAPI name', async () => {
+    const { requests } = capture();
+    const { collection } = await loadApi();
+
+    await collection.listCollection({
+      pageSize: 20,
+      pageNumber: 2,
+      search: '50%_\\',
+      set: 'DMU',
+      rarity: 'mythic',
+      finish: 'foil',
+      condition: 'near_mint',
+      language: 'es',
+      sort: 'updated_at',
+      direction: 'desc',
+    });
+
+    const url = new URL(requests[0].url);
+    expect(url.pathname).toBe('/api/collection');
+    expect(url.searchParams.get('pagesize')).toBe('20');
+    expect(url.searchParams.get('pagenumber')).toBe('2');
+    expect(url.searchParams.get('search')).toBe('50%_\\');
+    expect(url.searchParams.get('set')).toBe('DMU');
+    expect(url.searchParams.get('rarity')).toBe('mythic');
+    expect(url.searchParams.get('finish')).toBe('foil');
+    expect(url.searchParams.get('condition')).toBe('near_mint');
+    expect(url.searchParams.get('language')).toBe('es');
+    expect(url.searchParams.get('sort')).toBe('updated_at');
+    expect(url.searchParams.get('direction')).toBe('desc');
   });
 
   it('maps the set and format queries', async () => {

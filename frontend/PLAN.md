@@ -48,7 +48,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 | `F-EDITOR` | Editor de mazo | Parcial | `B-DECKS` (Hecho); operaciones en `B-EDITOR-OPS` | Secciones, cantidades, acabados, comandante/companion, diagnóstico, import/export, revisión |
 | `F-REVIEWS` | Reseñas y notificaciones | Hecho | `B-DECKS` (Hecho) | Cola admin, aprobar/rechazar, notificaciones in-app |
 | `F-IMPORT-EXPORT` | Import/export y compartir | Hecho | `B-DECKS` (Hecho) | Importación vía backend; exportación en cliente; enlace público y duplicar copia |
-| `F-COLLECTION` | Colección | Hecho | `B-COLLECTION` (Hecho); bordes en `B-COLLECTION-EDGES` | Inventario privado, filtros, cantidades; pendientes de backend en `F-COLLECTION-EDGES` |
+| `F-COLLECTION` | Colección | Hecho | `B-COLLECTION` (Hecho); bordes en `B-COLLECTION-EDGES` (Hecho) | Inventario privado, filtros, cantidades, avisos traducidos y `updated_at` localizado |
 | `F-UI-CROSS` | Transversal (i18n, a11y, consistencia) | Hecho / Continuo | — (sin pareja backend) | i18n ES/EN, teclado, responsive, reglas D-084/D-085 |
 
 ### Huecos MVP coordinados
@@ -56,7 +56,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 | ID front | Funcionalidad | Estado | Pareja backend | Bloqueo / nota |
 |---|---|---|---|---|
 | `F-EDITOR-OPS` | Mover carta atómico, cantidad absoluta y conflicto entre pestañas | Parcial | `B-EDITOR-OPS` (Pendiente) | Hoy mueve con `remove`+`add` y rollback cliente; guardar sin versión/ETag puede pisar cambios |
-| `F-COLLECTION-EDGES` | Escape de comodines, filtros validados y zona horaria | Pendiente | `B-COLLECTION-EDGES` (Pendiente) | Depende de contrato backend; el frontend actual muestra el contrato vigente |
+| `F-COLLECTION-EDGES` | Escape de comodines, filtros validados y zona horaria | Hecho | `B-COLLECTION-EDGES` (Hecho) | Búsqueda literal enviada sin alterar `%`/`_`/`\`; `400 INVALID_COLLECTION_DATA` se muestra traducido y separado del vacío, con «Limpiar filtros»; `updated_at` UTC con `Z` se muestra en hora local |
 | `F-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` | Opcional | `B-SEARCH-RELEVANCE` (Opcional) | No bloquea MVP |
 
 ### Post-MVP, operación y solo frontend
@@ -411,19 +411,20 @@ No está en los mocks: es inventario privado, no una lista de deseos.
 **Estética**
 - Tabla densa en escritorio, tarjetas en móvil.
 - Filtros como píldoras y un buscador; orden y dirección visibles.
-- Cada fila: miniatura, nombre, set, rareza, acabado, condición, idioma, cantidad.
+- Cada fila: miniatura, nombre, set, rareza, acabado, condición, idioma, cantidad y última actualización localizada.
 
 **Funcionalidad / UX**
 - Listar, añadir (con `POST /collection`, que fusiona), cambiar cantidad y eliminar.
 - Cantidad con el máximo 9999 y mensaje claro al superarlo.
 - `Cache-Control: no-store` ya viene del backend; no se cachea en cliente.
 - Estado vacío con «Añadir carta» y búsqueda de carta.
-- Los errores de filtro no se muestran como «vacío»: se distinguen.
+- Los errores de filtro no se muestran como «vacío»: se distinguen, se traducen (`INVALID_COLLECTION_DATA`), ofrecen «Limpiar filtros» y no reintentan una consulta inválida.
 
-**Backend:** listo; pareja `F-COLLECTION-EDGES` pendiente de sesion frontend, con backend `B-COLLECTION-EDGES` ya cerrado (D-089):
-- `search` es literal case-insensitive y escapa `%`, `_` y `\`;
-- `rarity`, `set`, `finish`, `condition`, `language`, `sort` y `direction` invalidos devuelven `400 INVALID_COLLECTION_DATA` con el sobre estandar;
-- `updated_at` llega como ISO-8601 UTC con `Z` en `GET`, `POST` y `PUT`; el frontend actual sigue siendo compatible.
+**Backend:** pareja `F-COLLECTION-EDGES` ↔ `B-COLLECTION-EDGES` cerrada (D-089/D-090):
+- `search` es literal case-insensitive y escapa `%`, `_` y `\`; el frontend lo envía sin alterarlo y codifica los parámetros;
+- `rarity`, `set`, `finish`, `condition`, `language`, `sort` y `direction` invalidos devuelven `400 INVALID_COLLECTION_DATA` con el sobre estandar, que la UI muestra como error traducido;
+- `updated_at` llega como ISO-8601 UTC con `Z` en `GET`, `POST` y `PUT`; la fila muestra `<time datetime>` y la fecha localizada en la zona del navegador;
+- límites (`COLLECTION_QUANTITY_LIMIT`) y entradas ausentes (`COLLECTION_ENTRY_NOT_FOUND`) también tienen mensaje traducido en `errors.*`.
 
 **Aceptación:** la colección de otro usuario no es accesible ni por URL; sin sesión se
 redirige a entrar; los filtros se reflejan en la URL.
@@ -473,7 +474,7 @@ Se aplica en cada pantalla, no como fase final:
 | Ficha | `F-CARD` | `B-CATALOG` | No | — |
 | Mis mazos | `F-DECKS` / `F-DECKS-FILTERS` | `B-DECKS` / `B-DECK-FILTERS` | No | — |
 | Editor | `F-EDITOR` / `F-EDITOR-OPS` | `B-DECKS` / `B-EDITOR-OPS` | Mover atómico, cantidad absoluta, versión | Media |
-| Colección | `F-COLLECTION` / `F-COLLECTION-EDGES` | `B-COLLECTION` / `B-COLLECTION-EDGES` | Escapado de `search`, validación de filtros, zona horaria | Baja |
+| Colección | `F-COLLECTION` / `F-COLLECTION-EDGES` | `B-COLLECTION` / `B-COLLECTION-EDGES` | No | — |
 | Cuenta | `F-AUTH` | `B-AUTH` | No | — |
 
 ## Deudas declaradas
