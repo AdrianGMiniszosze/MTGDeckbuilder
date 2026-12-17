@@ -126,6 +126,8 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new InvalidUserDataException("hashed_password is required"), HttpStatus.BAD_REQUEST,
                         "INVALID_USER_DATA"),
                 Arguments.of(new SetNotFoundException(7L), HttpStatus.NOT_FOUND, "SET_NOT_FOUND"),
+                Arguments.of(new StaleDeckVersionException(7L, 2L, 3L), HttpStatus.CONFLICT,
+                        "STALE_DECK_VERSION"),
                 Arguments.of(new TagNotFoundException(7L), HttpStatus.NOT_FOUND, "TAG_NOT_FOUND"),
                 Arguments.of(new UnauthenticatedException(), HttpStatus.UNAUTHORIZED, "UNAUTHORIZED"),
                 Arguments.of(new UserNotFoundException(7L), HttpStatus.NOT_FOUND, "USER_NOT_FOUND"));

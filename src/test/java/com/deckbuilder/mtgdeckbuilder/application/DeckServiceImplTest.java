@@ -11,7 +11,9 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotLegalException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DuplicateCardException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.StaleDeckVersionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.DeckEntityMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardInDeckEntity;
@@ -1461,6 +1463,7 @@ class DeckServiceImplTest {
 	void shouldRejectMergedQuantityAboveLimit() {
 		// Given
 		when(this.deckRepository.existsById(1L)).thenReturn(true);
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.cardRepository.existsById(100L)).thenReturn(true);
 		final CardInDeckEntity existing = CardInDeckEntity.builder().id(5L).deckId(1L).cardId(100L)
 				.quantity(9999).section("main").build();
@@ -1540,6 +1543,7 @@ class DeckServiceImplTest {
 		final String section = "main";
 
 		when(this.deckRepository.existsById(deckId)).thenReturn(true);
+		when(this.deckRepository.findById(deckId)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil"))
 				.thenReturn(Optional.empty());
 
@@ -1756,6 +1760,241 @@ class DeckServiceImplTest {
 
 		verify(this.deckRepository).searchVisible(null, null, null, null, false, Pageable.ofSize(10));
 		verify(this.deckRepository).searchVisible(4L, null, "draft", 4L, false, Pageable.ofSize(10));
+	}
+
+	// ==================== EDITOR OPS (MOVE, ABSOLUTE QUANTITY, VERSION) ====================
+
+	@Test
+	@DisplayName("Should move a partial quantity and merge into the destination row")
+	void shouldMovePartialQuantityAndMergeDestination() {
+		final LocalDateTime sourceAdded = LocalDateTime.of(2025, 3, 1, 10, 0);
+		final LocalDateTime destinationAdded = LocalDateTime.of(2025, 3, 2, 11, 0);
+		final CardInDeckEntity source = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L).quantity(4)
+				.section("main").finish("nonfoil").addedAt(sourceAdded).build();
+		final CardInDeckEntity destination = CardInDeckEntity.builder().id(2L).deckId(1L).cardId(100L).quantity(1)
+				.section("sideboard").finish("foil").addedAt(destinationAdded).build();
+
+		when(this.deckRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
+				.thenReturn(Optional.of(source));
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "sideboard", "foil"))
+				.thenReturn(Optional.of(destination));
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of(source, destination));
+		when(this.cardRepository.findAllById(anyCollection())).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of());
+		when(this.deckValidationService.evaluate(eq(this.testDeckEntity), anyList(), anyMap(), anyList()))
+				.thenReturn(validationResult());
+		when(this.deckValidationService.checkCopyLimit(eq(this.testDeckEntity), anyList(), eq(100L)))
+				.thenReturn(Optional.empty());
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+		final Deck result = this.deckService.moveCard(1L, 100L, "main", "nonfoil", "sideboard", "foil", 2);
+
+		assertThat(result).isNotNull();
+		assertThat(source.getQuantity()).isEqualTo(2);
+		assertThat(source.getAddedAt()).isEqualTo(sourceAdded);
+		assertThat(destination.getQuantity()).isEqualTo(3);
+		assertThat(destination.getAddedAt()).isEqualTo(destinationAdded);
+		assertThat(this.testDeckEntity.getVersion()).isEqualTo(2L);
+		verify(this.cardInDeckRepository, times(2)).save(any(CardInDeckEntity.class));
+		verify(this.cardInDeckRepository).flush();
+	}
+
+	@Test
+	@DisplayName("Should delete an emptied source row and create the destination preserving added_at")
+	void shouldMoveWholeRowToNewDestination() {
+		final LocalDateTime sourceAdded = LocalDateTime.of(2025, 3, 1, 10, 0);
+		final CardInDeckEntity source = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L).quantity(2)
+				.section("main").finish("nonfoil").addedAt(sourceAdded).build();
+
+		when(this.deckRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
+				.thenReturn(Optional.of(source));
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "sideboard", "etched"))
+				.thenReturn(Optional.empty());
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of(source));
+		when(this.cardRepository.findAllById(anyCollection())).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of());
+		when(this.deckValidationService.evaluate(eq(this.testDeckEntity), anyList(), anyMap(), anyList()))
+				.thenReturn(validationResult());
+		when(this.deckValidationService.checkCopyLimit(eq(this.testDeckEntity), anyList(), eq(100L)))
+				.thenReturn(Optional.empty());
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+
+		this.deckService.moveCard(1L, 100L, "main", "nonfoil", "sideboard", "etched", null);
+
+		verify(this.cardInDeckRepository).delete(source);
+		final ArgumentCaptor<CardInDeckEntity> captor = ArgumentCaptor.forClass(CardInDeckEntity.class);
+		verify(this.cardInDeckRepository).save(captor.capture());
+		assertThat(captor.getValue().getSection()).isEqualTo("sideboard");
+		assertThat(captor.getValue().getFinish()).isEqualTo("etched");
+		assertThat(captor.getValue().getQuantity()).isEqualTo(2);
+		assertThat(captor.getValue().getAddedAt()).isEqualTo(sourceAdded);
+		assertThat(this.testDeckEntity.getVersion()).isEqualTo(2L);
+	}
+
+	@Test
+	@DisplayName("Should reject invalid move identities, source rows and quantities")
+	void shouldRejectInvalidMoves() {
+		final CardInDeckEntity source = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L).quantity(4)
+				.section("main").finish("nonfoil").build();
+		when(this.deckRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
+				.thenReturn(Optional.of(source));
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "foil"))
+				.thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> this.deckService.moveCard(1L, null, "main", "nonfoil", "sideboard", "nonfoil",
+				null)).isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("Card id");
+		assertThatThrownBy(() -> this.deckService.moveCard(1L, 100L, "graveyard", "nonfoil", "sideboard", "nonfoil",
+				null)).isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("Invalid section");
+		assertThatThrownBy(() -> this.deckService.moveCard(1L, 100L, "main", "nonfoil", "main", "nonfoil", null))
+				.isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("identical");
+		assertThatThrownBy(() -> this.deckService.moveCard(1L, 100L, "main", "foil", "sideboard", "nonfoil", null))
+				.isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("not found");
+		assertThatThrownBy(() -> this.deckService.moveCard(1L, 100L, "main", "nonfoil", "sideboard", "nonfoil",
+				0)).isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("greater than 0");
+		assertThatThrownBy(() -> this.deckService.moveCard(1L, 100L, "main", "nonfoil", "sideboard", "nonfoil",
+				10_000)).isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("at most 9999");
+		assertThatThrownBy(() -> this.deckService.moveCard(1L, 100L, "main", "nonfoil", "sideboard", "nonfoil",
+				5)).isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("exceeds");
+
+		assertThat(this.testDeckEntity.getVersion()).isEqualTo(1L);
+		verify(this.cardInDeckRepository, never()).save(any());
+		verify(this.cardInDeckRepository, never()).delete(any());
+	}
+
+	@Test
+	@DisplayName("Should reject a move that would exceed the copy limit without writing")
+	void shouldRejectMoveExceedingCopyLimit() {
+		final CardInDeckEntity source = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L).quantity(2)
+				.section("main").finish("nonfoil").build();
+		when(this.deckRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
+				.thenReturn(Optional.of(source));
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "sideboard", "nonfoil"))
+				.thenReturn(Optional.empty());
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of(source));
+		when(this.deckValidationService.checkCopyLimit(eq(this.testDeckEntity), anyList(), eq(100L)))
+				.thenReturn(Optional.of(new DeckValidationService.CopyLimitViolation("Bolt", 5, 4)));
+
+		assertThatThrownBy(() -> this.deckService.moveCard(1L, 100L, "main", "nonfoil", "sideboard", "nonfoil", 1))
+				.isInstanceOf(DuplicateCardException.class).hasMessageContaining("Maximum allowed: 4");
+
+		assertThat(this.testDeckEntity.getVersion()).isEqualTo(1L);
+		verify(this.cardInDeckRepository, never()).save(any());
+		verify(this.cardInDeckRepository, never()).delete(any());
+		verify(this.cardInDeckRepository, never()).flush();
+	}
+
+	@Test
+	@DisplayName("Should set the absolute quantity and bump version once")
+	void shouldSetAbsoluteQuantity() {
+		final LocalDateTime added = LocalDateTime.of(2025, 4, 1, 9, 0);
+		final CardInDeckEntity row = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L).quantity(2)
+				.section("main").finish("nonfoil").addedAt(added).build();
+		when(this.deckRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
+				.thenReturn(Optional.of(row));
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of(row));
+		when(this.cardRepository.findAllById(anyCollection())).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of());
+		when(this.deckValidationService.evaluate(eq(this.testDeckEntity), anyList(), anyMap(), anyList()))
+				.thenReturn(validationResult());
+		when(this.deckValidationService.checkCopyLimit(eq(this.testDeckEntity), anyList(), eq(100L)))
+				.thenReturn(Optional.empty());
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+		final Deck result = this.deckService.setCardQuantity(1L, 100L, 3, "main", "nonfoil");
+
+		assertThat(result).isNotNull();
+		assertThat(row.getQuantity()).isEqualTo(3);
+		assertThat(row.getAddedAt()).isEqualTo(added);
+		assertThat(this.testDeckEntity.getVersion()).isEqualTo(2L);
+		verify(this.cardInDeckRepository).flush();
+	}
+
+	@Test
+	@DisplayName("Should reject invalid absolute quantity requests and copy limit violations")
+	void shouldRejectInvalidAbsoluteQuantities() {
+		final CardInDeckEntity row = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L).quantity(2)
+				.section("main").finish("nonfoil").build();
+		when(this.deckRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
+				.thenReturn(Optional.of(row));
+		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 999L, "main", "nonfoil"))
+				.thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> this.deckService.setCardQuantity(1L, null, 2, "main", "nonfoil"))
+				.isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("Card id");
+		assertThatThrownBy(() -> this.deckService.setCardQuantity(1L, 100L, null, "main", "nonfoil"))
+				.isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("greater than 0");
+		assertThatThrownBy(() -> this.deckService.setCardQuantity(1L, 100L, 0, "main", "nonfoil"))
+				.isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("greater than 0");
+		assertThatThrownBy(() -> this.deckService.setCardQuantity(1L, 100L, 10_000, "main", "nonfoil"))
+				.isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("at most 9999");
+		assertThatThrownBy(() -> this.deckService.setCardQuantity(1L, 100L, 2, "graveyard", "nonfoil"))
+				.isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("Invalid section");
+		assertThatThrownBy(() -> this.deckService.setCardQuantity(1L, 100L, 2, "main", "shiny"))
+				.isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("Invalid finish");
+		assertThatThrownBy(() -> this.deckService.setCardQuantity(1L, 999L, 2, "main", "nonfoil"))
+				.isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("not found");
+
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of(row));
+		when(this.deckValidationService.checkCopyLimit(eq(this.testDeckEntity), anyList(), eq(100L)))
+				.thenReturn(Optional.of(new DeckValidationService.CopyLimitViolation("Bolt", 5, 4)));
+		assertThatThrownBy(() -> this.deckService.setCardQuantity(1L, 100L, 5, "main", "nonfoil"))
+				.isInstanceOf(DuplicateCardException.class).hasMessageContaining("Maximum allowed: 4");
+
+		assertThat(this.testDeckEntity.getVersion()).isEqualTo(1L);
+		verify(this.cardInDeckRepository, never()).save(any());
+		verify(this.cardInDeckRepository, never()).flush();
+	}
+
+	@Test
+	@DisplayName("Should enforce matching If-Match versions and increment exactly once on success")
+	void shouldEnforceExpectedVersionOnWrites() {
+		this.testDeckEntity.setVersion(2L);
+		when(this.deckRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+		final Deck updated = this.testDeck.toBuilder().name("Versioned").build();
+
+		this.deckService.updateWithValidation(1L, updated, 2L);
+
+		assertThat(this.testDeckEntity.getVersion()).isEqualTo(3L);
+		verify(this.deckRepository, times(1)).save(any(DeckEntity.class));
+
+		assertThatThrownBy(() -> this.deckService.updateWithValidation(1L, updated, 2L))
+				.isInstanceOf(StaleDeckVersionException.class)
+				.hasMessageContaining("expected 2, current 3");
+		verify(this.deckRepository, times(1)).save(any(DeckEntity.class));
+		assertThat(this.testDeckEntity.getVersion()).isEqualTo(3L);
+	}
+
+	@Test
+	@DisplayName("Should cover null versions and version checks on companion and delete")
+	void shouldHandleVersionEdgeCases() {
+		this.testDeckEntity.setVersion(null);
+		when(this.deckRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardRepository.existsById(100L)).thenReturn(true);
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+
+		this.deckService.setCompanionWithValidation(1L, 100L, 1L);
+		assertThat(this.testDeckEntity.getVersion()).isEqualTo(2L);
+
+		assertThatThrownBy(() -> this.deckService.setCompanionWithValidation(1L, 100L, 1L))
+				.isInstanceOf(StaleDeckVersionException.class);
+		verify(this.cardRepository, times(1)).existsById(100L);
+
+		assertThatThrownBy(() -> this.deckService.deleteById(1L, 1L))
+				.isInstanceOf(StaleDeckVersionException.class);
+		verify(this.deckRepository, never()).delete(any());
+
+		assertThat(this.deckService.deleteById(1L, 2L)).isTrue();
+		verify(this.deckRepository).delete(this.testDeckEntity);
 	}
 
 	private static DeckValidationResult validationResult(DeckIssue... issues) {

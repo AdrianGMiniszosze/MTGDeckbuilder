@@ -1,4 +1,4 @@
--- Read-only preflight/postflight checks for applying migrations V16-V23 to an
+-- Read-only preflight/postflight checks for applying migrations V16-V24 to an
 -- existing database. Run against a restored production backup (or a read-only
 -- production snapshot) before deploying, and again after Flyway finishes.
 -- Every statement is a SELECT; nothing here mutates data or schema.
@@ -85,7 +85,7 @@ WHERE purpose = 'EMAIL_CHANGE'
 ORDER BY id;
 
 -- 8. Postflight after Flyway completes:
--- - flyway_schema_history ends with V23 and success = true;
+-- - flyway_schema_history ends with V24 and success = true;
 -- - idx_cards_name_trgm exists and indisvalid = true;
 -- - both constraints below exist;
 -- - the V22 view from step 5 returns over_limit = 0;

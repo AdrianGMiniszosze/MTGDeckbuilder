@@ -1,8 +1,16 @@
-openapi: 3.0.3
+﻿openapi: 3.0.3
 info:
   title: MTG Deckbuilder API
   version: 1.0.0
-  description: RESTful API for managing Magic The Gathering card collections and decks
+  description: >-
+    RESTful API for managing Magic The Gathering card collections and decks.
+    Deck and CompleteDeck responses expose version (positive integer starting
+    at 1). Every successful deck write increments it once. Deck write endpoints
+    accept an optional If-Match header carrying the version raw or quoted (for
+    example 3 or "3"; weak W/"3" and "*" are also accepted). A stale version
+    returns 409 STALE_DECK_VERSION without writing or incrementing version.
+    Invalid If-Match values return 400 INVALID_DECK_COMPOSITION. Omitting
+    If-Match keeps last-write-wins compatibility; import dry_run ignores it.
 servers:
   - url: /api/v1
     description: Version 1 - Current stable API
@@ -1487,7 +1495,106 @@ paths:
         '404':
           description: Deck or card not found
 
+  /decks/{id}/cards/move:
+    post:
+      summary: Move copies between card rows atomically
+      description: >
+        Moves all or part of the row identified by card_id, from_section and
+        from_finish to to_section/to_finish in one transaction. An existing
+        destination row merges quantities; an emptied source row is deleted.
+        The destination row is capped at 9999 and copy limits are enforced by
+        oracle identity over main + sideboard (maybeboard ignored). Moving to
+        the same identity returns 400. Published decks are read-only;
+        pending_review returns to draft and clears review fields.
+      operationId: moveCardInDeck
+      tags:
+        - Decks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeckCardMoveRequest'
+      responses:
+        '200':
+          description: Updated deck with its diagnosis
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deck'
+        '400':
+          description: Invalid move, quantity, section, finish, copy limit or published deck
+        '404':
+          description: Deck not found
+        '409':
+          description: Stale deck version
   /decks/{id}/cards/{card_id}:
+    put:
+      summary: Set the absolute quantity of a card row
+      description: >
+        Replaces the quantity of the row identified by card_id, section and
+        finish with the absolute value. Quantity must be 1..9999, copy limits
+        are enforced by oracle identity over main + sideboard (maybeboard
+        ignored), and DELETE remains the only removal operation. Published
+        decks are read-only; pending_review returns to draft.
+      operationId: setCardQuantity
+      tags:
+        - Decks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: card_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: section
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [main, sideboard, maybeboard]
+            default: main
+          description: Section of the row; defaults to main.
+        - name: finish
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [nonfoil, foil, etched]
+            default: nonfoil
+          description: Finish of the row; defaults to nonfoil.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeckCardQuantityRequest'
+      responses:
+        '200':
+          description: Updated deck with its diagnosis
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deck'
+        '400':
+          description: Invalid quantity, section, finish, copy limit, missing row or published deck
+        '404':
+          description: Deck not found
+        '409':
+          description: Stale deck version
     delete:
       summary: Remove copies of a card from a deck section
       description: >
@@ -2630,7 +2737,7 @@ components:
           type: string
           minLength: 1
           maxLength: 200
-          description: "Full original type line (e.g., 'Legendary Creature — Goblin Wizard')"
+          description: "Full original type line (e.g., 'Legendary Creature â€” Goblin Wizard')"
           example: "Instant"
         card_type:
           type: string
@@ -2738,7 +2845,7 @@ components:
         collector_number:
           type: string
           maxLength: 20
-          description: "Card's collector number in the set (e.g., '001', '264★')"
+          description: "Card's collector number in the set (e.g., '001', '264â˜…')"
           example: "001"
         promo:
           type: boolean
@@ -3050,6 +3157,14 @@ components:
         id:
           type: integer
           readOnly: true
+        version:
+          type: integer
+          minimum: 1
+          readOnly: true
+          description: >-
+            Optimistic concurrency version. It starts at 1 and increments once
+            for every successful mutating write; stale If-Match values return
+            409 STALE_DECK_VERSION.
         deck_name:
           type: string
           minLength: 1
@@ -3175,6 +3290,13 @@ components:
         id:
           type: integer
           readOnly: true
+        version:
+          type: integer
+          minimum: 1
+          readOnly: true
+          description: >-
+            Optimistic concurrency version. Send it as If-Match on writes; a
+            stale value returns 409 STALE_DECK_VERSION.
         user_id:
           type: integer
           minimum: 1
@@ -3725,7 +3847,7 @@ components:
             Arena/Moxfield-style list, at most 100000 characters and 1000
             non-empty lines. Section headers are case-insensitive; lines are
             `quantity name (SET) collector *F*|*E*`. Comments start with `//`
-            or `#`. Companion/Compañero selects the companion (quantity 1, one
+            or `#`. Companion/CompaÃ±ero selects the companion (quantity 1, one
             line) instead of adding a deck row.
         mode:
           type: string
@@ -3803,6 +3925,48 @@ components:
             - UNSUPPORTED_SECTION
         message:
           type: string
+
+    DeckCardMoveRequest:
+      type: object
+      required:
+        - card_id
+        - from_section
+        - to_section
+      properties:
+        card_id:
+          type: integer
+          minimum: 1
+        from_section:
+          type: string
+          enum: [main, sideboard, maybeboard]
+        from_finish:
+          type: string
+          enum: [nonfoil, foil, etched]
+          default: nonfoil
+        to_section:
+          type: string
+          enum: [main, sideboard, maybeboard]
+        to_finish:
+          type: string
+          enum: [nonfoil, foil, etched]
+          default: nonfoil
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 9999
+          nullable: true
+          description: Copies to move; omitted means the whole source row.
+
+    DeckCardQuantityRequest:
+      type: object
+      required:
+        - quantity
+      properties:
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 9999
+          description: Absolute quantity for the selected card row.
 
     DeckCardRequest:
       type: object

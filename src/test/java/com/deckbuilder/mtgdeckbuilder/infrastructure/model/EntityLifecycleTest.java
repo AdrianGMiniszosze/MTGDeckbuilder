@@ -92,6 +92,22 @@ class EntityLifecycleTest {
     }
 
     @Test
+    @DisplayName("Should default a missing deck version on insert")
+    void shouldDefaultDeckVersionOnInsert() {
+        final DeckEntity deck = new DeckEntity();
+        deck.setName("Deck");
+        deck.setFormatId(1L);
+        deck.setUserId(1L);
+        deck.setVersion(null);
+
+        deck.onCreate();
+
+        assertThat(deck.getVersion()).isEqualTo(1L);
+        assertThat(deck.getStatus()).isEqualTo("draft");
+        assertThat(deck.getIsPrivate()).isTrue();
+    }
+
+    @Test
     @DisplayName("Should default an omitted card finish and added timestamp on insert")
     void shouldDefaultCardInDeckLifecycleValues() {
         final CardInDeckEntity entry = CardInDeckEntity.builder().cardId(1L).deckId(2L).quantity(1)

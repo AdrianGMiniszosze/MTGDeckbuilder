@@ -74,6 +74,7 @@ public interface DeckMapper {
 	@Mapping(source = "share_url", target = "shareUrl")
 	@Mapping(source = "commander_card_ids", target = "commanderCardIds")
 	@Mapping(source = "deck_contents", target = "cards")
+	@Mapping(target = "version", ignore = true)
 	@Mapping(target = "companionCardId", ignore = true)
 	@Mapping(target = "folderId", ignore = true)
 	@Mapping(target = "coverCardId", ignore = true)

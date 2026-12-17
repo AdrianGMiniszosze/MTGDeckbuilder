@@ -1352,6 +1352,89 @@ class DeckValidationServiceTest {
 			.isInstanceOf(FormatNotFoundException.class);
 	}
 
+	// ==================== SINGLE-CARD COPY LIMIT FOR EDITOR OPS ====================
+
+	@Test
+	@DisplayName("Should check one card's copy limit across finishes, sections and oracle printings")
+	void shouldCheckSingleCardCopyLimit() {
+		final UUID oracleId = UUID.randomUUID();
+		final CardEntity bolt = card(1L, "Lightning Bolt", "Instant");
+		bolt.setOracleId(oracleId);
+		final CardEntity boltAlt = card(2L, "Lightning Bolt Alt", "Instant");
+		boltAlt.setOracleId(oracleId);
+		when(this.formatRepository.findById(FORMAT_ID)).thenReturn(Optional.of(
+				format(FORMAT_ID, 0, null, 15, 4, false, false)));
+		when(this.cardRepository.findAllById(any())).thenReturn(List.of(bolt, boltAlt));
+
+		final List<CardInDeckEntity> legalRows = List.of(entry(10L, 1L, 2, "main"),
+				entry(11L, 1L, 1, "sideboard"), entry(12L, 2L, 1, "main"),
+				entry(13L, 1L, 100, "maybeboard"), entry(14L, 77L, 1, "main"));
+		assertThat(this.deckValidationService.checkCopyLimit(this.deck, legalRows, 1L)).isEmpty();
+
+		final List<CardInDeckEntity> illegalRows = List.of(entry(10L, 1L, 3, "main"),
+				entry(11L, 1L, 2, "sideboard"));
+		final DeckValidationService.CopyLimitViolation violation = this.deckValidationService
+			.checkCopyLimit(this.deck, illegalRows, 1L).orElseThrow();
+		assertThat(violation.cardName()).isEqualTo("Lightning Bolt");
+		assertThat(violation.currentQuantity()).isEqualTo(5);
+		assertThat(violation.maxAllowed()).isEqualTo(4);
+
+		bolt.setName(null);
+		final DeckValidationService.CopyLimitViolation unnamed = this.deckValidationService
+			.checkCopyLimit(this.deck, illegalRows, 1L).orElseThrow();
+		assertThat(unnamed.cardName()).isEqualTo("card 1");
+
+		bolt.setCopiesLimit(0);
+		assertThat(this.deckValidationService.checkCopyLimit(this.deck, illegalRows, 1L)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("Should use format legality when checking the copy limit of a tracked format")
+	void shouldCheckCopyLimitWithRestrictedLegality() {
+		final CardEntity recall = card(1L, "Ancestral Recall", "Instant");
+		when(this.formatRepository.findById(FORMAT_ID)).thenReturn(Optional.of(
+				format(FORMAT_ID, 0, null, 15, 4, false, true)));
+		when(this.cardRepository.findAllById(any())).thenReturn(List.of(recall));
+		when(this.cardLegalityRepository.findByFormatIdAndCardIdIn(eq(FORMAT_ID), any()))
+			.thenReturn(List.of(legality(1L, FORMAT_ID, "restricted")));
+
+		final DeckValidationService.CopyLimitViolation violation = this.deckValidationService
+			.checkCopyLimit(this.deck, List.of(entry(10L, 1L, 2, "main")), 1L).orElseThrow();
+
+		assertThat(violation.currentQuantity()).isEqualTo(2);
+		assertThat(violation.maxAllowed()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("Should return empty when the affected card is missing or only on the maybeboard")
+	void shouldSkipMissingOrIgnoredCopyLimitGroups() {
+		final CardEntity bolt = card(1L, "Lightning Bolt", "Instant");
+		when(this.formatRepository.findById(FORMAT_ID)).thenReturn(Optional.of(
+				format(FORMAT_ID, 0, null, 15, 4, false, false)));
+		when(this.cardRepository.findAllById(any())).thenReturn(List.of(bolt));
+
+		assertThat(this.deckValidationService.checkCopyLimit(this.deck, List.of(entry(10L, 1L, 1, "main")), null))
+			.isEmpty();
+		assertThat(this.deckValidationService.checkCopyLimit(this.deck, List.of(entry(10L, 1L, 1, "main")), 999L))
+			.isEmpty();
+		assertThat(this.deckValidationService.checkCopyLimit(this.deck,
+				List.of(entry(10L, 1L, 100, "maybeboard")), 1L)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("Should reject editor copy-limit checks without a format")
+	void shouldRejectCopyLimitWithoutFormat() {
+		final DeckEntity noFormat = new DeckEntity();
+		noFormat.setId(DECK_ID);
+		assertThatThrownBy(() -> this.deckValidationService.checkCopyLimit(noFormat, List.of(), 1L))
+			.isInstanceOf(InvalidDeckCompositionException.class)
+			.hasMessageContaining("format");
+
+		when(this.formatRepository.findById(FORMAT_ID)).thenReturn(Optional.empty());
+		assertThatThrownBy(() -> this.deckValidationService.checkCopyLimit(this.deck, List.of(), 1L))
+			.isInstanceOf(FormatNotFoundException.class);
+	}
+
 	// ==================== FIXTURES ====================
 
 	private void given(FormatEntity format, List<CardInDeckEntity> entries, List<CardEntity> cards,

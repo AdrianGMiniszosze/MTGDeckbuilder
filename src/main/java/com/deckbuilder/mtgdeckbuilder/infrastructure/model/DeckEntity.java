@@ -64,6 +64,9 @@ public class DeckEntity {
 	@Column(name = "status", nullable = false)
 	private String status;
 
+	@Column(nullable = false)
+	private Long version = 1L;
+
 	@Column(name = "published_at")
 	private LocalDateTime publishedAt;
 
@@ -93,6 +96,9 @@ public class DeckEntity {
 		// the mapper cannot apply OpenAPI defaults to Boolean fields.
 		if (this.isPrivate == null) {
 			this.isPrivate = true;
+		}
+		if (this.version == null) {
+			this.version = 1L;
 		}
 	}
 

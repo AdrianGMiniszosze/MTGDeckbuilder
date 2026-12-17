@@ -1,6 +1,6 @@
 # Plan backend - estado y pendientes
 
-- **Fecha:** 2026-12-17
+- **Fecha:** 2026-12-18
 - **Estado:** vivo
 - **Pareja frontend:** `frontend/PLAN.md`
 - **Matriz de parejas:** `docs/PLAN_PAIRS.md`
@@ -27,7 +27,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 | `B-COLLECTION` | Coleccion privada del usuario | Hecho | — | `F-COLLECTION` |
 | `B-DATA-IMPORT` | Importador Scryfall y migraciones Flyway | Hecho | — | — (alimenta todas las pantallas) |
 | `B-DECK-FILTERS` | Filtros de mazos y validacion agregada en resumenes | Hecho | Baja | `F-DECKS-FILTERS` (Hecho; D-088) |
-| `B-EDITOR-OPS` | Mover carta atomico, cantidad absoluta y version/ETag | Pendiente | Media | `F-EDITOR-OPS` |
+| `B-EDITOR-OPS` | Mover carta atomico, cantidad absoluta y version/ETag | Hecho | Media | `F-EDITOR-OPS` (Parcial; D-091) |
 | `B-COLLECTION-EDGES` | Escape/validacion de filtros y zona horaria en coleccion | Hecho | Baja | `F-COLLECTION-EDGES` (Hecho; D-090) |
 | `B-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` opcionales | Opcional | Baja | `F-SEARCH-RELEVANCE` |
 | `B-PRIVATE-LINKS` | Enlaces privados con token y enlaces externos | Pendiente post-MVP | Media | `F-PRIVATE-LINKS` |
@@ -54,7 +54,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
   `user_id + card_id + finish + condition + language`, merge al crear, cantidad 9999,
   filtros, orden, paginacion y `Cache-Control: no-store` (D-057).
 - **`B-DATA-IMPORT`**: importador Scryfall agrupado con upsert por `scryfall_id`, staging de
-  rulings, migraciones inmutables V1–V23, smoke Flyway y validacion de esquema.
+  rulings, migraciones inmutables V1–V24, smoke Flyway y validacion de esquema.
 
 ## Backlog MVP coordinado
 
@@ -87,29 +87,52 @@ normal, pero impiden paridad total o eficiencia a escala.
   visibilidad y conteo de consultas acotado. Suite completa y JaCoCo verdes.
 - **Estado frontend pareja:** `Hecho`; `Mis mazos` consume filtros de servidor y muestra validacion agregada (D-088).
 
-### `B-EDITOR-OPS` - Operaciones atomicas y control de concurrencia
+### `B-EDITOR-OPS` - Operaciones atomicas y control de concurrencia — Hecho
 
-- **Pareja:** `F-EDITOR-OPS`.
+- **Pareja:** `F-EDITOR-OPS` (`Parcial`; pendiente de sesion frontend dedicada).
 - **Problema:** mover una carta entre secciones son dos llamadas (`remove` + `add`) con
   rollback solo en cliente; la cantidad se actualiza por suma/resta; dos pestanas pueden
   pisarse con `PUT` sin deteccion.
-- **Objetivo:** operaciones de editor atomicas y conflicto explicito entre pestanas.
-- **Contrato propuesto (a cerrar con la sesion receptora):**
-  - `POST /decks/{id}/cards/move`: mover total o cantidad de una fila identificada por
-    `(card_id, section, finish)` a `(to_section, to_finish)`, con merge en destino y limite
-    9999; transaccion unica; misma autorizacion y bloqueo de publicado.
-  - Actualizacion de cantidad absoluta en una llamada (p. ej. `PUT` sobre la fila de carta;
-    mantener `DELETE` existente para 0) con validacion de rango y limite de copias.
-  - Nueva migracion para `decks.version` (o mecanismo equivalente): `Deck`/`CompleteDeck`
-    exponen `version`; escrituras de mazo aceptan `If-Match`/version y responden
-    `409 STALE_DECK_VERSION` si otra pestana modifico antes. No resetear portada/carpeta/
-    companion ni `added_at` de filas no tocadas.
-- **Reglas:** publicado sigue read-only; cambios editan revision (pending -> draft); los
-  errores de negocio son 400/409, nunca 500; no duplicar reglas de validacion en SQL.
-- **Tests/aceptacion:** servicio y HTTP/PostgreSQL para mover total/parcial, merge, limite,
-  permisos, publicado, pending->draft, cantidad absoluta, conflicto de version y companion
-  preservado; `SchemaValidationIntegrationTest` y smoke Flyway si hay migracion.
-- **Estado frontend pareja:** `Parcial` (mueve con dos llamadas, stepper por delta, sin ETag).
+- **Implementado:** (D-091)
+  - `POST /decks/{id}/cards/move` con `DeckCardMoveRequest
+    { card_id, from_section, from_finish?, to_section, to_finish?, quantity? }`. Mueve
+    toda la fila si `quantity` se omite o solo esa cantidad; fusiona en la fila destino;
+    elimina el origen cuando queda a 0; conserva `added_at` de las filas implicadas y el
+    resto de filas sin tocar. Misma identidad origen/destino responde
+    `400 INVALID_DECK_COMPOSITION` (no es no-op silencioso); cantidad 1..9999 y destino
+    con tope 9999.
+  - `PUT /decks/{id}/cards/{card_id}?section=&finish=` con `DeckCardQuantityRequest
+    { quantity }` fija la cantidad absoluta 1..9999. `DELETE` sigue siendo la unica via de
+    borrado. El limite de copias se valida por `oracle_id` reutilizando
+    `DeckValidationService.checkCopyLimit` (suma acabados y main+sideboard, ignora
+    maybeboard; `DUPLICATE_CARD_LIMIT_EXCEEDED`, 400).
+  - `V24__deck_version.sql` anade `decks.version BIGINT NOT NULL DEFAULT 1` con
+    `CHECK (version > 0)`. `Deck` y `CompleteDeck` exponen `version` (entero positivo).
+    Cada escritura exitosa del mazo incrementa `version` exactamente una vez; `create` y
+    `duplicate` arrancan en 1; fallos, `dry_run` y lecturas no la incrementan.
+  - Todas las escrituras de mazo aceptan `If-Match` opcional con la version en crudo o
+    entre comillas (`3`, `"3"`, debil `W/"3"`, `*`); una version obsoleta responde
+    `409 STALE_DECK_VERSION` sin escribir ni incrementar la version; un valor invalido
+    devuelve `400 INVALID_DECK_COMPOSITION`. Omitirlo mantiene compatibilidad
+    last-write-wins; `import` con `dry_run=true` lo ignora. Las escrituras cargan el mazo
+    con lock pesimista (`findByIdForUpdate`) y comparan dentro de la transaccion, de modo
+    que dos escrituras concurrentes con la misma version serializan y solo una gana.
+  - Se preservan companion, portada manual/derivada, carpeta, comandantes e import
+    `merge`/`replace`; publicado sigue read-only y `pending_review` vuelve a `draft`
+    limpiando revision (mover carpeta conserva estado).
+- **Reglas:** errores de negocio 400/404/409 con sobre estandar, nunca 500; no se duplica
+  la politica de copias en SQL; los limites de fila siguen siendo 9999.
+- **Tests/aceptacion:** unitarios de `DeckServiceImpl` (move total/parcial/merge/limites,
+  cantidad absoluta, version nula/obsoleta/match, ramas de error), controlador
+  (`If-Match` raw/quoted/weak/invalid y endpoints nuevos), validador (`checkCopyLimit`),
+  mapper y exception handler; integracion HTTP/PostgreSQL de move, cantidad, limites por
+  oracle, permisos, publicado, pending->draft, companion/portada/carpeta/added_at,
+  `If-Match` en todas las escrituras (update, cartas, cover, companion, folder, import
+  normal y dry-run, delete, move, submit, review, unpublish, delete), duplicado en
+  version 1 y conflicto 409; test de concurrencia real con dos hilos y PostgreSQL;
+  `SchemaValidationIntegrationTest` y `FlywayMigrationSmokeIntegrationTest` (V1–V24).
+- **Estado frontend pareja:** `Parcial`; el contrato final esta listo para `F-EDITOR-OPS`
+  (D-091), que debe consumir move, cantidad absoluta y version/If-Match/409.
 
 ### `B-COLLECTION-EDGES` - Bordes de coleccion — Hecho
 
@@ -179,13 +202,10 @@ normal, pero impiden paridad total o eficiencia a escala.
 
 ## Orden recomendado
 
-1. **`B-DECK-FILTERS` + `B-COLLECTION-EDGES`**: bajo riesgo, cierran deuda visible del
-   frontend sin migracion o con cambio acotado.
-2. **`B-EDITOR-OPS`**: mayor valor de uso; acordar contrato con `F-EDITOR-OPS` antes de tocar
-   esquema/version.
-3. **`B-SEARCH-RELEVANCE`**: solo si datos reales muestran necesidad.
-4. **`B-PROD`**: en paralelo antes de cualquier despliegue publico.
-5. **Post-MVP** en el orden de las puertas de `docs/IMPLEMENTATION_PLAN.md` (19 -> 20/21 ->
+1. **`F-EDITOR-OPS`**: consumir el contrato backend ya entregado (`B-EDITOR-OPS`, D-091).
+2. **`B-SEARCH-RELEVANCE`**: solo si datos reales muestran necesidad.
+3. **`B-PROD`**: en paralelo antes de cualquier despliegue publico.
+4. **Post-MVP** en el orden de las puertas de `docs/IMPLEMENTATION_PLAN.md` (19 -> 20/21 ->
    22 -> coleccion masiva cuando se retome).
 
 ## Historico

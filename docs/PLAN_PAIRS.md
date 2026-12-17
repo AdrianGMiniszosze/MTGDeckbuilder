@@ -1,6 +1,6 @@
 # Matriz de parejas backend <-> frontend
 
-- **Fecha:** 2026-12-17
+- **Fecha:** 2026-12-18
 - **Estado:** vivo
 - **Planes:** `docs/backend-plan.md` (backend) y `frontend/PLAN.md` (frontend)
 - **Uso:** cuando se pregunte por una fase, ID o funcionalidad, consultar esta matriz y
@@ -28,7 +28,7 @@
 | Backend | Estado back | Frontend | Estado front | Prioridad | Nota de pareja |
 |---|---|---|---|---|---|
 | `B-DECK-FILTERS` | Hecho | `F-DECKS-FILTERS` | Hecho | Backend y frontend completos: `name`/`has_issues`/`validation_status`/`include_validation`, filtros servidor y avisos legibles en `Mis mazos` (D-087/D-088) |
-| `B-EDITOR-OPS` | Pendiente | `F-EDITOR-OPS` | Parcial | Media | El frontend mueve con `remove`+`add` y stepper por delta; faltan mover atomico, cantidad absoluta y version/ETag con `409` de conflicto |
+| `B-EDITOR-OPS` | Hecho | `F-EDITOR-OPS` | Parcial | Media | Backend listo (D-091): `POST /decks/{id}/cards/move`, `PUT /decks/{id}/cards/{card_id}` con cantidad absoluta, `version` en `Deck`/`CompleteDeck`, `If-Match` opcional y `409 STALE_DECK_VERSION`; pendiente consumo frontend |
 | `B-COLLECTION-EDGES` | Hecho | `F-COLLECTION-EDGES` | Hecho | Baja | Backend y frontend completos: `search` literal con `%`/`_`/`\`, filtros invalidos `400 INVALID_COLLECTION_DATA` traducidos y separados del vacio, y `updated_at` UTC ISO-8601 con `Z` mostrado en hora local (D-089/D-090) |
 | `B-SEARCH-RELEVANCE` | Opcional | `F-SEARCH-RELEVANCE` | Opcional | Baja | Relevancia fina y sugerencias `unique`; no bloquea MVP |
 

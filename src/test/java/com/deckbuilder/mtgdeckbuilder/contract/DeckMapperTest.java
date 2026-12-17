@@ -53,6 +53,17 @@ class DeckMapperTest {
 	}
 
 	@Test
+	@DisplayName("Should expose the read-only deck version on deck payloads")
+	void mapsDeckVersion() {
+		final Deck deck = Deck.builder().id(1L).version(7L).name("Versioned").userId(2L).formatId(3L).build();
+
+		assertThat(this.mapper.toDeckDTO(deck, null).getVersion()).isEqualTo(7);
+		assertThat(this.mapper.toCompleteDeckDTO(deck, null, true).getVersion()).isEqualTo(7);
+		final DeckDTO input = DeckDTO.builder().deck_name("Input").format(3).version(99).build();
+		assertThat(this.mapper.toDeck(input).getVersion()).isNull();
+	}
+
+	@Test
 	@DisplayName("Should map the etched finish")
 	void mapsEtchedFinish() {
 		final Deck.CardInDeck card = new Deck.CardInDeck(1L, 2L, 3L, 1, "main", "etched");

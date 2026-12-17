@@ -1,9 +1,11 @@
 package com.deckbuilder.mtgdeckbuilder.infrastructure;
 
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckEntity;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -17,6 +19,10 @@ public interface DeckRepository extends JpaRepository<DeckEntity, Long> {
 
 	@Query("SELECT d.status FROM DeckEntity d WHERE d.id = :id")
 	java.util.Optional<String> findStatusById(@Param("id") Long id);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT d FROM DeckEntity d WHERE d.id = :id")
+	java.util.Optional<DeckEntity> findByIdForUpdate(@Param("id") Long id);
 
 	boolean existsByFolderId(Long folderId);
 

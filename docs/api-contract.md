@@ -1,7 +1,7 @@
 # API contract - resumen para frontend
 
 - **Fuente de verdad:** `src/main/resources/api/openapi.yml`.
-- **Actualizado:** 2026-12-16.
+- **Actualizado:** 2026-12-18.
 - **Uso:** resumen operativo para el frontend. Si hay conflicto, manda `openapi.yml`.
 - **Generacion:** tras cambiar el contrato, `.\mvnw.cmd generate-sources` y, en
   `frontend/`, `npm run codegen`. No editar `frontend/src/api/schema.d.ts`.
@@ -59,6 +59,8 @@
 | POST | `/decks/{id}/publish` | dueno/admin | 200 `Deck`; 409 si ilegal |
 | POST | `/decks/{id}/unpublish` | dueno/admin | 200 `Deck` |
 | POST | `/decks/{id}/cards` | dueno/admin | 200 `Deck` |
+| POST | `/decks/{id}/cards/move` | dueno/admin | 200 `Deck`; 409 `STALE_DECK_VERSION` si `If-Match` obsoleto |
+| PUT | `/decks/{id}/cards/{card_id}?section=&finish=` | dueno/admin | 200 `Deck`; cantidad absoluta; 409 `STALE_DECK_VERSION` |
 | DELETE | `/decks/{id}/cards/{card_id}?quantity=&section=&finish=` | dueno/admin | 200 `Deck` |
 | POST | `/decks/{id}/duplicate` | lector del mazo | 201 `Deck` |
 | POST | `/decks/{id}/import` | dueno/admin | 200 `DeckImportResponse` |
@@ -117,13 +119,15 @@ query param. La identidad de fila es `(card_id, section, finish)` y el límite d
 copias suma todos los acabados por `oracle_id`.
 
 ### `Deck` / `CompleteDeck`
-`id`, `deck_name`, `description`, `format`, `user_id`, `is_private`, `tournament`,
+`id`, `version`, `deck_name`, `description`, `format`, `user_id`, `is_private`, `tournament`,
 `share_url`, `parent_deck_id`, `folder_id`, `cover_card_id`, `cover_art_crop_url`,
 `creation_date`, `last_modification`, `status`
 (`draft|pending_review|published`), `commander_card_ids[]`, `companion_card_id`
 (nullable, solo lectura), `deck_contents[]` (o
 `main_board|side_board|maybe_board` en `CompleteDeck`) y el diagnostico
-(`validation_status`, `issue_count`, `issues`).
+(`validation_status`, `issue_count`, `issues`). `version` es un entero positivo de solo
+lectura que empieza en 1 y sube exactamente una vez por cada escritura exitosa del mazo
+(`create` y `duplicate` arrancan en 1; lecturas, `dry_run` y fallos no la cambian).
 `companion_card_id` solo cambia con `PUT /decks/{id}/companion`
 (`DeckCompanionRequest { card_id }`; `null` lo quita): `PUT /decks/{id}` lo
 conserva y `duplicate` lo copia. Cambiarlo es una edicion (pendiente -> draft,
@@ -143,6 +147,35 @@ case-insensitive; `%`, `_` y `\` se escapan), `has_issues` (`true|false`) y
 `validation_status` (`legal|illegal|unknown`, invalido -> `400
 INVALID_DECK_COMPOSITION`). Los filtros se combinan entre si y con los existentes;
 con filtro de validacion se evalua en lote y se pagina despues sin N+1.
+
+### Editor atomico y concurrencia (D-091)
+
+- `POST /decks/{id}/cards/move` acepta `DeckCardMoveRequest`:
+  `{ card_id, from_section, from_finish?, to_section, to_finish?, quantity? }`.
+  `from_finish`/`to_finish` por defecto `nonfoil`; `quantity` omitida mueve toda la fila.
+  En una sola transaccion mueve/fusiona en la fila destino (tope 9999) y borra el origen si
+  queda vacio; conserva `added_at` de las filas implicadas y no toca otras filas, companion,
+  portada, carpeta ni comandantes. Misma identidad origen/destino responde
+  `400 INVALID_DECK_COMPOSITION` (no es no-op).
+- `PUT /decks/{id}/cards/{card_id}?section=main&finish=nonfoil` acepta
+  `DeckCardQuantityRequest { quantity }` (1..9999) y fija la cantidad absoluta de esa fila.
+  `DELETE` sigue siendo la unica via de borrado. Ambas operaciones validan el limite de
+  copias por `oracle_id`, sumando acabados y `main` + `sideboard` e ignorando `maybeboard`;
+  al superarlo responden `400 DUPLICATE_CARD_LIMIT_EXCEEDED`.
+- `If-Match` es opcional en todas las escrituras de mazo (`PUT /decks/{id}`, `DELETE
+  /decks/{id}`, cartas, move, cantidad, portada, companion, carpeta, import, submit, review,
+  unpublish). Acepta la version en crudo (`3`), entre comillas (`"3"`), debil (`W/"3"`) o
+  `*` (sin comprobar version). Si la version no coincide responde `409
+  STALE_DECK_VERSION` sin efectos parciales ni incremento de version. Un valor invalido
+  responde `400 INVALID_DECK_COMPOSITION`. Omitir la cabecera mantiene compatibilidad
+  last-write-wins; `import` con `dry_run=true` la ignora. El backend serializa escrituras
+  concurrentes con lock de fila y compara la version dentro de la transaccion. Nota de
+  codegen: el generador OpenAPI actual no expone un parametro de cabecera valido para
+  `If-Match`; el cliente frontend debe enviar la cabecera manualmente junto al body/query
+  de la escritura (el contrato la documenta en la descripcion global y en cada endpoint).
+- Publicado sigue read-only (`400 INVALID_DECK_COMPOSITION`); `pending_review` editado
+  vuelve a `draft` y limpia revision; mover a carpeta conserva el estado.
+- Errores de negocio en estas rutas son 400/404/409 con `ErrorResponse` estandar, nunca 500.
 
 ### `DeckImportRequest` / `DeckImportResponse`
 Request: `{ text, mode: merge|replace, dry_run? }`. `text` es obligatorio
@@ -190,11 +223,12 @@ Todas las respuestas de `/collection` llevan `Cache-Control: no-store`.
 | `FORMAT_NOT_FOUND` | 404 | Formato inexistente |
 | `DECK_NOT_FOUND` | 404 | Mazo inexistente u oculto |
 | `DECK_NOT_LEGAL` | 409 | Publicar con errores bloqueantes |
-| `INVALID_DECK_COMPOSITION` | 400 | Seccion/cantidad/carta invalida o mazo publicado |
+| `STALE_DECK_VERSION` | 409 | `If-Match` obsoleto en una escritura de mazo; no escribe ni incrementa `version` |
+| `INVALID_DECK_COMPOSITION` | 400 | Seccion/cantidad/carta invalida, `If-Match` invalido, copia/misma fila o mazo publicado |
 | `INVALID_IMPORT_TEXT` | 400 | Texto vacio, demasiado largo o con demasiadas lineas |
 | `DECK_TOO_LARGE` | 400 | Mas de 250 filas importadas en un tablero |
 | `IMPORT_HAS_UNRESOLVED` | 400 | `replace` con cualquier issue bloqueante (parseo, resolucion, composicion o limite); no escribe |
-| `DUPLICATE_CARD_LIMIT_EXCEEDED` | 400 | Limite de copias |
+| `DUPLICATE_CARD_LIMIT_EXCEEDED` | 400 | Limite de copias (tambien en move y cantidad absoluta) |
 | `FORMAT_VIOLATION` | 400 | Regla de formato |
 | `COLLECTION_ENTRY_NOT_FOUND` | 404 | Fila de coleccion ajena/inexistente |
 | `INVALID_COLLECTION_DATA` | 400 | Filtros/payload de coleccion |

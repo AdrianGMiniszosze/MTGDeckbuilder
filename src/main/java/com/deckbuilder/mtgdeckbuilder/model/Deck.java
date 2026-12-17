@@ -28,6 +28,7 @@ public class Deck {
 	private String coverArtCropUrl;
 	private Long formatId;
 	private Long userId;
+	private Long version;
 	private Long companionCardId;
 	private List<Long> commanderCardIds;
 	private DeckStatus status;

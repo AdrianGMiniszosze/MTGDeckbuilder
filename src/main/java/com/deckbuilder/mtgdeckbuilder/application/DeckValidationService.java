@@ -7,6 +7,7 @@ import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Evaluates deck composition against the rules of its format.
@@ -46,4 +47,15 @@ public interface DeckValidationService {
 	 * grow one query set per deck.
 	 */
 	Map<Long, DeckValidationResult> evaluateAll(List<DeckEntity> decks);
+
+	/**
+	 * Checks the copy limit for the oracle identity of one card against a
+	 * proposed set of rows, reusing the same rules as the deck diagnosis. Used
+	 * by atomic editor operations before writing. Returns empty when the card is
+	 * unlimited or the identity stays within its limit.
+	 */
+	Optional<CopyLimitViolation> checkCopyLimit(DeckEntity deck, List<CardInDeckEntity> entries, Long cardId);
+
+	record CopyLimitViolation(String cardName, int currentQuantity, int maxAllowed) {
+	}
 }

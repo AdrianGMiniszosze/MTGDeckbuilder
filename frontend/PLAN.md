@@ -55,7 +55,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 
 | ID front | Funcionalidad | Estado | Pareja backend | Bloqueo / nota |
 |---|---|---|---|---|
-| `F-EDITOR-OPS` | Mover carta atómico, cantidad absoluta y conflicto entre pestañas | Parcial | `B-EDITOR-OPS` (Pendiente) | Hoy mueve con `remove`+`add` y rollback cliente; guardar sin versión/ETag puede pisar cambios |
+| `F-EDITOR-OPS` | Mover carta atómico, cantidad absoluta y conflicto entre pestañas | Parcial | `B-EDITOR-OPS` (Hecho; D-091) | Backend listo: `POST /decks/{id}/cards/move`, `PUT /decks/{id}/cards/{card_id}` cantidad absoluta, `version` + `If-Match` + `409 STALE_DECK_VERSION`; falta sesión frontend dedicada |
 | `F-COLLECTION-EDGES` | Escape de comodines, filtros validados y zona horaria | Hecho | `B-COLLECTION-EDGES` (Hecho) | Búsqueda literal enviada sin alterar `%`/`_`/`\`; `400 INVALID_COLLECTION_DATA` se muestra traducido y separado del vacío, con «Limpiar filtros»; `updated_at` UTC con `Z` se muestra en hora local |
 | `F-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` | Opcional | `B-SEARCH-RELEVANCE` (Opcional) | No bloquea MVP |
 
@@ -393,10 +393,14 @@ y curva, vista previa.
 - Composición (tierras, criaturas, hechizos, sideboard) y curva de maná calculadas de
   los contents reales.
 
-**Backend que falta para paridad total — pareja `F-EDITOR-OPS` ↔ `B-EDITOR-OPS`**
-- Mover carta entre secciones en una sola operación (`POST /decks/{id}/cards/move`).
-- Actualizar cantidad absoluta en una llamada (hoy es suma/resta).
-- Versión/ETag para no pisar cambios de otra pestaña (hoy gana el último PUT).
+**Backend listo para paridad total (D-091) — pareja `F-EDITOR-OPS` ↔ `B-EDITOR-OPS`**
+- (Nota de plan; sin cambios de frontend en esta fase.) El backend ya expone:
+  `POST /decks/{id}/cards/move` atómico, `PUT /decks/{id}/cards/{card_id}?section=&finish=`
+  con cantidad absoluta, `version` en `Deck`/`CompleteDeck` y `If-Match` opcional con
+  `409 STALE_DECK_VERSION` sin efectos. `F-EDITOR-OPS` sigue `Parcial` hasta que la sesión
+  frontend consuma ese contrato (mover, stepper absoluto y conflicto entre pestañas). El
+  codegen OpenAPI no genera el parámetro de cabecera `If-Match`; el cliente frontend debe
+  enviarlo manualmente en las escrituras de mazo.
 
 **Aceptación:** dos pestañas abiertas no se pisan en silencio (o se avisa); publicar
 con errores muestra los issues y no cambia el estado; el diagnóstico coincide con

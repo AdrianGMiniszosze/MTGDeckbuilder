@@ -25,7 +25,7 @@ The `prod` profile fails startup unless these are configured:
 `BOOTSTRAP_ADMIN_ENABLED` defaults to false. If enabled for initial provisioning,
 use a secret-manager value, create the first admin, then disable it and restart.
 `application-prod.properties` disables Flyway auto-baselining; provision a clean
-schema with `V1`–`V23`. Do not set `baseline-on-migrate=true` to make a failed
+schema with `V1`–`V24`. Do not set `baseline-on-migrate=true` to make a failed
 migration appear successful.
 
 ## Migration rollout notes
@@ -58,7 +58,7 @@ applying Flyway and again after it finishes. On a clean install there is no
    review the listed blank rows and resolve them before or after the rollout.
    There is no unique constraint on `pending_email`, so normalization does not
    fail on duplicates.
-5. **Verification.** After Flyway completes, confirm step 1 ends at `V23` with
+5. **Verification.** After Flyway completes, confirm step 1 ends at `V24` with
    `success = true`, step 4 reports `indisvalid = true`, step 8 lists both
    `decks_published_public_check` and `card_deck_quantity_max_check`, and the
    V22/V23 views return zero unnormalized/over-limit rows. Then run the

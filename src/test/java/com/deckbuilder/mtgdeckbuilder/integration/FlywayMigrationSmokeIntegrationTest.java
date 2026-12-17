@@ -18,11 +18,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Verifies that a completely empty database can be provisioned by Flyway alone
- * through V23 (baseline, format seed, validation/commander/import/rulings,
+ * through V24 (baseline, format seed, validation/commander/import/rulings,
  * auth tokens/rate limits/account actions, collection, email change, card
  * metadata, folders/covers/order, finish, manual cover, review/notifications,
- * published-public, quantity cap and pending-email normalization) and that
- * the resulting schema keeps data shape while format policy lives in Java.
+ * published-public, quantity cap, pending-email normalization and deck
+ * version) and that the resulting schema keeps data shape while format policy
+ * lives in Java.
  */
 class FlywayMigrationSmokeIntegrationTest {
 
@@ -57,11 +58,11 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(15);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(16);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
-                            "15", "16", "17", "18", "19", "20", "21", "22", "23");
+                            "15", "16", "17", "18", "19", "20", "21", "22", "23", "24");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -125,7 +126,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(6);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(7);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -138,6 +139,7 @@ class FlywayMigrationSmokeIntegrationTest {
                 assertThat(readString(connection,
                         "SELECT finish FROM card_deck WHERE deck_id = " + deckId + " AND card_id = " + cardId))
                         .isEqualTo("nonfoil");
+                assertThat(readInt(connection, "SELECT version::int FROM decks WHERE id = " + deckId)).isEqualTo(1);
                 assertThatThrownBy(() -> insertDeckCardWithFinish(connection, deckId, cardId, 1, "main", "nonfoil"))
                         .isInstanceOf(SQLException.class);
                 insertDeckCardWithFinish(connection, deckId, cardId, 1, "main", "foil");
@@ -175,6 +177,7 @@ class FlywayMigrationSmokeIntegrationTest {
         assertThat(hasColumn(connection, "decks", "created_at")).isTrue();
         assertThat(hasColumn(connection, "decks", "updated_at")).isTrue();
         assertThat(hasColumn(connection, "decks", "status")).isTrue();
+        assertThat(hasColumn(connection, "decks", "version")).isTrue();
         assertThat(hasColumn(connection, "decks", "published_at")).isTrue();
         assertThat(hasColumn(connection, "decks", "folder_id")).isTrue();
         assertThat(hasColumn(connection, "decks", "cover_card_id")).isTrue();
@@ -308,9 +311,13 @@ class FlywayMigrationSmokeIntegrationTest {
             throws Exception {
         long deckId = insertDeck(connection, "Draft Deck", formatId, userId);
 
-        // New decks are drafts and have no publication timestamp.
+        // New decks are drafts, version 1 and have no publication timestamp.
         assertThat(readString(connection, "SELECT status FROM decks WHERE id = " + deckId)).isEqualTo("draft");
         assertThat(readString(connection, "SELECT published_at::text FROM decks WHERE id = " + deckId)).isNull();
+        assertThat(readInt(connection, "SELECT version::int FROM decks WHERE id = " + deckId)).isEqualTo(1);
+        assertThatThrownBy(() -> execute(connection,
+                "UPDATE decks SET version = 0 WHERE id = " + deckId))
+                .isInstanceOf(SQLException.class);
 
         // Only the two known states are accepted.
         assertThatThrownBy(() -> execute(connection,

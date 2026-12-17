@@ -75,6 +75,7 @@ public class GlobalExceptionHandler {
 					spec(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN", false, true)),
 			Map.entry(InvalidUserDataException.class, spec(HttpStatus.BAD_REQUEST, "INVALID_USER_DATA")),
 			Map.entry(SetNotFoundException.class, spec(HttpStatus.NOT_FOUND, "SET_NOT_FOUND")),
+			Map.entry(StaleDeckVersionException.class, spec(HttpStatus.CONFLICT, "STALE_DECK_VERSION")),
 			Map.entry(TagNotFoundException.class, spec(HttpStatus.NOT_FOUND, "TAG_NOT_FOUND")),
 			Map.entry(UnauthenticatedException.class, spec(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED")),
 			Map.entry(UserNotFoundException.class, spec(HttpStatus.NOT_FOUND, "USER_NOT_FOUND")));

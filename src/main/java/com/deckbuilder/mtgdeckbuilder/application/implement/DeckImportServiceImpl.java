@@ -15,6 +15,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckTooLargeExcep
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.FormatNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidImportTextException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.StaleDeckVersionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardInDeckEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckCommanderEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckEntity;
@@ -41,6 +42,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -63,9 +65,21 @@ public class DeckImportServiceImpl implements DeckImportService {
 	@Override
 	@Transactional
 	public DeckImportResult importDeck(Long deckId, DeckImportMode mode, String text, boolean dryRun) {
-		final DeckEntity deck = this.deckRepository.findById(deckId)
-			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		return importDeck(deckId, mode, text, dryRun, null);
+	}
+
+	@Override
+	@Transactional
+	public DeckImportResult importDeck(Long deckId, DeckImportMode mode, String text, boolean dryRun,
+			Long expectedVersion) {
+		final DeckEntity deck = loadForWrite(deckId);
 		requireEditable(deck);
+		if (!dryRun && expectedVersion != null) {
+			final Long current = deck.getVersion() != null ? deck.getVersion() : 1L;
+			if (!current.equals(expectedVersion)) {
+				throw new StaleDeckVersionException(deck.getId(), expectedVersion, current);
+			}
+		}
 
 		validateText(text);
 		final DeckListImportParser.ParseResult parsed = DeckListImportParser.parse(text);
@@ -319,7 +333,17 @@ public class DeckImportServiceImpl implements DeckImportService {
 		deck.setPublishedAt(null);
 		deck.setSubmittedAt(null);
 		deck.setModified(LocalDateTime.now());
+		final long currentVersion = deck.getVersion() != null ? deck.getVersion() : 1L;
+		deck.setVersion(currentVersion + 1L);
 		applyCoverPolicy(deck);
+	}
+
+	private DeckEntity loadForWrite(Long deckId) {
+		Optional<DeckEntity> locked = this.deckRepository.findByIdForUpdate(deckId);
+		if (locked.isEmpty()) {
+			locked = this.deckRepository.findById(deckId);
+		}
+		return locked.orElseThrow(() -> new DeckNotFoundException(deckId));
 	}
 
 	private void applyCoverPolicy(DeckEntity deck) {

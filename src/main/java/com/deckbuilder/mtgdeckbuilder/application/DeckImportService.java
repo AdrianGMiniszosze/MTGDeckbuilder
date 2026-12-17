@@ -14,4 +14,6 @@ import com.deckbuilder.mtgdeckbuilder.model.DeckImportResult;
 public interface DeckImportService {
 
 	DeckImportResult importDeck(Long deckId, DeckImportMode mode, String text, boolean dryRun);
+
+	DeckImportResult importDeck(Long deckId, DeckImportMode mode, String text, boolean dryRun, Long expectedVersion);
 }

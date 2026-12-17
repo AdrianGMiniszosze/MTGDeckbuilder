@@ -7,6 +7,8 @@ import com.deckbuilder.apigenerator.openapi.api.model.DeckListResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckSummaryListResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckValidationDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCardRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckCardMoveRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckCardQuantityRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCopyRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCompanionRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCoverRequestDTO;
@@ -40,6 +42,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.List;
 import java.util.Locale;
@@ -190,7 +195,7 @@ public class DeckController implements DecksApi {
 				: DeckImportMode.MERGE;
 		final boolean dryRun = Boolean.TRUE.equals(deckImportRequestDTO.getDry_run());
 		final DeckImportResult result = this.deckImportService.importDeck(id.longValue(), mode,
-				deckImportRequestDTO.getText(), dryRun);
+				deckImportRequestDTO.getText(), dryRun, currentExpectedVersion());
 		final DeckImportResponseDTO base = this.deckImportMapper.toResponse(result);
 		if (result.getDeck() == null) {
 			return ResponseEntity.ok(base);
@@ -220,7 +225,7 @@ public class DeckController implements DecksApi {
 		if (!DeckPayloadFields.wasSent(DeckPayloadFields.COMMANDER_CARD_IDS)) {
 			deck = deck.toBuilder().commanderCardIds(null).build();
 		}
-		final var updated = this.deckService.updateWithValidation(id.longValue(), deck);
+		final var updated = this.deckService.updateWithValidation(id.longValue(), deck, currentExpectedVersion());
 		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated.deck(), updated.validation()));
 	}
 
@@ -239,7 +244,7 @@ public class DeckController implements DecksApi {
 		final var existing = this.deckService.findHeader(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireWrite(existing, actor);
-		final var submitted = this.deckService.submitForReviewWithValidation(id.longValue());
+		final var submitted = this.deckService.submitForReviewWithValidation(id.longValue(), currentExpectedVersion());
 		return ResponseEntity.ok(this.deckMapper.toDeckDTO(submitted.deck(), submitted.validation()));
 	}
 
@@ -256,7 +261,8 @@ public class DeckController implements DecksApi {
 			? DeckReviewDecision.REJECT
 			: DeckReviewDecision.APPROVE;
 		final String note = deckReviewRequestDTO.getNote();
-		final var reviewed = this.deckService.reviewWithValidation(id.longValue(), decision, note, actor.userId());
+		final var reviewed = this.deckService.reviewWithValidation(id.longValue(), decision, note, actor.userId(),
+				currentExpectedVersion());
 		return ResponseEntity.ok(this.deckMapper.toDeckDTO(reviewed.deck(), reviewed.validation()));
 	}
 
@@ -266,7 +272,7 @@ public class DeckController implements DecksApi {
 		final var existing = this.deckService.findHeader(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireWrite(existing, actor);
-		final var draft = this.deckService.unpublishWithValidation(id.longValue());
+		final var draft = this.deckService.unpublishWithValidation(id.longValue(), currentExpectedVersion());
 		return ResponseEntity.ok(this.deckMapper.toDeckDTO(draft.deck(), draft.validation()));
 	}
 
@@ -283,7 +289,41 @@ public class DeckController implements DecksApi {
 				? deckCardRequestDTO.getFinish().getValue()
 				: null;
 		final var updated = this.deckService.addCardWithValidation(id.longValue(),
-				deckCardRequestDTO.getCard_id().longValue(), deckCardRequestDTO.getQuantity(), section, finish);
+				deckCardRequestDTO.getCard_id().longValue(), deckCardRequestDTO.getQuantity(), section, finish,
+				currentExpectedVersion());
+		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated.deck(), updated.validation()));
+	}
+
+	@Override
+	public ResponseEntity<DeckDTO> moveCardInDeck(Integer id, @Valid DeckCardMoveRequestDTO deckCardMoveRequestDTO) {
+		final Actor actor = this.currentActorProvider.currentActorOrNull();
+		final var existing = this.deckService.findHeader(id.longValue())
+				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
+		this.deckAccessPolicy.requireWrite(existing, actor);
+		final String fromSection = deckCardMoveRequestDTO.getFrom_section().getValue();
+		final String fromFinish = deckCardMoveRequestDTO.getFrom_finish() != null
+				? deckCardMoveRequestDTO.getFrom_finish().getValue()
+				: null;
+		final String toSection = deckCardMoveRequestDTO.getTo_section().getValue();
+		final String toFinish = deckCardMoveRequestDTO.getTo_finish() != null
+				? deckCardMoveRequestDTO.getTo_finish().getValue()
+				: null;
+		final var updated = this.deckService.moveCardWithValidation(id.longValue(),
+				deckCardMoveRequestDTO.getCard_id().longValue(), fromSection, fromFinish, toSection, toFinish,
+				deckCardMoveRequestDTO.getQuantity(), currentExpectedVersion());
+		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated.deck(), updated.validation()));
+	}
+
+	@Override
+	public ResponseEntity<DeckDTO> setCardQuantity(Integer id, Integer card_id, String section, String finish,
+			@Valid DeckCardQuantityRequestDTO deckCardQuantityRequestDTO) {
+		final Actor actor = this.currentActorProvider.currentActorOrNull();
+		final var existing = this.deckService.findHeader(id.longValue())
+				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
+		this.deckAccessPolicy.requireWrite(existing, actor);
+		final var updated = this.deckService.setCardQuantityWithValidation(id.longValue(), card_id.longValue(),
+				deckCardQuantityRequestDTO.getQuantity(), section != null ? section : "main", finish,
+				currentExpectedVersion());
 		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated.deck(), updated.validation()));
 	}
 
@@ -295,7 +335,7 @@ public class DeckController implements DecksApi {
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireWrite(existing, actor);
 		final var updated = this.deckService.removeCardWithValidation(id.longValue(), card_id.longValue(), quantity,
-				section != null ? section : "main", finish);
+				section != null ? section : "main", finish, currentExpectedVersion());
 		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated.deck(), updated.validation()));
 	}
 
@@ -308,7 +348,8 @@ public class DeckController implements DecksApi {
 		final Long folderId = deckFolderRequestDTO != null && deckFolderRequestDTO.getFolder_id() != null
 				? deckFolderRequestDTO.getFolder_id().longValue()
 				: null;
-		final var updated = this.deckService.moveToFolderWithValidation(id.longValue(), folderId);
+		final var updated = this.deckService.moveToFolderWithValidation(id.longValue(), folderId,
+				currentExpectedVersion());
 		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated.deck(), updated.validation()));
 	}
 
@@ -321,7 +362,7 @@ public class DeckController implements DecksApi {
 		final Long cardId = deckCoverRequestDTO != null && deckCoverRequestDTO.getCard_id() != null
 				? deckCoverRequestDTO.getCard_id().longValue()
 				: null;
-		final var updated = this.deckService.setCoverWithValidation(id.longValue(), cardId);
+		final var updated = this.deckService.setCoverWithValidation(id.longValue(), cardId, currentExpectedVersion());
 		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated.deck(), updated.validation()));
 	}
 
@@ -334,7 +375,8 @@ public class DeckController implements DecksApi {
 		final Long cardId = deckCompanionRequestDTO != null && deckCompanionRequestDTO.getCard_id() != null
 				? deckCompanionRequestDTO.getCard_id().longValue()
 				: null;
-		final var updated = this.deckService.setCompanionWithValidation(id.longValue(), cardId);
+		final var updated = this.deckService.setCompanionWithValidation(id.longValue(), cardId,
+				currentExpectedVersion());
 		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated.deck(), updated.validation()));
 	}
 
@@ -344,7 +386,45 @@ public class DeckController implements DecksApi {
 		final var existing = this.deckService.findHeader(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireWrite(existing, actor);
-		this.deckService.deleteById(id.longValue());
+		this.deckService.deleteById(id.longValue(), currentExpectedVersion());
 		return ResponseEntity.noContent().build();
+	}
+
+	/**
+	 * Optional If-Match header carrying the deck version, raw or quoted. Missing
+	 * or "*" keeps legacy last-write-wins compatibility; anything else must be a
+	 * positive integer and is checked inside the write transaction.
+	 */
+	static Long parseExpectedVersion(String header) {
+		if (header == null || header.isBlank()) {
+			return null;
+		}
+		String value = header.trim();
+		if ("*".equals(value)) {
+			return null;
+		}
+		if (value.startsWith("W/")) {
+			value = value.substring(2);
+		}
+		if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+			value = value.substring(1, value.length() - 1);
+		}
+		try {
+			final long parsed = Long.parseLong(value);
+			if (parsed <= 0) {
+				throw new InvalidDeckCompositionException("If-Match must be a positive deck version");
+			}
+			return parsed;
+		} catch (NumberFormatException ex) {
+			throw new InvalidDeckCompositionException("If-Match must be a positive deck version");
+		}
+	}
+
+	private static Long currentExpectedVersion() {
+		final RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+		if (!(attributes instanceof ServletRequestAttributes servletAttributes)) {
+			return null;
+		}
+		return parseExpectedVersion(servletAttributes.getRequest().getHeader("If-Match"));
 	}
 }

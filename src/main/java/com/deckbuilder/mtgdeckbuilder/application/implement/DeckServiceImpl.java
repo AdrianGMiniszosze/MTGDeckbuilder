@@ -14,8 +14,10 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotLegalException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DuplicateCardException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.FolderNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.StaleDeckVersionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.DeckEntityMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardInDeckEntity;
@@ -40,6 +42,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -285,6 +288,7 @@ public class DeckServiceImpl implements DeckService {
 		DeckEntity entity = this.deckEntityMapper.toEntity(deck);
 		// New decks are always drafts: format rules are not applied when saving.
 		entity.setStatus(DeckStatus.DRAFT.getValue());
+		entity.setVersion(1L);
 		entity.setPublishedAt(null);
 		entity = this.deckRepository.save(entity);
 
@@ -349,9 +353,15 @@ public class DeckServiceImpl implements DeckService {
 	@Override
 	@Transactional
 	public DeckWithValidation updateWithValidation(Long id, Deck deck) {
-		final DeckEntity existing = this.deckRepository.findById(id)
-				.orElseThrow(() -> new DeckNotFoundException(id));
+		return updateWithValidation(id, deck, null);
+	}
+
+	@Override
+	@Transactional
+	public DeckWithValidation updateWithValidation(Long id, Deck deck, Long expectedVersion) {
+		final DeckEntity existing = this.loadForWrite(id);
 		requireEditable(existing);
+		requireExpectedVersion(existing, expectedVersion);
 
 		final LocalDateTime now = LocalDateTime.now();
 		deck = deck.toBuilder().id(id).userId(existing.getUserId()).created(existing.getCreated()).modified(now)
@@ -369,6 +379,7 @@ public class DeckServiceImpl implements DeckService {
 		// Editing a published or pending deck returns it to draft (ADR-007) and
 		// discards the previous review note so it cannot read as a rejection.
 		markDraftAfterEdit(entity, wasDraft);
+		incrementVersion(entity);
 		entity = this.deckRepository.save(entity);
 
 		this.replaceDeckCards(id, deck.getCards());
@@ -381,10 +392,22 @@ public class DeckServiceImpl implements DeckService {
 	@Override
 	@Transactional
 	public boolean deleteById(Long id) {
-		if (!this.deckRepository.existsById(id)) {
-			return false;
+		return deleteById(id, null);
+	}
+
+	@Override
+	@Transactional
+	public boolean deleteById(Long id, Long expectedVersion) {
+		if (expectedVersion == null) {
+			if (!this.deckRepository.existsById(id)) {
+				return false;
+			}
+			this.deckRepository.deleteById(id);
+			return true;
 		}
-		this.deckRepository.deleteById(id);
+		final DeckEntity deck = this.loadForWrite(id);
+		requireExpectedVersion(deck, expectedVersion);
+		this.deckRepository.delete(deck);
 		return true;
 	}
 
@@ -403,8 +426,14 @@ public class DeckServiceImpl implements DeckService {
 	@Override
 	@Transactional
 	public DeckWithValidation submitForReviewWithValidation(Long deckId) {
-		final DeckEntity entity = this.deckRepository.findById(deckId)
-			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		return submitForReviewWithValidation(deckId, null);
+	}
+
+	@Override
+	@Transactional
+	public DeckWithValidation submitForReviewWithValidation(Long deckId, Long expectedVersion) {
+		final DeckEntity entity = this.loadForWrite(deckId);
+		requireExpectedVersion(entity, expectedVersion);
 		if (!DeckStatus.DRAFT.getValue().equals(entity.getStatus())) {
 			throw new InvalidDeckCompositionException("Only draft decks can be submitted for review");
 		}
@@ -420,6 +449,7 @@ public class DeckServiceImpl implements DeckService {
 		entity.setReviewedAt(null);
 		entity.setReviewedBy(null);
 		entity.setReviewNote(null);
+		incrementVersion(entity);
 		final DeckEntity saved = this.deckRepository.save(entity);
 		return this.buildDeckWithValidation(saved, context,
 				withStatus(validation, DeckStatus.PENDING_REVIEW));
@@ -435,8 +465,15 @@ public class DeckServiceImpl implements DeckService {
 	@Transactional
 	public DeckWithValidation reviewWithValidation(Long deckId, DeckReviewDecision decision, String note,
 			Long reviewerId) {
-		final DeckEntity entity = this.deckRepository.findById(deckId)
-			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		return reviewWithValidation(deckId, decision, note, reviewerId, null);
+	}
+
+	@Override
+	@Transactional
+	public DeckWithValidation reviewWithValidation(Long deckId, DeckReviewDecision decision, String note,
+			Long reviewerId, Long expectedVersion) {
+		final DeckEntity entity = this.loadForWrite(deckId);
+		requireExpectedVersion(entity, expectedVersion);
 		if (!DeckStatus.PENDING_REVIEW.getValue().equals(entity.getStatus())) {
 			throw new InvalidDeckCompositionException("Deck is not pending review");
 		}
@@ -464,6 +501,7 @@ public class DeckServiceImpl implements DeckService {
 		entity.setReviewedAt(LocalDateTime.now());
 		entity.setReviewedBy(reviewerId);
 		entity.setReviewNote(note == null || note.isBlank() ? null : note.trim());
+		incrementVersion(entity);
 		final DeckEntity savedEntity = this.deckRepository.save(entity);
 		final DeckWithValidation saved = this.buildDeckWithValidation(savedEntity, context,
 				withStatus(validation, nextStatus));
@@ -480,11 +518,18 @@ public class DeckServiceImpl implements DeckService {
 	@Override
 	@Transactional
 	public DeckWithValidation unpublishWithValidation(Long deckId) {
-		final DeckEntity entity = this.deckRepository.findById(deckId)
-			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		return unpublishWithValidation(deckId, null);
+	}
+
+	@Override
+	@Transactional
+	public DeckWithValidation unpublishWithValidation(Long deckId, Long expectedVersion) {
+		final DeckEntity entity = this.loadForWrite(deckId);
+		requireExpectedVersion(entity, expectedVersion);
 		entity.setStatus(DeckStatus.DRAFT.getValue());
 		entity.setPublishedAt(null);
 		entity.setSubmittedAt(null);
+		incrementVersion(entity);
 		final DeckEntity saved = this.deckRepository.save(entity);
 		return this.buildDeckWithValidation(saved);
 	}
@@ -498,14 +543,21 @@ public class DeckServiceImpl implements DeckService {
 	@Override
 	@Transactional
 	public DeckWithValidation moveToFolderWithValidation(Long deckId, Long folderId) {
-		final DeckEntity deck = this.deckRepository.findById(deckId)
-			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		return moveToFolderWithValidation(deckId, folderId, null);
+	}
+
+	@Override
+	@Transactional
+	public DeckWithValidation moveToFolderWithValidation(Long deckId, Long folderId, Long expectedVersion) {
+		final DeckEntity deck = this.loadForWrite(deckId);
+		requireExpectedVersion(deck, expectedVersion);
 		if (folderId != null) {
 			this.deckFolderRepository.findByIdAndUserId(folderId, deck.getUserId())
 				.orElseThrow(() -> new FolderNotFoundException(folderId));
 		}
 		deck.setFolderId(folderId);
 		deck.setModified(LocalDateTime.now());
+		incrementVersion(deck);
 		return this.buildDeckWithValidation(deck);
 	}
 
@@ -518,9 +570,15 @@ public class DeckServiceImpl implements DeckService {
 	@Override
 	@Transactional
 	public DeckWithValidation setCoverWithValidation(Long deckId, Long cardId) {
-		final DeckEntity deck = this.deckRepository.findById(deckId)
-			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		return setCoverWithValidation(deckId, cardId, null);
+	}
+
+	@Override
+	@Transactional
+	public DeckWithValidation setCoverWithValidation(Long deckId, Long cardId, Long expectedVersion) {
+		final DeckEntity deck = this.loadForWrite(deckId);
 		requireEditable(deck);
+		requireExpectedVersion(deck, expectedVersion);
 		final boolean wasDraft = DeckStatus.DRAFT.getValue().equals(deck.getStatus());
 		if (cardId == null) {
 			deck.setCoverManual(false);
@@ -534,6 +592,7 @@ public class DeckServiceImpl implements DeckService {
 		}
 		markDraftAfterEdit(deck, wasDraft);
 		deck.setModified(LocalDateTime.now());
+		incrementVersion(deck);
 		return this.buildDeckWithValidation(deck);
 	}
 
@@ -546,9 +605,15 @@ public class DeckServiceImpl implements DeckService {
 	@Override
 	@Transactional
 	public DeckWithValidation setCompanionWithValidation(Long deckId, Long cardId) {
-		final DeckEntity deck = this.deckRepository.findById(deckId)
-			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		return setCompanionWithValidation(deckId, cardId, null);
+	}
+
+	@Override
+	@Transactional
+	public DeckWithValidation setCompanionWithValidation(Long deckId, Long cardId, Long expectedVersion) {
+		final DeckEntity deck = this.loadForWrite(deckId);
 		requireEditable(deck);
+		requireExpectedVersion(deck, expectedVersion);
 		if (cardId != null && !this.cardRepository.existsById(cardId)) {
 			throw new CardNotFoundException(cardId);
 		}
@@ -556,6 +621,7 @@ public class DeckServiceImpl implements DeckService {
 		deck.setCompanionCardId(cardId);
 		markDraftAfterEdit(deck, wasDraft);
 		deck.setModified(LocalDateTime.now());
+		incrementVersion(deck);
 		return this.buildDeckWithValidation(deck);
 	}
 
@@ -569,6 +635,13 @@ public class DeckServiceImpl implements DeckService {
 	@Transactional
 	public DeckWithValidation addCardWithValidation(Long deckId, Long cardId, int quantity, String section,
 			String finish) {
+		return addCardWithValidation(deckId, cardId, quantity, section, finish, null);
+	}
+
+	@Override
+	@Transactional
+	public DeckWithValidation addCardWithValidation(Long deckId, Long cardId, int quantity, String section,
+			String finish, Long expectedVersion) {
 		if (!this.deckRepository.existsById(deckId)) {
 			throw new DeckNotFoundException(deckId);
 		}
@@ -591,27 +664,31 @@ public class DeckServiceImpl implements DeckService {
 			throw new CardNotFoundException(cardId);
 		}
 
+		final DeckEntity deck = this.loadForWrite(deckId);
+		requireEditable(deck);
+		requireExpectedVersion(deck, expectedVersion);
+
 		// Check if card already exists in this section with this finish
 		final Optional<CardInDeckEntity> existingCard = this.cardInDeckRepository
 				.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, normalizedFinish);
+		final CardInDeckEntity present = existingCard.orElse(null);
+		final int mergedQuantity = present != null ? mergeQuantity(present.getQuantity(), quantity) : quantity;
+		final boolean wasDraft = DeckStatus.DRAFT.getValue().equals(deck.getStatus());
 
-		if (existingCard.isPresent()) {
-			// Add to existing quantity
-			final CardInDeckEntity cardInDeck = existingCard.get();
-			cardInDeck.setQuantity(mergeQuantity(cardInDeck.getQuantity(), quantity));
-			this.cardInDeckRepository.save(cardInDeck);
+		if (present != null) {
+			present.setQuantity(mergedQuantity);
+			this.cardInDeckRepository.save(present);
 		} else {
-			// Create new entry
 			final CardInDeckEntity newCard = CardInDeckEntity.builder().cardId(cardId).deckId(deckId).quantity(quantity)
 					.section(section).finish(normalizedFinish).build();
 			this.cardInDeckRepository.save(newCard);
 		}
 
-		// No trigger anymore: decks.updated_at is maintained here.
-		final DeckEntity entity = this.updateDeckModificationTime(deckId);
-
-		// Return updated deck with cards and diagnosis from the same context.
-		return this.buildDeckWithValidation(entity);
+		deck.setModified(LocalDateTime.now());
+		markDraftAfterEdit(deck, wasDraft);
+		incrementVersion(deck);
+		this.applyCoverPolicy(deck);
+		return this.buildDeckWithValidation(deck);
 	}
 
 	@Override
@@ -624,6 +701,13 @@ public class DeckServiceImpl implements DeckService {
 	@Transactional
 	public DeckWithValidation removeCardWithValidation(Long deckId, Long cardId, int quantity, String section,
 			String finish) {
+		return removeCardWithValidation(deckId, cardId, quantity, section, finish, null);
+	}
+
+	@Override
+	@Transactional
+	public DeckWithValidation removeCardWithValidation(Long deckId, Long cardId, int quantity, String section,
+			String finish, Long expectedVersion) {
 		if (!this.deckRepository.existsById(deckId)) {
 			throw new DeckNotFoundException(deckId);
 		}
@@ -639,6 +723,10 @@ public class DeckServiceImpl implements DeckService {
 		}
 		final String normalizedFinish = normalizeFinish(finish);
 
+		final DeckEntity deck = this.loadForWrite(deckId);
+		requireEditable(deck);
+		requireExpectedVersion(deck, expectedVersion);
+
 		// Check if card exists in this section with this finish
 		final Optional<CardInDeckEntity> existingCard = this.cardInDeckRepository
 				.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, normalizedFinish);
@@ -649,6 +737,7 @@ public class DeckServiceImpl implements DeckService {
 
 		final CardInDeckEntity cardInDeck = existingCard.get();
 		final int newQuantity = cardInDeck.getQuantity() - quantity;
+		final boolean wasDraft = DeckStatus.DRAFT.getValue().equals(deck.getStatus());
 
 		if (newQuantity <= 0) {
 			// Delete only the row for this finish
@@ -665,11 +754,190 @@ public class DeckServiceImpl implements DeckService {
 			this.cardInDeckRepository.save(cardInDeck);
 		}
 
-		// No trigger anymore: decks.updated_at is maintained here, including deletes.
-		final DeckEntity entity = this.updateDeckModificationTime(deckId);
+		deck.setModified(LocalDateTime.now());
+		markDraftAfterEdit(deck, wasDraft);
+		incrementVersion(deck);
+		this.applyCoverPolicy(deck);
+		return this.buildDeckWithValidation(deck);
+	}
 
-		// Return updated deck with cards and diagnosis from the same context.
-		return this.buildDeckWithValidation(entity);
+	@Override
+	@Transactional
+	public Deck moveCard(Long deckId, Long cardId, String fromSection, String fromFinish, String toSection,
+			String toFinish, Integer quantity) {
+		return moveCardWithValidation(deckId, cardId, fromSection, fromFinish, toSection, toFinish, quantity, null)
+			.deck();
+	}
+
+	@Override
+	@Transactional
+	public DeckWithValidation moveCardWithValidation(Long deckId, Long cardId, String fromSection, String fromFinish,
+			String toSection, String toFinish, Integer quantity, Long expectedVersion) {
+		final DeckEntity deck = this.loadForWrite(deckId);
+		requireEditable(deck);
+		requireExpectedVersion(deck, expectedVersion);
+		if (cardId == null) {
+			throw new InvalidDeckCompositionException("Card id is required");
+		}
+		if (!this.isValidSection(fromSection) || !this.isValidSection(toSection)) {
+			throw new InvalidDeckCompositionException("Invalid section. Must be 'main', 'sideboard', or 'maybeboard'");
+		}
+		final String normalizedFromFinish = normalizeFinish(fromFinish);
+		final String normalizedToFinish = normalizeFinish(toFinish);
+		if (fromSection.equals(toSection) && normalizedFromFinish.equals(normalizedToFinish)) {
+			throw new InvalidDeckCompositionException("Source and destination rows are identical");
+		}
+		final CardInDeckEntity source = this.cardInDeckRepository
+			.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, fromSection, normalizedFromFinish)
+			.orElseThrow(() -> new InvalidDeckCompositionException("Card not found in deck section"));
+		final int sourceQuantity = source.getQuantity();
+		final int moveQuantity = quantity == null ? sourceQuantity : quantity;
+		if (moveQuantity <= 0) {
+			throw new InvalidDeckCompositionException("Quantity must be greater than 0");
+		}
+		if (moveQuantity > MAX_QUANTITY) {
+			throw new InvalidDeckCompositionException("Quantity must be at most " + MAX_QUANTITY);
+		}
+		if (moveQuantity > sourceQuantity) {
+			throw new InvalidDeckCompositionException("Quantity exceeds the source row quantity");
+		}
+
+		final Optional<CardInDeckEntity> destinationRow = this.cardInDeckRepository
+			.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, toSection, normalizedToFinish);
+		final CardInDeckEntity destination = destinationRow.orElse(null);
+		final int destinationQuantity = destination != null
+				? mergeQuantity(destination.getQuantity(), moveQuantity)
+				: moveQuantity;
+		final int remainingSource = sourceQuantity - moveQuantity;
+
+		final List<CardInDeckEntity> currentRows = this.cardInDeckRepository.findByDeckId(deckId);
+		final List<CardInDeckEntity> proposedRows = new ArrayList<>(currentRows.size() + 1);
+		for (final CardInDeckEntity row : currentRows) {
+			if (row.getId() != null && row.getId().equals(source.getId())) {
+				if (remainingSource > 0) {
+					proposedRows.add(copyRow(row, remainingSource, row.getSection(), row.getFinish()));
+				}
+				continue;
+			}
+			if (destination != null && row.getId() != null && row.getId().equals(destination.getId())) {
+				proposedRows.add(copyRow(row, destinationQuantity, row.getSection(), row.getFinish()));
+				continue;
+			}
+			proposedRows.add(row);
+		}
+		if (destination == null) {
+			proposedRows.add(CardInDeckEntity.builder()
+				.cardId(cardId)
+				.deckId(deckId)
+				.quantity(moveQuantity)
+				.section(toSection)
+				.finish(normalizedToFinish)
+				.addedAt(source.getAddedAt())
+				.build());
+		}
+		this.checkCopyLimit(deck, proposedRows, cardId);
+
+		if (remainingSource > 0) {
+			source.setQuantity(remainingSource);
+			this.cardInDeckRepository.save(source);
+		} else {
+			this.cardInDeckRepository.delete(source);
+		}
+		if (destination != null) {
+			destination.setQuantity(destinationQuantity);
+			this.cardInDeckRepository.save(destination);
+		} else {
+			this.cardInDeckRepository.save(CardInDeckEntity.builder()
+				.cardId(cardId)
+				.deckId(deckId)
+				.quantity(moveQuantity)
+				.section(toSection)
+				.finish(normalizedToFinish)
+				.addedAt(source.getAddedAt())
+				.build());
+		}
+		this.cardInDeckRepository.flush();
+
+		final boolean wasDraft = DeckStatus.DRAFT.getValue().equals(deck.getStatus());
+		deck.setModified(LocalDateTime.now());
+		markDraftAfterEdit(deck, wasDraft);
+		incrementVersion(deck);
+		this.applyCoverPolicy(deck);
+		return this.buildDeckWithValidation(deck);
+	}
+
+	@Override
+	@Transactional
+	public Deck setCardQuantity(Long deckId, Long cardId, Integer quantity, String section, String finish) {
+		return setCardQuantityWithValidation(deckId, cardId, quantity, section, finish, null).deck();
+	}
+
+	@Override
+	@Transactional
+	public DeckWithValidation setCardQuantityWithValidation(Long deckId, Long cardId, Integer quantity,
+			String section, String finish, Long expectedVersion) {
+		final DeckEntity deck = this.loadForWrite(deckId);
+		requireEditable(deck);
+		requireExpectedVersion(deck, expectedVersion);
+		if (cardId == null) {
+			throw new InvalidDeckCompositionException("Card id is required");
+		}
+		if (quantity == null || quantity < 1) {
+			throw new InvalidDeckCompositionException("Quantity must be greater than 0");
+		}
+		if (quantity > MAX_QUANTITY) {
+			throw new InvalidDeckCompositionException("Quantity must be at most " + MAX_QUANTITY);
+		}
+		if (!this.isValidSection(section)) {
+			throw new InvalidDeckCompositionException("Invalid section. Must be 'main', 'sideboard', or 'maybeboard'");
+		}
+		final String normalizedFinish = normalizeFinish(finish);
+		final CardInDeckEntity row = this.cardInDeckRepository
+			.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, normalizedFinish)
+			.orElseThrow(() -> new InvalidDeckCompositionException("Card not found in deck section"));
+
+		final List<CardInDeckEntity> currentRows = this.cardInDeckRepository.findByDeckId(deckId);
+		final List<CardInDeckEntity> proposedRows = new ArrayList<>(currentRows.size());
+		for (final CardInDeckEntity current : currentRows) {
+			if (current.getId() != null && current.getId().equals(row.getId())) {
+				proposedRows.add(copyRow(current, quantity, current.getSection(), current.getFinish()));
+			} else {
+				proposedRows.add(current);
+			}
+		}
+		this.checkCopyLimit(deck, proposedRows, cardId);
+
+		row.setQuantity(quantity);
+		this.cardInDeckRepository.save(row);
+		this.cardInDeckRepository.flush();
+
+		final boolean wasDraft = DeckStatus.DRAFT.getValue().equals(deck.getStatus());
+		deck.setModified(LocalDateTime.now());
+		markDraftAfterEdit(deck, wasDraft);
+		incrementVersion(deck);
+		this.applyCoverPolicy(deck);
+		return this.buildDeckWithValidation(deck);
+	}
+
+	private void checkCopyLimit(DeckEntity deck, List<CardInDeckEntity> proposedRows, Long cardId) {
+		final Optional<DeckValidationService.CopyLimitViolation> violation = this.deckValidationService
+			.checkCopyLimit(deck, proposedRows, cardId);
+		if (violation != null && violation.isPresent()) {
+			final DeckValidationService.CopyLimitViolation limit = violation.get();
+			throw new DuplicateCardException(limit.cardName(), limit.currentQuantity(), limit.maxAllowed());
+		}
+	}
+
+	private static CardInDeckEntity copyRow(CardInDeckEntity source, int quantity, String section, String finish) {
+		return CardInDeckEntity.builder()
+			.id(source.getId())
+			.cardId(source.getCardId())
+			.deckId(source.getDeckId())
+			.quantity(quantity)
+			.section(section)
+			.finish(finish)
+			.addedAt(source.getAddedAt())
+			.build();
 	}
 
 	/**
@@ -930,22 +1198,32 @@ public class DeckServiceImpl implements DeckService {
 	}
 
 	/**
-	 * Updates the deck modification time.
-	 * <p>
-	 * The deck is managed inside the service transaction, so mutating it is
-	 * enough and dirty checking persists the change. Calling
-	 * {@code repository.save} would merge the entity and cascade into the
-	 * {@code cards} collection, which can still reference a row removed in this
-	 * same request and throw {@code ObjectDeletedException}.
+	 * Loads the managed deck with a row write lock so concurrent writes on the
+	 * same deck serialize before version and content checks. The fallback keeps
+	 * read-only test doubles and legacy callers working when only findById is
+	 * available.
 	 */
-	private DeckEntity updateDeckModificationTime(Long deckId) {
-		final DeckEntity deck = this.deckRepository.findById(deckId)
-			.orElseThrow(() -> new DeckNotFoundException(deckId));
-		final boolean wasDraft = DeckStatus.DRAFT.getValue().equals(deck.getStatus());
-		deck.setModified(LocalDateTime.now());
-		markDraftAfterEdit(deck, wasDraft);
-		this.applyCoverPolicy(deck);
-		return deck;
+	private DeckEntity loadForWrite(Long deckId) {
+		Optional<DeckEntity> locked = this.deckRepository.findByIdForUpdate(deckId);
+		if (locked.isEmpty()) {
+			locked = this.deckRepository.findById(deckId);
+		}
+		return locked.orElseThrow(() -> new DeckNotFoundException(deckId));
+	}
+
+	private static void requireExpectedVersion(DeckEntity deck, Long expectedVersion) {
+		if (expectedVersion == null) {
+			return;
+		}
+		final Long current = deck.getVersion() != null ? deck.getVersion() : 1L;
+		if (!current.equals(expectedVersion)) {
+			throw new StaleDeckVersionException(deck.getId(), expectedVersion, current);
+		}
+	}
+
+	private static void incrementVersion(DeckEntity deck) {
+		final long current = deck.getVersion() != null ? deck.getVersion() : 1L;
+		deck.setVersion(current + 1L);
 	}
 
 	/**
