@@ -132,9 +132,17 @@ limpia revision, conserva portada/carpeta); un publicado responde
 404, publico ajeno 403, admin permitido).
 
 ### `DeckSummary`
-`id`, `user_id`, `deck_name`, `format`, `folder_id`, `cover_card_id`,
+`id`, `user_id`, `owner_username`, `deck_name`, `format`, `folder_id`, `cover_card_id`,
 `cover_art_crop_url`, `status`, `is_private`, `creation_date`,
-`last_modification`, `main_count`, `sideboard_count`, `maybeboard_count`.
+`last_modification`, `main_count`, `sideboard_count`, `maybeboard_count`,
+`error_count`, `warning_count`, `validation_status` (`legal|illegal|unknown`,
+nullable). Los contadores y el estado se rellenan en colas `pending_review`, con
+`GET /decks/summaries?include_validation=true` o cuando se filtra por validacion.
+`GET /decks` y `GET /decks/summaries` aceptan ademas `name` (subcadena literal
+case-insensitive; `%`, `_` y `\` se escapan), `has_issues` (`true|false`) y
+`validation_status` (`legal|illegal|unknown`, invalido -> `400
+INVALID_DECK_COMPOSITION`). Los filtros se combinan entre si y con los existentes;
+con filtro de validacion se evalua en lote y se pagina despues sin N+1.
 
 ### `DeckImportRequest` / `DeckImportResponse`
 Request: `{ text, mode: merge|replace, dry_run? }`. `text` es obligatorio

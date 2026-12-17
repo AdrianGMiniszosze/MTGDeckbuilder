@@ -28,6 +28,7 @@ public class DeckSummary {
 	private LocalDateTime submittedAt;
 	private Integer errorCount;
 	private Integer warningCount;
+	private ValidationStatus validationStatus;
 	private LocalDateTime created;
 	private LocalDateTime modified;
 	private int mainCount;

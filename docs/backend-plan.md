@@ -26,7 +26,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 | `B-DECKS` | Mazos: contenido, validacion, revision, carpetas, portada, companion, import, duplicado | Hecho | — | `F-DECKS`, `F-EDITOR`, `F-REVIEWS`, `F-IMPORT-EXPORT` |
 | `B-COLLECTION` | Coleccion privada del usuario | Hecho | — | `F-COLLECTION` |
 | `B-DATA-IMPORT` | Importador Scryfall y migraciones Flyway | Hecho | — | — (alimenta todas las pantallas) |
-| `B-DECK-FILTERS` | Filtros de mazos y validacion agregada en resumenes | Pendiente | Baja | `F-DECKS-FILTERS` |
+| `B-DECK-FILTERS` | Filtros de mazos y validacion agregada en resumenes | Hecho | Baja | `F-DECKS-FILTERS` (frontend pendiente; prompt entregado) |
 | `B-EDITOR-OPS` | Mover carta atomico, cantidad absoluta y version/ETag | Pendiente | Media | `F-EDITOR-OPS` |
 | `B-COLLECTION-EDGES` | Escape/validacion de filtros y zona horaria en coleccion | Pendiente | Baja | `F-COLLECTION-EDGES` |
 | `B-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` opcionales | Opcional | Baja | `F-SEARCH-RELEVANCE` |
@@ -61,27 +61,31 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 Estos son los huecos reales de contrato detectados por el frontend. No bloquean el uso
 normal, pero impiden paridad total o eficiencia a escala.
 
-### `B-DECK-FILTERS` - Filtros de mazos en servidor
+### `B-DECK-FILTERS` - Filtros de mazos en servidor — Hecho
 
-- **Pareja:** `F-DECKS-FILTERS`.
-- **Problema:** el frontend trae todas las paginas de `/decks` y filtra nombre/avisos en
-  cliente; `/decks/summaries` solo calcula validacion para `pending_review`. Con muchos mazos
-  se vuelve caro y el filtro "Con avisos" no es fiable fuera de la revision.
-- **Objetivo:** filtros de nombre y estado de validacion en servidor sin introducir N+1.
-- **Contrato propuesto:**
+- **Pareja:** `F-DECKS-FILTERS` (frontend pendiente; ya tiene prompt de sesion exclusiva).
+- **Implementado:**
   - `GET /decks` y `GET /decks/summaries` aceptan `name` (subcadena literal
-    case-insensitive, escapando `%`/`_`/`\`) y filtros de validacion acordes al contrato
-    final.
-  - `GET /decks/summaries` expone contadores/estado de validacion para toda la pagina cuando
-    se solicite (`include_validation=true` o equivalente a decidir), reutilizando
-    `DeckValidationService.evaluateAll`.
-  - Si se filtra por validacion, evaluar el conjunto visible en lote antes de paginar o
-    acotar explicitamente el coste; no hacer una consulta por mazo.
-- **Reglas:** misma visibilidad y permisos que `/decks`; filtros no son autorizacion; mantener
-  `page_info` y clamping; no romper el contrato actual del frontend.
-- **Tests/aceptacion:** HTTP/PostgreSQL para nombre, avisos, visibilidad, paginacion,
-  escapes y conteo de consultas acotado; tests de contrato con `ContractConformanceTest`.
-- **Estado frontend pareja:** `Parcial` (filtrado en cliente y contadores limitados).
+    case-insensitive; `%`, `_` y `\` se escapan con `SqlLikePattern`), `has_issues`
+    (`true|false`) y `validation_status` (`legal|illegal|unknown`, sin distinguir
+    mayusculas). Los filtros se combinan entre si y con `user_id`, `format` y `status`.
+  - `/decks/summaries` acepta `include_validation=true` y rellena `error_count`,
+    `warning_count` y `validation_status` para toda la pagina, sea cual sea el estado del
+    mazo. `pending_review` sigue rellenandolos aunque no se pida el flag.
+  - Si hay filtro de validacion, se evalua el conjunto visible en lote con
+    `DeckValidationService.evaluateAll`, se filtra en memoria y se pagina despues; nunca se
+    llama a `evaluate(id)` por mazo. El coste queda acotado por el numero de formatos y no
+    por el de mazos.
+  - `DeckSummary` expone `validation_status` nullable ademas de los contadores.
+  - `400 INVALID_DECK_COMPOSITION` si `validation_status` no es valido.
+- **Reglas:** misma visibilidad, permisos, `page_info` y clamping que antes; los filtros no
+  son autorizacion; `name` vacio se ignora; sin filtros de validacion se conserva el
+  comportamiento previo (solo `pending_review` calcula contadores).
+- **Tests/aceptacion:** unitarios de servicio/controlador para filtros, escape, lotes,
+  paginacion y ramas vacias; integracion HTTP/PostgreSQL para nombre literal, `%`/`_`/`\`,
+  `has_issues`, `validation_status`, `include_validation`, combinaciones, permisos de
+  visibilidad y conteo de consultas acotado. Suite completa y JaCoCo verdes.
+- **Estado frontend pareja:** `Parcial`; consumidor pendiente en sesion frontend dedicada.
 
 ### `B-EDITOR-OPS` - Operaciones atomicas y control de concurrencia
 

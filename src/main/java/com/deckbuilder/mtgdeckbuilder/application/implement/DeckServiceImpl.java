@@ -9,6 +9,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckCommanderRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckFolderRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.SetRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.SqlLikePattern;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotLegalException;
@@ -29,6 +30,7 @@ import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import com.deckbuilder.mtgdeckbuilder.model.DeckSummary;
 import com.deckbuilder.mtgdeckbuilder.model.DeckSummaryListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
+import com.deckbuilder.mtgdeckbuilder.model.ValidationStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -76,26 +78,31 @@ public class DeckServiceImpl implements DeckService {
 	@Override
 	public DeckListResult getAllPage(int pageSize, int pageNumber, Long userId, Long formatId, DeckStatus status,
 			Actor viewer) {
-		final Pageable pageable = PageRequest.of(pageNumber, pageSize);
-		final String statusValue = status != null ? status.getValue() : null;
-		final Long viewerId = viewer != null ? viewer.userId() : null;
-		final boolean admin = viewer != null && viewer.admin();
-		final Page<DeckEntity> page = this.deckRepository.searchVisible(userId, formatId, statusValue, viewerId, admin,
-				pageable);
-		return DeckListResult.of(this.withCards(page.getContent()), (int) page.getTotalElements());
+		return getAllPage(pageSize, pageNumber, userId, formatId, status, null, null, null, viewer);
+	}
+
+	@Override
+	public DeckListResult getAllPage(int pageSize, int pageNumber, Long userId, Long formatId, DeckStatus status,
+			String name, Boolean hasIssues, ValidationStatus validationStatus, Actor viewer) {
+		final VisiblePage visible = this.resolveVisiblePage(pageSize, pageNumber, userId, formatId, status, name,
+				hasIssues, validationStatus, viewer, false);
+		return DeckListResult.of(this.withCards(visible.entities()), visible.totalCount());
 	}
 
 	@Override
 	public DeckSummaryListResult getSummaryPage(int pageSize, int pageNumber, Long userId, Long formatId,
 			DeckStatus status, Actor viewer) {
-		final Pageable pageable = PageRequest.of(pageNumber, pageSize);
-		final String statusValue = status != null ? status.getValue() : null;
-		final Long viewerId = viewer != null ? viewer.userId() : null;
-		final boolean admin = viewer != null && viewer.admin();
-		final Page<DeckEntity> page = this.deckRepository.searchVisible(userId, formatId, statusValue, viewerId, admin,
-				pageable);
-		final List<DeckEntity> entities = page.getContent();
-		final int totalCount = (int) page.getTotalElements();
+		return getSummaryPage(pageSize, pageNumber, userId, formatId, status, null, null, null, false, viewer);
+	}
+
+	@Override
+	public DeckSummaryListResult getSummaryPage(int pageSize, int pageNumber, Long userId, Long formatId,
+			DeckStatus status, String name, Boolean hasIssues, ValidationStatus validationStatus,
+			boolean includeValidation, Actor viewer) {
+		final VisiblePage visible = this.resolveVisiblePage(pageSize, pageNumber, userId, formatId, status, name,
+				hasIssues, validationStatus, viewer, includeValidation || status == DeckStatus.PENDING_REVIEW);
+		final List<DeckEntity> entities = visible.entities();
+		final int totalCount = visible.totalCount();
 		if (entities.isEmpty()) {
 			return DeckSummaryListResult.of(List.of(), totalCount);
 		}
@@ -116,15 +123,78 @@ public class DeckServiceImpl implements DeckService {
 			.findAllById(entities.stream().map(DeckEntity::getUserId).distinct().toList())
 			.stream()
 			.collect(Collectors.toMap(user -> user.getId(), user -> user.getUsername()));
-		final Map<Long, DeckValidationResult> validations = status == DeckStatus.PENDING_REVIEW
-			? this.deckValidationService.evaluateAll(entities)
-			: Map.of();
+		final Map<Long, DeckValidationResult> validations = visible.validations();
 
 		final List<DeckSummary> summaries = entities.stream()
 			.map(entity -> toDeckSummary(entity, countsByDeck.getOrDefault(entity.getId(), Map.of()),
 					usernames.get(entity.getUserId()), validations.get(entity.getId())))
 			.toList();
 		return DeckSummaryListResult.of(summaries, totalCount);
+	}
+
+	private VisiblePage resolveVisiblePage(int pageSize, int pageNumber, Long userId, Long formatId,
+			DeckStatus status, String name, Boolean hasIssues, ValidationStatus validationStatus, Actor viewer,
+			boolean computePageValidation) {
+		final Long viewerId = viewer != null ? viewer.userId() : null;
+		final boolean admin = viewer != null && viewer.admin();
+		final String statusValue = status != null ? status.getValue() : null;
+		final String namePattern = SqlLikePattern.contains(name);
+		final boolean validationFilter = hasIssues != null || validationStatus != null;
+		if (validationFilter) {
+			final List<DeckEntity> all = this
+				.queryVisible(userId, formatId, statusValue, namePattern, viewerId, admin, Pageable.unpaged())
+				.getContent();
+			if (all.isEmpty()) {
+				return new VisiblePage(List.of(), 0, Map.of());
+			}
+			final Map<Long, DeckValidationResult> allValidations = this.deckValidationService.evaluateAll(all);
+			final List<DeckEntity> filtered = all.stream()
+				.filter(entity -> matchesValidation(allValidations.get(entity.getId()), hasIssues, validationStatus))
+				.toList();
+			return new VisiblePage(slicePage(filtered, pageNumber, pageSize), filtered.size(), allValidations);
+		}
+		final Pageable pageable = PageRequest.of(pageNumber, pageSize);
+		final Page<DeckEntity> page = this.queryVisible(userId, formatId, statusValue, namePattern, viewerId, admin,
+				pageable);
+		final List<DeckEntity> entities = page.getContent();
+		final Map<Long, DeckValidationResult> validations = computePageValidation && !entities.isEmpty()
+				? this.deckValidationService.evaluateAll(entities)
+				: Map.of();
+		return new VisiblePage(entities, (int) page.getTotalElements(), validations);
+	}
+
+	private Page<DeckEntity> queryVisible(Long userId, Long formatId, String statusValue, String namePattern,
+			Long viewerId, boolean admin, Pageable pageable) {
+		if (namePattern == null) {
+			return this.deckRepository.searchVisible(userId, formatId, statusValue, viewerId, admin, pageable);
+		}
+		return this.deckRepository.searchVisibleWithName(userId, formatId, statusValue, namePattern, viewerId, admin,
+				pageable);
+	}
+
+	private static boolean matchesValidation(DeckValidationResult validation, Boolean hasIssues,
+			ValidationStatus validationStatus) {
+		if (validation == null) {
+			return false;
+		}
+		final boolean hasIssuesValue = validation.getIssues() != null && !validation.getIssues().isEmpty();
+		if (hasIssues != null && hasIssues != hasIssuesValue) {
+			return false;
+		}
+		return validationStatus == null || validation.getValidationStatus() == validationStatus;
+	}
+
+	private static List<DeckEntity> slicePage(List<DeckEntity> items, int pageNumber, int pageSize) {
+		final long offset = (long) pageNumber * pageSize;
+		if (offset >= items.size()) {
+			return List.of();
+		}
+		final int start = (int) offset;
+		return items.subList(start, Math.min(start + pageSize, items.size()));
+	}
+
+	private record VisiblePage(List<DeckEntity> entities, int totalCount,
+			Map<Long, DeckValidationResult> validations) {
 	}
 
 	private static DeckSummary toDeckSummary(DeckEntity entity, Map<String, Integer> counts, String ownerUsername,
@@ -140,6 +210,7 @@ public class DeckServiceImpl implements DeckService {
 			.submittedAt(entity.getSubmittedAt())
 			.errorCount(validation != null ? validation.getErrors().size() : null)
 			.warningCount(validation != null ? validation.getWarnings().size() : null)
+			.validationStatus(validation != null ? validation.getValidationStatus() : null)
 			.folderId(entity.getFolderId())
 			.coverCardId(entity.getCoverCardId())
 			.coverArtCropUrl(entity.getCoverCard() != null ? entity.getCoverCard().getArtCropUrl() : null)

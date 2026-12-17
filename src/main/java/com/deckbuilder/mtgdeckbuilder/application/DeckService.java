@@ -8,6 +8,7 @@ import com.deckbuilder.mtgdeckbuilder.model.DeckReviewDecision;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import com.deckbuilder.mtgdeckbuilder.model.DeckSummaryListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
+import com.deckbuilder.mtgdeckbuilder.model.ValidationStatus;
 
 import java.util.List;
 import java.util.Optional;
@@ -15,8 +16,13 @@ import java.util.Optional;
 public interface DeckService {
 	List<Deck> getAll(int pageSize, int pageNumber, Long userId, Long formatId, DeckStatus status, Actor viewer);
 	DeckListResult getAllPage(int pageSize, int pageNumber, Long userId, Long formatId, DeckStatus status, Actor viewer);
+	DeckListResult getAllPage(int pageSize, int pageNumber, Long userId, Long formatId, DeckStatus status,
+			String name, Boolean hasIssues, ValidationStatus validationStatus, Actor viewer);
 	DeckSummaryListResult getSummaryPage(int pageSize, int pageNumber, Long userId, Long formatId,
 			DeckStatus status, Actor viewer);
+	DeckSummaryListResult getSummaryPage(int pageSize, int pageNumber, Long userId, Long formatId,
+			DeckStatus status, String name, Boolean hasIssues, ValidationStatus validationStatus,
+			boolean includeValidation, Actor viewer);
 	Optional<Deck> findById(Long id);
 	/**
 	 * Lightweight header read for authorization checks: no card rows, cards,

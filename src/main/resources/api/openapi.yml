@@ -1041,6 +1041,29 @@ paths:
             type: string
             enum: [draft, pending_review, published]
           description: Only return decks in this lifecycle state
+        - name: name
+          in: query
+          required: false
+          schema:
+            type: string
+          description: >-
+            Literal case-insensitive substring of the deck name. Percent,
+            underscore and backslash characters are matched literally.
+        - name: has_issues
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: >-
+            true keeps decks with at least one validation error or warning;
+            false keeps decks with none. Validation is evaluated in batch.
+        - name: validation_status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [legal, illegal, unknown]
+          description: Only return decks with this calculated validation status
       responses:
         '200':
           description: List of complete decks with sideboard and maybeboard
@@ -1114,6 +1137,39 @@ paths:
             type: string
             enum: [draft, pending_review, published]
           description: Only return decks in this lifecycle state
+        - name: name
+          in: query
+          required: false
+          schema:
+            type: string
+          description: >-
+            Literal case-insensitive substring of the deck name. Percent,
+            underscore and backslash characters are matched literally.
+        - name: has_issues
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: >-
+            true keeps decks with at least one validation error or warning;
+            false keeps decks with none. Validation is evaluated in batch.
+        - name: validation_status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [legal, illegal, unknown]
+          description: Only return decks with this calculated validation status
+        - name: include_validation
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: >-
+            When true, error_count, warning_count and validation_status are
+            calculated for every returned summary. They are also filled for
+            pending_review queues and validation filters.
       responses:
         '200':
           description: Lightweight deck summaries for the page
@@ -3490,12 +3546,24 @@ components:
           type: integer
           nullable: true
           readOnly: true
-          description: Validation errors; only filled for pending review queues.
+          description: >-
+            Validation errors; filled for pending review queues,
+            include_validation=true and validation filters.
         warning_count:
           type: integer
           nullable: true
           readOnly: true
-          description: Validation warnings; only filled for pending review queues.
+          description: >-
+            Validation warnings; filled for pending review queues,
+            include_validation=true and validation filters.
+        validation_status:
+          type: string
+          nullable: true
+          readOnly: true
+          enum: [legal, illegal, unknown]
+          description: >-
+            Calculated validation status; filled for pending review queues,
+            include_validation=true and validation filters.
         creation_date:
           type: string
           format: date-time

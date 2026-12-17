@@ -27,6 +27,7 @@ import java.util.UUID;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -146,6 +147,153 @@ class DeckSummariesHttpIntegrationTest extends PostgresIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.total_count").value(1))
             .andExpect(jsonPath("$.decks[0].deck_name").value("Owner published"));
+    }
+
+    @Test
+    @DisplayName("Should filter decks by literal case-insensitive name and paginate")
+    void shouldFilterByNameLiterally() throws Exception {
+        deck("Alpha 100%", this.owner, "draft", true);
+        deck("Alpha 100X", this.owner, "draft", true);
+        deck("Beta_one", this.owner, "draft", true);
+        deck("Beta\\one", this.owner, "draft", true);
+
+        this.mockMvc.perform(get("/decks/summaries")
+                .param("user_id", this.owner.getId().toString())
+                .param("name", "ALPHA")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(2))
+            .andExpect(jsonPath("$.decks[*].deck_name",
+                containsInAnyOrder("Alpha 100%", "Alpha 100X")));
+
+        this.mockMvc.perform(get("/decks/summaries")
+                .param("user_id", this.owner.getId().toString())
+                .param("name", "100%")
+                .param("pagesize", "1")
+                .param("pagenumber", "0")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.decks", hasSize(1)))
+            .andExpect(jsonPath("$.decks[0].deck_name").value("Alpha 100%"));
+
+        this.mockMvc.perform(get("/decks/summaries")
+                .param("user_id", this.owner.getId().toString())
+                .param("name", "alpha")
+                .param("pagesize", "1")
+                .param("pagenumber", "1")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(2))
+            .andExpect(jsonPath("$.decks", hasSize(1)))
+            .andExpect(jsonPath("$.page_info.current_page").value(1))
+            .andExpect(jsonPath("$.page_info.total_pages").value(2));
+
+        this.mockMvc.perform(get("/decks/summaries")
+                .param("user_id", this.owner.getId().toString())
+                .param("name", "beta_")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.decks[0].deck_name").value("Beta_one"));
+
+        this.mockMvc.perform(get("/decks/summaries")
+                .param("user_id", this.owner.getId().toString())
+                .param("name", "Beta\\")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.decks[0].deck_name").value("Beta\\one"));
+
+        this.mockMvc.perform(get("/decks")
+                .param("user_id", this.owner.getId().toString())
+                .param("name", "beta_")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.decks[0].deck_name").value("Beta_one"));
+    }
+
+    @Test
+    @DisplayName("Should filter by validation and expose counts outside pending review")
+    void shouldFilterByValidationAndExposeCounts() throws Exception {
+        final DeckEntity clean = deck("Clean draft", this.owner, "draft", true);
+        final DeckEntity broken = deck("Broken draft", this.owner, "draft", true);
+        addCards(broken, 5, 0, 0);
+        this.entityManager.flush();
+        this.entityManager.clear();
+
+        this.mockMvc.perform(get("/decks/summaries")
+                .param("user_id", this.owner.getId().toString())
+                .param("has_issues", "true")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.decks[*].deck_name", hasItem("Broken draft")))
+            .andExpect(jsonPath("$.decks[*].deck_name", not(hasItem("Clean draft"))));
+
+        this.mockMvc.perform(get("/decks/summaries")
+                .param("user_id", this.owner.getId().toString())
+                .param("has_issues", "false")
+                .param("include_validation", "true")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.decks[0].deck_name").value("Clean draft"))
+            .andExpect(jsonPath("$.decks[0].validation_status").value("legal"))
+            .andExpect(jsonPath("$.decks[0].error_count").value(0))
+            .andExpect(jsonPath("$.decks[0].warning_count").value(0));
+
+        this.mockMvc.perform(get("/decks/summaries")
+                .param("user_id", this.owner.getId().toString())
+                .param("name", "Broken")
+                .param("include_validation", "true")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.decks[0].deck_name").value("Broken draft"))
+            .andExpect(jsonPath("$.decks[0].validation_status").value("illegal"))
+            .andExpect(jsonPath("$.decks[0].error_count").value(1))
+            .andExpect(jsonPath("$.decks[0].warning_count").value(1));
+
+        this.mockMvc.perform(get("/decks/summaries")
+                .param("user_id", this.owner.getId().toString())
+                .param("validation_status", "legal")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.decks[0].deck_name").value("Clean draft"))
+            .andExpect(jsonPath("$.decks[0].validation_status").value("legal"));
+
+        this.mockMvc.perform(get("/decks/summaries")
+                .param("user_id", this.owner.getId().toString())
+                .param("validation_status", "illegal")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.decks[*].deck_name", hasItem("Broken draft")))
+            .andExpect(jsonPath("$.decks[*].deck_name", not(hasItem("Clean draft"))));
+
+        this.mockMvc.perform(get("/decks/summaries")
+                .param("user_id", this.owner.getId().toString())
+                .param("has_issues", "true")
+                .param("validation_status", "legal")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(0));
+
+        this.mockMvc.perform(get("/decks")
+                .param("user_id", this.owner.getId().toString())
+                .param("has_issues", "true")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.decks[*].deck_name", hasItem("Broken draft")))
+            .andExpect(jsonPath("$.decks[*].deck_name", not(hasItem("Clean draft"))));
+
+        this.mockMvc.perform(get("/decks/summaries")
+                .param("user_id", this.owner.getId().toString())
+                .param("validation_status", "maybe")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error").value("INVALID_DECK_COMPOSITION"));
     }
 
     private String bearer(UserEntity user) {

@@ -33,6 +33,7 @@ import com.deckbuilder.mtgdeckbuilder.model.DeckImportResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckReviewDecision;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
+import com.deckbuilder.mtgdeckbuilder.model.ValidationStatus;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -61,13 +62,23 @@ public class DeckController implements DecksApi {
 			@RequestParam(name = "pagenumber", required = false) Integer pagenumber,
 			@RequestParam(name = "user_id", required = false) Integer userId,
 			@RequestParam(name = "format", required = false) Integer format,
-			@RequestParam(name = "status", required = false) String status) {
+			@RequestParam(name = "status", required = false) String status,
+			@RequestParam(name = "name", required = false) String name,
+			@RequestParam(name = "has_issues", required = false) Boolean hasIssues,
+			@RequestParam(name = "validation_status", required = false) String validationStatus) {
 		final int size = this.paginationConfig.validatePageSize(pagesize);
 		final int pageNumber = this.paginationConfig.validatePageNumber(pagenumber);
-		final DeckListResult result = this.deckService.getAllPage(size, pageNumber,
-				userId != null ? userId.longValue() : null,
-				format != null ? format.longValue() : null,
-				parseStatus(status), this.currentActorProvider.currentActorOrNull());
+		final Long userIdValue = userId != null ? userId.longValue() : null;
+		final Long formatIdValue = format != null ? format.longValue() : null;
+		final DeckStatus parsedStatus = parseStatus(status);
+		final ValidationStatus parsedValidationStatus = parseValidationStatus(validationStatus);
+		final Actor actor = this.currentActorProvider.currentActorOrNull();
+		final boolean filtered = (name != null && !name.isBlank()) || hasIssues != null
+				|| parsedValidationStatus != null;
+		final DeckListResult result = filtered
+				? this.deckService.getAllPage(size, pageNumber, userIdValue, formatIdValue, parsedStatus, name,
+						hasIssues, parsedValidationStatus, actor)
+				: this.deckService.getAllPage(size, pageNumber, userIdValue, formatIdValue, parsedStatus, actor);
 		return ResponseEntity.ok(DeckListResponseDTO.builder()
 			.decks(this.deckMapper.toCompleteDecksDTO(result.getDecks()))
 			.total_count(result.getTotalCount())
@@ -81,13 +92,25 @@ public class DeckController implements DecksApi {
 			@RequestParam(name = "pagenumber", required = false) Integer pagenumber,
 			@RequestParam(name = "user_id", required = false) Integer userId,
 			@RequestParam(name = "format", required = false) Integer format,
-			@RequestParam(name = "status", required = false) String status) {
+			@RequestParam(name = "status", required = false) String status,
+			@RequestParam(name = "name", required = false) String name,
+			@RequestParam(name = "has_issues", required = false) Boolean hasIssues,
+			@RequestParam(name = "validation_status", required = false) String validationStatus,
+			@RequestParam(name = "include_validation", required = false) Boolean includeValidation) {
 		final int size = this.paginationConfig.validatePageSize(pagesize);
 		final int pageNumber = this.paginationConfig.validatePageNumber(pagenumber);
-		final var result = this.deckService.getSummaryPage(size, pageNumber,
-				userId != null ? userId.longValue() : null,
-				format != null ? format.longValue() : null,
-				parseStatus(status), this.currentActorProvider.currentActorOrNull());
+		final Long userIdValue = userId != null ? userId.longValue() : null;
+		final Long formatIdValue = format != null ? format.longValue() : null;
+		final DeckStatus parsedStatus = parseStatus(status);
+		final ValidationStatus parsedValidationStatus = parseValidationStatus(validationStatus);
+		final boolean includeValidationValue = Boolean.TRUE.equals(includeValidation);
+		final Actor actor = this.currentActorProvider.currentActorOrNull();
+		final boolean filtered = (name != null && !name.isBlank()) || hasIssues != null
+				|| parsedValidationStatus != null || includeValidationValue;
+		final var result = filtered
+				? this.deckService.getSummaryPage(size, pageNumber, userIdValue, formatIdValue, parsedStatus, name,
+						hasIssues, parsedValidationStatus, includeValidationValue, actor)
+				: this.deckService.getSummaryPage(size, pageNumber, userIdValue, formatIdValue, parsedStatus, actor);
 		return ResponseEntity.ok(DeckSummaryListResponseDTO.builder()
 			.decks(this.deckMapper.toDeckSummaryDTOs(result.getDecks()))
 			.total_count(result.getTotalCount())
@@ -105,6 +128,19 @@ public class DeckController implements DecksApi {
 			case "published" -> DeckStatus.PUBLISHED;
 			default -> throw new InvalidDeckCompositionException(
 					"Invalid status. Must be 'draft', 'pending_review' or 'published'");
+		};
+	}
+
+	private static ValidationStatus parseValidationStatus(String value) {
+		if (value == null) {
+			return null;
+		}
+		return switch (value.toLowerCase(Locale.ROOT)) {
+			case "legal" -> ValidationStatus.LEGAL;
+			case "illegal" -> ValidationStatus.ILLEGAL;
+			case "unknown" -> ValidationStatus.UNKNOWN;
+			default -> throw new InvalidDeckCompositionException(
+					"Invalid validation_status. Must be 'legal', 'illegal' or 'unknown'");
 		};
 	}
 

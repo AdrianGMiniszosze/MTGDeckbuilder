@@ -288,6 +288,26 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("Should filter validation summaries in bounded queries")
+    void shouldFilterValidationSummariesInBoundedQueries() {
+        for (int i = 0; i < 20; i++) {
+            createDeckEntity(testUser, "Filtered " + i, "published", false);
+        }
+        deckRepository.flush();
+        final Statistics statistics = this.entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+
+        final DeckSummaryListResult result = this.deckService.getSummaryPage(20, 0, null, null,
+                DeckStatus.PUBLISHED, null, true, null, false, null);
+
+        assertThat(result.getTotalCount()).isEqualTo(20);
+        assertThat(result.getDecks()).hasSize(20);
+        assertThat(result.getDecks()).allMatch(summary -> summary.getErrorCount() > 0);
+        assertThat(statistics.getPrepareStatementCount()).as("filtered summary queries").isLessThanOrEqualTo(8);
+    }
+
+    @Test
     @DisplayName("Should add cards to deck successfully")
     void shouldAddCardsToDeckSuccessfully() {
         // Given - Create a deck first

@@ -33,4 +33,19 @@ public interface DeckRepository extends JpaRepository<DeckEntity, Long> {
 	Page<DeckEntity> searchVisible(@Param("userId") Long userId, @Param("formatId") Long formatId,
 			@Param("status") String status, @Param("viewerId") Long viewerId, @Param("admin") boolean admin,
 			Pageable pageable);
+
+	@Query("""
+			SELECT d FROM DeckEntity d
+			LEFT JOIN FETCH d.coverCard
+			WHERE (:admin = TRUE
+			       OR d.userId = :viewerId
+			       OR (d.status = 'published' AND d.isPrivate = FALSE))
+			  AND (:userId IS NULL OR d.userId = :userId)
+			  AND (:formatId IS NULL OR d.formatId = :formatId)
+			  AND (:status IS NULL OR d.status = :status)
+			  AND LOWER(d.name) LIKE :namePattern ESCAPE '\\'
+			""")
+	Page<DeckEntity> searchVisibleWithName(@Param("userId") Long userId, @Param("formatId") Long formatId,
+			@Param("status") String status, @Param("namePattern") String namePattern,
+			@Param("viewerId") Long viewerId, @Param("admin") boolean admin, Pageable pageable);
 }

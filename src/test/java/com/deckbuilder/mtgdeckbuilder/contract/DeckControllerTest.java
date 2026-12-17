@@ -109,7 +109,7 @@ class DeckControllerTest {
 
 		// When
 		final ResponseEntity<DeckListResponseDTO> response = this.deckController.listDecks(null, null, null, null,
-				null);
+				null, null, null, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -129,7 +129,8 @@ class DeckControllerTest {
 		when(this.deckMapper.toCompleteDecksDTO(anyList())).thenReturn(Collections.singletonList(this.testCompleteDeckDTO));
 
 		// When
-		final ResponseEntity<DeckListResponseDTO> response = this.deckController.listDecks(20, 1, null, null, null);
+		final ResponseEntity<DeckListResponseDTO> response = this.deckController.listDecks(20, 1, null, null, null,
+				null, null, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -149,7 +150,7 @@ class DeckControllerTest {
 
 		// When
 		final ResponseEntity<DeckListResponseDTO> response = this.deckController.listDecks(null, null, null, null,
-				"pending_review");
+				"pending_review", null, null, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -223,7 +224,7 @@ class DeckControllerTest {
 
 		// When
 		final ResponseEntity<DeckListResponseDTO> response = this.deckController.listDecks(null, null, null, null,
-				"DRAFT");
+				"DRAFT", null, null, null);
 
 		// Then
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -233,11 +234,86 @@ class DeckControllerTest {
 	@Test
 	@DisplayName("Should reject an unknown status on summaries")
 	void shouldRejectUnknownSummaryStatus() {
-		assertThatThrownBy(() -> this.deckController.listDeckSummaries(null, null, null, null, "archived"))
+		assertThatThrownBy(() -> this.deckController.listDeckSummaries(null, null, null, null, "archived", null,
+				null, null, null))
 			.isInstanceOf(InvalidDeckCompositionException.class)
 			.hasMessageContaining("Invalid status");
 
 		verify(this.deckService, never()).getSummaryPage(anyInt(), anyInt(), any(), any(), any(), any());
+	}
+
+	@Test
+	@DisplayName("Should forward deck name and validation filters to the service")
+	void shouldForwardDeckValidationFilters() {
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
+		when(this.deckService.getAllPage(20, 0, 1L, 2L, null, "Alpha", true, ValidationStatus.ILLEGAL, ACTOR))
+			.thenReturn(DeckListResult.of(List.of(this.testDeck), 1));
+		when(this.deckMapper.toCompleteDecksDTO(anyList()))
+			.thenReturn(List.of(this.testCompleteDeckDTO));
+
+		final ResponseEntity<DeckListResponseDTO> response = this.deckController.listDecks(null, null, 1, 2,
+				null, "Alpha", true, "ILLEGAL");
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		verify(this.deckService).getAllPage(20, 0, 1L, 2L, null, "Alpha", true, ValidationStatus.ILLEGAL, ACTOR);
+
+		when(this.deckService.getAllPage(20, 0, null, null, null, null, false, null, ACTOR))
+			.thenReturn(DeckListResult.of(List.of(), 0));
+		when(this.deckMapper.toCompleteDecksDTO(anyList())).thenReturn(List.of());
+		this.deckController.listDecks(null, null, null, null, null, null, false, null);
+		verify(this.deckService).getAllPage(20, 0, null, null, null, null, false, null, ACTOR);
+	}
+
+	@Test
+	@DisplayName("Should forward include_validation to summaries")
+	void shouldForwardIncludeValidationToSummaries() {
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
+		when(this.deckService.getSummaryPage(20, 0, 1L, 2L, null, null, null, null, true, ACTOR))
+			.thenReturn(DeckSummaryListResult.of(List.of(DeckSummary.builder().id(1L).deckName("Alpha").build()), 1));
+		when(this.deckMapper.toDeckSummaryDTOs(anyList()))
+			.thenReturn(List.of(DeckSummaryDTO.builder().id(1).deck_name("Alpha").user_id(1).format(1)
+				.main_count(0).sideboard_count(0).maybeboard_count(0).build()));
+
+		final ResponseEntity<DeckSummaryListResponseDTO> response = this.deckController.listDeckSummaries(null, null,
+				1, 2, null, null, null, null, true);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		verify(this.deckService).getSummaryPage(20, 0, 1L, 2L, null, null, null, null, true, ACTOR);
+	}
+
+	@Test
+	@DisplayName("Should forward name-only summary filters and blank names with validation filters")
+	void shouldForwardNameOnlyAndBlankNameFilters() {
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
+		when(this.deckService.getSummaryPage(20, 0, null, null, null, "Alpha", null, null, false, ACTOR))
+			.thenReturn(DeckSummaryListResult.of(List.of(), 0));
+		when(this.deckMapper.toDeckSummaryDTOs(anyList())).thenReturn(List.of());
+
+		this.deckController.listDeckSummaries(null, null, null, null, null, "Alpha", null, null, null);
+		verify(this.deckService).getSummaryPage(20, 0, null, null, null, "Alpha", null, null, false, ACTOR);
+
+		when(this.deckService.getSummaryPage(20, 0, null, null, null, "   ", null, ValidationStatus.UNKNOWN,
+				false, ACTOR)).thenReturn(DeckSummaryListResult.of(List.of(), 0));
+		this.deckController.listDeckSummaries(null, null, null, null, null, "   ", null, "unknown", null);
+		verify(this.deckService).getSummaryPage(20, 0, null, null, null, "   ", null, ValidationStatus.UNKNOWN,
+				false, ACTOR);
+
+		when(this.deckService.getAllPage(20, 0, null, null, null, "   ", null, ValidationStatus.UNKNOWN, ACTOR))
+			.thenReturn(DeckListResult.of(List.of(), 0));
+		when(this.deckMapper.toCompleteDecksDTO(anyList())).thenReturn(List.of());
+		this.deckController.listDecks(null, null, null, null, null, "   ", null, "unknown");
+		verify(this.deckService).getAllPage(20, 0, null, null, null, "   ", null, ValidationStatus.UNKNOWN, ACTOR);
+	}
+
+	@Test
+	@DisplayName("Should reject an unknown validation status")
+	void shouldRejectUnknownValidationStatus() {
+		assertThatThrownBy(() -> this.deckController.listDeckSummaries(null, null, null, null, null, null, null,
+				"maybe", null))
+			.isInstanceOf(InvalidDeckCompositionException.class)
+			.hasMessageContaining("Invalid validation_status");
+
+		verifyNoInteractions(this.deckService);
 	}
 
 	@Test

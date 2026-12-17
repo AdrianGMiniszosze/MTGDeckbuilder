@@ -263,6 +263,167 @@ class DeckServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should expose validation on summaries outside pending when requested")
+	void shouldExposeValidationOutsidePendingWhenRequested() {
+		final Page<DeckEntity> page = new PageImpl<>(List.of(this.testDeckEntity), PageRequest.of(0, 10), 1);
+		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
+				any(Pageable.class))).thenReturn(page);
+		when(this.cardInDeckRepository.sumQuantitiesByDeckIds(anyCollection())).thenReturn(List.of());
+		when(this.userRepository.findAllById(any())).thenReturn(List.of());
+		final DeckValidationResult validation = validationResult(
+				DeckIssue.builder().severity(IssueSeverity.ERROR).code(DeckIssueCode.DECK_TOO_SMALL)
+					.message("small").build(),
+				DeckIssue.builder().severity(IssueSeverity.WARNING).code(DeckIssueCode.LEGALITY_UNKNOWN)
+					.message("unknown").build());
+		when(this.deckValidationService.evaluateAll(List.of(this.testDeckEntity)))
+			.thenReturn(Map.of(1L, validation));
+
+		final DeckSummaryListResult result = this.deckService.getSummaryPage(10, 0, null, null, null, null, null,
+				null, true, ADMIN);
+
+		assertThat(result.getDecks()).singleElement().satisfies(summary -> {
+			assertThat(summary.getErrorCount()).isEqualTo(1);
+			assertThat(summary.getWarningCount()).isEqualTo(1);
+			assertThat(summary.getValidationStatus()).isEqualTo(ValidationStatus.ILLEGAL);
+		});
+		verify(this.deckValidationService).evaluateAll(List.of(this.testDeckEntity));
+	}
+
+	@Test
+	@DisplayName("Should filter and paginate validation results in one batch")
+	void shouldFilterAndPaginateValidationResultsInBatch() {
+		final DeckEntity second = summaryDeck(2L, "Second");
+		final DeckEntity third = summaryDeck(3L, "Third");
+		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
+				eq(Pageable.unpaged()))).thenReturn(new PageImpl<>(List.of(this.testDeckEntity, second, third)));
+		when(this.cardInDeckRepository.sumQuantitiesByDeckIds(anyCollection())).thenReturn(List.of());
+		when(this.userRepository.findAllById(any())).thenReturn(List.of());
+		final DeckValidationResult legal = validationResult();
+		final DeckValidationResult illegal = validationResult(DeckIssue.builder().severity(IssueSeverity.ERROR)
+			.code(DeckIssueCode.DECK_TOO_SMALL).message("small").build());
+		final DeckValidationResult unknown = DeckValidationResult.builder()
+			.deckId(3L)
+			.status(DeckStatus.DRAFT)
+			.validationStatus(ValidationStatus.UNKNOWN)
+			.issues(List.of(DeckIssue.builder().severity(IssueSeverity.WARNING)
+				.code(DeckIssueCode.LEGALITY_UNKNOWN).message("unknown").build()))
+			.build();
+		when(this.deckValidationService.evaluateAll(List.of(this.testDeckEntity, second, third)))
+			.thenReturn(Map.of(1L, legal, 2L, illegal, 3L, unknown));
+
+		final DeckSummaryListResult firstPage = this.deckService.getSummaryPage(1, 0, null, null, null, null, true,
+				null, false, ADMIN);
+		final DeckSummaryListResult unknownOnly = this.deckService.getSummaryPage(10, 0, null, null, null, null, null,
+				ValidationStatus.UNKNOWN, false, ADMIN);
+		final DeckSummaryListResult outOfRange = this.deckService.getSummaryPage(1, 5, null, null, null, null, true,
+				null, false, ADMIN);
+
+		assertThat(firstPage.getTotalCount()).isEqualTo(2);
+		assertThat(firstPage.getDecks()).singleElement().satisfies(summary -> {
+			assertThat(summary.getId()).isEqualTo(2L);
+			assertThat(summary.getErrorCount()).isEqualTo(1);
+			assertThat(summary.getValidationStatus()).isEqualTo(ValidationStatus.ILLEGAL);
+		});
+		assertThat(unknownOnly.getTotalCount()).isEqualTo(1);
+		assertThat(unknownOnly.getDecks()).singleElement()
+			.satisfies(summary -> assertThat(summary.getValidationStatus()).isEqualTo(ValidationStatus.UNKNOWN));
+		assertThat(outOfRange.getTotalCount()).isEqualTo(2);
+		assertThat(outOfRange.getDecks()).isEmpty();
+		verify(this.deckValidationService, times(3)).evaluateAll(List.of(this.testDeckEntity, second, third));
+		verify(this.deckValidationService, never()).evaluate(anyLong());
+	}
+
+	@Test
+	@DisplayName("Should return empty filtered summaries without evaluating an empty set")
+	void shouldSkipValidationForEmptyFilteredSet() {
+		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
+				eq(Pageable.unpaged()))).thenReturn(Page.empty());
+
+		final DeckSummaryListResult summaries = this.deckService.getSummaryPage(10, 0, null, null, null, null, true,
+				null, false, ADMIN);
+		final DeckListResult decks = this.deckService.getAllPage(10, 0, null, null, null, null, true, null, ADMIN);
+
+		assertThat(summaries.getDecks()).isEmpty();
+		assertThat(summaries.getTotalCount()).isZero();
+		assertThat(decks.getDecks()).isEmpty();
+		assertThat(decks.getTotalCount()).isZero();
+		verify(this.deckValidationService, never()).evaluateAll(anyList());
+	}
+
+	@Test
+	@DisplayName("Should skip page validation when the requested page is empty")
+	void shouldSkipPageValidationWhenRequestedPageIsEmpty() {
+		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
+				any(Pageable.class))).thenReturn(Page.empty());
+
+		final DeckSummaryListResult result = this.deckService.getSummaryPage(10, 0, null, null, null, null, null,
+				null, true, ADMIN);
+
+		assertThat(result.getDecks()).isEmpty();
+		verify(this.deckValidationService, never()).evaluateAll(anyList());
+	}
+
+	@Test
+	@DisplayName("Should treat a null issue list as having no issues")
+	void shouldTreatNullIssueListAsNoIssues() {
+		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
+				eq(Pageable.unpaged()))).thenReturn(new PageImpl<>(List.of(this.testDeckEntity)));
+		final DeckValidationResult validation = DeckValidationResult.builder()
+			.deckId(1L)
+			.status(DeckStatus.DRAFT)
+			.validationStatus(ValidationStatus.LEGAL)
+			.issues(null)
+			.build();
+		when(this.deckValidationService.evaluateAll(List.of(this.testDeckEntity)))
+			.thenReturn(Map.of(1L, validation));
+
+		final DeckSummaryListResult result = this.deckService.getSummaryPage(10, 0, null, null, null, null, true,
+				null, false, ADMIN);
+
+		assertThat(result.getDecks()).isEmpty();
+		assertThat(result.getTotalCount()).isZero();
+	}
+
+	@Test
+	@DisplayName("Should treat a missing validation result as non-matching")
+	void shouldTreatMissingValidationAsNonMatching() {
+		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
+				eq(Pageable.unpaged()))).thenReturn(new PageImpl<>(List.of(this.testDeckEntity)));
+		when(this.deckValidationService.evaluateAll(List.of(this.testDeckEntity))).thenReturn(Map.of());
+
+		final DeckSummaryListResult result = this.deckService.getSummaryPage(10, 0, null, null, null, null, true,
+				null, false, ADMIN);
+
+		assertThat(result.getDecks()).isEmpty();
+		assertThat(result.getTotalCount()).isZero();
+	}
+
+	@Test
+	@DisplayName("Should forward an escaped name pattern to the repository")
+	void shouldForwardEscapedNameFilter() {
+		when(this.deckRepository.searchVisibleWithName(isNull(), isNull(), isNull(), eq("%100\\%%"), eq(1L), eq(true),
+				any(Pageable.class))).thenReturn(Page.empty());
+
+		final DeckSummaryListResult result = this.deckService.getSummaryPage(10, 0, null, null, null, " 100% ",
+				null, null, false, ADMIN);
+
+		assertThat(result.getDecks()).isEmpty();
+		verify(this.deckRepository).searchVisibleWithName(null, null, null, "%100\\%%", 1L, true,
+				Pageable.ofSize(10));
+	}
+
+	private static DeckEntity summaryDeck(Long id, String name) {
+		final DeckEntity entity = new DeckEntity();
+		entity.setId(id);
+		entity.setName(name);
+		entity.setUserId(1L);
+		entity.setFormatId(1L);
+		entity.setStatus(DeckStatus.DRAFT.getValue());
+		entity.setIsPrivate(false);
+		return entity;
+	}
+
+	@Test
 	@DisplayName("Should read only the deck header for access checks")
 	void shouldFindHeaderWithoutLoadingContents() {
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
