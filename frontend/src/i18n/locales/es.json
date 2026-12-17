@@ -267,6 +267,7 @@
     "create": "Crear mazo",
     "creating": "Creando…",
     "filter": "Estado",
+    "withIssues": "Con avisos",
     "all": "Todos",
     "draft": "Borrador",
     "pending_review": "En revisión",
@@ -343,8 +344,17 @@
     "description": "Descripción",
     "descriptionPlaceholder": "Opcional",
     "noMatches": "Ningún mazo coincide",
-    "noMatchesText": "Prueba otro nombre o estado.",
-    "clearFilters": "Limpiar filtros"
+    "noMatchesText": "Prueba otro nombre o filtro.",
+    "clearFilters": "Limpiar filtros",
+    "errors_one": "{{count}} error",
+    "errors_other": "{{count}} errores",
+    "warnings_one": "{{count}} aviso",
+    "warnings_other": "{{count}} avisos",
+    "validationStatus": {
+      "legal": "Legal",
+      "illegal": "Ilegal",
+      "unknown": "Desconocido"
+    }
   },
   "deckPage": {
     "back": "Volver a mis mazos",

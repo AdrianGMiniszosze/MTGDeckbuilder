@@ -26,7 +26,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 | `B-DECKS` | Mazos: contenido, validacion, revision, carpetas, portada, companion, import, duplicado | Hecho | — | `F-DECKS`, `F-EDITOR`, `F-REVIEWS`, `F-IMPORT-EXPORT` |
 | `B-COLLECTION` | Coleccion privada del usuario | Hecho | — | `F-COLLECTION` |
 | `B-DATA-IMPORT` | Importador Scryfall y migraciones Flyway | Hecho | — | — (alimenta todas las pantallas) |
-| `B-DECK-FILTERS` | Filtros de mazos y validacion agregada en resumenes | Hecho | Baja | `F-DECKS-FILTERS` (frontend pendiente; prompt entregado) |
+| `B-DECK-FILTERS` | Filtros de mazos y validacion agregada en resumenes | Hecho | Baja | `F-DECKS-FILTERS` (Hecho; D-088) |
 | `B-EDITOR-OPS` | Mover carta atomico, cantidad absoluta y version/ETag | Pendiente | Media | `F-EDITOR-OPS` |
 | `B-COLLECTION-EDGES` | Escape/validacion de filtros y zona horaria en coleccion | Pendiente | Baja | `F-COLLECTION-EDGES` |
 | `B-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` opcionales | Opcional | Baja | `F-SEARCH-RELEVANCE` |
@@ -63,7 +63,7 @@ normal, pero impiden paridad total o eficiencia a escala.
 
 ### `B-DECK-FILTERS` - Filtros de mazos en servidor — Hecho
 
-- **Pareja:** `F-DECKS-FILTERS` (frontend pendiente; ya tiene prompt de sesion exclusiva).
+- **Pareja:** `F-DECKS-FILTERS` (Hecho; D-088).
 - **Implementado:**
   - `GET /decks` y `GET /decks/summaries` aceptan `name` (subcadena literal
     case-insensitive; `%`, `_` y `\` se escapan con `SqlLikePattern`), `has_issues`
@@ -85,7 +85,7 @@ normal, pero impiden paridad total o eficiencia a escala.
   paginacion y ramas vacias; integracion HTTP/PostgreSQL para nombre literal, `%`/`_`/`\`,
   `has_issues`, `validation_status`, `include_validation`, combinaciones, permisos de
   visibilidad y conteo de consultas acotado. Suite completa y JaCoCo verdes.
-- **Estado frontend pareja:** `Parcial`; consumidor pendiente en sesion frontend dedicada.
+- **Estado frontend pareja:** `Hecho`; `Mis mazos` consume filtros de servidor y muestra validacion agregada (D-088).
 
 ### `B-EDITOR-OPS` - Operaciones atomicas y control de concurrencia
 

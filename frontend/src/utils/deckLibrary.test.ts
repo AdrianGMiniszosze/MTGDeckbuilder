@@ -4,7 +4,7 @@ import type { Folder } from '../api/folders';
 import {
   buildFolderOptions,
   childFolders,
-  deckMatchesFilters,
+  deckInFolder,
   folderDeckCount,
   folderCoverUrl,
   folderName,
@@ -66,23 +66,13 @@ describe('folderName', () => {
   });
 });
 
-describe('deckMatchesFilters', () => {
-  it('matches name, status and folder', () => {
-    const candidate = deck({ deck_name: 'Mono Red Aggro', status: 'draft', folder_id: 2 });
-
-    expect(deckMatchesFilters(candidate, { query: 'red' })).toBe(true);
-    expect(deckMatchesFilters(candidate, { query: 'blue' })).toBe(false);
-    expect(deckMatchesFilters(candidate, { status: 'draft' })).toBe(true);
-    expect(deckMatchesFilters(candidate, { status: 'pending_review' })).toBe(false);
-    expect(deckMatchesFilters(candidate, { status: 'published' })).toBe(false);
-    expect(deckMatchesFilters(deck({ status: 'pending_review' }), { status: 'pending_review' })).toBe(true);
-    expect(deckMatchesFilters(candidate, { folder: 2 })).toBe(true);
-    expect(deckMatchesFilters(candidate, { folder: 3 })).toBe(false);
-    expect(deckMatchesFilters(candidate, { folder: 'root' })).toBe(false);
-  });
-
-  it('treats missing folder ids as root', () => {
-    expect(deckMatchesFilters(deck({ folder_id: null }), { folder: 'root' })).toBe(true);
+describe('deckInFolder', () => {
+  it('matches the exact folder and treats missing ids as root', () => {
+    expect(deckInFolder(deck({ folder_id: 2 }), 2)).toBe(true);
+    expect(deckInFolder(deck({ folder_id: 2 }), 3)).toBe(false);
+    expect(deckInFolder(deck({ folder_id: null }), null)).toBe(true);
+    expect(deckInFolder(deck({ folder_id: undefined }), null)).toBe(true);
+    expect(deckInFolder(deck({ folder_id: 2 }), null)).toBe(false);
   });
 });
 

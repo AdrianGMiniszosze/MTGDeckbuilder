@@ -1427,10 +1427,15 @@ export interface components {
              * @description When the owner submitted the deck for review.
              */
             readonly submitted_at?: string | null;
-            /** @description Validation errors; only filled for pending review queues. */
+            /** @description Validation errors; filled for pending review queues, include_validation=true and validation filters. */
             readonly error_count?: number | null;
-            /** @description Validation warnings; only filled for pending review queues. */
+            /** @description Validation warnings; filled for pending review queues, include_validation=true and validation filters. */
             readonly warning_count?: number | null;
+            /**
+             * @description Calculated validation status; filled for pending review queues, include_validation=true and validation filters.
+             * @enum {string|null}
+             */
+            readonly validation_status?: "legal" | "illegal" | "unknown" | null;
             /** Format: date-time */
             readonly creation_date?: string;
             /** Format: date-time */
@@ -2905,6 +2910,12 @@ export interface operations {
                 format?: number;
                 /** @description Only return decks in this lifecycle state */
                 status?: "draft" | "pending_review" | "published";
+                /** @description Literal case-insensitive substring of the deck name. Percent, underscore and backslash characters are matched literally. */
+                name?: string;
+                /** @description true keeps decks with at least one validation error or warning; false keeps decks with none. Validation is evaluated in batch. */
+                has_issues?: boolean;
+                /** @description Only return decks with this calculated validation status */
+                validation_status?: "legal" | "illegal" | "unknown";
             };
             header?: never;
             path?: never;
@@ -2958,6 +2969,14 @@ export interface operations {
                 format?: number;
                 /** @description Only return decks in this lifecycle state */
                 status?: "draft" | "pending_review" | "published";
+                /** @description Literal case-insensitive substring of the deck name. Percent, underscore and backslash characters are matched literally. */
+                name?: string;
+                /** @description true keeps decks with at least one validation error or warning; false keeps decks with none. Validation is evaluated in batch. */
+                has_issues?: boolean;
+                /** @description Only return decks with this calculated validation status */
+                validation_status?: "legal" | "illegal" | "unknown";
+                /** @description When true, error_count, warning_count and validation_status are calculated for every returned summary. They are also filled for pending_review queues and validation filters. */
+                include_validation?: boolean;
             };
             header?: never;
             path?: never;

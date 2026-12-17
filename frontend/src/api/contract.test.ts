@@ -113,6 +113,10 @@ describe('API contract query parameters', () => {
       userId: 1,
       formatId: 2,
       status: 'draft',
+      name: 'Mono Red',
+      hasIssues: true,
+      validationStatus: 'illegal',
+      includeValidation: true,
       pageSize: 100,
       pageNumber: 0,
     });
@@ -130,6 +134,10 @@ describe('API contract query parameters', () => {
     expect(summaries.searchParams.get('user_id')).toBe('1');
     expect(summaries.searchParams.get('format')).toBe('2');
     expect(summaries.searchParams.get('status')).toBe('draft');
+    expect(summaries.searchParams.get('name')).toBe('Mono Red');
+    expect(summaries.searchParams.get('has_issues')).toBe('true');
+    expect(summaries.searchParams.get('validation_status')).toBe('illegal');
+    expect(summaries.searchParams.get('include_validation')).toBe('true');
     expect(summaries.searchParams.get('pagesize')).toBe('100');
     expect(summaries.searchParams.get('pagenumber')).toBe('0');
 
@@ -154,6 +162,62 @@ describe('API contract query parameters', () => {
       section: 'main',
       finish: 'foil',
     });
+  });
+
+  it('forwards filters across every summary page', async () => {
+    const urls: URL[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const url = new URL(request.url);
+        urls.push(url);
+        const page = Number(url.searchParams.get('pagenumber'));
+        return json({
+          decks: [
+            {
+              id: page + 1,
+              user_id: 1,
+              deck_name: `Deck ${page + 1}`,
+              main_count: 0,
+              sideboard_count: 0,
+              maybeboard_count: 0,
+            },
+          ],
+          total_count: 2,
+          page_info: {
+            current_page: page,
+            page_size: 100,
+            total_pages: 2,
+            has_next_page: page === 0,
+            has_previous_page: page > 0,
+          },
+        });
+      }),
+    );
+    const { decks } = await loadApi();
+
+    const result = await decks.listAllDeckSummaries(1, {
+      name: 'red',
+      status: 'draft',
+      hasIssues: true,
+      validationStatus: 'illegal',
+      includeValidation: true,
+    });
+
+    expect(result.map((deck) => deck.id)).toEqual([1, 2]);
+    expect(urls).toHaveLength(2);
+    for (const [index, url] of urls.entries()) {
+      expect(url.pathname).toBe('/api/decks/summaries');
+      expect(url.searchParams.get('user_id')).toBe('1');
+      expect(url.searchParams.get('name')).toBe('red');
+      expect(url.searchParams.get('status')).toBe('draft');
+      expect(url.searchParams.get('has_issues')).toBe('true');
+      expect(url.searchParams.get('validation_status')).toBe('illegal');
+      expect(url.searchParams.get('include_validation')).toBe('true');
+      expect(url.searchParams.get('pagesize')).toBe('100');
+      expect(url.searchParams.get('pagenumber')).toBe(String(index));
+    }
   });
 
   it('maps the set and format queries', async () => {

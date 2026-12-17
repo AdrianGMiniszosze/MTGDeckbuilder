@@ -2,7 +2,6 @@ import type { DeckSummary } from '../api/decks';
 import type { Folder } from '../api/folders';
 
 export type DeckStatusFilter = 'all' | 'draft' | 'pending_review' | 'published';
-export type DeckFolderFilter = 'all' | 'root' | number;
 
 export interface FolderOption {
   id: number;
@@ -77,17 +76,9 @@ export function folderPath(folders: Folder[], folderId: number): Folder[] {
   return path;
 }
 
-export function deckMatchesFilters(
-  deck: DeckSummary,
-  options: { query?: string; status?: DeckStatusFilter; folder?: DeckFolderFilter },
-): boolean {
-  const query = options.query?.trim().toLowerCase() ?? '';
-  if (query && !deck.deck_name.toLowerCase().includes(query)) return false;
-  if (options.status && options.status !== 'all' && deck.status !== options.status) return false;
-  const folder = options.folder ?? 'all';
-  if (folder === 'all') return true;
-  if (folder === 'root') return deck.folder_id == null;
-  return deck.folder_id === folder;
+/** Folder is not part of the backend summary contract; keep that filter local. */
+export function deckInFolder(deck: DeckSummary, folderId: number | null): boolean {
+  return (deck.folder_id ?? null) === folderId;
 }
 
 /** Most recently edited first; missing dates go last. */

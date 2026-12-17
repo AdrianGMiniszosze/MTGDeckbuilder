@@ -267,6 +267,7 @@
     "create": "Create deck",
     "creating": "Creating…",
     "filter": "Status",
+    "withIssues": "With issues",
     "all": "All",
     "draft": "Draft",
     "pending_review": "In review",
@@ -343,8 +344,17 @@
     "description": "Description",
     "descriptionPlaceholder": "Optional",
     "noMatches": "No decks match",
-    "noMatchesText": "Try another name or status.",
-    "clearFilters": "Clear filters"
+    "noMatchesText": "Try another name or filter.",
+    "clearFilters": "Clear filters",
+    "errors_one": "{{count}} error",
+    "errors_other": "{{count}} errors",
+    "warnings_one": "{{count}} warning",
+    "warnings_other": "{{count}} warnings",
+    "validationStatus": {
+      "legal": "Legal",
+      "illegal": "Illegal",
+      "unknown": "Unknown"
+    }
   },
   "deckPage": {
     "back": "Back to my decks",

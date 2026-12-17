@@ -27,7 +27,7 @@
 
 | Backend | Estado back | Frontend | Estado front | Prioridad | Nota de pareja |
 |---|---|---|---|---|---|
-| `B-DECK-FILTERS` | Hecho | `F-DECKS-FILTERS` | Parcial | Baja | Backend listo: `name`/`has_issues`/`validation_status`/`include_validation` y `validation_status` en resumenes, validacion en lote. Frontend pendiente de consumir contrato en sesion dedicada (prompt entregado) |
+| `B-DECK-FILTERS` | Hecho | `F-DECKS-FILTERS` | Hecho | Backend y frontend completos: `name`/`has_issues`/`validation_status`/`include_validation`, filtros servidor y avisos legibles en `Mis mazos` (D-087/D-088) |
 | `B-EDITOR-OPS` | Pendiente | `F-EDITOR-OPS` | Parcial | Media | El frontend mueve con `remove`+`add` y stepper por delta; faltan mover atomico, cantidad absoluta y version/ETag con `409` de conflicto |
 | `B-COLLECTION-EDGES` | Pendiente | `F-COLLECTION-EDGES` | Pendiente | Baja | Escapar comodines en `search`, validar filtros invalidos y exponer `updated_at` con zona horaria |
 | `B-SEARCH-RELEVANCE` | Opcional | `F-SEARCH-RELEVANCE` | Opcional | Baja | Relevancia fina y sugerencias `unique`; no bloquea MVP |

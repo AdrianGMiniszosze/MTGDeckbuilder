@@ -20,6 +20,7 @@ import {
 import { listFormats } from '../api/formats';
 import { FormAlert } from '../components/FormAlert';
 import { StatusBadge } from '../components/StatusBadge';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { formatDate, formatRelativeDate } from '../i18n/format';
 import { useErrorMessage } from '../i18n/useErrorMessage';
 import { useSession } from '../session/SessionProvider';
@@ -28,7 +29,7 @@ import { DeckImportDialog } from './DeckImportDialog';
 import {
   buildFolderOptions,
   childFolders,
-  deckMatchesFilters,
+  deckInFolder,
   folderCoverUrl,
   folderDeckCount,
   folderName,
@@ -60,6 +61,7 @@ export function DecksPage() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<DeckStatusFilter>('all');
+  const [withIssues, setWithIssues] = useState(false);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -80,13 +82,40 @@ export function DecksPage() {
     enabled: status === 'authenticated',
   });
 
+  const debouncedSearch = useDebouncedValue(search.trim(), 250);
+  const querySearch = search.trim() ? debouncedSearch : '';
+  const hasServerFilters =
+    querySearch.length > 0 || statusFilter !== 'all' || withIssues;
+
   const decks = useQuery({
+    queryKey: [
+      'decks',
+      'filtered',
+      user?.id ?? null,
+      querySearch,
+      statusFilter,
+      withIssues,
+    ],
+    queryFn: () => {
+      if (user?.id == null) throw new Error('missing user id');
+      return listAllDeckSummaries(user.id, {
+        name: querySearch || undefined,
+        status: statusFilter === 'all' ? undefined : statusFilter,
+        hasIssues: withIssues ? true : undefined,
+        includeValidation: true,
+      });
+    },
+    enabled: status === 'authenticated' && user?.id != null,
+  });
+
+  const library = useQuery({
     queryKey: ['decks', 'library', user?.id ?? null],
     queryFn: () => {
       if (user?.id == null) throw new Error('missing user id');
-      return listAllDeckSummaries(user.id);
+      return listAllDeckSummaries(user.id, { includeValidation: true });
     },
-    enabled: status === 'authenticated' && user?.id != null,
+    enabled:
+      status === 'authenticated' && user?.id != null && hasServerFilters,
   });
 
   const folders = useQuery({
@@ -226,18 +255,34 @@ export function DecksPage() {
   });
 
   const folderOptions = buildFolderOptions(foldersData);
-  const allDecks = decks.data ?? [];
-  const searching = search.trim().length > 0;
-  const filtered = allDecks.filter((deck) =>
-    deckMatchesFilters(deck, { query: search, status: statusFilter }),
-  );
+  const unfilteredCache = queryClient.getQueryData<DeckSummary[]>([
+    'decks',
+    'filtered',
+    user?.id ?? null,
+    '',
+    'all',
+    false,
+  ]);
+  const allDecks = hasServerFilters
+    ? (library.data ?? unfilteredCache ?? [])
+    : (decks.data ?? []);
+  const serverDecks = decks.data ?? [];
+  const decksLoading =
+    decks.isPending ||
+    (hasServerFilters && library.isPending && unfilteredCache == null);
+  const decksError = decks.isError
+    ? decks.error
+    : hasServerFilters && library.isError
+      ? library.error
+      : null;
+  const searching = querySearch.length > 0;
   const visibleDecks = sortDecksByRecent(
     searching
-      ? filtered
-      : filtered.filter((deck) => (deck.folder_id ?? null) === currentFolderId),
+      ? serverDecks
+      : serverDecks.filter((deck) => deckInFolder(deck, currentFolderId)),
   );
   const visibleFolders = searching ? [] : subfolders;
-  const hasFilters = searching || statusFilter !== 'all';
+  const hasFilters = searching || statusFilter !== 'all' || withIssues;
 
   const formatName = (id?: number) =>
     formats.data?.find((format) => format.id === id)?.format_name ?? (id != null ? `#${id}` : '—');
@@ -249,6 +294,7 @@ export function DecksPage() {
   const clearFilters = () => {
     setSearch('');
     setStatusFilter('all');
+    setWithIssues(false);
   };
 
   const openCreate = () => {
@@ -389,18 +435,28 @@ export function DecksPage() {
           </span>
         </label>
 
-        <div className="segmented-control" role="group" aria-label={t('decks.filter')}>
-          {(['all', 'draft', 'pending_review', 'published'] as const).map((option) => (
-            <button
-              key={option}
-              className="segment-button"
-              type="button"
-              aria-pressed={statusFilter === option}
-              onClick={() => setStatusFilter(option)}
-            >
-              {t(`decks.${option}`)}
-            </button>
-          ))}
+        <div className={styles.filterGroup}>
+          <div className="segmented-control" role="group" aria-label={t('decks.filter')}>
+            {(['all', 'draft', 'pending_review', 'published'] as const).map((option) => (
+              <button
+                key={option}
+                className="segment-button"
+                type="button"
+                aria-pressed={statusFilter === option}
+                onClick={() => setStatusFilter(option)}
+              >
+                {t(`decks.${option}`)}
+              </button>
+            ))}
+          </div>
+          <button
+            className={`button ghost ${styles.issuesToggle}`}
+            type="button"
+            aria-pressed={withIssues}
+            onClick={() => setWithIssues((value) => !value)}
+          >
+            {t('decks.withIssues')}
+          </button>
         </div>
 
         <div className={styles.toolbarActions}>
@@ -432,14 +488,21 @@ export function DecksPage() {
         <FormAlert tone="error">{t('decks.foldersError')}</FormAlert>
       ) : null}
 
-      {decks.isError ? (
+      {decksError ? (
         <div className={styles.state}>
-          <FormAlert tone="error">{messageFor(decks.error)}</FormAlert>
-          <button className="button" type="button" onClick={() => decks.refetch()}>
+          <FormAlert tone="error">{messageFor(decksError)}</FormAlert>
+          <button
+            className="button"
+            type="button"
+            onClick={() => {
+              void decks.refetch();
+              if (hasServerFilters) void library.refetch();
+            }}
+          >
             {t('common.retry')}
           </button>
         </div>
-      ) : decks.isPending ? (
+      ) : decksLoading ? (
         <p className={styles.state} role="status">
           {t('decks.loading')}
         </p>
@@ -921,6 +984,19 @@ function DeckCard({
     ? formatDate(deck.last_modification, { dateStyle: 'medium', timeStyle: 'short' })
     : '';
   const href = `/decks/${deck.id}`;
+  const errorCount = typeof deck.error_count === 'number' ? deck.error_count : null;
+  const warningCount = typeof deck.warning_count === 'number' ? deck.warning_count : null;
+  const validationStatus = deck.validation_status ?? null;
+  const validationTone =
+    validationStatus === 'legal'
+      ? styles.validationLegal
+      : validationStatus === 'illegal'
+        ? styles.validationIllegal
+        : styles.validationUnknown;
+  const hasValidation =
+    validationStatus != null ||
+    (errorCount != null && errorCount > 0) ||
+    (warningCount != null && warningCount > 0);
 
   const closeMenuAnd = (action: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
     event.currentTarget.closest('details')?.removeAttribute('open');
@@ -991,6 +1067,25 @@ function DeckCard({
             {deck.maybeboard_count ? ` · ${t('decks.maybeboard')}: ${deck.maybeboard_count}` : ''}
           </span>
         </div>
+        {hasValidation ? (
+          <p className={styles.validation}>
+            {validationStatus ? (
+              <span className={`${styles.validationItem} ${validationTone}`}>
+                {t(`decks.validationStatus.${validationStatus}`)}
+              </span>
+            ) : null}
+            {errorCount != null && errorCount > 0 ? (
+              <span className={`${styles.validationItem} ${styles.validationError}`}>
+                {t('decks.errors', { count: errorCount })}
+              </span>
+            ) : null}
+            {warningCount != null && warningCount > 0 ? (
+              <span className={`${styles.validationItem} ${styles.validationWarning}`}>
+                {t('decks.warnings', { count: warningCount })}
+              </span>
+            ) : null}
+          </p>
+        ) : null}
         {deck.last_modification ? (
           <p className={styles.updated} title={absolute}>
             {t('decks.updated', { date: formatRelativeDate(deck.last_modification) })}

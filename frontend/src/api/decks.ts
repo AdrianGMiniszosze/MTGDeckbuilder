@@ -15,13 +15,24 @@ export type DeckImportRequest = components['schemas']['DeckImportRequest'];
 export type DeckImportResponse = components['schemas']['DeckImportResponse'];
 export type DeckImportIssue = components['schemas']['DeckImportIssue'];
 
+export type DeckValidationStatus = 'legal' | 'illegal' | 'unknown';
+
 export interface DeckSummaryOptions {
   userId?: number;
   formatId?: number;
   status?: 'draft' | 'pending_review' | 'published';
+  name?: string;
+  hasIssues?: boolean;
+  validationStatus?: DeckValidationStatus;
+  includeValidation?: boolean;
   pageSize?: number;
   pageNumber?: number;
 }
+
+export type DeckSummaryFilters = Omit<
+  DeckSummaryOptions,
+  'userId' | 'pageSize' | 'pageNumber'
+>;
 
 /**
  * Lightweight deck list without card rows. Visibility and filters match
@@ -37,6 +48,10 @@ export function listDeckSummaries(
           user_id: options.userId,
           format: options.formatId,
           status: options.status,
+          name: options.name?.trim() || undefined,
+          has_issues: options.hasIssues,
+          validation_status: options.validationStatus,
+          include_validation: options.includeValidation,
           pagesize: options.pageSize,
           pagenumber: options.pageNumber,
         },
@@ -53,12 +68,25 @@ export function listDraftDecks(userId: number): Promise<DeckSummaryListResponse>
   return listDeckSummaries({ userId, status: 'draft', pageSize: 100, pageNumber: 0 });
 }
 
-/** Fetches every summary page so the library can search the whole collection. */
-export async function listAllDeckSummaries(userId: number): Promise<DeckSummary[]> {
-  const first = await listDeckSummaries({ userId, pageSize: 100, pageNumber: 0 });
+/** Fetches every summary page for the library. */
+export async function listAllDeckSummaries(
+  userId: number,
+  filters: DeckSummaryFilters = {},
+): Promise<DeckSummary[]> {
+  const first = await listDeckSummaries({
+    ...filters,
+    userId,
+    pageSize: 100,
+    pageNumber: 0,
+  });
   const decks = [...first.decks];
   for (let page = 1; page < first.page_info.total_pages; page += 1) {
-    const next = await listDeckSummaries({ userId, pageSize: 100, pageNumber: page });
+    const next = await listDeckSummaries({
+      ...filters,
+      userId,
+      pageSize: 100,
+      pageNumber: page,
+    });
     decks.push(...next.decks);
   }
   return decks;

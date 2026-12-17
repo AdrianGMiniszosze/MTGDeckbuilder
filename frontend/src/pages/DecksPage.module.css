@@ -12,6 +12,23 @@
   max-inline-size: 20rem;
 }
 
+.filterGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.issuesToggle {
+  min-block-size: 2.75rem;
+}
+
+.issuesToggle[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--gold) 55%, var(--line));
+  background: color-mix(in srgb, var(--gold) 12%, var(--panel));
+  color: var(--gold-soft);
+}
+
 .toolbarActions {
   display: flex;
   flex-wrap: wrap;
@@ -415,6 +432,46 @@
 .deck .counts {
   color: rgb(255 255 255 / 0.9);
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+}
+
+.validation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
+  font-size: 0.72rem;
+}
+
+.deck .validation {
+  color: #fff;
+}
+
+.validationItem {
+  padding: 0.08rem 0.42rem;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: var(--radius-pill);
+  background: rgb(8 12 20 / 0.5);
+  color: #fff;
+  line-height: 1.35;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+}
+
+.validationLegal {
+  border-color: color-mix(in srgb, var(--cyan) 60%, rgb(255 255 255 / 0.2));
+  color: var(--cyan-soft);
+}
+
+.validationIllegal,
+.validationError {
+  border-color: color-mix(in srgb, var(--crimson) 65%, rgb(255 255 255 / 0.2));
+  color: var(--crimson);
+}
+
+.validationWarning,
+.validationUnknown {
+  border-color: color-mix(in srgb, var(--amber) 65%, rgb(255 255 255 / 0.2));
+  color: var(--amber-soft);
 }
 
 .deck .updated {

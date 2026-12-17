@@ -1,4 +1,4 @@
-# Plan de pantallas — frontend
+﻿# Plan de pantallas — frontend
 
 Fuente de verdad de la UI: `docs/mockups/frontend-v1.html` (solo lectura).
 Contrato: `src/main/resources/api/openapi.yml` (solo lectura desde aquí).
@@ -44,6 +44,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 | `F-EXPLORE` | Explorador | Hecho | `B-CATALOG` (Hecho); mejora opcional `B-SEARCH-RELEVANCE` | Filtros URL, color `within`, paginación; relevancia fina opcional |
 | `F-CARD` | Ficha de carta | Hecho | `B-CATALOG` (Hecho) | Legalidades, rulings, impresiones, caras/layout, añadir a mazo |
 | `F-DECKS` | Mis mazos | Hecho | `B-DECKS` (Hecho); filtros servidor en `B-DECK-FILTERS` | Biblioteca, carpetas, portada, estados, crear/renombrar/duplicar/mover/eliminar |
+| `F-DECKS-FILTERS` | Filtros de nombre/avisos en servidor y validación agregada en resúmenes | Hecho | `B-DECK-FILTERS` (Hecho) | `Mis mazos` filtra en servidor por nombre, estado y «Con avisos»; `include_validation=true` y avisos legibles en tarjetas; solo la carpeta actual se filtra en cliente |
 | `F-EDITOR` | Editor de mazo | Parcial | `B-DECKS` (Hecho); operaciones en `B-EDITOR-OPS` | Secciones, cantidades, acabados, comandante/companion, diagnóstico, import/export, revisión |
 | `F-REVIEWS` | Reseñas y notificaciones | Hecho | `B-DECKS` (Hecho) | Cola admin, aprobar/rechazar, notificaciones in-app |
 | `F-IMPORT-EXPORT` | Import/export y compartir | Hecho | `B-DECKS` (Hecho) | Importación vía backend; exportación en cliente; enlace público y duplicar copia |
@@ -54,7 +55,6 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 
 | ID front | Funcionalidad | Estado | Pareja backend | Bloqueo / nota |
 |---|---|---|---|---|
-| `F-DECKS-FILTERS` | Filtros de nombre/avisos en servidor y validación agregada en resúmenes | Parcial | `B-DECK-FILTERS` (Pendiente) | Hoy filtra en cliente todas las páginas; “Con avisos” espera validación agregada fuera de `pending_review` |
 | `F-EDITOR-OPS` | Mover carta atómico, cantidad absoluta y conflicto entre pestañas | Parcial | `B-EDITOR-OPS` (Pendiente) | Hoy mueve con `remove`+`add` y rollback cliente; guardar sin versión/ETag puede pisar cambios |
 | `F-COLLECTION-EDGES` | Escape de comodines, filtros validados y zona horaria | Pendiente | `B-COLLECTION-EDGES` (Pendiente) | Depende de contrato backend; el frontend actual muestra el contrato vigente |
 | `F-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` | Opcional | `B-SEARCH-RELEVANCE` (Opcional) | No bloquea MVP |
@@ -307,10 +307,7 @@ propio aviso con el motivo al pasar el ratón.
   El diálogo propone `<nombre> (duplicado)` y bloquea el envío si el nombre queda vacío;
   al terminar abre la copia en `/decks/:id`.
 - Renombrar y eliminar con confirmación que dice el nombre del mazo.
-- Buscador y filtros: como `/decks` pagina en servidor, se traen todas las páginas del
-  usuario (100 por página) y se filtran en cliente. Así la búsqueda es correcta sobre
-  todos sus mazos, no solo sobre la página visible. Si algún día hay cientos de mazos,
-  esto pasa a backend.
+- Buscador, estado y «Con avisos» filtran en servidor con `GET /decks/summaries` (`name`, `status`, `has_issues`), con 250 ms de debounce en el nombre, `include_validation=true` y consultas separadas para la biblioteca completa (carpetas, contadores y portadas). Solo la carpeta actual se filtra en cliente porque no está en el contrato; `validation_status` y los contadores se muestran con texto y número cuando vienen informados, y no se inventa un cero si son `null`. «Limpiar filtros» limpia nombre, estado y avisos.
 - Carpetas privadas de dos niveles con `/folders`; se muestran como tarjetas grandes con
   portada del mazo más reciente atenuada, icono de carpeta y recuento. La navegación usa `?folder=<id>` y migas de pan; la
   carpeta actual filtra la lista y «Nueva carpeta» solo aparece donde aún cabe otro nivel.
@@ -322,10 +319,10 @@ propio aviso con el motivo al pasar el ratón.
 - Los mazos publicados tienen enlace público para compartir y copiar; los borradores no.
 - El filtro de estado de la biblioteca incluye `pending_review` («En revisión»).
 
-**Backend que falta para paridad total — pareja `F-DECKS-FILTERS` ↔ `B-DECK-FILTERS`**
-- Filtros `name` y `has_issues`/`validation_status` en `/decks` (hoy se resuelve en
-  cliente).
-- Validación agregada en `/decks/summaries` para «Con avisos» fuera de `pending_review`.
+**Pareja `F-DECKS-FILTERS` ↔ `B-DECK-FILTERS`:** completada. Los filtros de nombre,
+estado y avisos se resuelven en servidor y la validación agregada se muestra en las tarjetas.
+El contrato no cubre filtro por carpeta; ese único filtro sigue en cliente y las carpetas,
+contadores y portadas se alimentan de la consulta sin filtros.
 
 **Aceptación:** crear, renombrar, duplicar, mover y eliminar funcionan y se reflejan sin
 recargar; un mazo recién creado aparece como borrador vacío; las carpetas muestran sus
@@ -474,16 +471,15 @@ Se aplica en cada pantalla, no como fase final:
 | Portada | `F-HOME` | `B-CATALOG` | No | — |
 | Explorador | `F-EXPLORE` | `B-CATALOG` + `B-SEARCH-RELEVANCE` | No: `colors_match=within` ya existe; la relevancia fina sigue siendo opcional | Baja |
 | Ficha | `F-CARD` | `B-CATALOG` | No | — |
-| Mis mazos | `F-DECKS` / `F-DECKS-FILTERS` | `B-DECKS` / `B-DECK-FILTERS` | Filtros de nombre/avisos en servidor y validación agregada fuera de pendientes | Baja |
+| Mis mazos | `F-DECKS` / `F-DECKS-FILTERS` | `B-DECKS` / `B-DECK-FILTERS` | No | — |
 | Editor | `F-EDITOR` / `F-EDITOR-OPS` | `B-DECKS` / `B-EDITOR-OPS` | Mover atómico, cantidad absoluta, versión | Media |
 | Colección | `F-COLLECTION` / `F-COLLECTION-EDGES` | `B-COLLECTION` / `B-COLLECTION-EDGES` | Escapado de `search`, validación de filtros, zona horaria | Baja |
 | Cuenta | `F-AUTH` | `B-AUTH` | No | — |
 
 ## Deudas declaradas
 
-- El filtro «Con avisos» espera validación agregada en `/decks/summaries` fuera de `pending_review`.
 - El editor mueve cartas con dos llamadas; si la segunda falla, se revierte en cliente.
-- El listado de mazos se agrega en cliente; correcto hoy, a revisar con muchos mazos.
+- El filtro por carpeta actual de `Mis mazos` sigue en cliente porque no está en el contrato de resúmenes.
 - El buscador puede pedir cartas únicas con `unique=true`; las sugerencias de la portada
   aún agrupan impresiones en cliente.
 - El porcentaje de calidad del mock no se reproduce: no hay fórmula detrás.

@@ -232,6 +232,59 @@ describe('DecksPage', () => {
     });
   });
 
+  it('keeps folder cards and counts from the unfiltered library when filters are active', async () => {
+    const requests: URL[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const request = toRequest(input);
+        const url = new URL(request.url);
+        if (url.pathname.endsWith('/formats')) return json(FORMATS);
+        if (url.pathname.endsWith('/folders')) {
+          return json([
+            {
+              id: 2,
+              user_id: 1,
+              name: 'Torneo',
+              parent_id: null,
+              creation_date: '2026-12-09T10:00:00',
+              last_modification: '2026-12-09T10:00:00',
+            },
+          ]);
+        }
+        if (url.pathname.endsWith('/decks/summaries')) {
+          requests.push(url);
+          if (url.searchParams.get('status') === 'published') {
+            return json({
+              decks: [summary({ id: 11, status: 'published', folder_id: 2 })],
+              total_count: 1,
+              page_info: PAGE_INFO,
+            });
+          }
+          return json({
+            decks: [summary(), summary({ id: 11, status: 'published', folder_id: 2 })],
+            total_count: 2,
+            page_info: PAGE_INFO,
+          });
+        }
+        return json({});
+      }),
+    );
+
+    await render();
+    await waitFor(() => {
+      expect(host.textContent).toContain('Torneo');
+      expect(host.textContent).toContain('1 deck');
+    });
+
+    await click(getButton(host, 'Published'));
+    await waitFor(() => {
+      expect(requests.some((url) => url.searchParams.get('status') === 'published')).toBe(true);
+      expect(host.textContent).toContain('Torneo');
+      expect(host.textContent).toContain('1 deck');
+    });
+  });
+
   it('shows the empty state when the user has no decks', async () => {
     stubFetch(() => json({ decks: [], total_count: 0, page_info: { ...PAGE_INFO, total_pages: 0 } }));
 
@@ -241,13 +294,167 @@ describe('DecksPage', () => {
     });
   });
 
-  it('filters the library by name and status without refetching', async () => {
-    const fetchMock = stubFetch(() =>
+  it('filters the library by name, status and issues on the server', async () => {
+    const summaryRequests: URL[] = [];
+    const all = [
+      summary(),
+      summary({ id: 11, deck_name: 'Dragones', status: 'published' }),
+      summary({ id: 12, deck_name: 'En cola', status: 'pending_review' }),
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const request = toRequest(input);
+        const url = new URL(request.url);
+        if (url.pathname.endsWith('/formats')) return json(FORMATS);
+        if (url.pathname.endsWith('/folders')) return json([]);
+        if (url.pathname.endsWith('/decks/summaries')) {
+          summaryRequests.push(url);
+          const name = url.searchParams.get('name');
+          const status = url.searchParams.get('status');
+          const hasIssues = url.searchParams.get('has_issues');
+          let decks = all;
+          if (name) decks = decks.filter((deck) => deck.deck_name.toLowerCase().includes(name.toLowerCase()));
+          if (status) decks = decks.filter((deck) => deck.status === status);
+          if (hasIssues === 'true') decks = [summary({ id: 13, deck_name: 'Con avisos' })];
+          return json({ decks, total_count: decks.length, page_info: PAGE_INFO });
+        }
+        return json({});
+      }),
+    );
+
+    await render();
+    await waitFor(() => {
+      expect(host.textContent).toContain('Dragones');
+      expect(host.textContent).toContain('Mono Red');
+    });
+    expect(summaryRequests[0]?.searchParams.get('include_validation')).toBe('true');
+    expect(summaryRequests[0]?.searchParams.get('name')).toBeNull();
+
+    const search = getField<HTMLInputElement>(host, 'Search decks');
+    await typeInto(search, 'drag');
+    await waitFor(() => {
+      expect(
+        summaryRequests.some(
+          (url) =>
+            url.searchParams.get('name') === 'drag' &&
+            url.searchParams.get('include_validation') === 'true',
+        ),
+      ).toBe(true);
+      expect(host.textContent).toContain('Dragones');
+      expect(host.textContent).not.toContain('Mono Red');
+    });
+
+    await typeInto(search, '');
+    await click(getButton(host, 'Published'));
+    await waitFor(() => {
+      expect(
+        summaryRequests.some(
+          (url) =>
+            url.searchParams.get('status') === 'published' &&
+            url.searchParams.get('include_validation') === 'true',
+        ),
+      ).toBe(true);
+      expect(host.textContent).toContain('Dragones');
+      expect(host.textContent).not.toContain('Mono Red');
+      expect(host.textContent).not.toContain('En cola');
+    });
+
+    await click(getButton(host, 'In review'));
+    await waitFor(() => {
+      expect(
+        summaryRequests.some((url) => url.searchParams.get('status') === 'pending_review'),
+      ).toBe(true);
+      expect(host.textContent).toContain('En cola');
+      expect(host.textContent).not.toContain('Dragones');
+      expect(host.textContent).not.toContain('Mono Red');
+    });
+
+    await click(getButton(host, 'All'));
+    await click(getButton(host, 'With issues'));
+    await waitFor(() => {
+      expect(
+        summaryRequests.some(
+          (url) =>
+            url.searchParams.get('has_issues') === 'true' &&
+            url.searchParams.get('include_validation') === 'true',
+        ),
+      ).toBe(true);
+      expect(getButton(host, 'With issues').getAttribute('aria-pressed')).toBe('true');
+      expect(host.textContent).toContain('Con avisos');
+      expect(host.textContent).not.toContain('Dragones');
+    });
+  });
+
+  it('clears name, status and issues filters and returns to the unfiltered request', async () => {
+    const summaryRequests: URL[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const request = toRequest(input);
+        const url = new URL(request.url);
+        if (url.pathname.endsWith('/formats')) return json(FORMATS);
+        if (url.pathname.endsWith('/folders')) return json([]);
+        if (url.pathname.endsWith('/decks/summaries')) {
+          summaryRequests.push(url);
+          const name = url.searchParams.get('name');
+          const status = url.searchParams.get('status');
+          const hasIssues = url.searchParams.get('has_issues');
+          if (name || status || hasIssues) {
+            return json({ decks: [], total_count: 0, page_info: { ...PAGE_INFO, total_pages: 0 } });
+          }
+          return json({ decks: [summary()], total_count: 1, page_info: PAGE_INFO });
+        }
+        return json({});
+      }),
+    );
+
+    await render();
+    await waitFor(() => {
+      expect(host.textContent).toContain('Mono Red');
+    });
+    await typeInto(getField(host, 'Search decks'), 'missing');
+    await click(getButton(host, 'Draft'));
+    await click(getButton(host, 'With issues'));
+    await waitFor(() => {
+      expect(host.textContent).toContain('No decks match');
+      expect(getButton(host, 'Clear filters')).toBeDefined();
+    });
+    await click(getButton(host, 'Clear filters'));
+    await waitFor(() => {
+      expect(host.textContent).toContain('Mono Red');
+      expect(getField<HTMLInputElement>(host, 'Search decks').value).toBe('');
+      expect(getButton(host, 'All').getAttribute('aria-pressed')).toBe('true');
+      expect(getButton(host, 'With issues').getAttribute('aria-pressed')).toBe('false');
+    });
+    expect(summaryRequests.some((url) => !url.searchParams.get('name') && !url.searchParams.get('status') && !url.searchParams.get('has_issues'))).toBe(true);
+  });
+
+  it('shows validation status and counts only when the summary reports them', async () => {
+    stubFetch(() =>
       json({
         decks: [
-          summary(),
-          summary({ id: 11, deck_name: 'Dragones', status: 'published' }),
-          summary({ id: 12, deck_name: 'En cola', status: 'pending_review' }),
+          summary({
+            id: 10,
+            deck_name: 'Con errores',
+            validation_status: 'illegal',
+            error_count: 2,
+            warning_count: 1,
+          }),
+          summary({
+            id: 11,
+            deck_name: 'Sin avisos',
+            validation_status: 'legal',
+            error_count: 0,
+            warning_count: 0,
+          }),
+          summary({
+            id: 12,
+            deck_name: 'Sin validacion',
+            validation_status: null,
+            error_count: null,
+            warning_count: null,
+          }),
         ],
         total_count: 3,
         page_info: PAGE_INFO,
@@ -256,34 +463,18 @@ describe('DecksPage', () => {
 
     await render();
     await waitFor(() => {
-      expect(host.textContent).toContain('Dragones');
+      const text = host.textContent ?? '';
+      expect(text).toContain('Con errores');
+      expect(text).toContain('Illegal');
+      expect(text).toContain('2 errors');
+      expect(text).toContain('1 warning');
+      expect(text).toContain('Sin avisos');
+      expect(text).toContain('Legal');
+      expect(text).toContain('Sin validacion');
+      expect(text).not.toContain('0 errors');
+      expect(text).not.toContain('0 warnings');
+      expect(text).not.toContain('0 avisos');
     });
-
-    const search = getField<HTMLInputElement>(
-      host,
-      'Search decks',
-    );
-    await typeInto(search, 'drag');
-    await waitFor(() => {
-      expect(host.textContent).toContain('Dragones');
-      expect(host.textContent).not.toContain('Mono Red');
-    });
-
-    await typeInto(search, '');
-    await click(getButton(host, 'Published'));
-    await waitFor(() => {
-      expect(host.textContent).toContain('Dragones');
-      expect(host.textContent).not.toContain('Mono Red');
-      expect(host.textContent).not.toContain('En cola');
-    });
-
-    await click(getButton(host, 'In review'));
-    await waitFor(() => {
-      expect(host.textContent).toContain('En cola');
-      expect(host.textContent).not.toContain('Dragones');
-      expect(host.textContent).not.toContain('Mono Red');
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('imports a list into a new deck from the library', async () => {
