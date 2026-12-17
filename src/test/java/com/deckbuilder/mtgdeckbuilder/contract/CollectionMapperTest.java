@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,7 +40,7 @@ class CollectionMapperTest {
 			.condition("lightly_played")
 			.language("en")
 			.quantity(4)
-			.updatedAt(LocalDateTime.of(2026, 1, 2, 3, 4))
+			.updatedAt(OffsetDateTime.parse("2026-01-02T05:04:00+02:00"))
 			.build();
 
 		final CollectionEntryDTO dto = this.mapper.toDto(entry);
@@ -55,6 +56,7 @@ class CollectionMapperTest {
 		assertThat(dto.getCondition()).isEqualTo(CollectionEntryDTO.Condition.LIGHTLY_PLAYED);
 		assertThat(dto.getQuantity()).isEqualTo(4);
 		assertThat(dto.getUpdated_at()).isEqualTo(LocalDateTime.of(2026, 1, 2, 3, 4));
+		assertThat(this.mapper.updatedAtToDto(null)).isNull();
 	}
 
 	@Test

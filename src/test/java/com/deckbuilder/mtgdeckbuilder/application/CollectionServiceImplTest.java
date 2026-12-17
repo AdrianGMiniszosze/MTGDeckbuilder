@@ -28,6 +28,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -346,7 +348,7 @@ class CollectionServiceImplTest {
 		entity.setLanguage("en");
 		entity.setQuantity(quantity);
 		entity.setCreatedAt(LocalDateTime.now());
-		entity.setUpdatedAt(LocalDateTime.now());
+		entity.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
 		return entity;
 	}
 

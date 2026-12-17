@@ -1,10 +1,15 @@
 package com.deckbuilder.mtgdeckbuilder.contract.config;
 
+import com.deckbuilder.apigenerator.openapi.api.model.CollectionEntryDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.UserDTO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -17,6 +22,7 @@ class JacksonConfigTest {
 	void setUp() {
 		this.objectMapper = new ObjectMapper();
 		this.objectMapper.registerModule(new JacksonConfig().userPasswordMixin());
+		this.objectMapper.registerModule(new JacksonConfig().collectionEntryTimeMixin());
 	}
 
 	@Test
@@ -48,5 +54,27 @@ class JacksonConfigTest {
 
 		// Then
 		assertThat(user.getHashed_password()).isEqualTo("super-secret-hash");
+	}
+
+	@Test
+	@DisplayName("Should serialize collection updated_at as an explicit UTC instant")
+	void shouldSerializeCollectionUpdatedAtWithUtcOffset() throws Exception {
+		final CollectionEntryDTO dto = CollectionEntryDTO.builder()
+			.id(1)
+			.card_id(5)
+			.card_name("Lightning Bolt")
+			.finish(CollectionEntryDTO.Finish.NONFOIL)
+			.condition(CollectionEntryDTO.Condition.NEAR_MINT)
+			.language("en")
+			.quantity(1)
+			.updated_at(LocalDateTime.of(2026, 1, 2, 3, 4))
+			.build();
+
+		final String json = this.objectMapper.writeValueAsString(dto);
+		final String updatedAt = this.objectMapper.readTree(json).get("updated_at").asText();
+
+		assertThat(updatedAt).isEqualTo("2026-01-02T03:04:00Z");
+		assertThat(OffsetDateTime.parse(updatedAt).toInstant())
+			.isEqualTo(LocalDateTime.of(2026, 1, 2, 3, 4).toInstant(ZoneOffset.UTC));
 	}
 }

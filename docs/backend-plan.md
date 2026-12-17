@@ -28,7 +28,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 | `B-DATA-IMPORT` | Importador Scryfall y migraciones Flyway | Hecho | — | — (alimenta todas las pantallas) |
 | `B-DECK-FILTERS` | Filtros de mazos y validacion agregada en resumenes | Hecho | Baja | `F-DECKS-FILTERS` (Hecho; D-088) |
 | `B-EDITOR-OPS` | Mover carta atomico, cantidad absoluta y version/ETag | Pendiente | Media | `F-EDITOR-OPS` |
-| `B-COLLECTION-EDGES` | Escape/validacion de filtros y zona horaria en coleccion | Pendiente | Baja | `F-COLLECTION-EDGES` |
+| `B-COLLECTION-EDGES` | Escape/validacion de filtros y zona horaria en coleccion | Hecho | Baja | `F-COLLECTION-EDGES` (pendiente de sesion frontend) |
 | `B-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` opcionales | Opcional | Baja | `F-SEARCH-RELEVANCE` |
 | `B-PRIVATE-LINKS` | Enlaces privados con token y enlaces externos | Pendiente post-MVP | Media | `F-PRIVATE-LINKS` |
 | `B-RULES-CR` | Indice/temas de reglas CR | Aparcado (puerta legal) | Baja | `F-RULES-CR` |
@@ -111,18 +111,32 @@ normal, pero impiden paridad total o eficiencia a escala.
   preservado; `SchemaValidationIntegrationTest` y smoke Flyway si hay migracion.
 - **Estado frontend pareja:** `Parcial` (mueve con dos llamadas, stepper por delta, sin ETag).
 
-### `B-COLLECTION-EDGES` - Bordes de coleccion
+### `B-COLLECTION-EDGES` - Bordes de coleccion — Hecho
 
-- **Pareja:** `F-COLLECTION-EDGES`.
-- **Problema:** `search` no escapa `%`/`_`; `rarity`/`set` invalidos devuelven vacio en vez
-  de error de contrato; `updated_at` llega sin zona horaria.
-- **Objetivo:** filtros literales/validados y fecha ISO con offset/UTC homogenea.
-- **Contrato propuesto:** escapar `%`, `_` y `\` en `search`; validar `rarity`, `set` y
-  enums de filtros devolviendo `400 INVALID_COLLECTION_DATA` cuando corresponda; exponer
-  `updated_at` con zona (y revisar mapeo de columna/entidad si hace falta).
-- **Tests/aceptacion:** tests HTTP/PostgreSQL para comodines literales, filtros invalidos,
-  zona horaria y compatibilidad con el frontend; no cambiar identidad de filas ni permisos.
-- **Estado frontend pareja:** `Pendiente` (el frontend ya muestra/consume el contrato actual).
+- **Pareja:** `F-COLLECTION-EDGES` (pendiente de sesion frontend; contrato backend cerrado).
+- **Auditoria:** el escape con `SqlLikePattern` y la validacion de `rarity`, `set`,
+  `finish`, `condition`, `language`, `sort` y `direction` ya estaban implementados en
+  `CollectionServiceImpl`/`CollectionEntryRepositoryImpl`; se mantuvieron sin reescribir y
+  se cerraron los huecos de contrato/cobertura, especialmente `updated_at`.
+- **Implementado:**
+  - `search` sigue siendo literal case-insensitive sobre `cards.card_name`; se cubren
+    nombres que contienen `%`, `_` y `\`, mayusculas/minusculas y busqueda vacia/espacios.
+  - Filtros invalidos de `rarity`, `set` (inexistente), `finish`, `condition`, `language`,
+    `sort` y `direction` devuelven `400 INVALID_COLLECTION_DATA` con el sobre estandar
+    (`success`, `error`, `message`, `status`, `path`, `timestamp`) y `Cache-Control:
+    no-store`; valores validos con mayusculas/espacios siguen normalizandose y combinando
+    con paginacion.
+  - `collection_entries.updated_at` sigue siendo `TIMESTAMPTZ` (sin migracion): la entidad
+    y el dominio usan `OffsetDateTime` con `@Generated` para tomar el valor real de la BD;
+    el mapper normaliza a UTC y una mixin de Jackson en `JacksonConfig` serializa
+    `updated_at` como instante ISO-8601 con `Z` en `GET`, `POST` y `PUT`. `created_at`
+    mantiene su tipo actual. El orden `sort=updated_at` no cambia.
+- **Tests/aceptacion:** unitarios de mapper, mixin Jackson, ciclo de entidad y servicio;
+  integracion HTTP/PostgreSQL con nombres que contienen comodines, normalizacion,
+  combinacion de filtros, envelope de error, `no-store` y serializacion UTC en las tres
+  respuestas. Suite completa y JaCoCo verdes.
+- **Estado frontend pareja:** `Pendiente`; el frontend actual sigue siendo compatible. La
+  sesion frontend puede consumir `F-COLLECTION-EDGES` sin cambios de contrato.
 
 ### `B-SEARCH-RELEVANCE` - Mejora opcional de busqueda
 

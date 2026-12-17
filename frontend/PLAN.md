@@ -420,10 +420,10 @@ No está en los mocks: es inventario privado, no una lista de deseos.
 - Estado vacío con «Añadir carta» y búsqueda de carta.
 - Los errores de filtro no se muestran como «vacío»: se distinguen.
 
-**Backend:** listo, con tres aristas conocidas — pareja `F-COLLECTION-EDGES` ↔ `B-COLLECTION-EDGES`:
-- `search` no escapa `%` ni `_`;
-- `rarity`/`set` no se validan (un valor inválido devuelve 0 filas);
-- `updated_at` llega sin zona horaria.
+**Backend:** listo; pareja `F-COLLECTION-EDGES` pendiente de sesion frontend, con backend `B-COLLECTION-EDGES` ya cerrado (D-089):
+- `search` es literal case-insensitive y escapa `%`, `_` y `\`;
+- `rarity`, `set`, `finish`, `condition`, `language`, `sort` y `direction` invalidos devuelven `400 INVALID_COLLECTION_DATA` con el sobre estandar;
+- `updated_at` llega como ISO-8601 UTC con `Z` en `GET`, `POST` y `PUT`; el frontend actual sigue siendo compatible.
 
 **Aceptación:** la colección de otro usuario no es accesible ni por URL; sin sesión se
 redirige a entrar; los filtros se reflejan en la URL.

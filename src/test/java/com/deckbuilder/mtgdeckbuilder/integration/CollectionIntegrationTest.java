@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -319,17 +320,146 @@ class CollectionIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("Should treat LIKE wildcards literally")
+	@DisplayName("Should search literally and case-insensitively for wildcard characters")
 	void shouldEscapeWildcards() throws Exception {
-		add(this.ownerToken, this.bolt.getId(), 1, null, null, null).andExpect(status().isCreated());
+		final CardEntity percent = createCard("50% Off", "common", this.set);
+		final CardEntity underscore = createCard("A_B", "common", this.set);
+		final CardEntity backslash = createCard("Back\\Slash", "common", this.set);
+		add(this.ownerToken, percent.getId(), 1, null, null, null).andExpect(status().isCreated());
+		add(this.ownerToken, underscore.getId(), 1, null, null, null).andExpect(status().isCreated());
+		add(this.ownerToken, backslash.getId(), 1, null, null, null).andExpect(status().isCreated());
 
 		this.mockMvc.perform(get("/collection").param("search", "%").header("Authorization", this.ownerToken))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.total_entries").value(0));
+			.andExpect(jsonPath("$.total_entries").value(1))
+			.andExpect(jsonPath("$.collection[0].card_name").value("50% Off"));
+
+		this.mockMvc.perform(get("/collection").param("search", "50%").header("Authorization", this.ownerToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.total_entries").value(1))
+			.andExpect(jsonPath("$.collection[0].card_name").value("50% Off"));
+
+		this.mockMvc.perform(get("/collection").param("search", "a_b").header("Authorization", this.ownerToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.total_entries").value(1))
+			.andExpect(jsonPath("$.collection[0].card_name").value("A_B"));
 
 		this.mockMvc.perform(get("/collection").param("search", "_").header("Authorization", this.ownerToken))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.total_entries").value(0));
+			.andExpect(jsonPath("$.total_entries").value(1))
+			.andExpect(jsonPath("$.collection[0].card_name").value("A_B"));
+
+		this.mockMvc.perform(get("/collection").param("search", "\\").header("Authorization", this.ownerToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.total_entries").value(1))
+			.andExpect(jsonPath("$.collection[0].card_name").value("Back\\Slash"));
+
+		this.mockMvc
+			.perform(get("/collection").param("search", "back\\slash").header("Authorization", this.ownerToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.total_entries").value(1))
+			.andExpect(jsonPath("$.collection[0].card_name").value("Back\\Slash"));
+
+		this.mockMvc.perform(get("/collection").param("search", "OFF").header("Authorization", this.ownerToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.total_entries").value(1))
+			.andExpect(jsonPath("$.collection[0].card_name").value("50% Off"));
+
+		this.mockMvc.perform(get("/collection").param("search", " ").header("Authorization", this.ownerToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.total_entries").value(3));
+	}
+
+	@Test
+	@DisplayName("Should reject every invalid filter with the standard error envelope")
+	void shouldRejectEveryInvalidFilter() throws Exception {
+		add(this.ownerToken, this.bolt.getId(), 1, null, null, null).andExpect(status().isCreated());
+		final String[][] invalidFilters = {
+				{ "rarity", "shiny" },
+				{ "set", "NOPE" },
+				{ "finish", "shiny" },
+				{ "condition", "perfect" },
+				{ "language", "ENGLISH" },
+				{ "sort", "price" },
+				{ "direction", "sideways" } };
+
+		for (final String[] filter : invalidFilters) {
+			this.mockMvc
+				.perform(get("/collection").param(filter[0], filter[1])
+					.header("Authorization", this.ownerToken))
+				.andExpect(status().isBadRequest())
+				.andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.error").value("INVALID_COLLECTION_DATA"))
+				.andExpect(jsonPath("$.message").isNotEmpty())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.path").value("/collection"))
+				.andExpect(jsonPath("$.timestamp").isNotEmpty());
+		}
+		assertThat(this.collectionEntryRepository.count()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("Should normalize valid filters and combine them with pagination")
+	void shouldNormalizeAndCombineFilters() throws Exception {
+		add(this.ownerToken, this.bolt.getId(), 2, "nonfoil", "near_mint", "en")
+			.andExpect(status().isCreated());
+		add(this.ownerToken, this.counterspell.getId(), 1, "foil", "mint", "es")
+			.andExpect(status().isCreated());
+
+		this.mockMvc.perform(get("/collection")
+				.param("search", " BOLT ")
+				.param("set", " dmu ")
+				.param("rarity", " RARE ")
+				.param("finish", " NONFOIL ")
+				.param("condition", " NEAR_MINT ")
+				.param("language", " EN ")
+				.param("pagesize", "1")
+				.param("pagenumber", "0")
+				.header("Authorization", this.ownerToken))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Control", "no-store"))
+			.andExpect(jsonPath("$.total_entries").value(1))
+			.andExpect(jsonPath("$.total_cards").value(2))
+			.andExpect(jsonPath("$.collection[0].card_name").value("Lightning Bolt"));
+	}
+
+	@Test
+	@DisplayName("Should serialize updated_at with an explicit UTC offset in every response")
+	void shouldSerializeUpdatedAtWithUtcOffset() throws Exception {
+		final String createdBody = add(this.ownerToken, this.bolt.getId(), 2, null, null, null)
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.updated_at").isNotEmpty())
+			.andReturn().getResponse().getContentAsString();
+		final String createdText = this.objectMapper.readTree(createdBody).get("updated_at").asText();
+		final long id = idOf(createdBody);
+		assertThat(createdText).endsWith("Z");
+		OffsetDateTime.parse(createdText);
+
+		final String listBody = this.mockMvc
+			.perform(get("/collection").header("Authorization", this.ownerToken))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Control", "no-store"))
+			.andExpect(jsonPath("$.collection[0].updated_at").isNotEmpty())
+			.andReturn().getResponse().getContentAsString();
+		final String listedText = this.objectMapper.readTree(listBody).get("collection").get(0).get("updated_at")
+			.asText();
+		assertThat(listedText).endsWith("Z");
+		OffsetDateTime.parse(listedText);
+
+		final String updatedBody = this.mockMvc
+			.perform(put("/collection/{id}", id).header("Authorization", this.ownerToken)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":7}"))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Control", "no-store"))
+			.andExpect(jsonPath("$.updated_at").isNotEmpty())
+			.andReturn().getResponse().getContentAsString();
+		final String updatedText = this.objectMapper.readTree(updatedBody).get("updated_at").asText();
+		assertThat(updatedText).endsWith("Z");
+		final OffsetDateTime updatedAt = OffsetDateTime.parse(updatedText);
+		final CollectionEntryEntity stored = this.collectionEntryRepository.findByIdAndUserId(id, this.owner.getId())
+			.orElseThrow();
+		assertThat(updatedAt.toInstant()).isEqualTo(stored.getUpdatedAt().toInstant());
 	}
 
 	private ResultActions add(String token, long cardId, int quantity, String finish, String condition,

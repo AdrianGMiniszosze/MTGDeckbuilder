@@ -107,7 +107,8 @@ class EntityLifecycleTest {
     @DisplayName("Should refresh the collection update timestamp")
     void shouldRefreshCollectionUpdatedAt() {
         final CollectionEntryEntity entry = new CollectionEntryEntity();
-        final LocalDateTime original = LocalDateTime.of(2020, 1, 1, 10, 0);
+        final java.time.OffsetDateTime original = java.time.OffsetDateTime.of(2020, 1, 1, 10, 0, 0, 0,
+                java.time.ZoneOffset.UTC);
         entry.setUpdatedAt(original);
 
         entry.onUpdate();

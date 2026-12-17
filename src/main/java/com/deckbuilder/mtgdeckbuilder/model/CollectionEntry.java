@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 
 /**
  * One physical variant of a card in a user's private collection. The card and
@@ -40,5 +41,5 @@ public class CollectionEntry {
 	private String language;
 	private Integer quantity;
 	private LocalDateTime createdAt;
-	private LocalDateTime updatedAt;
+	private OffsetDateTime updatedAt;
 }

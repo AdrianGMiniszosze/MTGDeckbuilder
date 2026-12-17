@@ -164,8 +164,15 @@ issues sin escribir. En `dry_run=false` la respuesta incluye `deck`
 (`CompleteDeck`) con `companion_card_id` actualizado.
 
 ### `CollectionEntry`
-`id`, `card_id`, `quantity`, `finish`, `condition`, `language`, `card` (resumen),
-`created`, `modified`. Cantidad maxima por fila 9999.
+`id`, `card_id`, `card_name`, `set_id`, `set_name`, `set_code`, `collector_number`,
+`rarity`, `image_url`, `mana_cost`, `cmc`, `type_line`, `finish`, `condition`,
+`language`, `quantity`, `updated_at`. Cantidad maxima por fila 9999. `GET /collection`
+acepta `search` (subcadena literal case-insensitive; `%`, `_` y `\` se escapan),
+`set`, `rarity`, `finish`, `condition`, `language`, `sort`
+(`name|set|rarity|quantity|updated_at`) y `direction` (`asc|desc`); un filtro invalido o
+un `set` inexistente responde `400 INVALID_COLLECTION_DATA` con el sobre estandar.
+`updated_at` se serializa como instante ISO-8601 UTC con `Z` en `GET`, `POST` y `PUT`.
+Todas las respuestas de `/collection` llevan `Cache-Control: no-store`.
 
 ### `Folder`
 `id`, `user_id`, `parent_id`, `name`, `creation_date`, `last_modification`.

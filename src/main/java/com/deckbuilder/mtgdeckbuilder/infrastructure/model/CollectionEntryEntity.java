@@ -12,8 +12,12 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 
 /**
  * Private inventory row. The card and set are not mapped as relations on
@@ -55,8 +59,9 @@ public class CollectionEntryEntity {
 	@Column(name = "created_at", nullable = false)
 	private LocalDateTime createdAt;
 
-	@Column(name = "updated_at", nullable = false)
-	private LocalDateTime updatedAt;
+	@Generated(event = { EventType.INSERT, EventType.UPDATE })
+	@Column(name = "updated_at", nullable = false, insertable = false, updatable = false)
+	private OffsetDateTime updatedAt;
 
 	@PrePersist
 	protected void onCreate() {
@@ -64,11 +69,13 @@ public class CollectionEntryEntity {
 		if (this.createdAt == null) {
 			this.createdAt = now;
 		}
-		this.updatedAt = now;
+		if (this.updatedAt == null) {
+			this.updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+		}
 	}
 
 	@PreUpdate
 	protected void onUpdate() {
-		this.updatedAt = LocalDateTime.now();
+		this.updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
 	}
 }

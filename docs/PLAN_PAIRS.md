@@ -29,7 +29,7 @@
 |---|---|---|---|---|---|
 | `B-DECK-FILTERS` | Hecho | `F-DECKS-FILTERS` | Hecho | Backend y frontend completos: `name`/`has_issues`/`validation_status`/`include_validation`, filtros servidor y avisos legibles en `Mis mazos` (D-087/D-088) |
 | `B-EDITOR-OPS` | Pendiente | `F-EDITOR-OPS` | Parcial | Media | El frontend mueve con `remove`+`add` y stepper por delta; faltan mover atomico, cantidad absoluta y version/ETag con `409` de conflicto |
-| `B-COLLECTION-EDGES` | Pendiente | `F-COLLECTION-EDGES` | Pendiente | Baja | Escapar comodines en `search`, validar filtros invalidos y exponer `updated_at` con zona horaria |
+| `B-COLLECTION-EDGES` | Hecho | `F-COLLECTION-EDGES` | Pendiente | Baja | Backend listo: `search` literal con `%`/`_`/`\`, filtros invalidos `400 INVALID_COLLECTION_DATA` con sobre estandar y `updated_at` UTC ISO-8601 con `Z` en GET/POST/PUT (D-089). Frontend pendiente de sesion dedicada; contrato compatible |
 | `B-SEARCH-RELEVANCE` | Opcional | `F-SEARCH-RELEVANCE` | Opcional | Baja | Relevancia fina y sugerencias `unique`; no bloquea MVP |
 
 ## Post-MVP / aparcado

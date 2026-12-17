@@ -7,6 +7,9 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.Named;
 
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 
@@ -29,7 +32,7 @@ public interface CollectionMapper {
 	@Mapping(target = "condition", source = "condition", qualifiedByName = "conditionToDto")
 	@Mapping(target = "language", source = "language")
 	@Mapping(target = "quantity", source = "quantity")
-	@Mapping(target = "updated_at", source = "updatedAt")
+	@Mapping(target = "updated_at", source = "updatedAt", qualifiedByName = "updatedAtToDto")
 	CollectionEntryDTO toDto(CollectionEntry entry);
 
 	List<CollectionEntryDTO> toDtoList(List<CollectionEntry> entries);
@@ -50,6 +53,19 @@ public interface CollectionMapper {
 			.condition(dto.getCondition() == null ? null : dto.getCondition().getValue())
 			.language(dto.getLanguage())
 			.build();
+	}
+
+	/**
+	 * The generator maps {@code date-time} to {@link LocalDateTime}; normalize
+	 * the stored instant to UTC so Jackson serializes it with an explicit
+	 * {@code Z} offset.
+	 */
+	@Named("updatedAtToDto")
+	default LocalDateTime updatedAtToDto(OffsetDateTime updatedAt) {
+		if (updatedAt == null) {
+			return null;
+		}
+		return updatedAt.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
 	}
 
 	@Named("rarityToDto")
