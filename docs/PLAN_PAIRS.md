@@ -1,0 +1,59 @@
+# Matriz de parejas backend <-> frontend
+
+- **Fecha:** 2026-12-17
+- **Estado:** vivo
+- **Planes:** `docs/backend-plan.md` (backend) y `frontend/PLAN.md` (frontend)
+- **Uso:** cuando se pregunte por una fase, ID o funcionalidad, consultar esta matriz y
+  responder tambien por la pareja: IDs, estado de ambos lados y bloqueo/dependencia si existe.
+  Si no hay pareja, decirlo explicitamente.
+
+## MVP base (implementado)
+
+| Backend | Estado | Frontend | Estado | Notas |
+|---|---|---|---|---|
+| `B-AUTH` | Hecho | `F-AUTH` | Hecho | Login/registro/refresh cookie/recuperacion/cuenta/admin; D-046–D-058 |
+| `B-CATALOG` | Hecho | `F-HOME` | Hecho | Portada: sets recientes y carta aleatoria |
+| `B-CATALOG` | Hecho | `F-EXPLORE` | Hecho | Explorador: filtros URL, color `within`, paginacion; relevancia opcional en `B-SEARCH-RELEVANCE` |
+| `B-CATALOG` | Hecho | `F-CARD` | Hecho | Ficha completa: legalidades, rulings, impresiones con `q`, caras/layout |
+| `B-DECKS` | Hecho | `F-DECKS` | Hecho | Biblioteca, carpetas, portada, crear/renombrar/duplicar/mover/eliminar, estados y avisos basicos |
+| `B-DECKS` | Hecho | `F-EDITOR` | Parcial | Editor: secciones, cantidades, acabados, comandante/companion, diagnostico, revision, import/export, portada; bordes en `B-EDITOR-OPS` |
+| `B-DECKS` | Hecho | `F-REVIEWS` | Hecho | Cola de revision admin, aprobar/rechazar y notificaciones in-app |
+| `B-DECKS` | Hecho | `F-IMPORT-EXPORT` | Hecho | Importar lista en backend; exportar en cliente; enlace publico y duplicar copia de publicado |
+| `B-COLLECTION` | Hecho | `F-COLLECTION` | Hecho | Inventario privado `/collection`; bordes en `B-COLLECTION-EDGES` |
+| `B-DATA-IMPORT` | Hecho | — | — | Importador Scryfall y migraciones; sin pantalla propia, alimenta todas las vistas |
+| — | — | `F-UI-CROSS` | Hecho/Continuo | i18n ES/EN, accesibilidad, teclado, consistencia visual D-084/D-085; sin pareja backend |
+
+## Huecos MVP coordinados (backlog activo)
+
+| Backend | Estado back | Frontend | Estado front | Prioridad | Nota de pareja |
+|---|---|---|---|---|---|
+| `B-DECK-FILTERS` | Pendiente | `F-DECKS-FILTERS` | Parcial | Baja | El frontend filtra todas las paginas en cliente; el backend debe filtrar `name`/avisos y calcular validacion agregada en resumenes sin N+1 |
+| `B-EDITOR-OPS` | Pendiente | `F-EDITOR-OPS` | Parcial | Media | El frontend mueve con `remove`+`add` y stepper por delta; faltan mover atomico, cantidad absoluta y version/ETag con `409` de conflicto |
+| `B-COLLECTION-EDGES` | Pendiente | `F-COLLECTION-EDGES` | Pendiente | Baja | Escapar comodines en `search`, validar filtros invalidos y exponer `updated_at` con zona horaria |
+| `B-SEARCH-RELEVANCE` | Opcional | `F-SEARCH-RELEVANCE` | Opcional | Baja | Relevancia fina y sugerencias `unique`; no bloquea MVP |
+
+## Post-MVP / aparcado
+
+| Fase | Backend | Estado back | Frontend | Estado front | Nota de pareja |
+|---|---|---|---|---|---|
+| 19 | `B-PRIVATE-LINKS` | Pendiente post-MVP | `F-PRIVATE-LINKS` | Pendiente post-MVP | Token de enlace privado caducable/revocable, vista solo lectura, importar copia, adaptador Archidekt/fallback texto, allowlist/SSRF/rate limit |
+| 20 | `B-RULES-CR` | Aparcado (puerta legal) | `F-RULES-CR` | Aparcado (puerta legal) | Indice/temas de CR y fuentes oficiales; texto completo solo con permiso |
+| 21 | `B-WISHLIST-PLUS` | Aparcado (legal/precio) | `F-WISHLIST-PLUS` | Aparcado (legal/precio) | Wishlist, entitlements/límites en servidor y billing; coleccion base ya hecha |
+| 22 | `B-SEMANTIC-AI` | Aparcado | `F-SEMANTIC-AI` | Aparcado | Embeddings/RAG de CR; depende de CR y modelo |
+| Aparcado | `B-COLLECTION-IMPORT-EXPORT` | Aparcado | `F-COLLECTION-IMPORT-EXPORT` | Aparcado | Import/export masivo de coleccion; solo si se retoma como inventario grande/salida de datos |
+
+## Operacion, despliegue y solo frontend
+
+| Backend | Estado back | Frontend | Estado front | Nota de pareja |
+|---|---|---|---|---|
+| `B-PROD` | Pendiente (gates de release) | `F-PROD` | Pendiente (gates de release) | Hosting/DNS/TLS, SMTP real, ingress/CORS, backups/restore, monitorizacion, CI/CodeQL; no es feature de UI |
+| — | — | `F-MOBILE-PWA` | Pendiente (Fase 18) | Revision movil y PWA offline; sin pareja backend propia, depende de `F-PROD`/`B-PROD` para hosting |
+| — | — | `F-IDENTITY` | Aparcado (D-086) | Identidad visual/logo/rediseno; se retoma cuando terminen las funcionalidades web |
+
+## Como notificar una pareja
+
+- **Backend preguntado:** responder estado backend y añadir "Pareja frontend: `F-...`
+  (`Hecho|Parcial|Pendiente|Opcional|Aparcado`)" con el bloqueo si existe.
+- **Frontend preguntado:** responder estado frontend y añadir "Pareja backend: `B-...`
+  (`Hecho|Parcial|Pendiente|Opcional|Aparcado`)" con contrato/endpoint pendiente si existe.
+- **Sin pareja:** indicar "Sin pareja backend/frontend" y si es una tarea solo de esa capa.

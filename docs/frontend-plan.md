@@ -5,6 +5,8 @@
 
 Fuentes canonicas del frontend:
 
-- Plan, protocolo de trabajo y estado por pantalla: `frontend/PLAN.md`
+- Plan, protocolo de trabajo, estado y parejas por pantalla: `frontend/PLAN.md`
+- Plan backend vivo: `docs/backend-plan.md`
+- Matriz de parejas backend/frontend: `docs/PLAN_PAIRS.md`
 - Contrato del backend: `src/main/resources/api/openapi.yml`
 - Mock de referencia (solo lectura): `docs/mockups/frontend-v1.html`

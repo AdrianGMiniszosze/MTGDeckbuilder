@@ -6,6 +6,10 @@
   i18n, import/export, reglas y suscripción.
 - **Relacionado:** `docs/DECISION_LOG.md`, `docs/CARD_DETAIL_API_GAPS.md`,
   `docs/PRODUCTION_READINESS.md`, `docs/DECK_VALIDATION_MODEL.md`
+- **Estado operativo (2026-12-17):** para el backlog actual, estado por capa y parejas
+  backend/frontend usar `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`.
+  Este documento conserva la visión de producto y el orden de fases; varias fases antiguas
+  (14–17 y parte de 18) ya están cerradas, asi que no usarlo solo para responder “que falta”.
 
 ## 1. Punto de partida
 
@@ -298,8 +302,13 @@ El MVP no se publica sin esta pista.
 
 ## 8. Próximos tres pasos
 
-1. Cerrar el diseño de **Mis mazos, editor y cuenta** en la maqueta web.
-2. Ejecutar la fase 14: contrato API de ficha, paginación, color y `CardDeck`.
-3. En paralelo, decidir stack/i18n y abrir la revisión legal de CR y suscripción.
+Para el estado operativo y las parejas de cada funcionalidad, la fuente viva es
+`docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`.
 
-La revisión móvil no se adelanta: se hace cuando el editor web esté cerrado.
+1. Cerrar los huecos MVP coordinados: `B-DECK-FILTERS`/`F-DECKS-FILTERS`,
+   `B-COLLECTION-EDGES`/`F-COLLECTION-EDGES` y `B-EDITOR-OPS`/`F-EDITOR-OPS`.
+2. Mantener `B-PROD`/`F-PROD` en paralelo antes de publicar.
+3. Abrir las fases post-MVP (19 enlaces privados, 20 CR, 21 wishlist/Plus, 22 IA) solo al
+   cruzar sus puertas legales/económicas.
+
+La revisión móvil (`F-MOBILE-PWA`) no se adelanta: se hace cuando el editor web esté cerrado.

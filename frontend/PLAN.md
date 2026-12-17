@@ -26,6 +26,52 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 - **Parcial** — se puede construir con lo que hay, con una limitación declarada.
 - **Falta** — sin backend no hay paridad con el mock; se pospone o se oculta.
 
+## Plan de fases/funcionalidades y parejas
+
+- **Fecha:** 2026-12-17
+- **Plan backend:** `docs/backend-plan.md`
+- **Matriz canónica de parejas:** `docs/PLAN_PAIRS.md`
+- **Regla de notificación:** si se pregunta por una fase, ID o funcionalidad, consultar
+  ambos planes y la matriz; responder también por la pareja (`B-... ↔ F-...`), su estado
+  y el bloqueo/dependencia si existe. Si no tiene pareja, decir «Sin pareja backend».
+
+### Base MVP
+
+| ID front | Pantalla / funcionalidad | Estado | Pareja backend | Nota |
+|---|---|---|---|---|
+| `F-AUTH` | Cuenta, acceso, sesión, recuperación | Hecho | `B-AUTH` (Hecho) | Login, registro, refresh cookie, reset, email, contraseña, perfil |
+| `F-HOME` | Portada | Hecho | `B-CATALOG` (Hecho) | Sets recientes, carta aleatoria, sugerencias |
+| `F-EXPLORE` | Explorador | Hecho | `B-CATALOG` (Hecho); mejora opcional `B-SEARCH-RELEVANCE` | Filtros URL, color `within`, paginación; relevancia fina opcional |
+| `F-CARD` | Ficha de carta | Hecho | `B-CATALOG` (Hecho) | Legalidades, rulings, impresiones, caras/layout, añadir a mazo |
+| `F-DECKS` | Mis mazos | Hecho | `B-DECKS` (Hecho); filtros servidor en `B-DECK-FILTERS` | Biblioteca, carpetas, portada, estados, crear/renombrar/duplicar/mover/eliminar |
+| `F-EDITOR` | Editor de mazo | Parcial | `B-DECKS` (Hecho); operaciones en `B-EDITOR-OPS` | Secciones, cantidades, acabados, comandante/companion, diagnóstico, import/export, revisión |
+| `F-REVIEWS` | Reseñas y notificaciones | Hecho | `B-DECKS` (Hecho) | Cola admin, aprobar/rechazar, notificaciones in-app |
+| `F-IMPORT-EXPORT` | Import/export y compartir | Hecho | `B-DECKS` (Hecho) | Importación vía backend; exportación en cliente; enlace público y duplicar copia |
+| `F-COLLECTION` | Colección | Hecho | `B-COLLECTION` (Hecho); bordes en `B-COLLECTION-EDGES` | Inventario privado, filtros, cantidades; pendientes de backend en `F-COLLECTION-EDGES` |
+| `F-UI-CROSS` | Transversal (i18n, a11y, consistencia) | Hecho / Continuo | — (sin pareja backend) | i18n ES/EN, teclado, responsive, reglas D-084/D-085 |
+
+### Huecos MVP coordinados
+
+| ID front | Funcionalidad | Estado | Pareja backend | Bloqueo / nota |
+|---|---|---|---|---|
+| `F-DECKS-FILTERS` | Filtros de nombre/avisos en servidor y validación agregada en resúmenes | Parcial | `B-DECK-FILTERS` (Pendiente) | Hoy filtra en cliente todas las páginas; “Con avisos” espera validación agregada fuera de `pending_review` |
+| `F-EDITOR-OPS` | Mover carta atómico, cantidad absoluta y conflicto entre pestañas | Parcial | `B-EDITOR-OPS` (Pendiente) | Hoy mueve con `remove`+`add` y rollback cliente; guardar sin versión/ETag puede pisar cambios |
+| `F-COLLECTION-EDGES` | Escape de comodines, filtros validados y zona horaria | Pendiente | `B-COLLECTION-EDGES` (Pendiente) | Depende de contrato backend; el frontend actual muestra el contrato vigente |
+| `F-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` | Opcional | `B-SEARCH-RELEVANCE` (Opcional) | No bloquea MVP |
+
+### Post-MVP, operación y solo frontend
+
+| ID front | Fase / funcionalidad | Estado | Pareja backend | Nota |
+|---|---|---|---|---|
+| `F-PRIVATE-LINKS` | Enlaces privados e importación por links (Fase 19) | Pendiente post-MVP | `B-PRIVATE-LINKS` | Token caducable/revocable, vista solo lectura, importar copia, adaptador Archidekt/fallback texto |
+| `F-RULES-CR` | Índice/temas de reglas CR (Fase 20) | Aparcado (puerta legal) | `B-RULES-CR` | Texto completo solo con permiso de Wizards |
+| `F-WISHLIST-PLUS` | Wishlist, Plus y entitlements (Fase 21) | Aparcado (legal/precio) | `B-WISHLIST-PLUS` | Límites comprobados en servidor; colección base ya existe |
+| `F-SEMANTIC-AI` | Búsqueda semántica/IA (Fase 22) | Aparcado | `B-SEMANTIC-AI` | Requiere CR y modelo de embeddings |
+| `F-COLLECTION-IMPORT-EXPORT` | Import/export masivo de colección | Aparcado (2026-12-16) | `B-COLLECTION-IMPORT-EXPORT` | Solo si se retoma como inventario grande o salida de datos |
+| `F-PROD` | Despliegue y gates de release frontend | Pendiente | `B-PROD` (Pendiente) | Hosting/TLS/CORS/backups/smoke de staging; ver `docs/PRODUCTION_READINESS.md` |
+| `F-MOBILE-PWA` | Revisión móvil y PWA offline (Fase 18) | Pendiente | — (sin pareja backend propia) | Depende de `F-PROD`/`B-PROD` para hosting; se aborda tras cerrar web |
+| `F-IDENTITY` | Identidad visual, logo y rediseño | Aparcado (D-086) | — (sin pareja backend) | Se retoma cuando terminen las funcionalidades web |
+
 ## Orden y estado
 
 | # | Pantalla | Ruta | Backend | Estado |
@@ -276,7 +322,7 @@ propio aviso con el motivo al pasar el ratón.
 - Los mazos publicados tienen enlace público para compartir y copiar; los borradores no.
 - El filtro de estado de la biblioteca incluye `pending_review` («En revisión»).
 
-**Backend que falta para paridad total**
+**Backend que falta para paridad total — pareja `F-DECKS-FILTERS` ↔ `B-DECK-FILTERS`**
 - Filtros `name` y `has_issues`/`validation_status` en `/decks` (hoy se resuelve en
   cliente).
 - Validación agregada en `/decks/summaries` para «Con avisos» fuera de `pending_review`.
@@ -350,7 +396,7 @@ y curva, vista previa.
 - Composición (tierras, criaturas, hechizos, sideboard) y curva de maná calculadas de
   los contents reales.
 
-**Backend que falta para paridad total**
+**Backend que falta para paridad total — pareja `F-EDITOR-OPS` ↔ `B-EDITOR-OPS`**
 - Mover carta entre secciones en una sola operación (`POST /decks/{id}/cards/move`).
 - Actualizar cantidad absoluta en una llamada (hoy es suma/resta).
 - Versión/ETag para no pisar cambios de otra pestaña (hoy gana el último PUT).
@@ -377,7 +423,7 @@ No está en los mocks: es inventario privado, no una lista de deseos.
 - Estado vacío con «Añadir carta» y búsqueda de carta.
 - Los errores de filtro no se muestran como «vacío»: se distinguen.
 
-**Backend:** listo, con tres aristas conocidas que se piden al backend:
+**Backend:** listo, con tres aristas conocidas — pareja `F-COLLECTION-EDGES` ↔ `B-COLLECTION-EDGES`:
 - `search` no escapa `%` ni `_`;
 - `rarity`/`set` no se validan (un valor inválido devuelve 0 filas);
 - `updated_at` llega sin zona horaria.
@@ -423,15 +469,15 @@ Se aplica en cada pantalla, no como fase final:
 
 ## Resumen de backend por pantalla
 
-| Pantalla | Necesita backend nuevo | Prioridad |
-|----------|------------------------|-----------|
-| Portada | No | — |
-| Explorador | No: `colors_match=within` ya existe; la relevancia fina sigue siendo opcional | Baja |
-| Ficha | No | — |
-| Mis mazos | Filtros de nombre/avisos en servidor y validación agregada fuera de pendientes | Baja |
-| Editor | Mover atómico, cantidad absoluta, versión | Media |
-| Colección | Escapado de `search`, validación de filtros, zona horaria | Baja |
-| Cuenta | No | — |
+| Pantalla | ID front | ID backend / pareja | Necesita backend nuevo | Prioridad |
+|----------|----------|---------------------|------------------------|-----------|
+| Portada | `F-HOME` | `B-CATALOG` | No | — |
+| Explorador | `F-EXPLORE` | `B-CATALOG` + `B-SEARCH-RELEVANCE` | No: `colors_match=within` ya existe; la relevancia fina sigue siendo opcional | Baja |
+| Ficha | `F-CARD` | `B-CATALOG` | No | — |
+| Mis mazos | `F-DECKS` / `F-DECKS-FILTERS` | `B-DECKS` / `B-DECK-FILTERS` | Filtros de nombre/avisos en servidor y validación agregada fuera de pendientes | Baja |
+| Editor | `F-EDITOR` / `F-EDITOR-OPS` | `B-DECKS` / `B-EDITOR-OPS` | Mover atómico, cantidad absoluta, versión | Media |
+| Colección | `F-COLLECTION` / `F-COLLECTION-EDGES` | `B-COLLECTION` / `B-COLLECTION-EDGES` | Escapado de `search`, validación de filtros, zona horaria | Baja |
+| Cuenta | `F-AUTH` | `B-AUTH` | No | — |
 
 ## Deudas declaradas
 
