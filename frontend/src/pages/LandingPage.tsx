@@ -49,7 +49,7 @@ function CardArt({ card, alt, className }: CardArtProps) {
       alt={alt}
       width={488}
       height={680}
-      loading="lazy"
+      loading="eager"
       decoding="async"
       onError={() => setFailed(true)}
     />

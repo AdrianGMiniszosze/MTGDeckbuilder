@@ -386,7 +386,7 @@ export function AccountPage() {
       ) : null}
 
       <form className="panel panel-inner auth-form account-block" onSubmit={onProfileSubmit}>
-        <h2 className="auth-subtitle">{t('auth.account.profileTitle')}</h2>
+        <h2 className="sr-only">{t('auth.account.profileTitle')}</h2>
         <p className="lede">{t('auth.account.profileHelp')}</p>
 
         {error ? <FormAlert tone="error">{messageFor(error)}</FormAlert> : null}
@@ -446,7 +446,7 @@ export function AccountPage() {
       </form>
 
       <div className="panel panel-inner account-block">
-        <h2 className="auth-subtitle">{t('auth.account.securityTitle')}</h2>
+        <h2 className="sr-only">{t('auth.account.securityTitle')}</h2>
         <p className="lede">{t('auth.account.securityHelp')}</p>
 
         <div className="account-credential">
@@ -598,7 +598,7 @@ export function AccountPage() {
 
       <div className="account-pair">
         <div className="panel panel-inner account-block">
-          <h2 className="auth-subtitle">{t('auth.account.languageTitle')}</h2>
+          <h2 className="sr-only">{t('auth.account.languageTitle')}</h2>
           <p className="lede">{t('auth.account.languageHelp')}</p>
           <div className="account-controls">
             <LanguageSwitcher />
@@ -607,7 +607,7 @@ export function AccountPage() {
         </div>
 
         <div className="panel panel-inner account-block">
-          <h2 className="auth-subtitle">{t('auth.account.sessionTitle')}</h2>
+          <h2 className="sr-only">{t('auth.account.sessionTitle')}</h2>
           <p className="lede">{t('auth.account.signOutHelp')}</p>
           <div className="account-actions account-actions-start">
             <button type="button" className="button danger" onClick={() => void onSignOut()}>

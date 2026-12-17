@@ -466,7 +466,9 @@ export function ExplorePage() {
           onSubmit={apply}
         >
           <div className={styles.panelHead}>
-            <h2 id="explore-filters-title">{t('explore.filters')}</h2>
+            <h2 id="explore-filters-title" className="sr-only">
+              {t('explore.filters')}
+            </h2>
             <button
               className={`button ghost ${styles.panelClose}`}
               type="button"

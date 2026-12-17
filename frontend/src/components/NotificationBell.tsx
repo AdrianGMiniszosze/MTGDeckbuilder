@@ -83,9 +83,9 @@ export function NotificationBell() {
       </summary>
 
       <div className={styles.panel}>
-        <div className={styles.panelHead}>
-          <strong>{t('notifications.title')}</strong>
-          {unread > 0 ? (
+        <strong className="sr-only">{t('notifications.title')}</strong>
+        {unread > 0 ? (
+          <div className={styles.panelHead}>
             <button
               className={styles.markAll}
               type="button"
@@ -94,8 +94,8 @@ export function NotificationBell() {
             >
               {t('notifications.markAll')}
             </button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
 
         {notifications.isPending ? <p className={styles.note}>{t('common.loading')}</p> : null}
         {!notifications.isPending && items.length === 0 ? (

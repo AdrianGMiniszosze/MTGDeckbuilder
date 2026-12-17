@@ -42,15 +42,6 @@
   outline: none;
 }
 
-.filters :global(.filter-label) {
-  color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: 0.82rem;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
 .filters :global(.field) {
   min-block-size: 2.45rem;
   padding-block: 0.35rem;
@@ -82,18 +73,10 @@
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 1rem;
-  padding-block-end: 0.55rem;
+  padding-block-end: 0.45rem;
   border-block-end: 1px solid var(--line);
-}
-
-.panelHead h2 {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: 1.15rem;
-  font-weight: 500;
-  letter-spacing: 0;
 }
 
 .textField {
