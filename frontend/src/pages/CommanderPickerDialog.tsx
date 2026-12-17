@@ -188,25 +188,38 @@ export function CommanderPickerDialog({
     setSaving(true);
     setError(null);
     try {
+      let version = deck.version;
       for (const pick of selected) {
         if (!deck.main_board.some((card) => card.card_id === pick.id)) {
-          await addCardToDeck(deck.id, {
-            card_id: pick.id,
-            quantity: 1,
-            section: 'main',
-            finish: 'nonfoil',
-          });
+          const updated = await addCardToDeck(
+            deck.id,
+            {
+              card_id: pick.id,
+              quantity: 1,
+              section: 'main',
+              finish: 'nonfoil',
+            },
+            version,
+          );
+          version = updated.version ?? version;
         }
       }
-      await updateDeck(deck.id, {
-        deck_name: deck.deck_name,
-        format: deck.format,
-        description: deck.description ?? undefined,
-        tournament: deck.tournament ?? undefined,
-        parent_deck_id: deck.parent_deck_id ?? undefined,
-        commander_card_ids: selected.map((pick) => pick.id),
-      });
-      if (deck.folder_id != null) await moveDeckToFolder(deck.id, deck.folder_id);
+      const updatedDeck = await updateDeck(
+        deck.id,
+        {
+          deck_name: deck.deck_name,
+          format: deck.format,
+          description: deck.description ?? undefined,
+          tournament: deck.tournament ?? undefined,
+          parent_deck_id: deck.parent_deck_id ?? undefined,
+          commander_card_ids: selected.map((pick) => pick.id),
+        },
+        version,
+      );
+      version = updatedDeck.version ?? version;
+      if (deck.folder_id != null) {
+        await moveDeckToFolder(deck.id, deck.folder_id, version);
+      }
       await queryClient.invalidateQueries({ queryKey: ['deck', deck.id] });
       await queryClient.invalidateQueries({ queryKey: ['decks'] });
       onClose();

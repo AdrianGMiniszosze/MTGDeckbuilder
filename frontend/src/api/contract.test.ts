@@ -165,6 +165,76 @@ describe('API contract query parameters', () => {
     });
   });
 
+  it('maps atomic editor operations and If-Match headers', async () => {
+    const { requests } = capture();
+    const { decks } = await loadApi();
+
+    await decks.updateDeck(9, { deck_name: 'My Deck', format: 1 }, 3);
+    await decks.addCardToDeck(9, { card_id: 3, quantity: 2, section: 'main' }, 4);
+    await decks.removeCardFromDeck(9, 3, 1, 'main', 'foil', 5);
+    await decks.moveCardInDeck(
+      9,
+      {
+        card_id: 3,
+        from_section: 'main',
+        from_finish: 'nonfoil',
+        to_section: 'sideboard',
+        to_finish: 'foil',
+      },
+      6,
+    );
+    await decks.setCardQuantity(9, 3, 2, 'main', 'etched', 7);
+    await decks.setDeckCompanion(9, 4, 8);
+    await decks.setDeckCover(9, 4, 9);
+    await decks.moveDeckToFolder(9, 2, 10);
+    await decks.importDeck(9, { text: '4 Lightning Bolt', mode: 'merge', dry_run: true }, 11);
+    await decks.importDeck(9, { text: '4 Lightning Bolt', mode: 'merge', dry_run: false }, 12);
+
+    expect(new URL(requests[0].url).pathname).toBe('/api/decks/9');
+    expect(requests[0].method).toBe('PUT');
+    expect(requests[0].headers.get('If-Match')).toBe('3');
+
+    expect(new URL(requests[1].url).pathname).toBe('/api/decks/9/cards');
+    expect(requests[1].method).toBe('POST');
+    expect(requests[1].headers.get('If-Match')).toBe('4');
+
+    const removeUrl = new URL(requests[2].url);
+    expect(removeUrl.pathname).toBe('/api/decks/9/cards/3');
+    expect(removeUrl.searchParams.get('quantity')).toBe('1');
+    expect(removeUrl.searchParams.get('section')).toBe('main');
+    expect(removeUrl.searchParams.get('finish')).toBe('foil');
+    expect(requests[2].method).toBe('DELETE');
+    expect(requests[2].headers.get('If-Match')).toBe('5');
+
+    expect(new URL(requests[3].url).pathname).toBe('/api/decks/9/cards/move');
+    expect(requests[3].method).toBe('POST');
+    expect(requests[3].headers.get('If-Match')).toBe('6');
+    expect(await requests[3].json()).toEqual({
+      card_id: 3,
+      from_section: 'main',
+      from_finish: 'nonfoil',
+      to_section: 'sideboard',
+      to_finish: 'foil',
+    });
+
+    const quantityUrl = new URL(requests[4].url);
+    expect(quantityUrl.pathname).toBe('/api/decks/9/cards/3');
+    expect(quantityUrl.searchParams.get('section')).toBe('main');
+    expect(quantityUrl.searchParams.get('finish')).toBe('etched');
+    expect(requests[4].method).toBe('PUT');
+    expect(requests[4].headers.get('If-Match')).toBe('7');
+    expect(await requests[4].json()).toEqual({ quantity: 2 });
+
+    expect(new URL(requests[5].url).pathname).toBe('/api/decks/9/companion');
+    expect(requests[5].headers.get('If-Match')).toBe('8');
+    expect(new URL(requests[6].url).pathname).toBe('/api/decks/9/cover');
+    expect(requests[6].headers.get('If-Match')).toBe('9');
+    expect(new URL(requests[7].url).pathname).toBe('/api/decks/9/folder');
+    expect(requests[7].headers.get('If-Match')).toBe('10');
+    expect(requests[8].headers.get('If-Match')).toBeNull();
+    expect(requests[9].headers.get('If-Match')).toBe('12');
+  });
+
   it('forwards filters across every summary page', async () => {
     const urls: URL[] = [];
     vi.stubGlobal(

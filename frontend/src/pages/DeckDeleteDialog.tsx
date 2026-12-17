@@ -10,11 +10,13 @@ import styles from './DeckDeleteDialog.module.css';
 export function DeckDeleteDialog({
   deckId,
   deckName,
+  version,
   onClose,
   onDeleted,
 }: {
   deckId: number;
   deckName: string;
+  version?: number;
   onClose: () => void;
   onDeleted: () => void;
 }) {
@@ -23,7 +25,7 @@ export function DeckDeleteDialog({
   const queryClient = useQueryClient();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const remove = useMutation({
-    mutationFn: () => deleteDeck(deckId),
+    mutationFn: () => deleteDeck(deckId, version),
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: ['deck', deckId] });
       void queryClient.invalidateQueries({ queryKey: ['decks'] });

@@ -91,7 +91,10 @@ describe('DeckPage import and export', () => {
   });
 
   it('previews and applies a list import into the current deck', async () => {
-    const requests: Array<{ body: { text?: string; mode?: string; dry_run?: boolean } }> = [];
+    const requests: Array<{
+      body: { text?: string; mode?: string; dry_run?: boolean };
+      ifMatch: string | null;
+    }> = [];
     const updated = completeDeck({
       main_board: [
         card({
@@ -111,7 +114,7 @@ describe('DeckPage import and export', () => {
       async (request, url) => {
         if (url.pathname.endsWith('/decks/10/import') && request.method === 'POST') {
           const body = JSON.parse(await request.text());
-          requests.push({ body });
+          requests.push({ body, ifMatch: request.headers.get('If-Match') });
           return json({
             dry_run: body.dry_run,
             summary: { lines: 1, resolved: 1, unresolved: 0, ignored: 0 },
@@ -146,6 +149,7 @@ describe('DeckPage import and export', () => {
         { text: '4 Lightning Bolt', mode: 'merge', dry_run: true },
         { text: '4 Lightning Bolt', mode: 'merge', dry_run: false },
       ]);
+      expect(requests.map((request) => request.ifMatch)).toEqual([null, '1']);
     });
   });
 

@@ -456,6 +456,7 @@
     "moreIssues": "y {{count}} más",
     "undoRemove": "Has quitado {{name}}.",
     "undo": "Deshacer",
+    "reloadDeck": "Recargar mazo",
     "visualCard_one": "{{count}} copia de {{name}}",
     "visualCard_other": "{{count}} copias de {{name}}",
     "categories": {
@@ -769,6 +770,7 @@
     "INVALID_FOLDER_DATA": "Revisa el nombre de la carpeta.",
     "DECK_NOT_LEGAL": "El mazo no cumple las reglas del formato.",
     "INVALID_DECK_COMPOSITION": "La composición del mazo no es válida.",
+    "STALE_DECK_VERSION": "Otra pestaña o cambio modificó este mazo. Recarga para ver la versión más reciente antes de seguir editando.",
     "INVALID_COLLECTION_DATA": "Los datos de la colección no son válidos.",
     "COLLECTION_QUANTITY_LIMIT": "No puedes tener más de 9999 copias de una entrada.",
     "COLLECTION_ENTRY_NOT_FOUND": "La entrada de colección no existe.",

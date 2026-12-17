@@ -43,6 +43,7 @@ export function DeckImportDialog(props: DialogProps) {
 
   const isNew = props.target === 'new';
   const existingDeck = props.target === 'existing' ? props.deck : null;
+  const deckVersionRef = useRef<number | undefined>(existingDeck?.version);
   const commander = props.target === 'existing' ? props.commander : false;
   const formats = props.target === 'new' ? props.formats : [];
   const folderId = props.target === 'new' ? props.folderId : null;
@@ -80,7 +81,7 @@ export function DeckImportDialog(props: DialogProps) {
     () => () => {
       const createdId = createdDeckIdRef.current;
       if (createdId != null && !appliedRef.current) {
-        void deleteDeck(createdId)
+        void deleteDeck(createdId, deckVersionRef.current)
           .then(() => queryClient.invalidateQueries({ queryKey: ['decks'] }))
           .catch(() => undefined);
       }
@@ -107,9 +108,11 @@ export function DeckImportDialog(props: DialogProps) {
     });
     if (created.id == null) throw new Error('Deck was not created');
     createdDeckIdRef.current = created.id;
+    deckVersionRef.current = created.version;
     setDeckId(created.id);
     if (folderId != null) {
-      await moveDeckToFolder(created.id, folderId);
+      const moved = await moveDeckToFolder(created.id, folderId, deckVersionRef.current);
+      deckVersionRef.current = moved.version ?? deckVersionRef.current;
     }
     return created.id;
   };
@@ -165,7 +168,7 @@ export function DeckImportDialog(props: DialogProps) {
       ) {
         return;
       }
-      const result = await importDeck(id, { text, mode, dry_run: false });
+      const result = await importDeck(id, { text, mode, dry_run: false }, deckVersionRef.current);
       appliedRef.current = true;
       if (result.deck) {
         props.onImported(result.deck);

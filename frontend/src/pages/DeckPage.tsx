@@ -7,7 +7,9 @@ import {
   completeDeckFrom,
   duplicateDeck,
   getDeck,
+  moveCardInDeck,
   removeCardFromDeck,
+  setCardQuantity,
   submitDeck,
   setDeckCompanion,
   unpublishDeck,
@@ -52,6 +54,29 @@ import styles from './DeckPage.module.css';
 
 type View = 'list' | 'visual';
 type BoardKey = 'commander' | 'main_board' | 'side_board' | 'maybe_board';
+type CardEditVariables =
+  | {
+      operation: 'add';
+      cardId: number;
+      section: DeckSection;
+      quantity: number;
+      finish: DeckFinish;
+    }
+  | {
+      operation: 'remove';
+      cardId: number;
+      section: DeckSection;
+      finish: DeckFinish;
+      card: DeckCard;
+    }
+  | {
+      operation: 'quantity';
+      cardId: number;
+      section: DeckSection;
+      finish: DeckFinish;
+      quantity: number;
+      card: DeckCard;
+    };
 
 const COLORS = ['W', 'U', 'B', 'R', 'G'] as const;
 
@@ -978,7 +1003,8 @@ export function DeckPage() {
   } | null>(null);
 
   const saveCompanion = useMutation({
-    mutationFn: (cardId: number | null) => setDeckCompanion(deckId, cardId),
+    mutationFn: (cardId: number | null) =>
+      setDeckCompanion(deckId, cardId, deck.data?.version),
     onMutate: () => setEditError(null),
     onSuccess: (updated) => {
       queryClient.setQueryData(['deck', deckId], completeDeckFrom(updated));
@@ -989,32 +1015,51 @@ export function DeckPage() {
   });
 
   const editCards = useMutation({
-    mutationFn: ({
-      cardId,
-      section,
-      delta,
-      quantity = 1,
-      finish = 'nonfoil',
-    }: {
-      cardId: number;
-      section: DeckSection;
-      delta: 1 | -1;
-      quantity?: number;
-      finish?: DeckFinish;
-      card?: DeckCard;
-    }) =>
-      delta > 0
-        ? addCardToDeck(deckId, { card_id: cardId, quantity, section, finish })
-        : removeCardFromDeck(deckId, cardId, 1, section, finish),
+    mutationFn: (variables: CardEditVariables) => {
+      const version = deck.data?.version;
+      if (variables.operation === 'add') {
+        return addCardToDeck(
+          deckId,
+          {
+            card_id: variables.cardId,
+            quantity: variables.quantity,
+            section: variables.section,
+            finish: variables.finish,
+          },
+          version,
+        );
+      }
+      if (variables.operation === 'remove') {
+        return removeCardFromDeck(
+          deckId,
+          variables.cardId,
+          1,
+          variables.section,
+          variables.finish,
+          version,
+        );
+      }
+      return setCardQuantity(
+        deckId,
+        variables.cardId,
+        variables.quantity,
+        variables.section,
+        variables.finish,
+        version,
+      );
+    },
     onMutate: () => setEditError(null),
     onSuccess: (updated, variables) => {
       queryClient.setQueryData(['deck', deckId], completeDeckFrom(updated));
       void queryClient.invalidateQueries({ queryKey: ['decks'] });
-      if (variables.delta < 0 && variables.card) {
+      const decreased =
+        variables.operation === 'remove' ||
+        (variables.operation === 'quantity' && variables.quantity < variables.card.quantity);
+      if (decreased && 'card' in variables) {
         setLastRemoved({
           card: variables.card,
           section: variables.section,
-          finish: variables.finish ?? 'nonfoil',
+          finish: variables.finish,
         });
       } else {
         setLastRemoved(null);
@@ -1026,7 +1071,9 @@ export function DeckPage() {
 
   const lifecycle = useMutation({
     mutationFn: (action: 'submit' | 'unpublish') =>
-      action === 'submit' ? submitDeck(deckId) : unpublishDeck(deckId),
+      action === 'submit'
+        ? submitDeck(deckId, deck.data?.version)
+        : unpublishDeck(deckId, deck.data?.version),
     onMutate: () => setEditError(null),
     onSuccess: (updated) => {
       queryClient.setQueryData(['deck', deckId], completeDeckFrom(updated));
@@ -1054,15 +1101,19 @@ export function DeckPage() {
       const commanders = (current.commander_card_ids ?? []).map((id) =>
         id === row.card_id ? printing.id : id,
       );
-      return updateDeck(deckId, {
-        deck_name: current.deck_name,
-        format: current.format,
-        description: current.description ?? undefined,
-        tournament: current.tournament ?? undefined,
-        parent_deck_id: current.parent_deck_id ?? undefined,
-        commander_card_ids: commanders,
-        deck_contents: swapped,
-      });
+      return updateDeck(
+        deckId,
+        {
+          deck_name: current.deck_name,
+          format: current.format,
+          description: current.description ?? undefined,
+          tournament: current.tournament ?? undefined,
+          parent_deck_id: current.parent_deck_id ?? undefined,
+          commander_card_ids: commanders,
+          deck_contents: swapped,
+        },
+        current.version,
+      );
     },
     onMutate: () => setEditError(null),
     onSuccess: (updated) => {
@@ -1083,22 +1134,17 @@ export function DeckPage() {
         return Promise.reject(new Error('Commander must stay in the main board'));
       }
       const finish = row.finish ?? 'nonfoil';
-      const contents = deckContentsFrom(current).map((card) =>
-        card.card_id === row.card_id &&
-        card.section === row.section &&
-        card.finish === finish
-          ? { ...card, section }
-          : card,
+      return moveCardInDeck(
+        deckId,
+        {
+          card_id: row.card_id,
+          from_section: row.section,
+          from_finish: finish,
+          to_section: section,
+          to_finish: finish,
+        },
+        current.version,
       );
-      return updateDeck(deckId, {
-        deck_name: current.deck_name,
-        format: current.format,
-        description: current.description ?? undefined,
-        tournament: current.tournament ?? undefined,
-        parent_deck_id: current.parent_deck_id ?? undefined,
-        commander_card_ids: current.commander_card_ids,
-        deck_contents: contents,
-      });
     },
     onMutate: () => setEditError(null),
     onSuccess: (updated) => {
@@ -1270,7 +1316,18 @@ export function DeckPage() {
     if (!canEdit || pendingKey != null) return;
     const finish = card.finish ?? 'nonfoil';
     setPendingKey(`${section}-${card.card_id}-${finish}`);
-    editCards.mutate({ cardId: card.card_id, section, delta, card, finish });
+    if (delta < 0 && card.quantity <= 1) {
+      editCards.mutate({ operation: 'remove', cardId: card.card_id, section, finish, card });
+    } else {
+      editCards.mutate({
+        operation: 'quantity',
+        cardId: card.card_id,
+        section,
+        finish,
+        quantity: card.quantity + delta,
+        card,
+      });
+    }
   };
 
   const addCard = (
@@ -1281,7 +1338,12 @@ export function DeckPage() {
   ) => {
     if (!canEdit || pendingKey != null) return;
     setPendingKey(`add-${cardId}-${section}-${finish}`);
-    editCards.mutate({ cardId, section, delta: 1, quantity, finish });
+    editCards.mutate({ operation: 'add', cardId, section, quantity, finish });
+  };
+
+  const reloadDeck = () => {
+    setEditError(null);
+    void deck.refetch();
   };
 
   const shareDeck = async () => {
@@ -1309,13 +1371,15 @@ export function DeckPage() {
     if (!lastRemoved || pendingKey != null) return;
     setPendingKey(`undo-${lastRemoved.card.card_id}-${lastRemoved.finish}`);
     editCards.mutate({
+      operation: 'add',
       cardId: lastRemoved.card.card_id,
       section: lastRemoved.section,
-      delta: 1,
+      quantity: 1,
       finish: lastRemoved.finish,
-      card: lastRemoved.card,
     });
   };
+
+  const staleConflict = isApiError(editError) && editError.code === 'STALE_DECK_VERSION';
 
   return (
     <section className={pageClass}>
@@ -1405,7 +1469,7 @@ export function DeckPage() {
                 </span>
               ) : null}
               {isAdmin && status === 'pending_review' && user?.id !== data.user_id ? (
-                <DeckReviewButtons deckId={deckId} />
+                <DeckReviewButtons deckId={deckId} version={data.version} />
               ) : null}
               {!canEdit && status === 'published' ? (
                 <>
@@ -1536,6 +1600,11 @@ export function DeckPage() {
             <FormAlert tone="error">
               {shareFailed ? t('deckPage.shareFailed') : messageFor(editError)}
             </FormAlert>
+            {staleConflict ? (
+              <button className="button" type="button" onClick={reloadDeck}>
+                {t('deckPage.reloadDeck')}
+              </button>
+            ) : null}
           </div>
         ) : null}
 
@@ -1732,6 +1801,7 @@ export function DeckPage() {
         <DeckDeleteDialog
           deckId={deckId}
           deckName={data.deck_name}
+          version={data.version}
           onClose={() => setDeleteOpen(false)}
           onDeleted={() => {
             setDeleteOpen(false);

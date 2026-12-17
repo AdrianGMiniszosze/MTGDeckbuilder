@@ -45,7 +45,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 | `F-CARD` | Ficha de carta | Hecho | `B-CATALOG` (Hecho) | Legalidades, rulings, impresiones, caras/layout, añadir a mazo |
 | `F-DECKS` | Mis mazos | Hecho | `B-DECKS` (Hecho); filtros servidor en `B-DECK-FILTERS` | Biblioteca, carpetas, portada, estados, crear/renombrar/duplicar/mover/eliminar |
 | `F-DECKS-FILTERS` | Filtros de nombre/avisos en servidor y validación agregada en resúmenes | Hecho | `B-DECK-FILTERS` (Hecho) | `Mis mazos` filtra en servidor por nombre, estado y «Con avisos»; `include_validation=true` y avisos legibles en tarjetas; solo la carpeta actual se filtra en cliente |
-| `F-EDITOR` | Editor de mazo | Parcial | `B-DECKS` (Hecho); operaciones en `B-EDITOR-OPS` | Secciones, cantidades, acabados, comandante/companion, diagnóstico, import/export, revisión |
+| `F-EDITOR` | Editor de mazo | Parcial | `B-DECKS` (Hecho); operaciones en `B-EDITOR-OPS` (Hecho) | Secciones, cantidades absolutas, acabados, comandante/companion, diagnóstico, import/export, revisión |
 | `F-REVIEWS` | Reseñas y notificaciones | Hecho | `B-DECKS` (Hecho) | Cola admin, aprobar/rechazar, notificaciones in-app |
 | `F-IMPORT-EXPORT` | Import/export y compartir | Hecho | `B-DECKS` (Hecho) | Importación vía backend; exportación en cliente; enlace público y duplicar copia |
 | `F-COLLECTION` | Colección | Hecho | `B-COLLECTION` (Hecho); bordes en `B-COLLECTION-EDGES` (Hecho) | Inventario privado, filtros, cantidades, avisos traducidos y `updated_at` localizado |
@@ -55,7 +55,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 
 | ID front | Funcionalidad | Estado | Pareja backend | Bloqueo / nota |
 |---|---|---|---|---|
-| `F-EDITOR-OPS` | Mover carta atómico, cantidad absoluta y conflicto entre pestañas | Parcial | `B-EDITOR-OPS` (Hecho; D-091) | Backend listo: `POST /decks/{id}/cards/move`, `PUT /decks/{id}/cards/{card_id}` cantidad absoluta, `version` + `If-Match` + `409 STALE_DECK_VERSION`; falta sesión frontend dedicada |
+| `F-EDITOR-OPS` | Mover carta atómico, cantidad absoluta y conflicto entre pestañas | Hecho | `B-EDITOR-OPS` (Hecho; D-091) | Consume `POST /decks/{id}/cards/move`, `PUT /decks/{id}/cards/{card_id}` con cantidad absoluta, `version` + `If-Match` en escrituras y `409 STALE_DECK_VERSION` traducido con «Recargar mazo» en la ficha |
 | `F-COLLECTION-EDGES` | Escape de comodines, filtros validados y zona horaria | Hecho | `B-COLLECTION-EDGES` (Hecho) | Búsqueda literal enviada sin alterar `%`/`_`/`\`; `400 INVALID_COLLECTION_DATA` se muestra traducido y separado del vacío, con «Limpiar filtros»; `updated_at` UTC con `Z` se muestra en hora local |
 | `F-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` | Opcional | `B-SEARCH-RELEVANCE` (Opcional) | No bloquea MVP |
 
@@ -367,14 +367,18 @@ y curva, vista previa.
 
 **Funcionalidad / UX**
 - Guardado: metadatos con `PUT /decks/{id}` **sin** `deck_contents` (omitirlo conserva
-  las filas). Las cartas se mueven con `/decks/{id}/cards`, no con el PUT.
+  las filas). Las cartas se editan con `/decks/{id}/cards` y `/decks/{id}/cards/move`,
+  no con el PUT. Las escrituras del editor envían `If-Match` con la `version` actual;
+  si el backend responde `409 STALE_DECK_VERSION`, se muestra el aviso traducido y no se
+  sobrescribe el mazo; la ficha ofrece «Recargar mazo» para traer la versión nueva.
 - Autoguardado del nombre con retardo + botón «Guardar» manual e indicador
   («Guardando…» / «Guardado» / «Error, reintentar»). Se decide al llegar al paso.
 - Añadir cartas: búsqueda real, teclado, cantidad ya presente en el mazo, sección
   activa y feedback del límite de copias.
-- Cantidad optimista con vuelta atrás si falla. Bajar a 0 ofrece «Deshacer».
-- Mover entre secciones = quitar + añadir en cliente, con rollback. Es la única forma
-  con el contrato actual; no es atómico y se declara.
+- Cantidad absoluta en una sola llamada (`PUT /decks/{id}/cards/{card_id}?section=&finish=`)
+  con `If-Match`; bajar de 1 elimina con `DELETE` y ofrece «Deshacer».
+- Mover entre secciones = `POST /decks/{id}/cards/move` atómico en servidor; sin
+  `remove` + `add` ni rollback en cliente.
 - Arrastrar entre secciones **con alternativa de teclado y menú**: el arrastre HTML5 no
   existe en táctil. El menú de fila es el camino principal, no un extra.
 - Comandante elegible desde las cartas del mazo (máx. 2), en grupo fijo. Para quitarlo
@@ -393,14 +397,15 @@ y curva, vista previa.
 - Composición (tierras, criaturas, hechizos, sideboard) y curva de maná calculadas de
   los contents reales.
 
-**Backend listo para paridad total (D-091) — pareja `F-EDITOR-OPS` ↔ `B-EDITOR-OPS`**
-- (Nota de plan; sin cambios de frontend en esta fase.) El backend ya expone:
-  `POST /decks/{id}/cards/move` atómico, `PUT /decks/{id}/cards/{card_id}?section=&finish=`
-  con cantidad absoluta, `version` en `Deck`/`CompleteDeck` y `If-Match` opcional con
-  `409 STALE_DECK_VERSION` sin efectos. `F-EDITOR-OPS` sigue `Parcial` hasta que la sesión
-  frontend consuma ese contrato (mover, stepper absoluto y conflicto entre pestañas). El
-  codegen OpenAPI no genera el parámetro de cabecera `If-Match`; el cliente frontend debe
-  enviarlo manualmente en las escrituras de mazo.
+**Pareja cerrada `F-EDITOR-OPS` ↔ `B-EDITOR-OPS` (D-091/D-092):**
+- El frontend consume `POST /decks/{id}/cards/move` atómico.
+- `PUT /decks/{id}/cards/{card_id}?section=&finish=` fija la cantidad absoluta 1..9999;
+  `DELETE` sigue siendo la única vía de borrado.
+- `Deck`/`CompleteDeck` exponen `version`; el API cliente envía `If-Match` manualmente en
+  las escrituras de mazo y encadena la versión devuelta por cada respuesta en diálogos
+  con varias llamadas (metadatos → carpeta → portada, comandante, import).
+- `409 STALE_DECK_VERSION` se traduce y muestra el conflicto; la ficha permite recargar
+  el mazo antes de seguir editando. `dry_run` del import no envía `If-Match`.
 
 **Aceptación:** dos pestañas abiertas no se pisan en silencio (o se avisa); publicar
 con errores muestra los issues y no cambia el estado; el diagnóstico coincide con
@@ -477,13 +482,12 @@ Se aplica en cada pantalla, no como fase final:
 | Explorador | `F-EXPLORE` | `B-CATALOG` + `B-SEARCH-RELEVANCE` | No: `colors_match=within` ya existe; la relevancia fina sigue siendo opcional | Baja |
 | Ficha | `F-CARD` | `B-CATALOG` | No | — |
 | Mis mazos | `F-DECKS` / `F-DECKS-FILTERS` | `B-DECKS` / `B-DECK-FILTERS` | No | — |
-| Editor | `F-EDITOR` / `F-EDITOR-OPS` | `B-DECKS` / `B-EDITOR-OPS` | Mover atómico, cantidad absoluta, versión | Media |
+| Editor | `F-EDITOR` / `F-EDITOR-OPS` | `B-DECKS` / `B-EDITOR-OPS` | No (bordes cerrados en `B-EDITOR-OPS`) | — |
 | Colección | `F-COLLECTION` / `F-COLLECTION-EDGES` | `B-COLLECTION` / `B-COLLECTION-EDGES` | No | — |
 | Cuenta | `F-AUTH` | `B-AUTH` | No | — |
 
 ## Deudas declaradas
 
-- El editor mueve cartas con dos llamadas; si la segunda falla, se revierte en cliente.
 - El filtro por carpeta actual de `Mis mazos` sigue en cliente porque no está en el contrato de resúmenes.
 - El buscador puede pedir cartas únicas con `unique=true`; las sugerencias de la portada
   aún agrupan impresiones en cliente.

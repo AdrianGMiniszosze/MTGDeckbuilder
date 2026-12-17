@@ -169,20 +169,30 @@ describe('DeckPage editing', () => {
 
   it('moves a card to another board from the row menu', async () => {
     const deck = completeDeck();
-    const captured: Array<{
-      deck_contents?: Array<{
-        card_id: number;
-        quantity: number;
-        section: string;
-        finish: string;
-      }>;
-    }> = [];
+    const captured: Array<{ body: unknown; ifMatch: string | null }> = [];
+    const sortBoard = (section: string) =>
+      completeDeck({ version: 2 }).main_board.filter((row) => row.card_id !== 1).map((row) => ({ ...row, section }));
+    const movedResponse = {
+      ...completeDeck({ version: 2 }),
+      deck_contents: [
+        ...sortBoard('main'),
+        ...(completeDeck().side_board ?? []),
+        { ...completeDeck().main_board[0], section: 'sideboard' },
+      ],
+    };
+    const otherWrites: string[] = [];
 
     stubDeckFetch(
       async (request, url) => {
+        if (url.pathname.endsWith('/decks/10/cards/move') && request.method === 'POST') {
+          captured.push({
+            body: await request.json(),
+            ifMatch: request.headers.get('If-Match'),
+          });
+          return json(movedResponse);
+        }
         if (url.pathname.endsWith('/decks/10') && request.method === 'PUT') {
-          captured.push(JSON.parse(await request.text()));
-          return json(completeDeck());
+          otherWrites.push('PUT deck');
         }
         return undefined;
       },
@@ -200,14 +210,133 @@ describe('DeckPage editing', () => {
     });
     await click(getByRole(document.body, 'menuitem', 'Sideboard'));
     await waitFor(() => {
-      const contents = captured[0]?.deck_contents ?? [];
-      expect(contents).toContainEqual({
+      expect(captured[0]?.body).toEqual({
         card_id: 1,
-        quantity: 4,
-        section: 'sideboard',
-        finish: 'nonfoil',
+        from_section: 'main',
+        from_finish: 'nonfoil',
+        to_section: 'sideboard',
+        to_finish: 'nonfoil',
       });
-      expect(contents.filter((row) => row.card_id === 1 && row.section === 'main')).toHaveLength(0);
+      expect(captured[0]?.ifMatch).toBe('1');
+    });
+    expect(otherWrites).toEqual([]);
+  });
+
+  it('sets absolute quantities with If-Match and chains the new version', async () => {
+    const requests: Array<{ quantity: number; ifMatch: string | null; finish: string | null; section: string | null }> = [];
+    const deckWithQuantity = (quantity: number, version: number) => ({
+      ...completeDeck({ version }),
+      deck_contents: completeDeck().main_board.map((row) =>
+        row.card_id === 1 ? { ...row, quantity } : row,
+      ),
+    });
+
+    stubDeckFetch(
+      async (request, url) => {
+        if (url.pathname.endsWith('/decks/10/cards/1') && request.method === 'PUT') {
+          const body = JSON.parse(await request.text());
+          requests.push({
+            quantity: body.quantity,
+            ifMatch: request.headers.get('If-Match'),
+            finish: url.searchParams.get('finish'),
+            section: url.searchParams.get('section'),
+          });
+          return json(deckWithQuantity(body.quantity, requests.length + 1));
+        }
+        return undefined;
+      },
+      () => json(deckWithQuantity(4, 1)),
+    );
+
+    await renderDeckPage(host, root);
+    await waitFor(() => {
+      expect(host.querySelector('h1')?.textContent).toBe('Mono Red');
+    });
+
+    const add = getByRole<HTMLButtonElement>(host, 'button', 'Add one copy of Goblin Guide');
+    await click(add);
+    await waitFor(() => {
+      expect(requests[0]).toEqual({
+        quantity: 5,
+        ifMatch: '1',
+        finish: 'nonfoil',
+        section: 'main',
+      });
+      expect(add.closest('li')?.querySelector('[aria-live="polite"]')?.textContent).toBe('5');
+    });
+
+    const remove = getByRole<HTMLButtonElement>(host, 'button', 'Remove one copy of Goblin Guide');
+    await click(remove);
+    await waitFor(() => {
+      expect(requests[1]).toEqual({
+        quantity: 4,
+        ifMatch: '2',
+        finish: 'nonfoil',
+        section: 'main',
+      });
+      expect(host.textContent).toContain('You removed Goblin Guide.');
+    });
+  });
+
+  it('warns on a stale version and reloads the latest deck before writing again', async () => {
+    const requests: Array<{ ifMatch: string | null; quantity: number }> = [];
+    let currentDeck = completeDeck({ version: 1 });
+
+    stubDeckFetch(
+      async (request, url) => {
+        if (url.pathname.endsWith('/decks/10/cards/1') && request.method === 'PUT') {
+          const body = JSON.parse(await request.text());
+          requests.push({ ifMatch: request.headers.get('If-Match'), quantity: body.quantity });
+          if (requests.length === 1) {
+            return json(
+              {
+                success: false,
+                error: 'STALE_DECK_VERSION',
+                message: 'stale version',
+                status: 409,
+                path: '/decks/10/cards/1',
+                timestamp: '2026-12-18T00:00:00Z',
+              },
+              409,
+            );
+          }
+          return json({
+            ...currentDeck,
+            version: 4,
+            deck_contents: currentDeck.main_board.map((row) =>
+              row.card_id === 1 ? { ...row, quantity: body.quantity } : row,
+            ),
+          });
+        }
+        return undefined;
+      },
+      () => json(currentDeck),
+    );
+
+    await renderDeckPage(host, root);
+    await waitFor(() => {
+      expect(host.querySelector('h1')?.textContent).toBe('Mono Red');
+    });
+
+    await click(getByRole(host, 'button', 'Add one copy of Goblin Guide'));
+    await waitFor(() => {
+      expect(host.textContent).toContain(
+        'Another tab or change updated this deck. Reload to see the latest version before editing again.',
+      );
+      expect(getButton(host, 'Reload deck')).toBeDefined();
+    });
+    expect(requests).toEqual([{ ifMatch: '1', quantity: 5 }]);
+
+    currentDeck = completeDeck({ version: 3, deck_name: 'Updated Red' });
+    await click(getButton(host, 'Reload deck'));
+    await waitFor(() => {
+      expect(host.querySelector('h1')?.textContent).toBe('Updated Red');
+      expect(host.textContent).not.toContain('Another tab or change updated this deck.');
+    });
+
+    await click(getByRole(host, 'button', 'Add one copy of Goblin Guide'));
+    await waitFor(() => {
+      expect(requests[1]).toEqual({ ifMatch: '3', quantity: 5 });
     });
   });
 

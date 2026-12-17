@@ -2246,6 +2246,28 @@ ni del historial de chat.
 - **Consecuencias:** `GET`/`POST`/`PUT` de coleccion devuelven `updated_at` con `Z` y el mismo formato; `sort=updated_at`, identidad de filas, 9999, paginacion, permisos y `Cache-Control: no-store` no cambian. Los errores de filtros incluyen `success`, `error`, `message`, `status`, `path` y `timestamp`. Los tests de integracion cubren comodines `%`/`_`/`\`, normalizacion, combinacion con paginacion, envelope de error y UTC en las tres respuestas; `F-COLLECTION-EDGES` sigue pendiente para la sesion frontend.
 - **Revisar si:** se anade un tipo global de fecha con offset para todos los DTOs, se requiere otro formato/precision de fecha, o se anaden filtros/ordenaciones nuevas en coleccion.
 
+### D-092 - F-EDITOR-OPS: move atomico, cantidad absoluta y conflicto de version en el editor
+
+- **Fecha:** 2026-12-18
+- **Estado:** Aceptada e implementada
+- **Decision:** El editor de mazos consume `POST /decks/{id}/cards/move` para mover una fila de seccion en una llamada (misma identidad de acabado), `PUT /decks/{id}/cards/{card_id}?section=&finish=` para fijar la cantidad absoluta 1..9999 y `DELETE` solo cuando la cantidad baja de 1. Las escrituras de mazo del cliente envian `If-Match` manualmente con la `version` actual (`api/decks.ts`), encadenando la version devuelta por cada respuesta cuando un flujo hace varias escrituras (metadatos -> carpeta -> portada en `DeckEditDialog`, alta de comandantes y actualizacion en `CommanderPickerDialog`, import real en `DeckImportDialog`). `import dry_run` no envia `If-Match`. Si cualquier escritura responde `409 STALE_DECK_VERSION`, se muestra el mensaje traducido y la ficha ofrece «Recargar mazo» para refrescar la version antes de seguir; los dialogos muestran el aviso traducido sin sobrescribir.
+- **Contexto:** `B-EDITOR-OPS` (D-091) exponia el contrato; el frontend movia con `remove` + `add` y rollback cliente, cambiaba cantidades por delta y no enviaba version, por lo que dos pestanas podian pisarse en silencio.
+- **Por que:** el movimiento atomico elimina estados intermedios y rollbacks; la cantidad absoluta evita derivas por deltas concurrentes; `If-Match` + `version` convierte una escritura obsoleta en un conflicto visible y recuperable en lugar de perdida silenciosa.
+- **Alternativas descartadas:** seguir moviendo con dos llamadas (no atomico); mantener stepper por delta (deriva con concurrencia); enviar `If-Match: *` o omitirlo siempre (pierde la proteccion); reintentar automaticamente un 409 (pisaria el cambio ajeno); recargar automaticamente la ficha tras el conflicto (descarta contexto sin avisar).
+- **Consecuencias:** el API cliente acepta `version` opcional y envia `If-Match` en `updateDeck`, cartas, move, cantidad, companion, portada, carpeta, import, submit/review/unpublish y delete; los tests de contrato cubren rutas/cuerpos/cabeceras y los de pagina cubren move, cantidad absoluta, encadenado de version y conflicto 409 con recarga. `F-EDITOR-OPS` y `B-EDITOR-OPS` quedan en Hecho/Hecho. La deuda de mover con dos llamadas desaparece.
+- **Revisar si:** se anade `ETag` HTTP ademas de `version` en el cuerpo, se quiere edicion optimista local mas alla de la ficha, o se necesita exponer version en `DeckSummary` para escrituras desde la biblioteca.
+
+### D-093 - Move de carta: borrado de la fila origen con JPQL
+
+- **Fecha:** 2026-12-18
+- **Estado:** Aceptada e implementada
+- **Decision:** Al mover una fila completa en `POST /decks/{id}/cards/move`, la fila origen se elimina con la consulta JPQL `deleteByDeckIdAndCardIdAndSectionAndFinish`, la misma via que usa `DELETE /decks/{id}/cards/{card_id}`, en lugar de `delete(entity)`.
+- **Contexto:** durante la verificacion real de `F-EDITOR-OPS` contra PostgreSQL, el endpoint devolvia y dejaba persistidas a la vez la fila origen y la destino al mover una fila completa; los tests de integracion transaccionales no detectaban la duplicacion porque el test solo comprobaba el `row` esperado. El borrado por entidad quedaba interferido por la coleccion `DeckEntity.cards` con `cascade=ALL/orphanRemoval` al construir la respuesta.
+- **Por que:** el borrado JPQL se ejecuta como statement directo, no depende del estado de la coleccion JPA y mantiene atomica la operacion: o se mueve la cantidad completa o no queda copia en origen.
+- **Alternativas descartadas:** mantener `delete(entity)` y hacer `flush/clear` manual (fragil y dependiente del contexto de persistencia); borrar la coleccion entera y recrearla (perderia `added_at` y peticiones concurrentes); resolverlo en frontend con una segunda llamada (rompe la atomicidad prometida).
+- **Consecuencias:** el move total deja solo la fila destino, conserva `added_at` y `version` incrementa una vez; el test HTTP comprueba `deck_contents.length()`; el test unitario verifica el borrado JPQL y que no se llama `delete(entity)`. El backend y el frontend quedan alineados con el contrato de D-091.
+- **Revisar si:** se cambia el mapeo de `DeckEntity.cards` o se opta por otra estrategia de persistencia para las filas.
+
 ### D-090 - F-COLLECTION-EDGES: errores de filtro y `updated_at` en Mi coleccion
 
 - **Fecha:** 2026-12-17

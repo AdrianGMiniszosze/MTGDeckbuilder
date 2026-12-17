@@ -9,9 +9,11 @@ import styles from './DeckReviewButtons.module.css';
 /** Approve/reject controls shared by the admin queue and the deck page. */
 export function DeckReviewButtons({
   deckId,
+  version,
   onReviewed,
 }: {
   deckId: number;
+  version?: number;
   onReviewed?: () => void;
 }) {
   const { t } = useTranslation();
@@ -25,7 +27,7 @@ export function DeckReviewButtons({
 
   const review = useMutation({
     mutationFn: ({ decision, reason }: { decision: 'approve' | 'reject'; reason?: string }) =>
-      reviewDeck(deckId, decision, reason),
+      reviewDeck(deckId, decision, reason, version),
     onSuccess: () => {
       setRejecting(false);
       setNote('');

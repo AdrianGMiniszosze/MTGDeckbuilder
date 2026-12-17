@@ -89,7 +89,11 @@ export function AddToDeckPanel({ cardId, cardName }: AddToDeckPanelProps) {
   const add = useMutation({
     mutationFn: () => {
       if (deckId == null || cardId == null) throw new Error('missing ids');
-      return addCardToDeck(deckId, { card_id: cardId, quantity, section });
+      return addCardToDeck(
+        deckId,
+        { card_id: cardId, quantity, section },
+        deckQuery.data?.version,
+      );
     },
     onMutate: () => setFeedback(null),
     onSuccess: () => {

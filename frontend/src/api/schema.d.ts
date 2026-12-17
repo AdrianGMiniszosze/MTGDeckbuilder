@@ -651,7 +651,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/decks/{id}/cards/{card_id}": {
+    "/decks/{id}/cards/move": {
         parameters: {
             query?: never;
             header?: never;
@@ -660,6 +660,30 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Move copies between card rows atomically
+         * @description Moves all or part of the row identified by card_id, from_section and from_finish to to_section/to_finish in one transaction. An existing destination row merges quantities; an emptied source row is deleted. The destination row is capped at 9999 and copy limits are enforced by oracle identity over main + sideboard (maybeboard ignored). Moving to the same identity returns 400. Published decks are read-only; pending_review returns to draft and clears review fields.
+         */
+        post: operations["moveCardInDeck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/decks/{id}/cards/{card_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the absolute quantity of a card row
+         * @description Replaces the quantity of the row identified by card_id, section and finish with the absolute value. Quantity must be 1..9999, copy limits are enforced by oracle identity over main + sideboard (maybeboard ignored), and DELETE remains the only removal operation. Published decks are read-only; pending_review returns to draft.
+         */
+        put: operations["setCardQuantity"];
         post?: never;
         /**
          * Remove copies of a card from a deck section
@@ -1024,7 +1048,7 @@ export interface components {
             /** @example R */
             color_identity?: string | null;
             /**
-             * @description Full original type line (e.g., 'Legendary Creature — Goblin Wizard')
+             * @description Full original type line (e.g., 'Legendary Creature â€” Goblin Wizard')
              * @example Instant
              */
             type_line: string;
@@ -1090,7 +1114,7 @@ export interface components {
             /** Format: date */
             released_at?: string | null;
             /**
-             * @description Card's collector number in the set (e.g., '001', '264★')
+             * @description Card's collector number in the set (e.g., '001', '264â˜…')
              * @example 001
              */
             collector_number?: string;
@@ -1238,6 +1262,8 @@ export interface components {
         };
         Deck: {
             readonly id?: number;
+            /** @description Optimistic concurrency version. It starts at 1 and increments once for every successful mutating write; stale If-Match values return 409 STALE_DECK_VERSION. */
+            readonly version?: number;
             /** @example My Mill Deck */
             deck_name: string;
             /** Format: date-time */
@@ -1291,6 +1317,8 @@ export interface components {
         };
         CompleteDeck: {
             readonly id: number;
+            /** @description Optimistic concurrency version. Send it as If-Match on writes; a stale value returns 409 STALE_DECK_VERSION. */
+            readonly version?: number;
             user_id: number;
             /** @example My Complete Deck */
             deck_name: string;
@@ -1506,7 +1534,7 @@ export interface components {
             issues: components["schemas"]["DeckIssue"][];
         };
         DeckImportRequest: {
-            /** @description Arena/Moxfield-style list, at most 100000 characters and 1000 non-empty lines. Section headers are case-insensitive; lines are `quantity name (SET) collector *F*|*E*`. Comments start with `//` or `#`. Companion/Compañero selects the companion (quantity 1, one line) instead of adding a deck row. */
+            /** @description Arena/Moxfield-style list, at most 100000 characters and 1000 non-empty lines. Section headers are case-insensitive; lines are `quantity name (SET) collector *F*|*E*`. Comments start with `//` or `#`. Companion/CompaÃ±ero selects the companion (quantity 1, one line) instead of adding a deck row. */
             text: string;
             /** @enum {string} */
             mode: "merge" | "replace";
@@ -1533,6 +1561,29 @@ export interface components {
             /** @enum {string} */
             code: "INVALID_LINE" | "INVALID_QUANTITY" | "QUANTITY_LIMIT" | "CARD_NOT_FOUND" | "PRINTING_NOT_FOUND" | "TOO_MANY_COMMANDERS" | "COMMANDERS_NOT_ALLOWED" | "SIDEBOARD_NOT_ALLOWED" | "TOO_MANY_COMPANIONS" | "UNSUPPORTED_SECTION";
             message: string;
+        };
+        DeckCardMoveRequest: {
+            card_id: number;
+            /** @enum {string} */
+            from_section: "main" | "sideboard" | "maybeboard";
+            /**
+             * @default nonfoil
+             * @enum {string}
+             */
+            from_finish: "nonfoil" | "foil" | "etched";
+            /** @enum {string} */
+            to_section: "main" | "sideboard" | "maybeboard";
+            /**
+             * @default nonfoil
+             * @enum {string}
+             */
+            to_finish: "nonfoil" | "foil" | "etched";
+            /** @description Copies to move; omitted means the whole source row. */
+            quantity?: number | null;
+        };
+        DeckCardQuantityRequest: {
+            /** @description Absolute quantity for the selected card row. */
+            quantity: number;
         };
         DeckCardRequest: {
             card_id: number;
@@ -3349,6 +3400,106 @@ export interface operations {
             };
             /** @description Deck or card not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    moveCardInDeck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeckCardMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated deck with its diagnosis */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deck"];
+                };
+            };
+            /** @description Invalid move, quantity, section, finish, copy limit or published deck */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deck not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stale deck version */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setCardQuantity: {
+        parameters: {
+            query?: {
+                /** @description Section of the row; defaults to main. */
+                section?: "main" | "sideboard" | "maybeboard";
+                /** @description Finish of the row; defaults to nonfoil. */
+                finish?: "nonfoil" | "foil" | "etched";
+            };
+            header?: never;
+            path: {
+                id: number;
+                card_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeckCardQuantityRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated deck with its diagnosis */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deck"];
+                };
+            };
+            /** @description Invalid quantity, section, finish, copy limit, missing row or published deck */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deck not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stale deck version */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

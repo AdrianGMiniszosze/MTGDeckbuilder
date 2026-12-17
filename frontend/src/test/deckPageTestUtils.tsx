@@ -41,6 +41,7 @@ export function card(overrides: Record<string, unknown> = {}) {
 export function completeDeck(overrides: Record<string, unknown> = {}) {
   return {
     id: 10,
+    version: 1,
     user_id: 1,
     deck_name: 'Mono Red',
     format: 1,

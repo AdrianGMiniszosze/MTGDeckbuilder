@@ -456,6 +456,7 @@
     "moreIssues": "and {{count}} more",
     "undoRemove": "You removed {{name}}.",
     "undo": "Undo",
+    "reloadDeck": "Reload deck",
     "visualCard_one": "{{count}} copy of {{name}}",
     "visualCard_other": "{{count}} copies of {{name}}",
     "categories": {
@@ -768,6 +769,7 @@
     "INVALID_FOLDER_DATA": "Check the folder name.",
     "DECK_NOT_LEGAL": "The deck does not meet the format rules.",
     "INVALID_DECK_COMPOSITION": "The deck composition is not valid.",
+    "STALE_DECK_VERSION": "Another tab or change updated this deck. Reload to see the latest version before editing again.",
     "INVALID_COLLECTION_DATA": "The collection data is not valid.",
     "COLLECTION_QUANTITY_LIMIT": "You cannot hold more than 9999 copies of an entry.",
     "COLLECTION_ENTRY_NOT_FOUND": "The collection entry does not exist.",

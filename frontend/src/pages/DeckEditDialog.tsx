@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getDeck, moveDeckToFolder, setDeckCover, updateDeck } from '../api/decks';
+import { isApiError } from '../api/errors';
 import { listFormats } from '../api/formats';
 import { FormAlert } from '../components/FormAlert';
 import { SelectField } from '../components/SelectField';
@@ -100,22 +101,31 @@ export function DeckEditDialog({
       const nameChanged = name.trim() !== (data.deck_name ?? '');
       const descriptionChanged = description.trim() !== (data.description ?? '');
       const formatChanged = format !== data.format;
+      let version = data.version;
       if (nameChanged || descriptionChanged || formatChanged) {
         const targetFormat = formatList.find((item) => item.id === format);
         const clearsCommanders =
           formatChanged && targetFormat != null && !targetFormat.requires_commander;
-        await updateDeck(deckId, {
-          deck_name: name.trim(),
-          format: format as number,
-          description: description.trim() || undefined,
-          tournament: data.tournament ?? undefined,
-          parent_deck_id: data.parent_deck_id ?? undefined,
-          ...(clearsCommanders ? { commander_card_ids: [] } : {}),
-        });
+        const updated = await updateDeck(
+          deckId,
+          {
+            deck_name: name.trim(),
+            format: format as number,
+            description: description.trim() || undefined,
+            tournament: data.tournament ?? undefined,
+            parent_deck_id: data.parent_deck_id ?? undefined,
+            ...(clearsCommanders ? { commander_card_ids: [] } : {}),
+          },
+          version,
+        );
+        version = updated.version ?? version;
         // The update mapper does not carry folder_id; restore it explicitly.
-        if (data.folder_id != null) await moveDeckToFolder(deckId, data.folder_id);
+        if (data.folder_id != null) {
+          const moved = await moveDeckToFolder(deckId, data.folder_id, version);
+          version = moved.version ?? version;
+        }
       }
-      if (coverTouched) await setDeckCover(deckId, cover);
+      if (coverTouched) await setDeckCover(deckId, cover, version);
       await queryClient.invalidateQueries({ queryKey: ['deck', deckId] });
       await queryClient.invalidateQueries({ queryKey: ['decks'] });
       await queryClient.invalidateQueries({ queryKey: ['folders'] });
@@ -123,6 +133,7 @@ export function DeckEditDialog({
       onClose();
     } catch (cause) {
       setError(cause);
+      if (isApiError(cause) && cause.code === 'STALE_DECK_VERSION') void deck.refetch();
     } finally {
       setSaving(false);
     }

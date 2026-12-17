@@ -10,6 +10,8 @@ export type DeckCardInput = Omit<DeckCardRequest, 'finish'> & { finish?: DeckFin
 export type DeckSummary = components['schemas']['DeckSummary'];
 export type DeckSummaryListResponse = components['schemas']['DeckSummaryListResponse'];
 export type DeckCardRequest = components['schemas']['DeckCardRequest'];
+export type DeckCardMoveRequest = components['schemas']['DeckCardMoveRequest'];
+export type DeckCardQuantityRequest = components['schemas']['DeckCardQuantityRequest'];
 export type DeckSection = DeckCardRequest['section'];
 export type DeckImportRequest = components['schemas']['DeckImportRequest'];
 export type DeckImportResponse = components['schemas']['DeckImportResponse'];
@@ -106,44 +108,69 @@ export function getDeck(deckId: number): Promise<CompleteDeck> {
     .then(unwrap);
 }
 
+/** Optional optimistic-concurrency header; omitted keeps legacy last-write-wins. */
+function versionHeaders(version?: number) {
+  return version != null ? { 'If-Match': String(version) } : undefined;
+}
+
 export function createDeck(body: Deck): Promise<Deck> {
   return client.POST('/decks', { body }).then(unwrap);
 }
 
-export function updateDeck(deckId: number, body: Deck): Promise<Deck> {
+export function updateDeck(deckId: number, body: Deck, version?: number): Promise<Deck> {
   return client
-    .PUT('/decks/{id}', { params: { path: { id: deckId } }, body })
+    .PUT('/decks/{id}', {
+      params: { path: { id: deckId } },
+      body,
+      headers: versionHeaders(version),
+    })
     .then(unwrap);
 }
 
-export function setDeckCompanion(deckId: number, cardId: number | null): Promise<Deck> {
+export function setDeckCompanion(
+  deckId: number,
+  cardId: number | null,
+  version?: number,
+): Promise<Deck> {
   return client
     .PUT('/decks/{id}/companion', {
       params: { path: { id: deckId } },
       body: { card_id: cardId },
+      headers: versionHeaders(version),
     })
     .then(unwrap);
 }
 
 /** `null` clears the manual choice and restores the derived cover. */
-export function setDeckCover(deckId: number, cardId: number | null): Promise<Deck> {
+export function setDeckCover(
+  deckId: number,
+  cardId: number | null,
+  version?: number,
+): Promise<Deck> {
   return client
     .PUT('/decks/{id}/cover', {
       params: { path: { id: deckId } },
       body: { card_id: cardId },
+      headers: versionHeaders(version),
     })
     .then(unwrap);
 }
 
-export function deleteDeck(deckId: number): Promise<void> {
+export function deleteDeck(deckId: number, version?: number): Promise<void> {
   return client
-    .DELETE('/decks/{id}', { params: { path: { id: deckId } } })
+    .DELETE('/decks/{id}', {
+      params: { path: { id: deckId } },
+      headers: versionHeaders(version),
+    })
     .then(unwrapVoid);
 }
 
-export function submitDeck(deckId: number): Promise<Deck> {
+export function submitDeck(deckId: number, version?: number): Promise<Deck> {
   return client
-    .POST('/decks/{id}/submit', { params: { path: { id: deckId } } })
+    .POST('/decks/{id}/submit', {
+      params: { path: { id: deckId } },
+      headers: versionHeaders(version),
+    })
     .then(unwrap);
 }
 
@@ -151,27 +178,37 @@ export function reviewDeck(
   deckId: number,
   decision: 'approve' | 'reject',
   note?: string,
+  version?: number,
 ): Promise<Deck> {
   return client
     .POST('/decks/{id}/review', {
       params: { path: { id: deckId } },
       body: { decision, note: note?.trim() || undefined },
+      headers: versionHeaders(version),
     })
     .then(unwrap);
 }
 
-export function unpublishDeck(deckId: number): Promise<Deck> {
+export function unpublishDeck(deckId: number, version?: number): Promise<Deck> {
   return client
-    .POST('/decks/{id}/unpublish', { params: { path: { id: deckId } } })
+    .POST('/decks/{id}/unpublish', {
+      params: { path: { id: deckId } },
+      headers: versionHeaders(version),
+    })
     .then(unwrap);
 }
 
 export function importDeck(
   deckId: number,
   body: DeckImportRequest,
+  version?: number,
 ): Promise<DeckImportResponse> {
   return client
-    .POST('/decks/{id}/import', { params: { path: { id: deckId } }, body })
+    .POST('/decks/{id}/import', {
+      params: { path: { id: deckId } },
+      body,
+      headers: versionHeaders(body.dry_run ? undefined : version),
+    })
     .then(unwrap);
 }
 
@@ -185,20 +222,30 @@ export function duplicateDeck(deckId: number, deckName?: string): Promise<Deck> 
     .then(unwrap);
 }
 
-export function moveDeckToFolder(deckId: number, folderId: number | null): Promise<Deck> {
+export function moveDeckToFolder(
+  deckId: number,
+  folderId: number | null,
+  version?: number,
+): Promise<Deck> {
   return client
     .PUT('/decks/{id}/folder', {
       params: { path: { id: deckId } },
       body: { folder_id: folderId },
+      headers: versionHeaders(version),
     })
     .then(unwrap);
 }
 
-export function addCardToDeck(deckId: number, body: DeckCardInput): Promise<Deck> {
+export function addCardToDeck(
+  deckId: number,
+  body: DeckCardInput,
+  version?: number,
+): Promise<Deck> {
   return client
     .POST('/decks/{id}/cards', {
       params: { path: { id: deckId } },
       body: { ...body, finish: body.finish ?? 'nonfoil' },
+      headers: versionHeaders(version),
     })
     .then(unwrap);
 }
@@ -209,6 +256,7 @@ export function removeCardFromDeck(
   quantity: number,
   section: DeckSection,
   finish: DeckFinish = 'nonfoil',
+  version?: number,
 ): Promise<Deck> {
   return client
     .DELETE('/decks/{id}/cards/{card_id}', {
@@ -216,6 +264,43 @@ export function removeCardFromDeck(
         path: { id: deckId, card_id: cardId },
         query: { quantity, section, finish },
       },
+      headers: versionHeaders(version),
+    })
+    .then(unwrap);
+}
+
+/** Moves all or part of one row atomically, merging into an existing destination row. */
+export function moveCardInDeck(
+  deckId: number,
+  body: DeckCardMoveRequest,
+  version?: number,
+): Promise<Deck> {
+  return client
+    .POST('/decks/{id}/cards/move', {
+      params: { path: { id: deckId } },
+      body,
+      headers: versionHeaders(version),
+    })
+    .then(unwrap);
+}
+
+/** Replaces the absolute quantity of one row; DELETE remains the only removal path. */
+export function setCardQuantity(
+  deckId: number,
+  cardId: number,
+  quantity: number,
+  section: DeckSection,
+  finish: DeckFinish = 'nonfoil',
+  version?: number,
+): Promise<Deck> {
+  return client
+    .PUT('/decks/{id}/cards/{card_id}', {
+      params: {
+        path: { id: deckId, card_id: cardId },
+        query: { section, finish },
+      },
+      body: { quantity } satisfies DeckCardQuantityRequest,
+      headers: versionHeaders(version),
     })
     .then(unwrap);
 }

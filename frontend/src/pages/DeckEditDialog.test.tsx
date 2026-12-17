@@ -7,6 +7,7 @@ import { json, toRequest, waitFor } from '../test/helpers';
 
 const DECK = {
   id: 10,
+  version: 1,
   user_id: 1,
   deck_name: 'Mono Red',
   format: 1,
@@ -69,6 +70,7 @@ afterEach(() => {
 describe('DeckEditDialog', () => {
   it('prefills the name and saves the chosen cover', async () => {
     let coverBody: unknown = null;
+    let coverIfMatch: string | null = null;
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -76,6 +78,7 @@ describe('DeckEditDialog', () => {
         const pathname = new URL(request.url).pathname;
         if (request.method === 'PUT' && pathname.endsWith('/decks/10/cover')) {
           coverBody = JSON.parse(await request.text());
+          coverIfMatch = request.headers.get('If-Match');
           return json({ ...DECK, cover_card_id: 2 });
         }
         if (pathname.endsWith('/decks/10')) return json(DECK);
@@ -115,6 +118,7 @@ describe('DeckEditDialog', () => {
     });
     await waitFor(() => {
       expect(coverBody).toEqual({ card_id: 2 });
+      expect(coverIfMatch).toBe('1');
       expect(onSaved).toHaveBeenCalled();
     });
   });

@@ -27,7 +27,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 | `B-COLLECTION` | Coleccion privada del usuario | Hecho | — | `F-COLLECTION` |
 | `B-DATA-IMPORT` | Importador Scryfall y migraciones Flyway | Hecho | — | — (alimenta todas las pantallas) |
 | `B-DECK-FILTERS` | Filtros de mazos y validacion agregada en resumenes | Hecho | Baja | `F-DECKS-FILTERS` (Hecho; D-088) |
-| `B-EDITOR-OPS` | Mover carta atomico, cantidad absoluta y version/ETag | Hecho | Media | `F-EDITOR-OPS` (Parcial; D-091) |
+| `B-EDITOR-OPS` | Mover carta atomico, cantidad absoluta y version/ETag | Hecho | Media | `F-EDITOR-OPS` (Hecho; D-092) |
 | `B-COLLECTION-EDGES` | Escape/validacion de filtros y zona horaria en coleccion | Hecho | Baja | `F-COLLECTION-EDGES` (Hecho; D-090) |
 | `B-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` opcionales | Opcional | Baja | `F-SEARCH-RELEVANCE` |
 | `B-PRIVATE-LINKS` | Enlaces privados con token y enlaces externos | Pendiente post-MVP | Media | `F-PRIVATE-LINKS` |
@@ -89,7 +89,7 @@ normal, pero impiden paridad total o eficiencia a escala.
 
 ### `B-EDITOR-OPS` - Operaciones atomicas y control de concurrencia — Hecho
 
-- **Pareja:** `F-EDITOR-OPS` (`Parcial`; pendiente de sesion frontend dedicada).
+- **Pareja:** `F-EDITOR-OPS` (Hecho; D-092).
 - **Problema:** mover una carta entre secciones son dos llamadas (`remove` + `add`) con
   rollback solo en cliente; la cantidad se actualiza por suma/resta; dos pestanas pueden
   pisarse con `PUT` sin deteccion.
@@ -110,6 +110,10 @@ normal, pero impiden paridad total o eficiencia a escala.
     `CHECK (version > 0)`. `Deck` y `CompleteDeck` exponen `version` (entero positivo).
     Cada escritura exitosa del mazo incrementa `version` exactamente una vez; `create` y
     `duplicate` arrancan en 1; fallos, `dry_run` y lecturas no la incrementan.
+  - El borrado de la fila origen al mover toda la fila usa la consulta JPQL
+    `deleteByDeckIdAndCardIdAndSectionAndFinish` (no `delete(entity)`, que en la API real
+    dejaba la fila origen duplicada en la respuesta y en la base); el test HTTP comprueba
+    el numero de filas devuelto por `deck_contents`.
   - Todas las escrituras de mazo aceptan `If-Match` opcional con la version en crudo o
     entre comillas (`3`, `"3"`, debil `W/"3"`, `*`); una version obsoleta responde
     `409 STALE_DECK_VERSION` sin escribir ni incrementar la version; un valor invalido
@@ -131,8 +135,9 @@ normal, pero impiden paridad total o eficiencia a escala.
   normal y dry-run, delete, move, submit, review, unpublish, delete), duplicado en
   version 1 y conflicto 409; test de concurrencia real con dos hilos y PostgreSQL;
   `SchemaValidationIntegrationTest` y `FlywayMigrationSmokeIntegrationTest` (V1–V24).
-- **Estado frontend pareja:** `Parcial`; el contrato final esta listo para `F-EDITOR-OPS`
-  (D-091), que debe consumir move, cantidad absoluta y version/If-Match/409.
+- **Estado frontend pareja:** `Hecho`; el editor consume move atomico, cantidad absoluta,
+  `version`/`If-Match` y muestra `409 STALE_DECK_VERSION` traducido con «Recargar mazo»
+  (D-092).
 
 ### `B-COLLECTION-EDGES` - Bordes de coleccion — Hecho
 
@@ -202,7 +207,7 @@ normal, pero impiden paridad total o eficiencia a escala.
 
 ## Orden recomendado
 
-1. **`F-EDITOR-OPS`**: consumir el contrato backend ya entregado (`B-EDITOR-OPS`, D-091).
+1. **`B-EDITOR-OPS` ↔ `F-EDITOR-OPS`**: cerrado (D-091/D-092).
 2. **`B-SEARCH-RELEVANCE`**: solo si datos reales muestran necesidad.
 3. **`B-PROD`**: en paralelo antes de cualquier despliegue publico.
 4. **Post-MVP** en el orden de las puertas de `docs/IMPLEMENTATION_PLAN.md` (19 -> 20/21 ->
