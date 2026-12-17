@@ -150,7 +150,7 @@ describe('DeckPage commander flow', () => {
     await click(getButton(dialog, 'Save commander'));
     await waitFor(() => {
       expect(captured[0]?.commander_card_ids).toEqual([99]);
-      expect(searchUrls[0]).toContain('commander_only=true');
+      expect(searchUrls.some((url) => url.includes('commander_only=true'))).toBe(true);
     });
   });
 

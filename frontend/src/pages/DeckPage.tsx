@@ -18,18 +18,19 @@ import {
   type DeckIssue,
   type DeckSection,
 } from '../api/decks';
-import { getCard, type CardPrinting } from '../api/cards';
+import { getCard, searchCards, type Card, type CardPrinting } from '../api/cards';
 import { isApiError } from '../api/errors';
 import { listFolders } from '../api/folders';
 import { listFormats } from '../api/formats';
-import { CardArtwork } from '../components/CardArtwork';
 import { FormAlert } from '../components/FormAlert';
+import { CardArtwork } from '../components/CardArtwork';
 import { ManaCost } from '../components/ManaCost';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatDate, formatRelativeDate } from '../i18n/format';
 import { useErrorMessage } from '../i18n/useErrorMessage';
 import { useCardHoverPreview } from '../hooks/useCardHoverPreview';
 import { useSession } from '../session/SessionProvider';
+import { formatAllowsCompanion } from '../utils/companionFormats';
 import {
   DECK_CATEGORIES,
   deckStats,
@@ -46,7 +47,7 @@ import { DeckPrintingDialog } from './DeckPrintingDialog';
 import { DeckReviewButtons } from './DeckReviewButtons';
 import { DeckRowMenu } from './DeckRowMenu';
 import { CommanderPickerDialog } from './CommanderPickerDialog';
-import { CompanionPickerDialog } from './CompanionPickerDialog';
+import { DeckDeleteDialog } from './DeckDeleteDialog';
 import styles from './DeckPage.module.css';
 
 type View = 'list' | 'visual';
@@ -660,6 +661,238 @@ function DeckBody({
   );
 }
 
+function CompanionChip({
+  cardId,
+  card,
+  failed = false,
+  canEdit,
+  pending,
+  issues,
+  onRemove,
+}: {
+  cardId: number;
+  card?: Card;
+  failed?: boolean;
+  canEdit: boolean;
+  pending: boolean;
+  issues: DeckIssue[];
+  onRemove: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <span className={styles.companionChip}>
+      {card ? (
+        <Link className={styles.companionChipMain} to={`/cards/${cardId}`} title={card.card_name}>
+          <span className={styles.companionChipLabel}>{t('deckPage.companionBoard')}:</span>
+          <span className={styles.companionChipName}>{card.card_name}</span>
+        </Link>
+      ) : failed ? (
+        <span className={styles.companionChipText} title={t('deckPage.companionUnavailable')}>
+          {t('deckPage.companionBoard')}
+        </span>
+      ) : (
+        <span className={styles.companionChipText}>{t('common.loading')}</span>
+      )}
+      {card ? <WarningBadge issues={issues} /> : null}
+      {canEdit ? (
+        <button
+          className={styles.companionRemove}
+          type="button"
+          aria-label={t('deckPage.removeCompanion')}
+          title={t('deckPage.removeCompanion')}
+          disabled={pending}
+          onClick={onRemove}
+        >
+          ×
+        </button>
+      ) : null}
+    </span>
+  );
+}
+
+function CompanionOption({
+  card,
+  active,
+  onSelect,
+}: {
+  card: Card;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  const preview = useCardHoverPreview({
+    imageUrl: card.image_url,
+    layout: card.layout,
+    alt: card.card_name ?? '',
+  });
+  return (
+    <>
+      <button
+        className={`${styles.addResult} ${active ? styles.companionOptionActive : ''}`}
+        type="button"
+        role="option"
+        aria-selected={active}
+        onClick={onSelect}
+        onMouseEnter={preview.show}
+        onMouseMove={preview.track}
+        onMouseLeave={preview.hide}
+      >
+        <CardArtwork
+          className={styles.addThumb}
+          imageUrl={card.image_url}
+          layout={card.layout}
+          size="small"
+          alt=""
+          fallbackLabel={card.card_name?.slice(0, 1)}
+        />
+        <span className={styles.addText}>
+          <span className={styles.addName}>{card.card_name}</span>
+          <span className={styles.addType}>{card.type_line}</span>
+        </span>
+        <ManaCost value={card.mana_cost} className={styles.addMana} />
+      </button>
+      {preview.node}
+    </>
+  );
+}
+
+function CompanionSelect({
+  options,
+  currentId,
+  currentCard,
+  failed = false,
+  loading,
+  pending,
+  issues,
+  onSelect,
+}: {
+  options: Card[];
+  currentId: number | null;
+  currentCard?: Card;
+  failed?: boolean;
+  loading: boolean;
+  pending: boolean;
+  issues: DeckIssue[];
+  onSelect: (cardId: number | null) => void;
+}) {
+  const { t } = useTranslation();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const triggerPreview = useCardHoverPreview({
+    imageUrl: currentCard?.image_url,
+    layout: currentCard?.layout,
+    alt: currentCard?.card_name ?? '',
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (pending || loading) setOpen(false);
+  }, [pending, loading]);
+
+  const choose = (cardId: number | null) => {
+    setOpen(false);
+    onSelect(cardId);
+  };
+
+  const label = currentCard?.card_name
+    ? `${t('deckPage.companionBoard')}: ${currentCard.card_name}`
+    : t('deckPage.companionBoard');
+
+  return (
+    <div className={`filter-field ${styles.companionSelect}`} ref={wrapRef}>
+      <span className={`filter-label ${styles.companionSelectLabel}`}>
+        {t('deckPage.companionBoard')}
+        {currentId != null ? <WarningBadge issues={issues} /> : null}
+      </span>
+      <button
+        ref={triggerRef}
+        className={styles.companionTrigger}
+        type="button"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={pending || loading}
+        onClick={() => setOpen((value) => !value)}
+        onMouseEnter={triggerPreview.show}
+        onMouseMove={triggerPreview.track}
+        onMouseLeave={triggerPreview.hide}
+      >
+        {currentCard ? (
+          <>
+            <CardArtwork
+              className={styles.companionTriggerThumb}
+              imageUrl={currentCard.image_url}
+              layout={currentCard.layout}
+              size="small"
+              alt=""
+              fallbackLabel={currentCard.card_name?.slice(0, 1)}
+            />
+            <span className={styles.companionTriggerName}>{currentCard.card_name}</span>
+            <ManaCost value={currentCard.mana_cost} className={styles.companionTriggerMana} />
+          </>
+        ) : (
+          <span className={styles.companionTriggerEmpty}>
+            {currentId != null
+              ? failed
+                ? t('deckPage.companionBoard')
+                : t('common.loading')
+              : loading
+                ? t('common.loading')
+                : t('deckPage.noCompanion')}
+          </span>
+        )}
+        <span className={styles.companionChevron} aria-hidden="true">
+          ▾
+        </span>
+      </button>
+      {triggerPreview.node}
+      {open ? (
+        <div className={styles.companionMenu} role="listbox" aria-label={t('deckPage.companionBoard')}>
+          <ul className={styles.companionMenuList}>
+            <li>
+              <button
+                className={`${styles.companionNoneOption} ${currentId == null ? styles.companionOptionActive : ''}`}
+                type="button"
+                role="option"
+                aria-selected={currentId == null}
+                onClick={() => choose(null)}
+              >
+                {t('deckPage.noCompanion')}
+              </button>
+            </li>
+            {options.map((card) => (
+              <li key={card.id ?? card.card_name}>
+                <CompanionOption
+                  card={card}
+                  active={currentId === card.id}
+                  onSelect={() => choose(card.id ?? null)}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function DeckPage() {
   const { t, i18n } = useTranslation();
   const messageFor = useErrorMessage();
@@ -674,7 +907,7 @@ export function DeckPage() {
   const [statsOpen, setStatsOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [commanderOpen, setCommanderOpen] = useState(false);
-  const [companionOpen, setCompanionOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [printingCard, setPrintingCard] = useState<DeckCard | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -707,6 +940,28 @@ export function DeckPage() {
     queryFn: listFormats,
   });
 
+  const formatRules = formats.data?.find((format) => format.id === deck.data?.format);
+  const companionFormat = formatAllowsCompanion(formatRules?.format_name);
+  const tracksLegality = formatRules?.tracks_legality ?? true;
+  const canManageDeck =
+    sessionStatus === 'authenticated' &&
+    user?.id != null &&
+    deck.data?.user_id != null &&
+    user.id === deck.data.user_id &&
+    deck.data.status !== 'published';
+  const companionOptions = useQuery({
+    queryKey: ['companion-options', tracksLegality ? (deck.data?.format ?? null) : null],
+    queryFn: () =>
+      searchCards({
+        keywords: 'companion',
+        unique: true,
+        formatId: tracksLegality ? (deck.data?.format ?? undefined) : undefined,
+        pageSize: 24,
+        pageNumber: 0,
+      }),
+    enabled: Boolean(deck.data && companionFormat && canManageDeck),
+  });
+
   const folders = useQuery({
     queryKey: ['folders', user?.id ?? null],
     queryFn: listFolders,
@@ -722,8 +977,8 @@ export function DeckPage() {
     finish: DeckFinish;
   } | null>(null);
 
-  const removeCompanion = useMutation({
-    mutationFn: () => setDeckCompanion(deckId, null),
+  const saveCompanion = useMutation({
+    mutationFn: (cardId: number | null) => setDeckCompanion(deckId, cardId),
     onMutate: () => setEditError(null),
     onSuccess: (updated) => {
       queryClient.setQueryData(['deck', deckId], completeDeckFrom(updated));
@@ -932,14 +1187,27 @@ export function DeckPage() {
   const commanderIds = new Set(data.commander_card_ids ?? []);
   const hasCards =
     data.main_board.length + (data.side_board?.length ?? 0) + (data.maybe_board?.length ?? 0) > 0;
-  const formatRules = formats.data?.find((format) => format.id === data.format);
+  const companionDeckCards = [...data.main_board, ...(data.side_board ?? [])];
+  const companionDeckCardIds = new Set(companionDeckCards.map((card) => card.card_id));
+  const companionDeckOracleIds = new Set(
+    companionDeckCards
+      .map((card) => card.oracle_id)
+      .filter((id): id is string => Boolean(id)),
+  );
+  const companionChoices = (companionOptions.data?.cards ?? []).filter((card) => {
+    if (card.id == null) return false;
+    if (Boolean(formatRules?.requires_commander) && (card.card_name ?? '').toLowerCase().includes('lutri')) {
+      return false;
+    }
+    if (companionDeckCardIds.has(card.id)) return false;
+    return !(card.oracle_id && companionDeckOracleIds.has(card.oracle_id));
+  });
+  const currentCompanionId = data.companion_card_id ?? null;
   const isCommander = commanderIds.size > 0 || Boolean(formatRules?.requires_commander);
   const absolute = data.last_modification
     ? formatDate(data.last_modification, { dateStyle: 'medium', timeStyle: 'short' })
     : '';
-  const canEdit =
-    sessionStatus === 'authenticated' && user?.id != null && user.id === data.user_id
-    && status !== 'published';
+  const canEdit = canManageDeck;
   const isAdmin = user?.role === 'ADMIN';
   const needsCommander = isCommander && commanderIds.size === 0;
   const issues = data.issues ?? [];
@@ -972,21 +1240,6 @@ export function DeckPage() {
                   : t('deckPage.changeCommander'),
                 onClick: () => setCommanderOpen(true),
               },
-              {
-                label:
-                  data.companion_card_id != null
-                    ? t('deckPage.changeCompanion')
-                    : t('deckPage.chooseCompanion'),
-                onClick: () => setCompanionOpen(true),
-              },
-              ...(data.companion_card_id != null
-                ? [
-                    {
-                      label: t('deckPage.removeCompanion'),
-                      onClick: () => removeCompanion.mutate(),
-                    },
-                  ]
-                : []),
             ]
           : []),
         {
@@ -1005,6 +1258,11 @@ export function DeckPage() {
               },
             ]
           : []),
+        {
+          label: t('decks.deleteTitle'),
+          onClick: () => setDeleteOpen(true),
+          danger: true,
+        },
       ]
     : [];
 
@@ -1077,17 +1335,74 @@ export function DeckPage() {
                   {t('decks.edit')}
                 </button>
               ) : null}
+              {!canEdit && data.companion_card_id != null ? (
+                <CompanionChip
+                  cardId={data.companion_card_id}
+                  card={companionDetail.data}
+                  failed={companionDetail.isError}
+                  canEdit={false}
+                  pending={saveCompanion.isPending}
+                  issues={companionIssues}
+                  onRemove={() => saveCompanion.mutate(null)}
+                />
+              ) : null}
               {canEdit && status === 'draft' && !needsCommander ? (
                 <button
-                  className="button primary"
+                  className={`button primary ${styles.submitButton}`}
                   type="button"
                   disabled={lifecycle.isPending}
                   onClick={() => lifecycle.mutate('submit')}
                 >
+                  {issues.length > 0 ? (
+                    <span
+                      className={`${styles.submitIssues} ${hasErrors ? styles.submitIssuesError : ''}`}
+                      role="img"
+                      aria-label={`${t('deckPage.issuesTitle', { count: issues.length })}. ${issueSummaryLabel}`}
+                    >
+                      <span aria-hidden="true">⚠</span>
+                      <span className={styles.issueCount} aria-hidden="true">
+                        {issues.length}
+                      </span>
+                      <span className={styles.issueTooltip} role="tooltip" aria-hidden="true">
+                        <strong>{t('deckPage.issuesTitle', { count: issues.length })}</strong>
+                        {issueSummary.slice(0, 6).map(([label, count], index) => (
+                          <span key={`${label}-${index}`}>
+                            {count > 1 ? `${count} × ${label}` : label}
+                          </span>
+                        ))}
+                        {issueSummary.length > 6 ? (
+                          <span>{t('deckPage.moreIssues', { count: issueSummary.length - 6 })}</span>
+                        ) : null}
+                      </span>
+                    </span>
+                  ) : null}
                   {lifecycle.isPending && lifecycle.variables === 'submit'
                     ? t('deckPage.submitting')
                     : t('deckPage.submitReview')}
                 </button>
+              ) : issues.length > 0 ? (
+                <span
+                  className={`${styles.issueBadge} ${hasErrors ? styles.warningError : ''}`}
+                  tabIndex={0}
+                  role="img"
+                  aria-label={`${t('deckPage.issuesTitle', { count: issues.length })}. ${issueSummaryLabel}`}
+                >
+                  <span aria-hidden="true">⚠</span>
+                  <span className={styles.issueCount} aria-hidden="true">
+                    {issues.length}
+                  </span>
+                  <span className={styles.issueTooltip} role="tooltip" aria-hidden="true">
+                    <strong>{t('deckPage.issuesTitle', { count: issues.length })}</strong>
+                    {issueSummary.slice(0, 6).map(([label, count], index) => (
+                      <span key={`${label}-${index}`}>
+                        {count > 1 ? `${count} × ${label}` : label}
+                      </span>
+                    ))}
+                    {issueSummary.length > 6 ? (
+                      <span>{t('deckPage.moreIssues', { count: issueSummary.length - 6 })}</span>
+                    ) : null}
+                  </span>
+                </span>
               ) : null}
               {isAdmin && status === 'pending_review' && user?.id !== data.user_id ? (
                 <DeckReviewButtons deckId={deckId} />
@@ -1103,7 +1418,11 @@ export function DeckPage() {
                     >
                       {duplicate.isPending
                         ? t('decks.duplicating')
-                        : t('deckPage.duplicateToLibrary')}
+                        : t(
+                            user?.id === data.user_id
+                              ? 'decks.duplicate'
+                              : 'deckPage.duplicateToLibrary',
+                          )}
                     </button>
                   ) : (
                     <button
@@ -1185,6 +1504,30 @@ export function DeckPage() {
             disabled={pendingKey != null}
             isCommander={isCommander}
             onAdd={addCard}
+            companionControl={
+              companionFormat && canEdit ? (
+                <CompanionSelect
+                  options={companionChoices}
+                  currentId={currentCompanionId}
+                  currentCard={companionDetail.data}
+                  failed={companionDetail.isError}
+                  loading={companionOptions.isPending}
+                  pending={saveCompanion.isPending}
+                  issues={companionIssues}
+                  onSelect={(cardId) => saveCompanion.mutate(cardId)}
+                />
+              ) : data.companion_card_id != null ? (
+                <CompanionChip
+                  cardId={data.companion_card_id}
+                  card={companionDetail.data}
+                  failed={companionDetail.isError}
+                  canEdit={canEdit}
+                  pending={saveCompanion.isPending}
+                  issues={companionIssues}
+                  onRemove={() => saveCompanion.mutate(null)}
+                />
+              ) : null
+            }
           />
         ) : null}
 
@@ -1252,28 +1595,6 @@ export function DeckPage() {
               </span>
             </span>
           </span>
-          {issues.length > 0 ? (
-            <span
-              className={`${styles.issueBadge} ${hasErrors ? styles.warningError : ''}`}
-              tabIndex={0}
-              role="img"
-              aria-label={`${t('deckPage.issuesTitle', { count: issues.length })}. ${issueSummaryLabel}`}
-            >
-              <span aria-hidden="true">⚠</span>
-              <span className={styles.issueCount}>{issues.length}</span>
-              <span className={styles.issueTooltip} role="tooltip" aria-hidden="true">
-                <strong>{t('deckPage.issuesTitle', { count: issues.length })}</strong>
-                {issueSummary.slice(0, 6).map(([label, count], index) => (
-                  <span key={`${label}-${index}`}>
-                    {count > 1 ? `${count} × ${label}` : label}
-                  </span>
-                ))}
-                {issueSummary.length > 6 ? (
-                  <span>{t('deckPage.moreIssues', { count: issueSummary.length - 6 })}</span>
-                ) : null}
-              </span>
-            </span>
-          ) : null}
           <div className={styles.statsEnd}>
             <span className={styles.colors}>
               {COLORS.map((color) => (
@@ -1345,43 +1666,6 @@ export function DeckPage() {
           </div>
         ) : null}
 
-        {isCommander && data.companion_card_id != null ? (
-          <section
-            className={`panel ${styles.companionPanel}`}
-            aria-labelledby="companion-heading"
-          >
-            <h2 id="companion-heading" className={styles.companionTitle}>
-              {t('deckPage.companionBoard')}
-            </h2>
-            {companionDetail.data ? (
-              <div className={styles.companionRow}>
-                <CardArtwork
-                  className={styles.companionThumb}
-                  imageUrl={companionDetail.data.image_url}
-                  layout={companionDetail.data.layout}
-                  size="small"
-                  alt=""
-                  fallbackLabel={companionDetail.data.card_name?.slice(0, 1)}
-                />
-                <span className={styles.companionInfo}>
-                  <Link className={styles.cardName} to={`/cards/${data.companion_card_id}`}>
-                    {companionDetail.data.card_name}
-                  </Link>
-                  <span className={styles.companionType}>
-                    {companionDetail.data.type_line}
-                  </span>
-                </span>
-                <ManaCost value={companionDetail.data.mana_cost} className={styles.mana} />
-                <WarningBadge issues={companionIssues} />
-              </div>
-            ) : companionDetail.isError ? (
-              <p className={styles.boardEmpty}>{t('deckPage.companionUnavailable')}</p>
-            ) : (
-              <p className={styles.boardEmpty}>{t('common.loading')}</p>
-            )}
-          </section>
-        ) : null}
-
         {needsCommander ? null : (
           <DeckBody
             deck={data}
@@ -1409,14 +1693,6 @@ export function DeckPage() {
 
       {commanderOpen ? (
         <CommanderPickerDialog deck={data} onClose={() => setCommanderOpen(false)} />
-      ) : null}
-
-      {companionOpen ? (
-        <CompanionPickerDialog
-          deck={data}
-          commanderFormat={isCommander}
-          onClose={() => setCompanionOpen(false)}
-        />
       ) : null}
 
       {printingCard ? (
@@ -1448,6 +1724,20 @@ export function DeckPage() {
             queryClient.setQueryData(['deck', deckId], updated);
             void queryClient.invalidateQueries({ queryKey: ['decks'] });
             setImportOpen(false);
+          }}
+        />
+      ) : null}
+
+      {deleteOpen ? (
+        <DeckDeleteDialog
+          deckId={deckId}
+          deckName={data.deck_name}
+          onClose={() => setDeleteOpen(false)}
+          onDeleted={() => {
+            setDeleteOpen(false);
+            navigate(
+              data.folder_id != null ? `/decks?folder=${data.folder_id}` : '/decks',
+            );
           }}
         />
       ) : null}

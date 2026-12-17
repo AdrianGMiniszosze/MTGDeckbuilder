@@ -1,5 +1,6 @@
 .deckPage {
   max-inline-size: 72rem;
+  margin-inline: auto;
 }
 
 .back {
@@ -39,31 +40,38 @@
 .headActions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
 }
 
 .reviewNote {
-  margin-block-start: 0.6rem;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-self: start;
+  gap: 0.25rem 0.45rem;
+  max-inline-size: 100%;
+  margin-block-start: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--amber) 26%, var(--line));
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--amber) 9%, var(--panel));
+  background: color-mix(in srgb, var(--amber) 5%, var(--panel));
   color: var(--text);
-  font-size: 0.82rem;
-  line-height: 1.45;
+  font-size: 0.8rem;
+  line-height: 1.4;
 }
 
 .reviewNote strong {
-  display: block;
-  margin-block-end: 0.2rem;
-  color: var(--amber);
-  font-size: 0.74rem;
+  color: var(--amber-soft);
+  font-size: 0.68rem;
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
 .reviewNote p {
   margin: 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .commanderOnboarding {
@@ -99,11 +107,10 @@
 }
 
 .descriptionLabel {
-  color: var(--gold-soft);
-  font-size: 0.64rem;
-  font-weight: 750;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
 }
 
 .description {
@@ -117,11 +124,129 @@
   margin-block: 1rem;
 }
 
-.addTitle {
-  margin: 0 0 0.75rem;
-  font-family: var(--font-serif);
-  font-size: 1.15rem;
-  font-weight: 500;
+.companionSelect {
+  position: relative;
+  flex: 0 1 17rem;
+  min-inline-size: 12rem;
+  max-inline-size: 20rem;
+}
+
+.companionSelectLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.companionTrigger {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  inline-size: 100%;
+  min-block-size: 2.65rem;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--field-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.84rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.companionTrigger:hover:not(:disabled),
+.companionTrigger:focus-visible,
+.companionTrigger[aria-expanded="true"] {
+  border-color: var(--line-hover);
+}
+
+.companionTrigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.companionTriggerThumb {
+  inline-size: 1.55rem;
+  block-size: 2.1rem;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+
+.companionTriggerName {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.companionTriggerEmpty {
+  flex: 1;
+  min-inline-size: 0;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.companionTriggerMana {
+  flex: none;
+}
+
+.companionChevron {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.companionMenu {
+  position: absolute;
+  inset-block-start: calc(100% + 0.35rem);
+  inset-inline-end: 0;
+  z-index: 35;
+  inline-size: min(22rem, calc(100vw - 2rem));
+  max-block-size: 18rem;
+  padding: 0.35rem;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  box-shadow: var(--shadow-popover);
+}
+
+.companionMenuList {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.companionNoneOption {
+  inline-size: 100%;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.companionNoneOption:hover,
+.companionNoneOption:focus-visible {
+  border-color: var(--line);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.companionOptionActive {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 8%, var(--panel));
 }
 
 .addBarWrap {
@@ -275,6 +400,26 @@
   cursor: pointer;
 }
 
+.submitIssues {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--on-accent) 86%, transparent);
+  color: var(--amber-soft);
+  font-size: 0.72rem;
+  font-weight: 750;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  cursor: help;
+}
+
+.submitIssuesError {
+  color: var(--crimson);
+}
+
 .issueBadge {
   position: relative;
   display: inline-flex;
@@ -334,6 +479,8 @@
   font-weight: 750;
 }
 
+.submitButton:hover .issueTooltip,
+.submitButton:focus-visible .issueTooltip,
 .issueBadge:hover .issueTooltip,
 .issueBadge:focus-visible .issueTooltip,
 .rowWarning:hover .warningTooltip,
@@ -365,7 +512,8 @@
 }
 
 .statTooltip {
-  inset-inline-start: 0;
+  inset-inline-start: auto;
+  inset-inline-end: 0;
 }
 
 .rowWarning {
@@ -604,45 +752,93 @@
   border-block-end: 1px solid var(--line);
 }
 
-.companionPanel {
-  margin-block: 1rem;
-  padding: 0.75rem 0.9rem;
-}
-
-.companionTitle {
-  margin: 0 0 0.5rem;
-  font-family: var(--font-serif);
-  font-size: 1.05rem;
-  font-weight: 500;
-}
-
-.companionRow {
-  display: grid;
-  grid-template-columns: 2.6rem minmax(0, 1fr) auto auto;
+.companionChip {
+  display: inline-flex;
   align-items: center;
-  gap: 0.65rem;
-}
-
-.companionThumb {
-  inline-size: 2.6rem;
-  aspect-ratio: 488 / 680;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-}
-
-.companionInfo {
-  display: grid;
-  gap: 0.1rem;
+  gap: 0.35rem;
   min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: 0.3rem 0.45rem 0.3rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 26%, var(--line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--gold) 6%, var(--panel-2));
 }
 
-.companionType {
-  overflow: hidden;
+.companionChipMain,
+.companionChipText {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  min-inline-size: 0;
+  max-inline-size: 14rem;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--muted);
-  font-size: 0.75rem;
+  font: inherit;
+  font-size: 0.82rem;
+  text-align: start;
+}
+
+.companionChipMain {
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.companionChipMain:hover:not(:disabled),
+.companionChipMain:focus-visible {
+  color: var(--text);
+}
+
+.companionChipMain:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.companionChipLabel {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.companionChipName {
+  overflow: hidden;
+  color: var(--gold-soft);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.companionChipMain:hover:not(:disabled) .companionChipName {
+  color: var(--text);
+}
+
+.companionRemove {
+  display: inline-grid;
+  flex: none;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.companionRemove:hover:not(:disabled),
+.companionRemove:focus-visible {
+  background: color-mix(in srgb, var(--crimson) 12%, transparent);
+  color: var(--crimson);
+}
+
+.companionRemove:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .listLayout {

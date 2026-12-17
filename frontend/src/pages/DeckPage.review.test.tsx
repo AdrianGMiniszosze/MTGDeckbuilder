@@ -6,6 +6,7 @@ import {
   click,
   getButton,
   getByRole,
+  getOpenDialog,
   json,
   queryButton,
   waitFor,
@@ -94,6 +95,8 @@ describe('DeckPage review and lifecycle', () => {
       expect(host.querySelector('h1')?.textContent).toBe('Mono Red');
       expect(queryButton(host, 'Edit')).toBeUndefined();
       expect(queryButton(host, 'Submit for review')).toBeUndefined();
+      expect(getButton(host, 'Duplicate')).toBeDefined();
+      expect(queryButton(host, 'Copy to my library')).toBeUndefined();
       expect(host.textContent).not.toContain('Add cards');
     });
   });
@@ -161,6 +164,48 @@ describe('DeckPage review and lifecycle', () => {
     await waitFor(() => {
       expect(host.textContent).toContain('Review note');
       expect(host.textContent).toContain('Fix the mana base');
+    });
+  });
+
+  it('asks for confirmation before deleting a deck from the menu', async () => {
+    const requests: string[] = [];
+    stubDeckFetch(async (request, url) => {
+      if (request.method === 'DELETE' && url.pathname.endsWith('/decks/10')) {
+        requests.push(`${request.method} ${url.pathname}`);
+        return new Response(null, { status: 204 });
+      }
+      return undefined;
+    }, () => json(completeDeck()));
+
+    await renderDeckPage(host, root);
+    await waitFor(() => {
+      expect(getButton(host, 'More actions')).toBeDefined();
+    });
+
+    await click(getButton(host, 'More actions'));
+    await waitFor(() => {
+      expect(getByRole(document.body, 'menuitem', 'Delete deck')).toBeDefined();
+    });
+    await click(getByRole(document.body, 'menuitem', 'Delete deck'));
+    const dialog = getOpenDialog(host);
+    expect(dialog.textContent).toContain('Mono Red');
+    expect(requests).toEqual([]);
+
+    await click(getButton(dialog, 'Cancel'));
+    await waitFor(() => {
+      expect(host.querySelector('dialog[open]')).toBeNull();
+    });
+    expect(requests).toEqual([]);
+
+    await click(getButton(host, 'More actions'));
+    await waitFor(() => {
+      expect(getByRole(document.body, 'menuitem', 'Delete deck')).toBeDefined();
+    });
+    await click(getByRole(document.body, 'menuitem', 'Delete deck'));
+    const confirmDialog = getOpenDialog(host);
+    await click(getButton(confirmDialog, 'Delete'));
+    await waitFor(() => {
+      expect(requests).toEqual(['DELETE /api/decks/10']);
     });
   });
 });

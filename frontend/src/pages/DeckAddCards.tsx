@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { searchCards, type Card } from '../api/cards';
@@ -17,6 +17,7 @@ export function DeckAddCards({
   disabled,
   isCommander,
   onAdd,
+  companionControl,
 }: {
   disabled: boolean;
   isCommander: boolean;
@@ -26,6 +27,7 @@ export function DeckAddCards({
     quantity: number,
     finish: DeckFinish,
   ) => void;
+  companionControl?: ReactNode;
 }) {
   const { t } = useTranslation();
   const messageFor = useErrorMessage();
@@ -69,7 +71,7 @@ export function DeckAddCards({
 
   return (
     <section className={`panel panel-inner ${styles.addPanel}`} aria-labelledby="deck-add-title">
-      <h2 className={styles.addTitle} id="deck-add-title">
+      <h2 className="sr-only" id="deck-add-title">
         {t('deckPage.addCards')}
       </h2>
       <div className={styles.addBarWrap} ref={wrapRef}>
@@ -105,6 +107,7 @@ export function DeckAddCards({
               </button>
             ))}
           </div>
+          {companionControl}
         </div>
 
         {query.length >= 2 && resultsOpen ? (
@@ -166,8 +169,6 @@ export function DeckAddCards({
           </div>
         ) : null}
       </div>
-
-      <p className={styles.addNote}>{t('deckPage.addHint')}</p>
 
       {selectedCard ? (
         <DeckAddCardDialog

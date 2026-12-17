@@ -6,10 +6,10 @@ import {
   click,
   getButton,
   getByRole,
-  getOpenDialog,
   json,
   queryButton,
   queryByRole,
+  queryByTestId,
   waitFor,
 } from '../test/helpers';
 import {
@@ -19,7 +19,6 @@ import {
   installDialogPolyfills,
   renderDeckPage,
   stubDeckFetch,
-  stubSimpleDeckFetch,
   type TestSession,
 } from '../test/deckPageTestUtils';
 
@@ -85,18 +84,22 @@ const COMMANDER_DECK = {
   maybe_board: [],
 };
 
-async function openMoreMenuItem(label: string) {
-  await click(getButton(host, 'More actions'));
-  await waitFor(() => {
-    expect(getByRole(document.body, 'menuitem', label)).toBeDefined();
+function searchResponse(cards: unknown[], total = cards.length) {
+  return json({
+    cards,
+    page_info: { has_next_page: false, current_page: 0, total_pages: 1, total_count: total },
   });
-  await click(getByRole(document.body, 'menuitem', label));
+}
+
+function companionTrigger() {
+  return getByRole<HTMLButtonElement>(host, 'button', /^Companion/);
 }
 
 describe('DeckPage companion flow', () => {
-  it('shows the companion outside the deck and surfaces its rule issue', async () => {
+  it('shows the selected companion with thumbnail and mana cost, and surfaces its rule issue', async () => {
     stubDeckFetch(
       async (_request, url) => {
+        if (url.pathname.endsWith('/cards/search')) return searchResponse([LURRUS]);
         if (url.pathname.endsWith('/cards/99')) return json(LURRUS);
         return undefined;
       },
@@ -119,15 +122,24 @@ describe('DeckPage companion flow', () => {
 
     await renderDeckPage(host, root);
     await waitFor(() => {
-      expect(getByRole(host, 'heading', 'Companion')).toBeDefined();
-      expect(host.querySelector('a[href="/cards/99"]')?.textContent).toContain(
-        'Lurrus of the Dream-Den',
-      );
+      const trigger = companionTrigger();
+      expect(trigger.textContent).toContain('Lurrus of the Dream-Den');
+      expect(trigger.querySelector('img')).not.toBeNull();
+      expect(trigger.querySelector('[role="img"]')).not.toBeNull();
       expect(getByRole(host, 'img', 'The companion breaks its rule.')).toBeDefined();
+    });
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    await act(async () => {
+      companionTrigger().dispatchEvent(
+        new MouseEvent('mouseover', { bubbles: true, clientX: 120, clientY: 120 }),
+      );
+    });
+    await waitFor(() => {
+      expect(queryByTestId(document.body, 'card-hover-preview')).not.toBeNull();
     });
   });
 
-  it('chooses a legal companion from the filtered picker', async () => {
+  it('chooses a companion from the styled dropdown in Add cards', async () => {
     let current: Record<string, unknown> = completeDeck({
       ...COMMANDER_DECK,
       companion_card_id: null,
@@ -135,87 +147,114 @@ describe('DeckPage companion flow', () => {
     });
     const searchUrls: string[] = [];
     const saves: Array<{ card_id?: number | null }> = [];
-    stubDeckFetch(async (request, url) => {
-      const pathname = url.pathname;
-      if (pathname.endsWith('/cards/search')) {
-        searchUrls.push(request.url);
-        return json({
-          cards: [LURRUS],
-          page_info: { has_next_page: false, current_page: 0, total_pages: 1, total_count: 1 },
-        });
-      }
-      if (pathname.endsWith('/cards/99')) return json(LURRUS);
-      if (pathname.endsWith('/decks/10/companion') && request.method === 'PUT') {
-        const body = JSON.parse(await request.text());
-        saves.push(body);
-        current = { ...current, companion_card_id: body.card_id };
-        return json({ id: 10, deck_name: 'Mono Red', format: 2, ...body, companion_card_id: body.card_id, deck_contents: [] });
-      }
-      if (pathname.endsWith('/decks/10') && request.method === 'GET') return json(current);
-      return undefined;
-    }, () => json(current));
+    stubDeckFetch(
+      async (request, url) => {
+        const pathname = url.pathname;
+        if (pathname.endsWith('/cards/search')) {
+          searchUrls.push(request.url);
+          return searchResponse([LURRUS]);
+        }
+        if (pathname.endsWith('/cards/99')) return json(LURRUS);
+        if (pathname.endsWith('/decks/10/companion') && request.method === 'PUT') {
+          const body = JSON.parse(await request.text());
+          saves.push(body);
+          current = { ...current, companion_card_id: body.card_id };
+          return json({
+            id: 10,
+            deck_name: 'Mono Red',
+            format: 2,
+            ...body,
+            companion_card_id: body.card_id,
+            deck_contents: [],
+          });
+        }
+        if (pathname.endsWith('/decks/10') && request.method === 'GET') return json(current);
+        return undefined;
+      },
+      () => json(current),
+    );
 
     await renderDeckPage(host, root);
     await waitFor(() => {
-      expect(getButton(host, 'More actions')).toBeDefined();
+      const trigger = companionTrigger();
+      expect(trigger.disabled).toBe(false);
+      expect(trigger.closest('section')?.querySelector('h2')?.textContent).toBe('Add cards');
+    });
+    await click(companionTrigger());
+    await waitFor(() => {
+      const option = getByRole<HTMLButtonElement>(host, 'option', /Lurrus of the Dream-Den/);
+      expect(option.querySelector('img')).not.toBeNull();
+      expect(option.querySelector('[role="img"]')).not.toBeNull();
+      expect(getByRole(host, 'option', 'No companion')).toBeDefined();
+    });
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const option = getByRole<HTMLButtonElement>(host, 'option', /Lurrus of the Dream-Den/);
+    await act(async () => {
+      option.dispatchEvent(
+        new MouseEvent('mouseover', { bubbles: true, clientX: 120, clientY: 120 }),
+      );
+    });
+    await waitFor(() => {
+      expect(queryByTestId(document.body, 'card-hover-preview')).not.toBeNull();
     });
 
-    await openMoreMenuItem('Choose companion');
-    const dialog = getOpenDialog(host);
+    await click(option);
     await waitFor(() => {
-      expect(getButton(dialog, /Lurrus of the Dream-Den/)).toBeDefined();
+      expect(saves).toEqual([{ card_id: 99 }]);
+      expect(companionTrigger().textContent).toContain('Lurrus of the Dream-Den');
+      expect(queryByRole(host, 'listbox')).toBeNull();
     });
     expect(searchUrls[0]).toContain('keywords=companion');
     expect(searchUrls[0]).toContain('format_id=2');
     expect(searchUrls[0]).toContain('unique=true');
-
-    await click(getButton(dialog, /Lurrus of the Dream-Den/));
-    await waitFor(() => {
-      expect((getButton(dialog, 'Save companion') as HTMLButtonElement).disabled).toBe(false);
-    });
-    await click(getButton(dialog, 'Save companion'));
-    await waitFor(() => {
-      expect(saves).toEqual([{ card_id: 99 }]);
-      expect(host.querySelector('a[href="/cards/99"]')?.textContent).toContain(
-        'Lurrus of the Dream-Den',
-      );
-    });
   });
 
-  it('removes the companion from the header menu', async () => {
+  it('clears the companion from the dropdown', async () => {
     let current: Record<string, unknown> = completeDeck({
       ...COMMANDER_DECK,
       companion_card_id: 99,
       issues: [],
     });
     const saves: Array<{ card_id?: number | null }> = [];
-    stubDeckFetch(async (request, url) => {
-      const pathname = url.pathname;
-      if (pathname.endsWith('/cards/99')) return json(LURRUS);
-      if (pathname.endsWith('/decks/10/companion') && request.method === 'PUT') {
-        const body = JSON.parse(await request.text());
-        saves.push(body);
-        current = { ...current, companion_card_id: null };
-        return json({ id: 10, deck_name: 'Mono Red', format: 2, ...body, companion_card_id: null, deck_contents: [] });
-      }
-      if (pathname.endsWith('/decks/10') && request.method === 'GET') return json(current);
-      return undefined;
-    }, () => json(current));
+    stubDeckFetch(
+      async (request, url) => {
+        const pathname = url.pathname;
+        if (pathname.endsWith('/cards/search')) return searchResponse([LURRUS]);
+        if (pathname.endsWith('/cards/99')) return json(LURRUS);
+        if (pathname.endsWith('/decks/10/companion') && request.method === 'PUT') {
+          const body = JSON.parse(await request.text());
+          saves.push(body);
+          current = { ...current, companion_card_id: null };
+          return json({
+            id: 10,
+            deck_name: 'Mono Red',
+            format: 2,
+            ...body,
+            companion_card_id: null,
+            deck_contents: [],
+          });
+        }
+        if (pathname.endsWith('/decks/10') && request.method === 'GET') return json(current);
+        return undefined;
+      },
+      () => json(current),
+    );
 
     await renderDeckPage(host, root);
     await waitFor(() => {
-      expect(getByRole(host, 'heading', 'Companion')).toBeDefined();
+      expect(companionTrigger().textContent).toContain('Lurrus of the Dream-Den');
+      expect(companionTrigger().disabled).toBe(false);
     });
-
-    await openMoreMenuItem('Remove companion');
+    await click(companionTrigger());
+    await waitFor(() => {
+      const option = getByRole<HTMLButtonElement>(host, 'option', 'No companion');
+      expect(option.getAttribute('aria-selected')).toBe('false');
+    });
+    await click(getByRole(host, 'option', 'No companion'));
     await waitFor(() => {
       expect(saves).toEqual([{ card_id: null }]);
-      expect(queryByRole(host, 'heading', 'Companion')).toBeNull();
-    });
-    await click(getButton(host, 'More actions'));
-    await waitFor(() => {
-      expect(getByRole(document.body, 'menuitem', 'Choose companion')).toBeDefined();
-      expect(queryByRole(document.body, 'menuitem', 'Remove companion')).toBeNull();
+      expect(companionTrigger().getAttribute('aria-label')).toBe('Companion');
+      expect(companionTrigger().textContent).toContain('No companion');
     });
   });
 
@@ -230,11 +269,12 @@ describe('DeckPage companion flow', () => {
 
     await renderDeckPage(host, root);
     await waitFor(() => {
-      expect(getByRole(host, 'heading', 'Companion')).toBeDefined();
       expect(host.querySelector('a[href="/cards/99"]')?.textContent).toContain(
         'Lurrus of the Dream-Den',
       );
+      expect(queryByRole(host, 'button', /^Companion/)).toBeNull();
       expect(queryButton(host, 'More actions')).toBeUndefined();
+      expect(queryButton(host, 'Remove companion')).toBeUndefined();
     });
   });
 
@@ -272,41 +312,125 @@ describe('DeckPage companion flow', () => {
       ],
     });
     stubDeckFetch(async (_request, url) => {
-      if (url.pathname.endsWith('/cards/search')) {
-        return json({
-          cards: [lutri, lurrusInDeck, jegantha],
-          page_info: { has_next_page: false, current_page: 0, total_pages: 1, total_count: 3 },
-        });
-      }
+      if (url.pathname.endsWith('/cards/search')) return searchResponse([lutri, lurrusInDeck, jegantha]);
       return undefined;
     }, () => json(current));
 
     await renderDeckPage(host, root);
     await waitFor(() => {
-      expect(getButton(host, 'More actions')).toBeDefined();
+      expect(companionTrigger().disabled).toBe(false);
     });
-    await openMoreMenuItem('Choose companion');
-    const dialog = getOpenDialog(host);
+    await click(companionTrigger());
     await waitFor(() => {
-      expect(getButton(dialog, /Jegantha, the Wellspring/)).toBeDefined();
-      expect(queryButton(dialog, /Lutri, the Spellchaser/)).toBeUndefined();
-      expect(queryButton(dialog, /Lurrus of the Dream-Den/)).toBeUndefined();
-      expect(dialog.textContent).toContain('Showing 1 of 1 matches.');
+      expect(getByRole(host, 'option', /Jegantha, the Wellspring/)).toBeDefined();
+      expect(queryByRole(host, 'option', /Lutri, the Spellchaser/)).toBeNull();
+      expect(queryByRole(host, 'option', /Lurrus of the Dream-Den/)).toBeNull();
     });
   });
 
-  it('hides companion controls outside Commander', async () => {
-    stubSimpleDeckFetch(() => json(completeDeck()));
+  it('shows the dropdown in Modern and not in the three-dot menu', async () => {
+    const searchUrls: string[] = [];
+    stubDeckFetch(async (_request, url) => {
+      if (url.pathname.endsWith('/cards/search')) {
+        searchUrls.push(url.search);
+        return searchResponse([LURRUS]);
+      }
+      return undefined;
+    }, () => json(completeDeck({ format: 3 })));
 
     await renderDeckPage(host, root);
     await waitFor(() => {
-      expect(getButton(host, 'More actions')).toBeDefined();
+      expect(companionTrigger().disabled).toBe(false);
+    });
+    await click(companionTrigger());
+    await waitFor(() => {
+      expect(getByRole(host, 'option', /Lurrus of the Dream-Den/)).toBeDefined();
+    });
+    expect(searchUrls[0]).toContain('format_id=3');
+    await click(companionTrigger());
+    await waitFor(() => {
+      expect(queryByRole(host, 'listbox')).toBeNull();
     });
     await click(getButton(host, 'More actions'));
     await waitFor(() => {
       expect(getByRole(document.body, 'menuitem', 'Import list')).toBeDefined();
       expect(queryByRole(document.body, 'menuitem', 'Choose companion')).toBeNull();
       expect(queryByRole(document.body, 'menuitem', 'Remove companion')).toBeNull();
+    });
+  });
+
+  it('searches all companion cards in Casual without a legality filter', async () => {
+    const searchUrls: string[] = [];
+    stubDeckFetch(async (_request, url) => {
+      if (url.pathname.endsWith('/cards/search')) {
+        searchUrls.push(url.search);
+        return searchResponse([LURRUS]);
+      }
+      return undefined;
+    }, () => json(completeDeck({ format: 7 })));
+
+    await renderDeckPage(host, root);
+    await waitFor(() => {
+      expect(companionTrigger().disabled).toBe(false);
+    });
+    await click(companionTrigger());
+    await waitFor(() => {
+      expect(getByRole(host, 'option', /Lurrus of the Dream-Den/)).toBeDefined();
+    });
+    expect(searchUrls[0]).not.toContain('format_id=');
+  });
+
+  it('lets the owner remove a stored companion in a format without Companion', async () => {
+    let current: Record<string, unknown> = completeDeck({ format: 1, companion_card_id: 99 });
+    const saves: Array<{ card_id?: number | null }> = [];
+    stubDeckFetch(
+      async (request, url) => {
+        if (url.pathname.endsWith('/cards/99')) return json(LURRUS);
+        if (url.pathname.endsWith('/decks/10/companion') && request.method === 'PUT') {
+          const body = JSON.parse(await request.text());
+          saves.push(body);
+          current = { ...current, companion_card_id: null };
+          return json({
+            id: 10,
+            deck_name: 'Mono Red',
+            format: 1,
+            companion_card_id: null,
+            deck_contents: [],
+          });
+        }
+        if (url.pathname.endsWith('/decks/10') && request.method === 'GET') return json(current);
+        return undefined;
+      },
+      () => json(current),
+    );
+
+    await renderDeckPage(host, root);
+    await waitFor(() => {
+      expect(host.textContent).toContain('Standard');
+      expect(host.textContent).toContain('Lurrus of the Dream-Den');
+      expect(queryByRole(host, 'button', /^Companion/)).toBeNull();
+      expect(getButton(host, 'Remove companion')).toBeDefined();
+    });
+    await click(getButton(host, 'Remove companion'));
+    await waitFor(() => {
+      expect(saves).toEqual([{ card_id: null }]);
+      expect(host.textContent).not.toContain('Lurrus of the Dream-Den');
+      expect(queryButton(host, 'Remove companion')).toBeUndefined();
+    });
+  });
+
+  it.each([
+    ['Standard', 1],
+    ['Pauper', 6],
+  ])('hides companion controls in %s', async (formatName, formatId) => {
+    stubDeckFetch(async () => undefined, () => json(completeDeck({ format: formatId })));
+
+    await renderDeckPage(host, root);
+    await waitFor(() => {
+      expect(host.textContent).toContain(formatName);
+      expect(host.textContent).not.toContain('Companion');
+      expect(queryByRole(host, 'button', /^Companion/)).toBeNull();
+      expect(queryButton(host, 'Remove companion')).toBeUndefined();
     });
   });
 });

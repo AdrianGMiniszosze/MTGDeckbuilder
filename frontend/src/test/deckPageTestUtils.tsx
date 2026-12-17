@@ -17,8 +17,11 @@ export interface TestSession {
 }
 
 export const FORMATS = [
-  { id: 1, format_name: 'Standard', description: null },
-  { id: 2, format_name: 'Commander', description: null, requires_commander: true },
+  { id: 1, format_name: 'Standard', description: null, tracks_legality: true },
+  { id: 2, format_name: 'Commander', description: null, requires_commander: true, tracks_legality: true },
+  { id: 3, format_name: 'Modern', description: null, tracks_legality: true },
+  { id: 6, format_name: 'Pauper', description: null, tracks_legality: true },
+  { id: 7, format_name: 'Casual', description: null, tracks_legality: false },
 ];
 
 export function card(overrides: Record<string, unknown> = {}) {

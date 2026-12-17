@@ -44,3 +44,13 @@
   background: var(--panel-3);
   color: var(--gold-soft);
 }
+
+.item.danger {
+  color: var(--crimson);
+}
+
+.item.danger:hover,
+.item.danger:focus-visible {
+  background: color-mix(in srgb, var(--crimson) 12%, transparent);
+  color: var(--crimson);
+}

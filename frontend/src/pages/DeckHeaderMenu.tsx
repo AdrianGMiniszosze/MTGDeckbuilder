@@ -5,6 +5,7 @@ import styles from './DeckHeaderMenu.module.css';
 export interface DeckHeaderMenuItem {
   label: string;
   onClick: () => void;
+  danger?: boolean;
 }
 
 /** Deck-level secondary actions behind a compact three-dot trigger. */
@@ -56,7 +57,7 @@ export function DeckHeaderMenu({ items }: { items: DeckHeaderMenuItem[] }) {
           {items.map((item) => (
             <button
               key={item.label}
-              className={styles.item}
+              className={`${styles.item} ${item.danger ? styles.danger : ''}`}
               type="button"
               role="menuitem"
               onClick={() => {
