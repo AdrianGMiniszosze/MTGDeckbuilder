@@ -30,7 +30,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 | `B-EDITOR-OPS` | Mover carta atomico, cantidad absoluta y version/ETag | Hecho | Media | `F-EDITOR-OPS` (Hecho; D-092) |
 | `B-COLLECTION-EDGES` | Escape/validacion de filtros y zona horaria en coleccion | Hecho | Baja | `F-COLLECTION-EDGES` (Hecho; D-090) |
 | `B-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` opcionales | Opcional | Baja | `F-SEARCH-RELEVANCE` |
-| `B-PRIVATE-LINKS` | Enlaces privados con token e importacion externa segura | Hecho | Media | `F-PRIVATE-LINKS` (Pendiente post-MVP; D-092) |
+| `B-PRIVATE-LINKS` | Enlaces privados con token e importacion externa segura | Hecho | Media | `F-PRIVATE-LINKS` (Hecho; D-094) |
 | `B-RULES-CR` | Indice/temas de reglas CR | Aparcado (puerta legal) | Baja | `F-RULES-CR` |
 | `B-WISHLIST-PLUS` | Wishlist, entitlements Plus y billing | Aparcado (legal/precio) | Baja | `F-WISHLIST-PLUS` |
 | `B-SEMANTIC-AI` | Busqueda semantica/IA sobre CR | Aparcado | Baja | `F-SEMANTIC-AI` |
@@ -181,7 +181,7 @@ normal, pero impiden paridad total o eficiencia a escala.
 ## Post-MVP y aparcado
 
 - **`B-PRIVATE-LINKS` ↔ `F-PRIVATE-LINKS` (Fase 19):** backend **Hecho** (D-092);
-  frontend **Pendiente post-MVP** para consumir el contrato. Implementado:
+  frontend **Hecho** (D-094). Implementado:
   - `POST /decks/{id}/share-links` crea un token CSPRNG URL-safe (32 bytes) y devuelve
     `token`/`url` solo una vez; en BD solo se guarda `SHA-256` (`deck_share_links`,
     `V25__deck_share_links.sql`). TTL por defecto 30 dias, maximo configurable 365;
@@ -213,8 +213,9 @@ normal, pero impiden paridad total o eficiencia a escala.
     transporte HTTP JDK simulado, validador de propiedades, rate limits) e integracion
     HTTP/PostgreSQL de enlaces, vista saneada, copia independiente, import-url con
     fixtures simulados, lifecycle/permisos, rate limit y `schema`/Flyway V1-V25.
-- **Estado frontend pareja:** `F-PRIVATE-LINKS` sigue `Pendiente post-MVP`; el contrato
-  final esta listo en OpenAPI y `docs/api-contract.md` para una sesion frontend dedicada.
+- **Estado frontend pareja:** `F-PRIVATE-LINKS` en `Hecho` (D-094); `frontend/` consume
+  enlaces privados, vista `/shared/decks/:token`, copia e importación por URL con fallback
+  a texto.
 - **`B-RULES-CR` ↔ `F-RULES-CR` (Fase 20):** indice y temas de CR con fuentes oficiales;
   texto completo solo con permiso escrito. Aparcado por puerta legal.
 - **`B-WISHLIST-PLUS` ↔ `F-WISHLIST-PLUS` (Fase 21):** wishlist y entitlements/límites de

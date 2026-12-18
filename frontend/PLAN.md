@@ -63,7 +63,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 
 | ID front | Fase / funcionalidad | Estado | Pareja backend | Nota |
 |---|---|---|---|---|
-| `F-PRIVATE-LINKS` | Enlaces privados e importación por links (Fase 19) | Pendiente post-MVP | `B-PRIVATE-LINKS` (Hecho; D-092) | Backend listo: `POST/GET/DELETE /decks/{id}/share-links`, `GET /shared/decks/{token}` publico saneado, `POST /shared/decks/{token}/copy`, `POST /decks/{id}/import-url` (Archidekt allowlisted; Moxfield/ManaBox `IMPORT_URL_UNSUPPORTED` fallback texto); falta sesion frontend |
+| `F-PRIVATE-LINKS` | Enlaces privados e importación por links (Fase 19) | Hecho | `B-PRIVATE-LINKS` (Hecho; D-092) | Gestión de enlaces privados desde el menú del mazo (crear con caducidad, copiar URL una sola vez, listar/revocar), vista pública saneada `/shared/decks/:token` de solo lectura, «Importar copia» autenticado e importación por enlace Archidekt con fallback a texto para Moxfield/ManaBox (D-094) |
 | `F-RULES-CR` | Índice/temas de reglas CR (Fase 20) | Aparcado (puerta legal) | `B-RULES-CR` | Texto completo solo con permiso de Wizards |
 | `F-WISHLIST-PLUS` | Wishlist, Plus y entitlements (Fase 21) | Aparcado (legal/precio) | `B-WISHLIST-PLUS` | Límites comprobados en servidor; colección base ya existe |
 | `F-SEMANTIC-AI` | Búsqueda semántica/IA (Fase 22) | Aparcado | `B-SEMANTIC-AI` | Requiere CR y modelo de embeddings |
@@ -411,6 +411,21 @@ y curva, vista previa.
 con errores muestra los issues y no cambia el estado; el diagnóstico coincide con
 `GET /validation`; nada se pierde al recargar.
 
+### Enlaces privados e importación externa — Fase 19 - Hecho
+
+Pareja `F-PRIVATE-LINKS` ↔ `B-PRIVATE-LINKS` cerrada (D-092/D-094).
+
+- El menú del mazo permite crear enlaces privados con caducidad (30 días por defecto,
+  1..365), mostrar/copiar la URL solo una vez, listar metadatos sin token y revocarlos.
+- `/shared/decks/:token` es la vista pública de solo lectura: cabecera, diagnóstico
+  saneado, estadísticas, lista/mosaico y cartas; nunca muestra controles de edición.
+  Token ausente, inválido, caducado o revocado muestra un mensaje genérico.
+- Con sesión se puede «Importar copia» (crea un borrador privado y navega a él); sin
+  sesión se pide iniciar sesión antes de copiar.
+- `DeckImportDialog` admite origen de texto o enlace de Archidekt (`/import-url` con
+  preview/dry-run/If-Match). Si el backend responde `IMPORT_URL_UNSUPPORTED`, se ofrece
+  «Usar lista de texto» para el fallback de Moxfield/ManaBox sin scraping.
+
 ---
 
 ## 6. Colección - `/collection` - Hecho
@@ -482,7 +497,8 @@ Se aplica en cada pantalla, no como fase final:
 | Explorador | `F-EXPLORE` | `B-CATALOG` + `B-SEARCH-RELEVANCE` | No: `colors_match=within` ya existe; la relevancia fina sigue siendo opcional | Baja |
 | Ficha | `F-CARD` | `B-CATALOG` | No | — |
 | Mis mazos | `F-DECKS` / `F-DECKS-FILTERS` | `B-DECKS` / `B-DECK-FILTERS` | No | — |
-| Editor | `F-EDITOR` / `F-EDITOR-OPS` | `B-DECKS` / `B-EDITOR-OPS` | No (bordes cerrados en `B-EDITOR-OPS`) | — |
+| Editor | `F-EDITOR` / `F-EDITOR-OPS` | `B-DECKS` / `B-EDITOR-OPS` | No (bordes cerrados en `B-EDITOR-OPS`) | - |
+| Enlaces privados | `F-PRIVATE-LINKS` | `B-PRIVATE-LINKS` | No | - |
 | Colección | `F-COLLECTION` / `F-COLLECTION-EDGES` | `B-COLLECTION` / `B-COLLECTION-EDGES` | No | — |
 | Cuenta | `F-AUTH` | `B-AUTH` | No | — |
 

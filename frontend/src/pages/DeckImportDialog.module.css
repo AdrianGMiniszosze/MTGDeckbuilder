@@ -167,6 +167,12 @@
   gap: 0.5rem;
 }
 
+.errorBlock {
+  display: grid;
+  gap: 0.45rem;
+  justify-items: start;
+}
+
 @media (max-width: 520px) {
   .dialog {
     inline-size: calc(100vw - 1rem);

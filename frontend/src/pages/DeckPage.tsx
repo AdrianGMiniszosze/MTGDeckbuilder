@@ -48,6 +48,7 @@ import { DeckImportDialog } from './DeckImportDialog';
 import { DeckPrintingDialog } from './DeckPrintingDialog';
 import { DeckReviewButtons } from './DeckReviewButtons';
 import { DeckRowMenu } from './DeckRowMenu';
+import { DeckShareDialog } from './DeckShareDialog';
 import { CommanderPickerDialog } from './CommanderPickerDialog';
 import { DeckDeleteDialog } from './DeckDeleteDialog';
 import styles from './DeckPage.module.css';
@@ -106,7 +107,7 @@ const CATEGORY_ICONS: Record<DeckCategory, ReactNode> = {
   other: <circle cx="12" cy="12" r="3" />,
 };
 
-function CategoryIcon({ category }: { category: DeckCategory }) {
+export function CategoryIcon({ category }: { category: DeckCategory }) {
   return (
     <svg
       className={styles.groupIcon}
@@ -502,7 +503,7 @@ function VisualColumn({
   );
 }
 
-function DeckBody({
+export function DeckBody({
   deck,
   view,
   commanderIds,
@@ -686,7 +687,7 @@ function DeckBody({
   );
 }
 
-function CompanionChip({
+export function CompanionChip({
   cardId,
   card,
   failed = false,
@@ -936,6 +937,7 @@ export function DeckPage() {
   const [printingCard, setPrintingCard] = useState<DeckCard | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [shareFailed, setShareFailed] = useState(false);
   const shareTimer = useRef<number | null>(null);
@@ -968,12 +970,12 @@ export function DeckPage() {
   const formatRules = formats.data?.find((format) => format.id === deck.data?.format);
   const companionFormat = formatAllowsCompanion(formatRules?.format_name);
   const tracksLegality = formatRules?.tracks_legality ?? true;
-  const canManageDeck =
+  const isOwner =
     sessionStatus === 'authenticated' &&
     user?.id != null &&
     deck.data?.user_id != null &&
-    user.id === deck.data.user_id &&
-    deck.data.status !== 'published';
+    user.id === deck.data.user_id;
+  const canManageDeck = isOwner && deck.data?.status !== 'published';
   const companionOptions = useQuery({
     queryKey: ['companion-options', tracksLegality ? (deck.data?.format ?? null) : null],
     queryFn: () =>
@@ -1285,6 +1287,10 @@ export function DeckPage() {
 
   const headerItems = canEdit
     ? [
+        {
+          label: t('deckPage.privateLink'),
+          onClick: () => setShareOpen(true),
+        },
         ...(isCommander
           ? [
               {
@@ -1817,6 +1823,10 @@ export function DeckPage() {
             setImportOpen(false);
           }}
         />
+      ) : null}
+
+      {shareOpen ? (
+        <DeckShareDialog deckId={deckId} onClose={() => setShareOpen(false)} />
       ) : null}
 
       {deleteOpen ? (

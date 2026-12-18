@@ -12,6 +12,11 @@ const DecksPage = lazy(() =>
 const DeckPage = lazy(() =>
   import('./pages/DeckPage').then(({ DeckPage }) => ({ default: DeckPage })),
 );
+const SharedDeckPage = lazy(() =>
+  import('./pages/SharedDeckPage').then(({ SharedDeckPage }) => ({
+    default: SharedDeckPage,
+  })),
+);
 const ReviewsPage = lazy(() =>
   import('./pages/ReviewsPage').then(({ ReviewsPage }) => ({ default: ReviewsPage })),
 );
@@ -54,6 +59,7 @@ export default function App() {
         <Route path="explore" element={<ExplorePage />} />
         <Route path="decks" element={<DecksPage />} />
         <Route path="decks/:id" element={<DeckPage />} />
+        <Route path="shared/decks/:token" element={<SharedDeckPage />} />
         <Route path="collection" element={<CollectionPage />} />
         <Route path="reviews" element={<ReviewsPage />} />
         <Route path="account" element={<AccountPage />} />

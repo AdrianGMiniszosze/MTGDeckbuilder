@@ -2246,6 +2246,17 @@ ni del historial de chat.
 - **Consecuencias:** `GET`/`POST`/`PUT` de coleccion devuelven `updated_at` con `Z` y el mismo formato; `sort=updated_at`, identidad de filas, 9999, paginacion, permisos y `Cache-Control: no-store` no cambian. Los errores de filtros incluyen `success`, `error`, `message`, `status`, `path` y `timestamp`. Los tests de integracion cubren comodines `%`/`_`/`\`, normalizacion, combinacion con paginacion, envelope de error y UTC en las tres respuestas; `F-COLLECTION-EDGES` sigue pendiente para la sesion frontend.
 - **Revisar si:** se anade un tipo global de fecha con offset para todos los DTOs, se requiere otro formato/precision de fecha, o se anaden filtros/ordenaciones nuevas en coleccion.
 
+### D-094 - F-PRIVATE-LINKS: enlaces privados, vista compartida e importacion por URL
+
+- **Fecha:** 2026-12-18
+- **Estado:** Aceptada e implementada
+- **Decision:** El dueno del mazo crea, lista y revoca enlaces privados desde el menu de la ficha (`POST/GET/DELETE /decks/{id}/share-links`); la UI muestra la URL solo al crearla, con copia al portapapeles y aviso de que no se puede recuperar, y refresca la lista de metadatos sin tokens. Se anade la ruta publica `/shared/decks/:token` que consume `GET /shared/decks/{token}` y renderiza una vista saneada de solo lectura con `DeckBody`, diagnostico, estadisticas y lista/mosaico; los errores 404 usan un mensaje generico. Con sesion, «Importar copia» llama `POST /shared/decks/{token}/copy`, invalida la biblioteca y navega al borrador nuevo; sin sesion pide iniciar sesion. `DeckImportDialog` permite origen texto o enlace de Archidekt mediante `POST /decks/{id}/import-url` (preview/dry-run/If-Match); si llega `IMPORT_URL_UNSUPPORTED` ofrece «Usar lista de texto» como fallback y nunca scrapea Moxfield/ManaBox. Los codigos de error nuevos se traducen en ES/EN.
+- **Contexto:** `B-PRIVATE-LINKS` (D-092) cerro el contrato backend de tokens CSPRNG con hash SHA-256, vista saneada, copia privada version 1 e import-url con allowlist/SSRF/rate limit; el frontend solo tenia el importador de texto y el enlace publico de mazos publicados.
+- **Por que:** los tokens solo se muestran una vez y el listado nunca expone secretos; la vista compartida reutiliza el render de solo lectura sin habilitar controles de edicion; el fallback explicito a texto evita scraping fragil y deja claro que fuentes estan soportadas; `If-Match` en import real mantiene el control de version del editor.
+- **Alternativas descartadas:** construir la URL privada en cliente (el backend centraliza base URL y hash); mostrar tokens en listados (filtra secreto); renderizar `CompleteDeck` publico directamente (expondria campos privados); scrapear Moxfield/ManaBox en backend (fragil y fuera de alcance); hacer fallback automatico a texto sin avisar (el usuario no sabria por que no funciono el enlace).
+- **Consecuencias:** nuevos componentes `DeckShareDialog` y `SharedDeckPage`, ampliacion de `DeckImportDialog` y de `api/decks.ts`; tests de contrato, dialogo, pagina compartida e import-url/fallback; `frontend/PLAN.md` y `docs/PLAN_PAIRS.md` actualizados. Pareja `F-PRIVATE-LINKS` ↔ `B-PRIVATE-LINKS` en Hecho/Hecho (D-092 backend, D-094 frontend).
+- **Revisar si:** se anaden mas fuentes externas ademas de Archidekt, se quiere renombrar la copia al importarla, o se decide compartir enlaces privados tambien desde mazos publicados.
+
 ### D-092 - F-EDITOR-OPS: move atomico, cantidad absoluta y conflicto de version en el editor
 
 - **Fecha:** 2026-12-18

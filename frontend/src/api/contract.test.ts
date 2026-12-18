@@ -235,6 +235,61 @@ describe('API contract query parameters', () => {
     expect(requests[9].headers.get('If-Match')).toBe('12');
   });
 
+  it('maps private links, shared reads and URL import', async () => {
+    const { requests } = capture();
+    const { decks } = await loadApi();
+
+    await decks.createDeckShareLink(9, 30);
+    await decks.listDeckShareLinks(9);
+    await decks.revokeDeckShareLink(9, 44);
+    await decks.getSharedDeck('tok en');
+    await decks.copySharedDeck('tok en', 'Copy name');
+    await decks.importDeckFromUrl(
+      9,
+      { url: 'https://archidekt.com/decks/42', mode: 'merge', dry_run: true },
+      7,
+    );
+    await decks.importDeckFromUrl(
+      9,
+      { url: 'https://archidekt.com/decks/42', mode: 'replace', dry_run: false },
+      8,
+    );
+
+    expect(new URL(requests[0].url).pathname).toBe('/api/decks/9/share-links');
+    expect(requests[0].method).toBe('POST');
+    expect(await requests[0].json()).toEqual({ expires_in_days: 30 });
+
+    expect(new URL(requests[1].url).pathname).toBe('/api/decks/9/share-links');
+    expect(requests[1].method).toBe('GET');
+
+    expect(new URL(requests[2].url).pathname).toBe('/api/decks/9/share-links/44');
+    expect(requests[2].method).toBe('DELETE');
+
+    expect(new URL(requests[3].url).pathname).toBe('/api/shared/decks/tok%20en');
+    expect(requests[3].method).toBe('GET');
+
+    expect(new URL(requests[4].url).pathname).toBe('/api/shared/decks/tok%20en/copy');
+    expect(requests[4].method).toBe('POST');
+    expect(await requests[4].json()).toEqual({ deck_name: 'Copy name' });
+
+    expect(new URL(requests[5].url).pathname).toBe('/api/decks/9/import-url');
+    expect(requests[5].method).toBe('POST');
+    expect(requests[5].headers.get('If-Match')).toBeNull();
+    expect(await requests[5].json()).toEqual({
+      url: 'https://archidekt.com/decks/42',
+      mode: 'merge',
+      dry_run: true,
+    });
+
+    expect(new URL(requests[6].url).pathname).toBe('/api/decks/9/import-url');
+    expect(requests[6].headers.get('If-Match')).toBe('8');
+    expect(await requests[6].json()).toEqual({
+      url: 'https://archidekt.com/decks/42',
+      mode: 'replace',
+      dry_run: false,
+    });
+  });
+
   it('forwards filters across every summary page', async () => {
     const urls: URL[] = [];
     vi.stubGlobal(

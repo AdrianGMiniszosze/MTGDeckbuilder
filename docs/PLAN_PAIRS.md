@@ -36,7 +36,7 @@
 
 | Fase | Backend | Estado back | Frontend | Estado front | Nota de pareja |
 |---|---|---|---|---|---|
-| 19 | `B-PRIVATE-LINKS` | Hecho (D-092) | `F-PRIVATE-LINKS` | Pendiente post-MVP | Backend listo: enlaces privados con hash SHA-256, vista publica saneada de solo lectura, copia privada version 1, `POST /decks/{id}/import-url` con Archidekt allowlisted/SSRF/timeouts/tamano y fallback `IMPORT_URL_UNSUPPORTED` para Moxfield/ManaBox; falta sesion frontend |
+| 19 | `B-PRIVATE-LINKS` | Hecho (D-092) | `F-PRIVATE-LINKS` | Hecho (D-094) | Backend y frontend completos: enlaces privados con hash SHA-256, vista publica saneada de solo lectura, copia privada version 1, `POST /decks/{id}/import-url` con Archidekt allowlisted/SSRF/timeouts/tamano y fallback `IMPORT_URL_UNSUPPORTED` para Moxfield/ManaBox; UI de enlaces privados, vista `/shared/decks/:token`, importar copia e importador por URL |
 | 20 | `B-RULES-CR` | Aparcado (puerta legal) | `F-RULES-CR` | Aparcado (puerta legal) | Indice/temas de CR y fuentes oficiales; texto completo solo con permiso |
 | 21 | `B-WISHLIST-PLUS` | Aparcado (legal/precio) | `F-WISHLIST-PLUS` | Aparcado (legal/precio) | Wishlist, entitlements/límites en servidor y billing; coleccion base ya hecha |
 | 22 | `B-SEMANTIC-AI` | Aparcado | `F-SEMANTIC-AI` | Aparcado | Embeddings/RAG de CR; depende de CR y modelo |
