@@ -118,6 +118,7 @@ These rules apply to all agent sessions in this repository:
 6. Opening the initial PR and pushing its branch are part of the requested task; still avoid unrelated pushes.
 7. Whenever a branch with changes is created, open a pull request automatically without waiting for the user to ask explicitly.
 8. PR descriptions must explain what was done in plain language without technical detail and include concrete steps to test the change in the running application (account, screen, action, expected result).
+9. Never finish a task while a PR's checks are pending: after pushing, run `gh pr checks <n> --watch --interval 15` until all required checks are terminal, inspect failures with `gh run view <run-id> --log-failed`, fix and repeat; merge only when green. Open PR states can be listed with `gh pr list --state open --json number,title,statusCheckRollup,mergeStateStatus`.
 
 ## PR Body Formatting Guardrail
 
