@@ -18,6 +18,13 @@ describe('scryfallImageUrl', () => {
     expect(scryfallImageUrl('https://example.com/card.jpg', 'large')).toBe(
       'https://example.com/card.jpg',
     );
+    expect(
+      scryfallImageUrl('https://evil.example/cards.scryfall.io/normal/front/1/2/example.jpg', 'large'),
+    ).toBe('https://evil.example/cards.scryfall.io/normal/front/1/2/example.jpg');
+    expect(scryfallImageUrl('http://cards.scryfall.io/normal/front/1/2/example.jpg', 'large')).toBe(
+      'http://cards.scryfall.io/normal/front/1/2/example.jpg',
+    );
+    expect(scryfallImageUrl('not a url', 'small')).toBe('not a url');
   });
 
   it('returns null for missing values', () => {

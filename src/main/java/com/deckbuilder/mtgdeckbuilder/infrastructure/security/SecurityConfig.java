@@ -44,6 +44,8 @@ public class SecurityConfig {
 
 	@Bean
 	public SecurityFilterChain securityFilterChain(HttpSecurity http, CorsProperties corsProperties) throws Exception {
+		// CSRF is disabled intentionally: authenticated calls use bearer JWTs, and the
+		// only cookie (refresh token) is HttpOnly, SameSite=Strict and scoped to /auth.
 		http.csrf(AbstractHttpConfigurer::disable)
 				.cors(cors -> cors.configurationSource(corsConfigurationSource(corsProperties)))
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

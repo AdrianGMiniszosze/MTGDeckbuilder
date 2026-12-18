@@ -10,6 +10,12 @@ export function scryfallImageUrl(
   size: CardImageSize = 'normal',
 ): string | null {
   if (!url) return null;
-  if (!url.includes('cards.scryfall.io/')) return url;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return url;
+  }
+  if (parsed.protocol !== 'https:' || parsed.hostname !== 'cards.scryfall.io') return url;
   return url.replace(/\/(small|normal|large)\//, `/${size}/`);
 }

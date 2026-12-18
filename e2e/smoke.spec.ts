@@ -51,7 +51,7 @@ test('register, verify, build a deck, submit and approve it end to end', async (
     );
   }
 
-  const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const suffix = `${Date.now()}${crypto.randomUUID().slice(0, 8)}`;
   const username = `e2e_${suffix}`;
   const email = `${username}@example.com`;
   const password = 'E2ePassword123!';
