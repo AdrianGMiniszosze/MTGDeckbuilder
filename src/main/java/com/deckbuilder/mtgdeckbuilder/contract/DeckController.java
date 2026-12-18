@@ -15,14 +15,21 @@ import com.deckbuilder.apigenerator.openapi.api.model.DeckCoverRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckFolderRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckImportRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckImportResponseDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckImportUrlRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckShareLinkCreatedDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckShareLinkListResponseDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckShareLinkRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckReviewRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.PageInfoDTO;
 import com.deckbuilder.mtgdeckbuilder.application.DeckImportService;
 import com.deckbuilder.mtgdeckbuilder.application.DeckService;
+import com.deckbuilder.mtgdeckbuilder.application.DeckShareLinkService;
+import com.deckbuilder.mtgdeckbuilder.application.DeckUrlImportService;
 import com.deckbuilder.mtgdeckbuilder.application.implement.DeckAccessPolicy;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckImportMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckValidationMapper;
+import com.deckbuilder.mtgdeckbuilder.contract.mapper.ShareLinkMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ForbiddenOperationException;
@@ -38,8 +45,10 @@ import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import com.deckbuilder.mtgdeckbuilder.model.ValidationStatus;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.RequestAttributes;
@@ -54,9 +63,12 @@ import java.util.Locale;
 public class DeckController implements DecksApi {
 	private final DeckService deckService;
 	private final DeckImportService deckImportService;
+	private final DeckUrlImportService deckUrlImportService;
+	private final DeckShareLinkService deckShareLinkService;
 	private final DeckMapper deckMapper;
 	private final DeckImportMapper deckImportMapper;
 	private final DeckValidationMapper deckValidationMapper;
+	private final ShareLinkMapper shareLinkMapper;
 	private final CurrentActorProvider currentActorProvider;
 	private final DeckAccessPolicy deckAccessPolicy;
 	private final PaginationConfig paginationConfig;
@@ -196,6 +208,26 @@ public class DeckController implements DecksApi {
 		final boolean dryRun = Boolean.TRUE.equals(deckImportRequestDTO.getDry_run());
 		final DeckImportResult result = this.deckImportService.importDeck(id.longValue(), mode,
 				deckImportRequestDTO.getText(), dryRun, currentExpectedVersion());
+		return this.toImportResponse(result);
+	}
+
+	@Override
+	public ResponseEntity<DeckImportResponseDTO> importDeckFromUrl(Integer id,
+			@Valid @RequestBody DeckImportUrlRequestDTO deckImportUrlRequestDTO) {
+		final Actor actor = this.currentActorProvider.requireActor();
+		final var existing = this.deckService.findHeader(id.longValue())
+			.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
+		this.deckAccessPolicy.requireWrite(existing, actor);
+		final DeckImportMode mode = deckImportUrlRequestDTO.getMode() == DeckImportUrlRequestDTO.Mode.REPLACE
+			? DeckImportMode.REPLACE
+			: DeckImportMode.MERGE;
+		final boolean dryRun = Boolean.TRUE.equals(deckImportUrlRequestDTO.getDry_run());
+		final DeckImportResult result = this.deckUrlImportService.importFromUrl(id.longValue(),
+				deckImportUrlRequestDTO.getUrl(), mode, dryRun, currentExpectedVersion());
+		return this.toImportResponse(result);
+	}
+
+	private ResponseEntity<DeckImportResponseDTO> toImportResponse(DeckImportResult result) {
 		final DeckImportResponseDTO base = this.deckImportMapper.toResponse(result);
 		if (result.getDeck() == null) {
 			return ResponseEntity.ok(base);
@@ -208,6 +240,41 @@ public class DeckController implements DecksApi {
 			.issues(base.getIssues())
 			.deck(this.deckMapper.toCompleteDeckDTO(result.getDeck(), result.getValidation(), true))
 			.build());
+	}
+
+	@Override
+	public ResponseEntity<DeckShareLinkCreatedDTO> createDeckShareLink(Integer id,
+			@Valid @RequestBody(required = false) DeckShareLinkRequestDTO deckShareLinkRequestDTO) {
+		final Actor actor = this.currentActorProvider.requireActor();
+		final var existing = this.deckService.findHeader(id.longValue())
+			.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
+		this.deckAccessPolicy.requireWrite(existing, actor);
+		final Integer expiresInDays = deckShareLinkRequestDTO != null
+				? deckShareLinkRequestDTO.getExpires_in_days()
+				: null;
+		final var created = this.deckShareLinkService.create(id.longValue(), expiresInDays, actor);
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+			.body(this.shareLinkMapper.toCreatedDto(created));
+	}
+
+	@Override
+	public ResponseEntity<DeckShareLinkListResponseDTO> listDeckShareLinks(Integer id) {
+		final Actor actor = this.currentActorProvider.requireActor();
+		final var existing = this.deckService.findHeader(id.longValue())
+			.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
+		this.deckAccessPolicy.requireWrite(existing, actor);
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+			.body(this.shareLinkMapper.toListDto(this.deckShareLinkService.list(id.longValue())));
+	}
+
+	@Override
+	public ResponseEntity<Void> revokeDeckShareLink(Integer id, Integer link_id) {
+		final Actor actor = this.currentActorProvider.requireActor();
+		final var existing = this.deckService.findHeader(id.longValue())
+			.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
+		this.deckAccessPolicy.requireWrite(existing, actor);
+		this.deckShareLinkService.revoke(id.longValue(), link_id.longValue(), actor);
+		return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
 	}
 
 	@Override

@@ -28,7 +28,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 
 ## Plan de fases/funcionalidades y parejas
 
-- **Fecha:** 2026-12-17
+- **Fecha:** 2026-12-18
 - **Plan backend:** `docs/backend-plan.md`
 - **Matriz canónica de parejas:** `docs/PLAN_PAIRS.md`
 - **Regla de notificación:** si se pregunta por una fase, ID o funcionalidad, consultar
@@ -63,7 +63,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 
 | ID front | Fase / funcionalidad | Estado | Pareja backend | Nota |
 |---|---|---|---|---|
-| `F-PRIVATE-LINKS` | Enlaces privados e importación por links (Fase 19) | Pendiente post-MVP | `B-PRIVATE-LINKS` | Token caducable/revocable, vista solo lectura, importar copia, adaptador Archidekt/fallback texto |
+| `F-PRIVATE-LINKS` | Enlaces privados e importación por links (Fase 19) | Pendiente post-MVP | `B-PRIVATE-LINKS` (Hecho; D-092) | Backend listo: `POST/GET/DELETE /decks/{id}/share-links`, `GET /shared/decks/{token}` publico saneado, `POST /shared/decks/{token}/copy`, `POST /decks/{id}/import-url` (Archidekt allowlisted; Moxfield/ManaBox `IMPORT_URL_UNSUPPORTED` fallback texto); falta sesion frontend |
 | `F-RULES-CR` | Índice/temas de reglas CR (Fase 20) | Aparcado (puerta legal) | `B-RULES-CR` | Texto completo solo con permiso de Wizards |
 | `F-WISHLIST-PLUS` | Wishlist, Plus y entitlements (Fase 21) | Aparcado (legal/precio) | `B-WISHLIST-PLUS` | Límites comprobados en servidor; colección base ya existe |
 | `F-SEMANTIC-AI` | Búsqueda semántica/IA (Fase 22) | Aparcado | `B-SEMANTIC-AI` | Requiere CR y modelo de embeddings |

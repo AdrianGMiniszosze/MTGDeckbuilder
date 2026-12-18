@@ -57,8 +57,31 @@ app.security.rate-limit.email-change-limit=5
 app.security.rate-limit.email-change-window=PT1H
 app.security.rate-limit.email-change-confirm-limit=20
 app.security.rate-limit.email-change-confirm-window=PT1H
+app.security.rate-limit.share-link-create-limit=20
+app.security.rate-limit.share-link-create-window=PT1H
+app.security.rate-limit.share-link-list-limit=60
+app.security.rate-limit.share-link-list-window=PT1H
+app.security.rate-limit.share-link-revoke-limit=30
+app.security.rate-limit.share-link-revoke-window=PT1H
+app.security.rate-limit.shared-deck-read-limit=120
+app.security.rate-limit.shared-deck-read-window=PT5M
+app.security.rate-limit.shared-deck-copy-limit=20
+app.security.rate-limit.shared-deck-copy-window=PT1H
+app.security.rate-limit.deck-import-url-limit=20
+app.security.rate-limit.deck-import-url-window=PT1H
 app.security.rate-limit.bucket-retention=PT24H
 app.security.rate-limit.cleanup-delay=PT1H
+
+# Private share links and allowlisted external deck URL imports.
+# share-base-url is optional; when omitted it derives from APP_PUBLIC_URL + /shared/decks.
+app.private-links.default-ttl-days=30
+app.private-links.max-ttl-days=365
+app.private-links.share-base-url=${SHARE_LINK_BASE_URL:}
+app.private-links.import.allowed-hosts=${IMPORT_ALLOWED_HOSTS:archidekt.com,www.archidekt.com}
+app.private-links.import.max-redirects=3
+app.private-links.import.connect-timeout=PT3S
+app.private-links.import.read-timeout=PT5S
+app.private-links.import.max-response-bytes=1000000
 
 # Email verification and password recovery use a generic SMTP server.
 spring.mail.host=${MAIL_HOST:localhost}

@@ -11,6 +11,12 @@ info:
     returns 409 STALE_DECK_VERSION without writing or incrementing version.
     Invalid If-Match values return 400 INVALID_DECK_COMPOSITION. Omitting
     If-Match keeps last-write-wins compatibility; import dry_run ignores it.
+    Private deck links store only SHA-256 token hashes; creation returns the
+    token once, metadata listings never expose it, and GET /shared/decks/{token}
+    is the only unauthenticated capability route (sanitized read-only view).
+    POST /decks/{id}/import-url is restricted to HTTPS allowlisted hosts with
+    SSRF, redirect, timeout and size checks; Moxfield/ManaBox return
+    IMPORT_URL_UNSUPPORTED and use the text importer fallback.
 servers:
   - url: /api/v1
     description: Version 1 - Current stable API
@@ -1758,6 +1764,274 @@ paths:
         '404':
           description: Deck not found or companion card not found (CARD_NOT_FOUND)
 
+  /decks/{id}/share-links:
+    post:
+      summary: Create a private read-only share link for a deck
+      description: >-
+        Creates a high-entropy URL-safe token for a draft, pending-review or
+        published deck owned by the caller (or managed by an admin). The raw
+        token and URL are returned only in this response; storage keeps only
+        the SHA-256 hash. expires_in_days defaults to 30 and must be between 1
+        and the configured maximum (default 365). Requires deck write access;
+        hidden foreign decks return 404 and public foreign decks return 403.
+      operationId: createDeckShareLink
+      tags:
+        - ShareLinks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeckShareLinkRequest'
+      responses:
+        '201':
+          description: Share link created; token and URL are shown only once
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeckShareLinkCreated'
+        '400':
+          description: Invalid expiry (INVALID_SHARE_LINK_DATA)
+        '401':
+          description: Authentication required
+        '403':
+          description: Visible deck owned by someone else
+        '404':
+          description: Deck not found or hidden
+        '429':
+          description: Rate limit exceeded; Retry-After header included
+        '503':
+          description: Shared rate-limit store unavailable
+    get:
+      summary: List share-link metadata for a deck
+      description: >-
+        Returns metadata only (never tokens or recoverable URLs), including
+        revoked and expired links so the owner can audit them. Requires deck
+        write access.
+      operationId: listDeckShareLinks
+      tags:
+        - ShareLinks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Share links for the deck
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeckShareLinkListResponse'
+        '401':
+          description: Authentication required
+        '403':
+          description: Visible deck owned by someone else
+        '404':
+          description: Deck not found or hidden
+        '429':
+          description: Rate limit exceeded; Retry-After header included
+        '503':
+          description: Shared rate-limit store unavailable
+
+  /decks/{id}/share-links/{link_id}:
+    delete:
+      summary: Revoke a deck share link
+      description: >-
+        Marks the link revoked immediately. Revoking an already revoked link is
+        idempotent and still returns 204. A missing link or one belonging to a
+        different deck returns 404 SHARE_LINK_NOT_FOUND.
+      operationId: revokeDeckShareLink
+      tags:
+        - ShareLinks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: link_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '204':
+          description: Link revoked (or already revoked)
+        '401':
+          description: Authentication required
+        '403':
+          description: Visible deck owned by someone else
+        '404':
+          description: Deck/link not found or hidden (SHARE_LINK_NOT_FOUND for link)
+        '429':
+          description: Rate limit exceeded; Retry-After header included
+        '503':
+          description: Shared rate-limit store unavailable
+
+  /shared/decks/{token}:
+    get:
+      summary: Read a deck through a private share link
+      description: >-
+        Public read-only capability endpoint. A valid active token returns a
+        sanitized deck view (no owner id, folder, share_url, version, review
+        fields or internal row ids) with the deck's current contents and
+        diagnosis. Missing, expired, revoked, malformed or deleted-deck tokens
+        all return 404 SHARE_LINK_NOT_FOUND. The response is never cacheable.
+      operationId: getSharedDeck
+      tags:
+        - ShareLinks
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Sanitized read-only deck view
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedDeck'
+        '404':
+          description: Share link not found (generic for invalid/expired/revoked)
+        '429':
+          description: Rate limit exceeded; Retry-After header included
+        '503':
+          description: Shared rate-limit store unavailable
+
+  /shared/decks/{token}/copy:
+    post:
+      summary: Copy a shared deck into the caller's library
+      description: >-
+        Creates a new private draft deck owned by the authenticated caller with
+        version 1. Copies cards, quantities, sections, finishes, commanders,
+        companion, format, description, tournament and cover; does not modify
+        the source or copy its folder/share links/owner data. parent_deck_id
+        points to the source deck. Body is optional; deck_name renames the copy
+        (defaults to "Copy of <source name>"). Requires a bearer token; a
+        missing/expired/revoked token returns 404 SHARE_LINK_NOT_FOUND.
+      operationId: copySharedDeck
+      tags:
+        - ShareLinks
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeckCopyRequest'
+      responses:
+        '201':
+          description: Private draft copy created
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deck'
+        '400':
+          description: Invalid copy name or payload
+        '401':
+          description: Authentication required (UNAUTHORIZED)
+        '404':
+          description: Share link not found (generic for invalid/expired/revoked)
+        '429':
+          description: Rate limit exceeded; Retry-After header included
+        '503':
+          description: Shared rate-limit store unavailable
+
+  /decks/{id}/import-url:
+    post:
+      summary: Import cards into a deck from a supported external URL
+      description: >-
+        Fetches a public Archidekt deck only from hosts in the configured
+        allowlist, over HTTPS, blocking credentials, non-443 ports, private or
+        link-local IPs and redirects outside the allowlist, with bounded
+        timeout/redirects/size. Moxfield/ManaBox and unsupported hosts return
+        400 IMPORT_URL_UNSUPPORTED (no scraping; paste the list in the text
+        importer instead). The transformed list runs through the same parser,
+        resolution, composition, copy limits, companion, merge/replace,
+        dry_run and If-Match/version pipeline as POST /decks/{id}/import.
+        Published decks are read-only; pending_review returns to draft;
+        dry_run never writes or increments version. URL text is never logged.
+      operationId: importDeckFromUrl
+      tags:
+        - Decks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeckImportUrlRequest'
+      responses:
+        '200':
+          description: Import preview or applied result (same shape as text import)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeckImportResponse'
+        '400':
+          description: >-
+            INVALID_IMPORT_URL, IMPORT_URL_UNSUPPORTED,
+            IMPORT_URL_FETCH_FAILED, IMPORT_URL_TOO_LARGE,
+            IMPORT_URL_INVALID_CONTENT, or import validation errors
+        '401':
+          description: Authentication required
+        '403':
+          description: Visible deck owned by someone else
+        '404':
+          description: Deck not found or hidden
+        '409':
+          description: Stale deck version (STALE_DECK_VERSION)
+        '429':
+          description: Rate limit exceeded; Retry-After header included
+        '503':
+          description: Shared rate-limit store unavailable
+
   /folders:
     get:
       summary: List the authenticated user's folders
@@ -3147,6 +3421,214 @@ components:
           minLength: 1
           maxLength: 100
           description: Optional name for the copy; defaults to "Copy of <source name>".
+
+    DeckShareLinkRequest:
+      type: object
+      properties:
+        expires_in_days:
+          type: integer
+          default: 30
+          description: >-
+            Lifetime in days, validated by the service: 1..configured maximum
+            (default maximum 365, default value 30). Values outside the range
+            return 400 INVALID_SHARE_LINK_DATA.
+
+    DeckShareLinkCreated:
+      type: object
+      required:
+        - id
+        - token
+        - url
+        - created_at
+        - expires_at
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        token:
+          type: string
+          readOnly: true
+          description: Raw URL-safe token returned only once at creation.
+        url:
+          type: string
+          format: uri
+          readOnly: true
+          description: Share URL containing the raw token; returned only once.
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+
+    DeckShareLinkMetadata:
+      type: object
+      required:
+        - id
+        - created_at
+        - expires_at
+        - active
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+        active:
+          type: boolean
+          readOnly: true
+          description: True when not revoked and expires_at is after now.
+
+    DeckShareLinkListResponse:
+      type: object
+      required:
+        - links
+      properties:
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeckShareLinkMetadata'
+
+    SharedCard:
+      type: object
+      required:
+        - card_id
+        - quantity
+        - finish
+      properties:
+        card_id:
+          type: integer
+        quantity:
+          type: integer
+          minimum: 1
+        finish:
+          type: string
+          enum: [nonfoil, foil, etched]
+        card_name:
+          type: string
+        mana_cost:
+          type: string
+        cmc:
+          type: integer
+        type_line:
+          type: string
+        card_type:
+          type: string
+        rarity:
+          type: string
+        power:
+          type: string
+        toughness:
+          type: string
+        image_url:
+          type: string
+        art_crop_url:
+          type: string
+        layout:
+          type: string
+        set_code:
+          type: string
+        collector_number:
+          type: string
+        copies_limit:
+          type: integer
+        oracle_id:
+          type: string
+          format: uuid
+
+    SharedDeck:
+      type: object
+      required:
+        - deck_name
+        - format
+        - main_board
+        - side_board
+        - maybe_board
+      properties:
+        deck_name:
+          type: string
+        description:
+          type: string
+        tournament:
+          type: string
+        format:
+          type: integer
+          minimum: 1
+        format_name:
+          type: string
+          nullable: true
+        owner_username:
+          type: string
+          nullable: true
+          description: Public username only; never email or user id.
+        cover_card_id:
+          type: integer
+          nullable: true
+        cover_art_crop_url:
+          type: string
+          nullable: true
+        commander_card_ids:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+        companion_card_id:
+          type: integer
+          nullable: true
+        main_board:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedCard'
+        side_board:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedCard'
+        maybe_board:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedCard'
+        validation_status:
+          type: string
+          nullable: true
+          enum: [legal, illegal, unknown]
+        issue_count:
+          $ref: '#/components/schemas/IssueCount'
+        issues:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/DeckIssue'
+          description: Sanitized diagnosis without internal deck row ids.
+
+    DeckImportUrlRequest:
+      type: object
+      required:
+        - url
+        - mode
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Public HTTPS URL from an allowlisted source (Archidekt); at most 2048 characters.
+        mode:
+          type: string
+          enum: [merge, replace]
+        dry_run:
+          type: boolean
+          default: false
 
     Deck:
       type: object

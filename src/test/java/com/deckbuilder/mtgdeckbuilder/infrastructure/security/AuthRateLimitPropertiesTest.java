@@ -39,6 +39,18 @@ class AuthRateLimitPropertiesTest {
 				.isEqualTo(new AuthRateLimitProperties.Rule(5, Duration.ofHours(1)));
 		assertThat(properties.ruleFor(AuthRateLimitEndpoint.EMAIL_CHANGE_CONFIRM))
 				.isEqualTo(new AuthRateLimitProperties.Rule(20, Duration.ofHours(1)));
+		assertThat(properties.ruleFor(AuthRateLimitEndpoint.SHARE_LINK_CREATE))
+				.isEqualTo(new AuthRateLimitProperties.Rule(20, Duration.ofHours(1)));
+		assertThat(properties.ruleFor(AuthRateLimitEndpoint.SHARE_LINK_LIST))
+				.isEqualTo(new AuthRateLimitProperties.Rule(60, Duration.ofHours(1)));
+		assertThat(properties.ruleFor(AuthRateLimitEndpoint.SHARE_LINK_REVOKE))
+				.isEqualTo(new AuthRateLimitProperties.Rule(30, Duration.ofHours(1)));
+		assertThat(properties.ruleFor(AuthRateLimitEndpoint.SHARED_DECK_READ))
+				.isEqualTo(new AuthRateLimitProperties.Rule(120, Duration.ofMinutes(5)));
+		assertThat(properties.ruleFor(AuthRateLimitEndpoint.SHARED_DECK_COPY))
+				.isEqualTo(new AuthRateLimitProperties.Rule(20, Duration.ofHours(1)));
+		assertThat(properties.ruleFor(AuthRateLimitEndpoint.DECK_IMPORT_URL))
+				.isEqualTo(new AuthRateLimitProperties.Rule(20, Duration.ofHours(1)));
 	}
 
 	@Test

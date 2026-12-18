@@ -51,6 +51,24 @@ public class AuthRateLimitProperties {
 	private int emailChangeConfirmLimit = 20;
 	private Duration emailChangeConfirmWindow = Duration.ofHours(1);
 
+	private int shareLinkCreateLimit = 20;
+	private Duration shareLinkCreateWindow = Duration.ofHours(1);
+
+	private int shareLinkListLimit = 60;
+	private Duration shareLinkListWindow = Duration.ofHours(1);
+
+	private int shareLinkRevokeLimit = 30;
+	private Duration shareLinkRevokeWindow = Duration.ofHours(1);
+
+	private int sharedDeckReadLimit = 120;
+	private Duration sharedDeckReadWindow = Duration.ofMinutes(5);
+
+	private int sharedDeckCopyLimit = 20;
+	private Duration sharedDeckCopyWindow = Duration.ofHours(1);
+
+	private int deckImportUrlLimit = 20;
+	private Duration deckImportUrlWindow = Duration.ofHours(1);
+
 	private Duration bucketRetention = Duration.ofDays(1);
 
 	@PostConstruct
@@ -77,6 +95,12 @@ public class AuthRateLimitProperties {
 			case PASSWORD_CHANGE -> new Rule(this.passwordChangeLimit, this.passwordChangeWindow);
 			case EMAIL_CHANGE -> new Rule(this.emailChangeLimit, this.emailChangeWindow);
 			case EMAIL_CHANGE_CONFIRM -> new Rule(this.emailChangeConfirmLimit, this.emailChangeConfirmWindow);
+			case SHARE_LINK_CREATE -> new Rule(this.shareLinkCreateLimit, this.shareLinkCreateWindow);
+			case SHARE_LINK_LIST -> new Rule(this.shareLinkListLimit, this.shareLinkListWindow);
+			case SHARE_LINK_REVOKE -> new Rule(this.shareLinkRevokeLimit, this.shareLinkRevokeWindow);
+			case SHARED_DECK_READ -> new Rule(this.sharedDeckReadLimit, this.sharedDeckReadWindow);
+			case SHARED_DECK_COPY -> new Rule(this.sharedDeckCopyLimit, this.sharedDeckCopyWindow);
+			case DECK_IMPORT_URL -> new Rule(this.deckImportUrlLimit, this.deckImportUrlWindow);
 		};
 	}
 

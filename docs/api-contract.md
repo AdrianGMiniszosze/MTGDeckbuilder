@@ -64,6 +64,12 @@
 | DELETE | `/decks/{id}/cards/{card_id}?quantity=&section=&finish=` | dueno/admin | 200 `Deck` |
 | POST | `/decks/{id}/duplicate` | lector del mazo | 201 `Deck` |
 | POST | `/decks/{id}/import` | dueno/admin | 200 `DeckImportResponse` |
+| POST | `/decks/{id}/import-url` | dueno/admin | 200 `DeckImportResponse`; 400 estable de URL; 409 `STALE_DECK_VERSION` |
+| POST | `/decks/{id}/share-links` | dueno/admin | 201 `DeckShareLinkCreated` (token/URL solo aqui); `Cache-Control: no-store` |
+| GET | `/decks/{id}/share-links` | dueno/admin | 200 `DeckShareLinkListResponse` sin token/URL |
+| DELETE | `/decks/{id}/share-links/{link_id}` | dueno/admin | 204 idempotente; 404 `SHARE_LINK_NOT_FOUND` |
+| GET | `/shared/decks/{token}` | publico (capacidad) | 200 `SharedDeck` saneado; 404 `SHARE_LINK_NOT_FOUND` |
+| POST | `/shared/decks/{token}/copy` | bearer | 201 `Deck` copia privada draft `version=1`; 401/404 |
 | PUT | `/decks/{id}/cover` | dueno/admin | 200 `Deck` |
 | PUT | `/decks/{id}/companion` | dueno/admin | 200 `Deck`; 404 `CARD_NOT_FOUND` si la carta no existe |
 | PUT | `/decks/{id}/folder` | dueno/admin | 200 `Deck` |
@@ -177,6 +183,67 @@ con filtro de validacion se evalua en lote y se pagina despues sin N+1.
   vuelve a `draft` y limpia revision; mover a carpeta conserva el estado.
 - Errores de negocio en estas rutas son 400/404/409 con `ErrorResponse` estandar, nunca 500.
 
+### Enlaces privados, copia e importacion externa (D-092)
+
+- `POST /decks/{id}/share-links` (dueno/admin; ajeno privado 404, publico ajeno 403;
+  funciona en `draft`, `pending_review` y `published`) acepta cuerpo opcional
+  `{ expires_in_days? }`. Default 30 dias; rango valido 1..maximo configurado (default
+  365); fuera de rango `400 INVALID_SHARE_LINK_DATA`. Respuesta `201`:
+  `{ id, token, url, created_at, expires_at }`; `token` es URL-safe CSPRNG de 32 bytes y
+  `url` usa `app.private-links.share-base-url` o, si se omite, `<APP_PUBLIC_URL>/shared/decks`.
+  El token y la URL solo se devuelven en esta respuesta; la BD guarda solo el SHA-256.
+  `Cache-Control: no-store`.
+- `GET /decks/{id}/share-links` devuelve `{ links: [{ id, created_at, expires_at,
+  revoked_at, active }] }` incluyendo enlaces revocados/caducados para auditoria; nunca
+  devuelve token ni URL recuperable.
+- `DELETE /decks/{id}/share-links/{link_id}` revoca; `204` tambien si ya estaba revocado.
+  Un `link_id` inexistente o de otro mazo responde `404 SHARE_LINK_NOT_FOUND`.
+- `GET /shared/decks/{token}` es la unica ruta publica nueva y no requiere bearer. Un token
+  activo devuelve una vista de solo lectura `SharedDeck`: `deck_name`, `description`,
+  `tournament`, `format`, `format_name`, `owner_username` (solo username publico),
+  `cover_card_id`, `cover_art_crop_url`, `commander_card_ids`, `companion_card_id`,
+  `main_board`/`side_board`/`maybe_board` de `SharedCard` (`card_id`, `quantity`, `finish`,
+  datos de carta/impresion y `oracle_id`) y diagnostico saneado (`validation_status`,
+  `issue_count`, `issues` sin `deck_content_id`). No incluye `user_id`, `folder_id`,
+  `share_url`, `version`, `parent_deck_id`, `is_private`, `status`, campos de revision,
+  ids de fila internos ni datos del owner. Los cambios posteriores del mazo se reflejan
+  mientras el enlace siga activo. Token inexistente/caducado/revocado/manipulado o mazo
+  eliminado responden siempre `404 SHARE_LINK_NOT_FOUND`; `Cache-Control: no-store`.
+- `POST /shared/decks/{token}/copy` requiere bearer (anonimo `401 UNAUTHORIZED`; token
+  invalido/caducado/revocado `404 SHARE_LINK_NOT_FOUND`). Cuerpo opcional
+  `{ deck_name? }` (default `"Copy of <source name>"`). Crea un mazo nuevo `draft`,
+  privado, propiedad del llamante, `version = 1`, con `parent_deck_id =` mazo origen,
+  copiando formato, descripcion, torneo, cartas/cantidades/secciones/acabados,
+  comandantes, companion y portada (manual si la tenia y la carta sigue en la copia);
+  no copia carpeta, `share_url` ni enlaces privados y no modifica el origen. Respuesta `201
+  Deck`; `Cache-Control: no-store`. Repetir la copia crea mazos independientes.
+- `POST /decks/{id}/import-url` (mismas reglas de auth/owner/admin que `/import`) acepta
+  `{ url, mode: merge|replace, dry_run? }` e `If-Match` opcional. Solo se permite `https`
+  en hosts allowlisted por `app.private-links.import.allowed-hosts` (default
+  `archidekt.com`, `www.archidekt.com`), sin credenciales, puerto 443, DNS con todas sus
+  IPs publicas (bloquea loopback, privadas, link-local/metadatos, CGNAT, rangos de
+  documentacion, multicast y IPv6 local/mapeada), redirecciones revalidadas una a una con
+  maximo configurable (default 3), timeouts de conexion/lectura (default 3s/5s) y tamano
+  maximo de respuesta (default 1 MB). El adaptador Archidekt acepta URLs publicas
+  `/decks/{id}` o API `/api/decks/{id}` y transforma main/sideboard/commander/companion/
+  maybeboard, cantidades, impresiones `(SET) collector` y acabados al texto canonico; el
+  resto (busqueda, resolucion, limites, companion, `dry_run`, `merge`/`replace`
+  all-or-nothing, `pending_review -> draft`, publicado read-only, version/`If-Match`) es
+  exactamente el pipeline de `POST /decks/{id}/import`. `dry_run=true` nunca escribe ni
+  incrementa version; un `If-Match` obsoleto en import real responde `409
+  STALE_DECK_VERSION` sin fetch. Moxfield/ManaBox y URLs de Archidekt no soportadas
+  responden `400 IMPORT_URL_UNSUPPORTED` sin scrapear ni hacer fetch; el fallback es pegar
+  la lista en el importador de texto. Codigos 400 estables: `INVALID_IMPORT_URL`,
+  `IMPORT_URL_UNSUPPORTED`, `IMPORT_URL_FETCH_FAILED`, `IMPORT_URL_TOO_LARGE`,
+  `IMPORT_URL_INVALID_CONTENT`; los codigos del pipeline de importacion se mantienen.
+- Rate limit: los endpoints nuevos usan el limitador PostgreSQL/HMAC existente por IP;
+  por defecto create 20/h, list 60/h, revoke 30/h, shared read 120/5m, shared copy 20/h,
+  import-url 20/h (configurables en `app.security.rate-limit.*`). `429` incluye
+  `Retry-After`; si el almacen no esta disponible responden `503` fail-closed. Los tags de
+  metricas son el nombre del endpoint, nunca token/URL/IP.
+- El campo legado `decks.share_url` no se modifica ni se usa para estos enlaces; `version`
+  no se muestra en la vista compartida.
+
 ### `DeckImportRequest` / `DeckImportResponse`
 Request: `{ text, mode: merge|replace, dry_run? }`. `text` es obligatorio
 (maximo 100000 caracteres y 1000 lineas no vacias) y `mode` es obligatorio;
@@ -224,7 +291,15 @@ Todas las respuestas de `/collection` llevan `Cache-Control: no-store`.
 | `DECK_NOT_FOUND` | 404 | Mazo inexistente u oculto |
 | `DECK_NOT_LEGAL` | 409 | Publicar con errores bloqueantes |
 | `STALE_DECK_VERSION` | 409 | `If-Match` obsoleto en una escritura de mazo; no escribe ni incrementa `version` |
+| `SHARE_LINK_NOT_FOUND` | 404 | Token de enlace inexistente/caducado/revocado/mazo ausente o link de otro mazo |
+| `INVALID_SHARE_LINK_DATA` | 400 | `expires_in_days` fuera de rango |
+| `INVALID_IMPORT_URL` | 400 | URL invalida, no HTTPS, credenciales, puerto no permitido, host no allowlisted o IP privada/peligrosa |
+| `IMPORT_URL_UNSUPPORTED` | 400 | Fuente no soportada (Moxfield/ManaBox u otra) o URL de Archidekt no reconocida; usar importador de texto |
+| `IMPORT_URL_FETCH_FAILED` | 400 | Fallo de red/DNS/timeout/redireccion no valida/HTTP no 2xx |
+| `IMPORT_URL_TOO_LARGE` | 400 | Respuesta externa supera el tamano maximo |
+| `IMPORT_URL_INVALID_CONTENT` | 400 | Payload Archidekt invalido o sin cartas importables |
 | `INVALID_DECK_COMPOSITION` | 400 | Seccion/cantidad/carta invalida, `If-Match` invalido, copia/misma fila o mazo publicado |
+| `NOT_FOUND` | 404 | Ruta inexistente, incluida `/shared/decks/` sin token |
 | `INVALID_IMPORT_TEXT` | 400 | Texto vacio, demasiado largo o con demasiadas lineas |
 | `DECK_TOO_LARGE` | 400 | Mas de 250 filas importadas en un tablero |
 | `IMPORT_HAS_UNRESOLVED` | 400 | `replace` con cualquier issue bloqueante (parseo, resolucion, composicion o limite); no escribe |
