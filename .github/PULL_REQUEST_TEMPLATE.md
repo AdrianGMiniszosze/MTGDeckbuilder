@@ -1,19 +1,13 @@
-## Summary
+## Qué se ha hecho
 
-<!-- What changed and why. Link the decision/plan ID if applicable (D-xxx, B-xxx, F-xxx). -->
+<!-- Explica el cambio en lenguaje claro, sin entrar en detalle técnico. -->
 
-## Changes
+## Cómo probarlo en la app
 
-<!-- Bullet list of the concrete changes. -->
+<!-- Pasos concretos con la aplicación levantada: cuenta/usuario, pantalla, acción y resultado esperado. -->
 
--
+1.
 
-## Testing
+## Checks
 
 - [ ] CI green (`Build & Test`, `Frontend`, `Package JAR`)
-- [ ] Tests added or updated (if applicable)
-- [ ] Migrations / contract changes documented (if applicable)
-
-## Notes
-
-<!-- Breaking changes, follow-ups, risks, screenshots for UI changes. -->

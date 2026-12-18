@@ -110,14 +110,15 @@ API models are generated from OpenAPI spec:
 
 These rules apply to all agent sessions in this repository:
 
-1. Never run `git push`, open a Pull Request, merge a Pull Request, or close a Pull Request without explicit user approval in the current session.
-2. Before any sensitive git action (`push`, PR create/edit/close, merge, rebase, reset on shared branches), ask for a direct confirmation question and wait for `yes`.
-3. Never use admin overrides (`--admin`) or bypass protections/policies unless the user explicitly asks for that exact action.
-4. If branch protection or repository rules block an operation, stop and present options; do not continue automatically.
-5. Default behavior is local preparation only (edit, test, commit locally) until the user asks to publish.
-
-Suggested confirmation format:
-- `I am ready to <action>. Proceed? (yes/no)`
+1. All repository changes go through a Pull Request to `master` from a short-lived branch (trunk-based). Never push directly to `master`.
+2. If GitHub Actions fails on a PR, inspect the failing logs, fix the cause, commit and push to the same PR branch, and repeat until all required checks pass (`Build & Test`, `Frontend`, `Package JAR`) and CodeQL is clean.
+3. Once the PR is green, squash-merge it and delete the branch automatically; no extra confirmation is needed for the PR fix loop or the final merge. Report the outcome.
+4. Never use admin overrides (`--admin`) or bypass protections/policies unless the user explicitly asks for that exact emergency action.
+5. If branch protection or repository rules block an operation, stop and present options; do not continue automatically.
+6. Opening the initial PR and pushing its branch are part of the requested task; still avoid unrelated pushes.
+7. Whenever a branch with changes is created, open a pull request automatically without waiting for the user to ask explicitly.
+8. PR descriptions must explain what was done in plain language without technical detail and include concrete steps to test the change in the running application (account, screen, action, expected result).
+9. Never finish a task while a PR's checks are pending: after pushing, run `gh pr checks <n> --watch --interval 15` until all required checks are terminal, inspect failures with `gh run view <run-id> --log-failed`, fix and repeat; merge only when green. Open PR states can be listed with `gh pr list --state open --json number,title,statusCheckRollup,mergeStateStatus`.
 
 ## PR Body Formatting Guardrail
 
