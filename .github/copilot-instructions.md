@@ -116,6 +116,8 @@ These rules apply to all agent sessions in this repository:
 4. Never use admin overrides (`--admin`) or bypass protections/policies unless the user explicitly asks for that exact emergency action.
 5. If branch protection or repository rules block an operation, stop and present options; do not continue automatically.
 6. Opening the initial PR and pushing its branch are part of the requested task; still avoid unrelated pushes.
+7. Whenever a branch with changes is created, open a pull request automatically without waiting for the user to ask explicitly.
+8. PR descriptions must explain what was done in plain language without technical detail and include concrete steps to test the change in the running application (account, screen, action, expected result).
 
 ## PR Body Formatting Guardrail
 
