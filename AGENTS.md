@@ -114,7 +114,7 @@ Lombok-generated methods are excluded (`lombok.config` adds `@lombok.Generated`)
 
 - Mandatory guardrails are in `.github/copilot-instructions.md`: never `git push`, open/edit/merge/close a PR, or use admin overrides without explicit approval in the current session. Default to local edits, tests, and commits; ask a direct yes/no confirmation before publishing, e.g. "I am ready to push. Proceed? (yes/no)".
 - On PowerShell, write multi-line PR bodies to a file and use `gh pr create --body-file` / `gh pr edit --body-file`; do not embed literal `\n` in `--body`.
-- `ci.yml` runs on PRs to `master`/`develop` and pushes to `master`: generate-sources → compile → unit tests → Flyway smoke test → integration tests. `build-check.yml` verifies the JAR packages. No Docker-free full-suite equivalent exists.
+- `ci.yml` runs on PRs to `master` and pushes to `master`: generate-sources → compile → unit tests → Flyway smoke test → integration tests. `build-check.yml` verifies the JAR packages. No Docker-free full-suite equivalent exists.
 
 ## Local-only files
 
