@@ -31,6 +31,7 @@
 | `B-EDITOR-OPS` | Hecho | `F-EDITOR-OPS` | Hecho | Media | Backend y frontend completos (D-091/D-092): `POST /decks/{id}/cards/move`, `PUT /decks/{id}/cards/{card_id}` con cantidad absoluta, `version` + `If-Match` en escrituras y `409 STALE_DECK_VERSION` traducido con «Recargar mazo» |
 | `B-COLLECTION-EDGES` | Hecho | `F-COLLECTION-EDGES` | Hecho | Baja | Backend y frontend completos: `search` literal con `%`/`_`/`\`, filtros invalidos `400 INVALID_COLLECTION_DATA` traducidos y separados del vacio, y `updated_at` UTC ISO-8601 con `Z` mostrado en hora local (D-089/D-090) |
 | `B-SEARCH-RELEVANCE` | Opcional | `F-SEARCH-RELEVANCE` | Opcional | Baja | Relevancia fina y sugerencias `unique`; no bloquea MVP |
+| `B-CARD-TAGS` | Pendiente | `F-CARD-TAGS` | Pendiente | Media | Etiquetado canónico de cartas: Tagger como evidencia interna, agente etiquetador con playbook, revisión admin y tags en ficha; plan en `docs/CARD_TAGGING_PLAN.md`. Filtros por tag, recomendador y embeddings quedan fuera |
 
 ## Post-MVP / aparcado
 
