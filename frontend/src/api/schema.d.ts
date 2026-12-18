@@ -755,6 +755,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/decks/{id}/share-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List share-link metadata for a deck
+         * @description Returns metadata only (never tokens or recoverable URLs), including revoked and expired links so the owner can audit them. Requires deck write access.
+         */
+        get: operations["listDeckShareLinks"];
+        put?: never;
+        /**
+         * Create a private read-only share link for a deck
+         * @description Creates a high-entropy URL-safe token for a draft, pending-review or published deck owned by the caller (or managed by an admin). The raw token and URL are returned only in this response; storage keeps only the SHA-256 hash. expires_in_days defaults to 30 and must be between 1 and the configured maximum (default 365). Requires deck write access; hidden foreign decks return 404 and public foreign decks return 403.
+         */
+        post: operations["createDeckShareLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/decks/{id}/share-links/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a deck share link
+         * @description Marks the link revoked immediately. Revoking an already revoked link is idempotent and still returns 204. A missing link or one belonging to a different deck returns 404 SHARE_LINK_NOT_FOUND.
+         */
+        delete: operations["revokeDeckShareLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shared/decks/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a deck through a private share link
+         * @description Public read-only capability endpoint. A valid active token returns a sanitized deck view (no owner id, folder, share_url, version, review fields or internal row ids) with the deck's current contents and diagnosis. Missing, expired, revoked, malformed or deleted-deck tokens all return 404 SHARE_LINK_NOT_FOUND. The response is never cacheable.
+         */
+        get: operations["getSharedDeck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shared/decks/{token}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy a shared deck into the caller's library
+         * @description Creates a new private draft deck owned by the authenticated caller with version 1. Copies cards, quantities, sections, finishes, commanders, companion, format, description, tournament and cover; does not modify the source or copy its folder/share links/owner data. parent_deck_id points to the source deck. Body is optional; deck_name renames the copy (defaults to "Copy of <source name>"). Requires a bearer token; a missing/expired/revoked token returns 404 SHARE_LINK_NOT_FOUND.
+         */
+        post: operations["copySharedDeck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/decks/{id}/import-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import cards into a deck from a supported external URL
+         * @description Fetches a public Archidekt deck only from hosts in the configured allowlist, over HTTPS, blocking credentials, non-443 ports, private or link-local IPs and redirects outside the allowlist, with bounded timeout/redirects/size. Moxfield/ManaBox and unsupported hosts return 400 IMPORT_URL_UNSUPPORTED (no scraping; paste the list in the text importer instead). The transformed list runs through the same parser, resolution, composition, copy limits, companion, merge/replace, dry_run and If-Match/version pipeline as POST /decks/{id}/import. Published decks are read-only; pending_review returns to draft; dry_run never writes or increments version. URL text is never logged.
+         */
+        post: operations["importDeckFromUrl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/folders": {
         parameters: {
             query?: never;
@@ -1259,6 +1363,95 @@ export interface components {
         DeckCopyRequest: {
             /** @description Optional name for the copy; defaults to "Copy of <source name>". */
             deck_name?: string;
+        };
+        DeckShareLinkRequest: {
+            /**
+             * @description Lifetime in days, validated by the service: 1..configured maximum (default maximum 365, default value 30). Values outside the range return 400 INVALID_SHARE_LINK_DATA.
+             * @default 30
+             */
+            expires_in_days: number;
+        };
+        DeckShareLinkCreated: {
+            readonly id: number;
+            /** @description Raw URL-safe token returned only once at creation. */
+            readonly token: string;
+            /**
+             * Format: uri
+             * @description Share URL containing the raw token; returned only once.
+             */
+            readonly url: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly expires_at: string;
+        };
+        DeckShareLinkMetadata: {
+            readonly id: number;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly expires_at: string;
+            /** Format: date-time */
+            readonly revoked_at?: string | null;
+            /** @description True when not revoked and expires_at is after now. */
+            readonly active: boolean;
+        };
+        DeckShareLinkListResponse: {
+            links: components["schemas"]["DeckShareLinkMetadata"][];
+        };
+        SharedCard: {
+            card_id: number;
+            quantity: number;
+            /** @enum {string} */
+            finish: "nonfoil" | "foil" | "etched";
+            card_name?: string;
+            mana_cost?: string;
+            cmc?: number;
+            type_line?: string;
+            card_type?: string;
+            rarity?: string;
+            power?: string;
+            toughness?: string;
+            image_url?: string;
+            art_crop_url?: string;
+            layout?: string;
+            set_code?: string;
+            collector_number?: string;
+            copies_limit?: number;
+            /** Format: uuid */
+            oracle_id?: string;
+        };
+        SharedDeck: {
+            deck_name: string;
+            description?: string;
+            tournament?: string;
+            format: number;
+            format_name?: string | null;
+            /** @description Public username only; never email or user id. */
+            owner_username?: string | null;
+            cover_card_id?: number | null;
+            cover_art_crop_url?: string | null;
+            commander_card_ids?: number[];
+            companion_card_id?: number | null;
+            main_board: components["schemas"]["SharedCard"][];
+            side_board: components["schemas"]["SharedCard"][];
+            maybe_board: components["schemas"]["SharedCard"][];
+            /** @enum {string|null} */
+            validation_status?: "legal" | "illegal" | "unknown" | null;
+            issue_count?: components["schemas"]["IssueCount"];
+            /** @description Sanitized diagnosis without internal deck row ids. */
+            issues?: components["schemas"]["DeckIssue"][] | null;
+        };
+        DeckImportUrlRequest: {
+            /**
+             * Format: uri
+             * @description Public HTTPS URL from an allowlisted source (Archidekt); at most 2048 characters.
+             */
+            url: string;
+            /** @enum {string} */
+            mode: "merge" | "replace";
+            /** @default false */
+            dry_run: boolean;
         };
         Deck: {
             readonly id?: number;
@@ -3655,6 +3848,370 @@ export interface operations {
             };
             /** @description Deck not found or companion card not found (CARD_NOT_FOUND) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listDeckShareLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Share links for the deck */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckShareLinkListResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Visible deck owned by someone else */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deck not found or hidden */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limit exceeded; Retry-After header included */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Shared rate-limit store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createDeckShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DeckShareLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Share link created; token and URL are shown only once */
+            201: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckShareLinkCreated"];
+                };
+            };
+            /** @description Invalid expiry (INVALID_SHARE_LINK_DATA) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Visible deck owned by someone else */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deck not found or hidden */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limit exceeded; Retry-After header included */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Shared rate-limit store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revokeDeckShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Link revoked (or already revoked) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Visible deck owned by someone else */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deck/link not found or hidden (SHARE_LINK_NOT_FOUND for link) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limit exceeded; Retry-After header included */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Shared rate-limit store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getSharedDeck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sanitized read-only deck view */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedDeck"];
+                };
+            };
+            /** @description Share link not found (generic for invalid/expired/revoked) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limit exceeded; Retry-After header included */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Shared rate-limit store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    copySharedDeck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DeckCopyRequest"];
+            };
+        };
+        responses: {
+            /** @description Private draft copy created */
+            201: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deck"];
+                };
+            };
+            /** @description Invalid copy name or payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required (UNAUTHORIZED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Share link not found (generic for invalid/expired/revoked) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limit exceeded; Retry-After header included */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Shared rate-limit store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    importDeckFromUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeckImportUrlRequest"];
+            };
+        };
+        responses: {
+            /** @description Import preview or applied result (same shape as text import) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckImportResponse"];
+                };
+            };
+            /** @description INVALID_IMPORT_URL, IMPORT_URL_UNSUPPORTED, IMPORT_URL_FETCH_FAILED, IMPORT_URL_TOO_LARGE, IMPORT_URL_INVALID_CONTENT, or import validation errors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Visible deck owned by someone else */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deck not found or hidden */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stale deck version (STALE_DECK_VERSION) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limit exceeded; Retry-After header included */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Shared rate-limit store unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

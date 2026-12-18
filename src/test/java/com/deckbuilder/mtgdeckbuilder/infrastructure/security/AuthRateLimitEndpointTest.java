@@ -33,7 +33,20 @@ class AuthRateLimitEndpointTest {
 				.contains(AuthRateLimitEndpoint.EMAIL_CHANGE);
 		assertThat(AuthRateLimitEndpoint.resolve("POST", "/auth/email/confirm"))
 				.contains(AuthRateLimitEndpoint.EMAIL_CHANGE_CONFIRM);
+		assertThat(AuthRateLimitEndpoint.resolve("POST", "/decks/42/share-links"))
+				.contains(AuthRateLimitEndpoint.SHARE_LINK_CREATE);
+		assertThat(AuthRateLimitEndpoint.resolve("GET", "/decks/42/share-links"))
+				.contains(AuthRateLimitEndpoint.SHARE_LINK_LIST);
+		assertThat(AuthRateLimitEndpoint.resolve("DELETE", "/decks/42/share-links/9"))
+				.contains(AuthRateLimitEndpoint.SHARE_LINK_REVOKE);
+		assertThat(AuthRateLimitEndpoint.resolve("GET", "/shared/decks/abc_DEF-123"))
+				.contains(AuthRateLimitEndpoint.SHARED_DECK_READ);
+		assertThat(AuthRateLimitEndpoint.resolve("POST", "/shared/decks/abc_DEF-123/copy"))
+				.contains(AuthRateLimitEndpoint.SHARED_DECK_COPY);
+		assertThat(AuthRateLimitEndpoint.resolve("POST", "/decks/42/import-url"))
+				.contains(AuthRateLimitEndpoint.DECK_IMPORT_URL);
 		assertThat(AuthRateLimitEndpoint.LOGIN.metricName()).isEqualTo("login");
+		assertThat(AuthRateLimitEndpoint.SHARED_DECK_READ.metricName()).isEqualTo("shared_deck_read");
 	}
 
 	@Test
@@ -42,6 +55,10 @@ class AuthRateLimitEndpointTest {
 		assertThat(AuthRateLimitEndpoint.resolve("GET", "/auth/login")).isEmpty();
 		assertThat(AuthRateLimitEndpoint.resolve("POST", "/auth/me")).isEmpty();
 		assertThat(AuthRateLimitEndpoint.resolve("POST", "/auth/password-reset/unknown")).isEmpty();
+		assertThat(AuthRateLimitEndpoint.resolve("GET", "/decks/42/share-links/9")).isEmpty();
+		assertThat(AuthRateLimitEndpoint.resolve("GET", "/shared/decks/")).isEmpty();
+		assertThat(AuthRateLimitEndpoint.resolve("POST", "/decks//share-links")).isEmpty();
+		assertThat(AuthRateLimitEndpoint.resolve("POST", "/decks/42/import-url/extra")).isEmpty();
 		assertThat(AuthRateLimitEndpoint.resolve(null, "/auth/login")).isEmpty();
 		assertThat(AuthRateLimitEndpoint.resolve("POST", null)).isEmpty();
 	}

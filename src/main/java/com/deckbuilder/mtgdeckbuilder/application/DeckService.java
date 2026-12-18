@@ -46,6 +46,7 @@ public interface DeckService {
 	DeckWithValidation createWithValidation(Deck deck);
 	Deck duplicate(Long sourceDeckId, String deckName, Long ownerUserId);
 	DeckWithValidation duplicateWithValidation(Long sourceDeckId, String deckName, Long ownerUserId);
+	DeckWithValidation copySharedWithValidation(Long sourceDeckId, String deckName, Long ownerUserId);
 	Deck update(Long id, Deck deck);
 	DeckWithValidation updateWithValidation(Long id, Deck deck);
 	DeckWithValidation updateWithValidation(Long id, Deck deck, Long expectedVersion);

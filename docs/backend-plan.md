@@ -30,7 +30,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 | `B-EDITOR-OPS` | Mover carta atomico, cantidad absoluta y version/ETag | Hecho | Media | `F-EDITOR-OPS` (Hecho; D-092) |
 | `B-COLLECTION-EDGES` | Escape/validacion de filtros y zona horaria en coleccion | Hecho | Baja | `F-COLLECTION-EDGES` (Hecho; D-090) |
 | `B-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` opcionales | Opcional | Baja | `F-SEARCH-RELEVANCE` |
-| `B-PRIVATE-LINKS` | Enlaces privados con token y enlaces externos | Pendiente post-MVP | Media | `F-PRIVATE-LINKS` |
+| `B-PRIVATE-LINKS` | Enlaces privados con token e importacion externa segura | Hecho | Media | `F-PRIVATE-LINKS` (Hecho; D-094) |
 | `B-RULES-CR` | Indice/temas de reglas CR | Aparcado (puerta legal) | Baja | `F-RULES-CR` |
 | `B-WISHLIST-PLUS` | Wishlist, entitlements Plus y billing | Aparcado (legal/precio) | Baja | `F-WISHLIST-PLUS` |
 | `B-SEMANTIC-AI` | Busqueda semantica/IA sobre CR | Aparcado | Baja | `F-SEMANTIC-AI` |
@@ -54,7 +54,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
   `user_id + card_id + finish + condition + language`, merge al crear, cantidad 9999,
   filtros, orden, paginacion y `Cache-Control: no-store` (D-057).
 - **`B-DATA-IMPORT`**: importador Scryfall agrupado con upsert por `scryfall_id`, staging de
-  rulings, migraciones inmutables V1–V24, smoke Flyway y validacion de esquema.
+  rulings, migraciones inmutables V1–V25, smoke Flyway y validacion de esquema.
 
 ## Backlog MVP coordinado
 
@@ -180,10 +180,42 @@ normal, pero impiden paridad total o eficiencia a escala.
 
 ## Post-MVP y aparcado
 
-- **`B-PRIVATE-LINKS` ↔ `F-PRIVATE-LINKS` (Fase 19):** token de enlace privado con
-  caducidad/revocacion, vista de solo lectura e importar copia; adaptador Archidekt/fallback
-  a texto; allowlist de dominios, proteccion SSRF, timeouts, tamano maximo y rate limit.
-  Pendiente post-MVP.
+- **`B-PRIVATE-LINKS` ↔ `F-PRIVATE-LINKS` (Fase 19):** backend **Hecho** (D-092);
+  frontend **Hecho** (D-094). Implementado:
+  - `POST /decks/{id}/share-links` crea un token CSPRNG URL-safe (32 bytes) y devuelve
+    `token`/`url` solo una vez; en BD solo se guarda `SHA-256` (`deck_share_links`,
+    `V25__deck_share_links.sql`). TTL por defecto 30 dias, maximo configurable 365;
+    `GET` lista metadatos sin token/URL; `DELETE` revoca de forma idempotente.
+  - `GET /shared/decks/{token}` publico sin bearer devuelve una vista saneada de solo
+    lectura (sin `user_id`, `folder_id`, `share_url`, `version`, estado/revision ni ids
+    internos) con cartas, comandantes, companion, portada, formato y diagnostico sanado.
+    Token invalido/caducado/revocado/mazo inexistente responde siempre
+    `404 SHARE_LINK_NOT_FOUND`.
+  - `POST /shared/decks/{token}/copy` autenticado crea una copia privada `draft` del
+    llamante con `version=1`, copiando cartas, acabados, comandantes, companion, formato,
+    descripcion, torneo y portada manual; no copia carpeta ni enlaces y no modifica el
+    origen. `parent_deck_id` apunta al origen.
+  - `POST /decks/{id}/import-url` acepta `{ url, mode, dry_run? }` e `If-Match` opcional:
+    solo hosts allowlisted (por defecto `archidekt.com`, `www.archidekt.com`), HTTPS,
+    sin credenciales, puerto 443, resolucion DNS publica (bloquea loopback/privadas/
+    link-local/metadatos/IPv6 local), redirecciones revalidadas, timeout de conexion/
+    lectura, tamano maximo y limite de redirecciones. El adaptador Archidekt convierte
+    main/sideboard/commander/companion/maybeboard, cantidades, impresiones y acabados al
+    texto canonico y reutiliza el pipeline existente (`merge`/`replace`, `dry_run`,
+    limites, companion, all-or-nothing, version/If-Match). Moxfield/ManaBox y hosts no
+    soportados devuelven `400 IMPORT_URL_UNSUPPORTED` sin scrapear ni hacer fetch; el
+    fallback es pegar la lista en el importador de texto.
+  - Rate limit PostgreSQL/HMAC extendido a todos los endpoints nuevos (`429` +
+    `Retry-After`, `503` fail-closed si falla el almacen); `GET /shared/decks/{token}` es
+    la unica ruta publica nueva en `SecurityConfig`. Logs/errores/metricas nunca incluyen
+    token, URL completa ni texto importado. `share_url` legado de `decks` no se modifica.
+  - Tests unitarios (servicio, mapper, adapter, fetcher SSRF/allowlist/redirects,
+    transporte HTTP JDK simulado, validador de propiedades, rate limits) e integracion
+    HTTP/PostgreSQL de enlaces, vista saneada, copia independiente, import-url con
+    fixtures simulados, lifecycle/permisos, rate limit y `schema`/Flyway V1-V25.
+- **Estado frontend pareja:** `F-PRIVATE-LINKS` en `Hecho` (D-094); `frontend/` consume
+  enlaces privados, vista `/shared/decks/:token`, copia e importación por URL con fallback
+  a texto.
 - **`B-RULES-CR` ↔ `F-RULES-CR` (Fase 20):** indice y temas de CR con fuentes oficiales;
   texto completo solo con permiso escrito. Aparcado por puerta legal.
 - **`B-WISHLIST-PLUS` ↔ `F-WISHLIST-PLUS` (Fase 21):** wishlist y entitlements/límites de

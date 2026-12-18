@@ -17,6 +17,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -48,6 +49,20 @@ public class GlobalExceptionHandler {
 			Map.entry(DeckImportHasUnresolvedException.class,
 					spec(HttpStatus.BAD_REQUEST, "IMPORT_HAS_UNRESOLVED", true, false)),
 			Map.entry(DeckNotFoundException.class, spec(HttpStatus.NOT_FOUND, "DECK_NOT_FOUND")),
+			Map.entry(ImportUrlFetchFailedException.class,
+					spec(HttpStatus.BAD_REQUEST, "IMPORT_URL_FETCH_FAILED")),
+			Map.entry(ImportUrlInvalidContentException.class,
+					spec(HttpStatus.BAD_REQUEST, "IMPORT_URL_INVALID_CONTENT")),
+			Map.entry(ImportUrlTooLargeException.class,
+					spec(HttpStatus.BAD_REQUEST, "IMPORT_URL_TOO_LARGE")),
+			Map.entry(ImportUrlUnsupportedException.class,
+					spec(HttpStatus.BAD_REQUEST, "IMPORT_URL_UNSUPPORTED")),
+			Map.entry(InvalidImportUrlException.class,
+					spec(HttpStatus.BAD_REQUEST, "INVALID_IMPORT_URL")),
+			Map.entry(InvalidShareLinkDataException.class,
+					spec(HttpStatus.BAD_REQUEST, "INVALID_SHARE_LINK_DATA")),
+			Map.entry(ShareLinkNotFoundException.class,
+					spec(HttpStatus.NOT_FOUND, "SHARE_LINK_NOT_FOUND", true, false)),
 			Map.entry(DeckTooLargeException.class, spec(HttpStatus.BAD_REQUEST, "DECK_TOO_LARGE")),
 			Map.entry(DuplicateCardException.class,
 					spec(HttpStatus.BAD_REQUEST, "DUPLICATE_CARD_LIMIT_EXCEEDED")),
@@ -98,6 +113,15 @@ public class GlobalExceptionHandler {
 				.error(spec.code()).status(spec.status().value()).path(request.getRequestURI())
 				.timestamp(LocalDateTime.now()).build();
 		return ResponseEntity.status(spec.status()).headers(headers).body(error);
+	}
+
+	@ExceptionHandler(NoResourceFoundException.class)
+	public ResponseEntity<ErrorResponse> handleNoResourceFound(NoResourceFoundException ex,
+			HttpServletRequest request) {
+		final ErrorResponse error = ErrorResponse.builder().success(false).message("Resource not found")
+				.error("NOT_FOUND").status(HttpStatus.NOT_FOUND.value()).path(request.getRequestURI())
+				.timestamp(LocalDateTime.now()).build();
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
 	}
 
 	/**

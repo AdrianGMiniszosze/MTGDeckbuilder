@@ -49,7 +49,7 @@ class SecurityConfigTest {
 		assertThat(configuration).isNotNull();
 		assertThat(configuration.getAllowCredentials()).isTrue();
 		assertThat(configuration.getAllowedOrigins()).containsExactly("http://localhost:3000");
-		assertThat(configuration.getAllowedHeaders()).containsExactly("Authorization", "Content-Type");
+		assertThat(configuration.getAllowedHeaders()).containsExactly("Authorization", "Content-Type", "If-Match");
 	}
 
 	private static SecurityConfig config() {

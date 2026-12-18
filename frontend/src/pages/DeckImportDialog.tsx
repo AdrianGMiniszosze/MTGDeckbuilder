@@ -6,11 +6,13 @@ import {
   createDeck,
   deleteDeck,
   importDeck,
+  importDeckFromUrl,
   moveDeckToFolder,
   type CompleteDeck,
   type DeckImportRequest,
   type DeckImportResponse,
 } from '../api/decks';
+import { isApiError } from '../api/errors';
 import { FormAlert } from '../components/FormAlert';
 import { useErrorMessage } from '../i18n/useErrorMessage';
 import styles from './DeckImportDialog.module.css';
@@ -38,6 +40,7 @@ export function DeckImportDialog(props: DialogProps) {
   const messageFor = useErrorMessage();
   const queryClient = useQueryClient();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const createdDeckIdRef = useRef<number | null>(null);
   const appliedRef = useRef(false);
 
@@ -62,7 +65,9 @@ export function DeckImportDialog(props: DialogProps) {
     props.target === 'new' ? String(props.defaultFormatId) : '',
   );
   const [description, setDescription] = useState('');
+  const [source, setSource] = useState<'text' | 'url'>('text');
   const [text, setText] = useState('');
+  const [url, setUrl] = useState('');
   const [mode, setMode] = useState<DeckImportRequest['mode']>(
     isNew || !hasCards ? 'replace' : 'merge',
   );
@@ -95,8 +100,17 @@ export function DeckImportDialog(props: DialogProps) {
   };
 
   const readyToPreview =
-    text.trim().length > 0 &&
+    (source === 'url' ? url.trim().length > 0 : text.trim().length > 0) &&
     (!isNew || deckId != null || (deckName.trim().length > 0 && formatId !== ''));
+
+  const runImport = (id: number, dryRun: boolean) =>
+    source === 'url'
+      ? importDeckFromUrl(
+          id,
+          { url: url.trim(), mode, dry_run: dryRun },
+          deckVersionRef.current,
+        )
+      : importDeck(id, { text, mode, dry_run: dryRun }, deckVersionRef.current);
 
   const ensureDeck = async (): Promise<number> => {
     if (deckId != null) return deckId;
@@ -123,7 +137,7 @@ export function DeckImportDialog(props: DialogProps) {
     setError(null);
     try {
       const id = await ensureDeck();
-      const result = await importDeck(id, { text, mode, dry_run: true });
+      const result = await runImport(id, true);
       setPreview(result);
     } catch (cause) {
       setPreview(null);
@@ -150,7 +164,7 @@ export function DeckImportDialog(props: DialogProps) {
       const id = await ensureDeck();
       let current = preview;
       if (current == null) {
-        current = await importDeck(id, { text, mode, dry_run: true });
+        current = await runImport(id, true);
         setPreview(current);
         if (
           current.summary.resolved === 0 ||
@@ -168,7 +182,7 @@ export function DeckImportDialog(props: DialogProps) {
       ) {
         return;
       }
-      const result = await importDeck(id, { text, mode, dry_run: false }, deckVersionRef.current);
+      const result = await runImport(id, false);
       appliedRef.current = true;
       if (result.deck) {
         props.onImported(result.deck);
@@ -266,7 +280,7 @@ export function DeckImportDialog(props: DialogProps) {
         ) : (
           <>
             <div className={styles.modeRow}>
-              <span className={styles.label}>{t('deckImport.mode')}</span>
+              <span className="filter-label">{t('deckImport.mode')}</span>
               <div className="segmented-control" role="group" aria-label={t('deckImport.mode')}>
                 {(['merge', 'replace'] as const).map((option) => (
                   <button
@@ -290,26 +304,69 @@ export function DeckImportDialog(props: DialogProps) {
           </>
         )}
 
-        <label className="filter-field">
-          <span className="filter-label">{t('deckImport.textLabel')}</span>
-          <span className={`field ${styles.textField}`}>
-            <textarea
-              value={text}
-              rows={isNew ? 8 : 10}
-              maxLength={100_000}
-              spellCheck={false}
-              placeholder={t(
-                commander
-                  ? 'deckImport.placeholderCommander'
-                  : 'deckImport.placeholderMain',
-              )}
-              onChange={(event) => {
-                setText(event.target.value);
-                resetPreview();
-              }}
-            />
-          </span>
-        </label>
+        <div className={styles.modeRow}>
+          <span className="filter-label">{t('deckImport.source')}</span>
+          <div className="segmented-control" role="group" aria-label={t('deckImport.source')}>
+            {(['text', 'url'] as const).map((option) => (
+              <button
+                key={option}
+                className="segment-button"
+                type="button"
+                aria-pressed={source === option}
+                onClick={() => {
+                  setSource(option);
+                  resetPreview();
+                }}
+              >
+                {t(option === 'text' ? 'deckImport.sourceText' : 'deckImport.sourceUrl')}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {source === 'text' ? (
+          <label className="filter-field">
+            <span className="filter-label">{t('deckImport.textLabel')}</span>
+            <span className={`field ${styles.textField}`}>
+              <textarea
+                ref={textareaRef}
+                value={text}
+                rows={isNew ? 8 : 10}
+                maxLength={100_000}
+                spellCheck={false}
+                placeholder={t(
+                  commander
+                    ? 'deckImport.placeholderCommander'
+                    : 'deckImport.placeholderMain',
+                )}
+                onChange={(event) => {
+                  setText(event.target.value);
+                  resetPreview();
+                }}
+              />
+            </span>
+          </label>
+        ) : (
+          <>
+            <label className="filter-field">
+              <span className="filter-label">{t('deckImport.urlLabel')}</span>
+              <span className="field">
+                <input
+                  type="url"
+                  value={url}
+                  maxLength={2048}
+                  placeholder={t('deckImport.urlPlaceholder')}
+                  spellCheck={false}
+                  onChange={(event) => {
+                    setUrl(event.target.value);
+                    resetPreview();
+                  }}
+                />
+              </span>
+            </label>
+            <p className={styles.hint}>{t('deckImport.urlHint')}</p>
+          </>
+        )}
 
         {preview ? (
           <section className={styles.result} aria-live="polite">
@@ -353,7 +410,24 @@ export function DeckImportDialog(props: DialogProps) {
           </section>
         ) : null}
 
-        {error ? <FormAlert tone="error">{messageFor(error)}</FormAlert> : null}
+        {error ? (
+          <div className={styles.errorBlock}>
+            <FormAlert tone="error">{messageFor(error)}</FormAlert>
+            {isApiError(error) && error.code === 'IMPORT_URL_UNSUPPORTED' ? (
+              <button
+                className="button ghost"
+                type="button"
+                onClick={() => {
+                  setSource('text');
+                  setError(null);
+                  requestAnimationFrame(() => textareaRef.current?.focus());
+                }}
+              >
+                {t('deckImport.useTextFallback')}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className={styles.actions}>
           <button className="button ghost" type="button" onClick={props.onClose}>

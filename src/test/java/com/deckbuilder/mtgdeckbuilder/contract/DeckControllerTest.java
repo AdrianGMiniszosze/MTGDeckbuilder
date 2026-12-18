@@ -9,23 +9,38 @@ import com.deckbuilder.apigenerator.openapi.api.model.DeckCardRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCardMoveRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCardQuantityRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCopyRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckImportRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckImportResponseDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckImportUrlRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckShareLinkCreatedDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckShareLinkListResponseDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.DeckShareLinkRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCompanionRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckCoverRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckFolderRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckReviewRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.DeckValidationDTO;
+import com.deckbuilder.mtgdeckbuilder.application.DeckImportService;
 import com.deckbuilder.mtgdeckbuilder.application.DeckService;
+import com.deckbuilder.mtgdeckbuilder.application.DeckShareLinkService;
+import com.deckbuilder.mtgdeckbuilder.application.DeckUrlImportService;
 import com.deckbuilder.mtgdeckbuilder.application.implement.DeckAccessPolicy;
+import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckImportMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.DeckValidationMapper;
+import com.deckbuilder.mtgdeckbuilder.contract.mapper.ShareLinkMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ForbiddenOperationException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
+import com.deckbuilder.mtgdeckbuilder.model.CreatedShareLink;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
+import com.deckbuilder.mtgdeckbuilder.model.DeckImportMode;
+import com.deckbuilder.mtgdeckbuilder.model.DeckImportResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
+import com.deckbuilder.mtgdeckbuilder.model.DeckShareLink;
 import com.deckbuilder.mtgdeckbuilder.model.DeckReviewDecision;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import com.deckbuilder.mtgdeckbuilder.model.DeckSummary;
@@ -68,10 +83,25 @@ class DeckControllerTest {
 	private DeckService deckService;
 
 	@Mock
+	private DeckImportService deckImportService;
+
+	@Mock
+	private DeckUrlImportService deckUrlImportService;
+
+	@Mock
+	private DeckShareLinkService deckShareLinkService;
+
+	@Mock
 	private DeckMapper deckMapper;
 
 	@Mock
+	private DeckImportMapper deckImportMapper;
+
+	@Mock
 	private DeckValidationMapper deckValidationMapper;
+
+	@Mock
+	private ShareLinkMapper shareLinkMapper;
 
 	@Mock
 	private CurrentActorProvider currentActorProvider;
@@ -486,6 +516,95 @@ class DeckControllerTest {
 				.isInstanceOf(DeckNotFoundException.class)
 				.hasMessageContaining("Deck not found with id: 999");
 		verify(this.deckService, never()).duplicateWithValidation(anyLong(), any(), anyLong());
+	}
+
+	@Test
+	@DisplayName("Should create, list and revoke deck share links with no-store responses")
+	void shouldManageDeckShareLinks() {
+		when(this.currentActorProvider.requireActor()).thenReturn(ACTOR);
+		when(this.deckService.findHeader(1L)).thenReturn(Optional.of(this.testDeck));
+		final DeckShareLink link = DeckShareLink.builder().id(2L).deckId(1L).active(true).build();
+		final CreatedShareLink created = new CreatedShareLink(link, "tok", "https://share/tok");
+		final DeckShareLinkCreatedDTO createdDTO = DeckShareLinkCreatedDTO.builder().id(2).token("tok")
+			.url("https://share/tok").created_at(LocalDateTime.now()).expires_at(LocalDateTime.now().plusDays(1))
+			.build();
+		when(this.deckShareLinkService.create(1L, null, ACTOR)).thenReturn(created);
+		when(this.deckShareLinkService.create(1L, 7, ACTOR)).thenReturn(created);
+		when(this.shareLinkMapper.toCreatedDto(created)).thenReturn(createdDTO);
+		final DeckShareLinkListResponseDTO listDTO = DeckShareLinkListResponseDTO.builder().links(List.of()).build();
+		when(this.deckShareLinkService.list(1L)).thenReturn(List.of(link));
+		when(this.shareLinkMapper.toListDto(List.of(link))).thenReturn(listDTO);
+
+		final ResponseEntity<DeckShareLinkCreatedDTO> first = this.deckController.createDeckShareLink(1, null);
+		assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+		assertThat(first.getHeaders().getCacheControl()).isEqualTo("no-store");
+		assertThat(first.getBody()).isSameAs(createdDTO);
+		this.deckController.createDeckShareLink(1,
+				DeckShareLinkRequestDTO.builder().expires_in_days(7).build());
+		verify(this.deckShareLinkService).create(1L, 7, ACTOR);
+
+		final ResponseEntity<DeckShareLinkListResponseDTO> listed =
+			this.deckController.listDeckShareLinks(1);
+		assertThat(listed.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(listed.getHeaders().getCacheControl()).isEqualTo("no-store");
+		assertThat(listed.getBody()).isSameAs(listDTO);
+
+		final ResponseEntity<Void> revoked = this.deckController.revokeDeckShareLink(1, 2);
+		assertThat(revoked.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+		assertThat(revoked.getHeaders().getCacheControl()).isEqualTo("no-store");
+		verify(this.deckShareLinkService).revoke(1L, 2L, ACTOR);
+		verify(this.deckAccessPolicy, times(4)).requireWrite(this.testDeck, ACTOR);
+	}
+
+	@Test
+	@DisplayName("Should import from URL for preview and applied modes")
+	void shouldImportDeckFromUrl() {
+		when(this.currentActorProvider.requireActor()).thenReturn(ACTOR);
+		when(this.deckService.findHeader(1L)).thenReturn(Optional.of(this.testDeck));
+		final DeckImportUrlRequestDTO preview = DeckImportUrlRequestDTO.builder()
+			.url("https://archidekt.com/decks/1/").mode(DeckImportUrlRequestDTO.Mode.MERGE).dry_run(true).build();
+		final DeckImportResult previewResult = DeckImportResult.builder().dryRun(true).issues(List.of()).build();
+		final DeckImportResponseDTO basePreview = DeckImportResponseDTO.builder().dry_run(true)
+			.summary(com.deckbuilder.apigenerator.openapi.api.model.DeckImportSummaryDTO.builder()
+				.lines(1).resolved(1).unresolved(0).ignored(0).build())
+			.issues(List.of()).build();
+		when(this.deckUrlImportService.importFromUrl(1L, "https://archidekt.com/decks/1/", DeckImportMode.MERGE,
+				true, null)).thenReturn(previewResult);
+		when(this.deckImportMapper.toResponse(previewResult)).thenReturn(basePreview);
+
+		final ResponseEntity<DeckImportResponseDTO> previewResponse =
+			this.deckController.importDeckFromUrl(1, preview);
+		assertThat(previewResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(previewResponse.getBody().getDry_run()).isTrue();
+		assertThat(previewResponse.getBody().getDeck()).isNull();
+
+		final DeckImportUrlRequestDTO applied = DeckImportUrlRequestDTO.builder()
+			.url("https://archidekt.com/decks/1/").mode(DeckImportUrlRequestDTO.Mode.REPLACE).dry_run(false).build();
+		final DeckImportResult appliedResult = DeckImportResult.builder().dryRun(false).issues(List.of())
+			.deck(this.testDeck).validation(validation()).build();
+		final DeckImportResponseDTO baseApplied = DeckImportResponseDTO.builder().dry_run(false)
+			.summary(com.deckbuilder.apigenerator.openapi.api.model.DeckImportSummaryDTO.builder()
+				.lines(1).resolved(1).unresolved(0).ignored(0).build())
+			.issues(List.of()).build();
+		when(this.deckUrlImportService.importFromUrl(1L, "https://archidekt.com/decks/1/", DeckImportMode.REPLACE,
+				false, null)).thenReturn(appliedResult);
+		when(this.deckImportMapper.toResponse(appliedResult)).thenReturn(baseApplied);
+		when(this.deckMapper.toCompleteDeckDTO(this.testDeck, appliedResult.getValidation(), true))
+			.thenReturn(this.testCompleteDeckDTO);
+
+		final ResponseEntity<DeckImportResponseDTO> appliedResponse =
+			this.deckController.importDeckFromUrl(1, applied);
+		assertThat(appliedResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(appliedResponse.getBody().getDeck()).isSameAs(this.testCompleteDeckDTO);
+		assertThat(appliedResponse.getBody().getSummary().getLines()).isEqualTo(1);
+
+		final DeckImportRequestDTO textRequest = DeckImportRequestDTO.builder().text("1 Bolt")
+			.mode(DeckImportRequestDTO.Mode.MERGE).build();
+		when(this.deckImportService.importDeck(1L, DeckImportMode.MERGE, "1 Bolt", false, null))
+			.thenReturn(previewResult);
+		this.deckController.importDeck(1, textRequest);
+		verify(this.deckImportService).importDeck(1L, DeckImportMode.MERGE, "1 Bolt", false, null);
+		verify(this.deckAccessPolicy, times(3)).requireWrite(this.testDeck, ACTOR);
 	}
 
 	@Test

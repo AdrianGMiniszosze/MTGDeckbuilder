@@ -18,12 +18,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Verifies that a completely empty database can be provisioned by Flyway alone
- * through V24 (baseline, format seed, validation/commander/import/rulings,
+ * through V25 (baseline, format seed, validation/commander/import/rulings,
  * auth tokens/rate limits/account actions, collection, email change, card
  * metadata, folders/covers/order, finish, manual cover, review/notifications,
- * published-public, quantity cap, pending-email normalization and deck
- * version) and that the resulting schema keeps data shape while format policy
- * lives in Java.
+ * published-public, quantity cap, pending-email normalization, deck version
+ * and private share links) and that the resulting schema keeps data shape
+ * while format policy lives in Java.
  */
 class FlywayMigrationSmokeIntegrationTest {
 
@@ -58,11 +58,11 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(16);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(17);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
-                            "15", "16", "17", "18", "19", "20", "21", "22", "23", "24");
+                            "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -84,6 +84,7 @@ class FlywayMigrationSmokeIntegrationTest {
                 assertCardDeckIntegrity(connection, standardFormatId, legacyUserId);
                 assertDeckCommanderIntegrity(connection, standardFormatId, legacyUserId);
                 assertCollectionIntegrity(connection, legacyUserId);
+                assertShareLinkIntegrity(connection, standardFormatId, legacyUserId);
             }
         }
     }
@@ -126,7 +127,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(7);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(8);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -155,7 +156,8 @@ class FlywayMigrationSmokeIntegrationTest {
                 "card_faces", "card_rulings", "formats", "card_legality", "decks",
                 "card_deck", "deck_commander", "tags", "card_tag", "card_relationships",
                 "import_seen", "import_ruling", "refresh_tokens", "auth_rate_limit_buckets",
-                "account_action_tokens", "collection_entries", "deck_folders", "deck_notifications"}) {
+                "account_action_tokens", "collection_entries", "deck_folders", "deck_notifications",
+                "deck_share_links"}) {
             assertThat(hasTable(connection, table)).as("table %s", table).isTrue();
         }
     }
@@ -190,6 +192,16 @@ class FlywayMigrationSmokeIntegrationTest {
         assertThat(hasColumn(connection, "card_deck", "finish")).isTrue();
         assertThat(hasIndex(connection, "idx_decks_cover")).isTrue();
         assertThat(hasIndex(connection, "idx_card_deck_deck_added")).isTrue();
+
+        assertThat(hasColumn(connection, "deck_share_links", "deck_id")).isTrue();
+        assertThat(hasColumn(connection, "deck_share_links", "token_hash")).isTrue();
+        assertThat(hasColumn(connection, "deck_share_links", "created_by")).isTrue();
+        assertThat(hasColumn(connection, "deck_share_links", "created_at")).isTrue();
+        assertThat(hasColumn(connection, "deck_share_links", "expires_at")).isTrue();
+        assertThat(hasColumn(connection, "deck_share_links", "revoked_at")).isTrue();
+        assertThat(hasColumn(connection, "deck_share_links", "revoked_by")).isTrue();
+        assertThat(hasIndex(connection, "idx_deck_share_links_deck")).isTrue();
+        assertThat(hasIndex(connection, "idx_deck_share_links_expires")).isTrue();
 
         assertThat(hasColumn(connection, "deck_folders", "user_id")).isTrue();
         assertThat(hasColumn(connection, "deck_folders", "parent_id")).isTrue();
@@ -424,6 +436,36 @@ class FlywayMigrationSmokeIntegrationTest {
         execute(connection, "DELETE FROM cards WHERE id = " + secondCard);
         assertThat(countRows(connection, "deck_commander WHERE card_id = " + secondCard)).isZero();
         assertThat(countRows(connection, "decks WHERE id = " + deckId)).isEqualTo(1);
+    }
+
+    private static void assertShareLinkIntegrity(Connection connection, long formatId, long userId)
+            throws Exception {
+        final long deckId = insertDeck(connection, "Share Link Smoke Deck", formatId, userId);
+        execute(connection, """
+                INSERT INTO deck_share_links(deck_id, token_hash, created_by, expires_at)
+                VALUES (%d, '%s', %d, now() + interval '1 day')
+                """.formatted(deckId, "a".repeat(64), userId));
+        assertThat(countRows(connection, "deck_share_links WHERE deck_id = " + deckId)).isEqualTo(1);
+
+        // Token hashes are unique.
+        assertThatThrownBy(() -> execute(connection, """
+                INSERT INTO deck_share_links(deck_id, token_hash, created_by, expires_at)
+                VALUES (%d, '%s', %d, now() + interval '1 day')
+                """.formatted(deckId, "a".repeat(64), userId))).isInstanceOf(SQLException.class);
+
+        // Expiry must be after creation and revocation cannot predate creation.
+        assertThatThrownBy(() -> execute(connection, """
+                INSERT INTO deck_share_links(deck_id, token_hash, created_by, created_at, expires_at)
+                VALUES (%d, '%s', %d, now(), now() - interval '1 hour')
+                """.formatted(deckId, "b".repeat(64), userId))).isInstanceOf(SQLException.class);
+        assertThatThrownBy(() -> execute(connection, """
+                INSERT INTO deck_share_links(deck_id, token_hash, created_by, created_at, expires_at, revoked_at)
+                VALUES (%d, '%s', %d, now(), now() + interval '1 day', now() - interval '1 hour')
+                """.formatted(deckId, "c".repeat(64), userId))).isInstanceOf(SQLException.class);
+
+        // Deleting the deck cascades to its links.
+        execute(connection, "DELETE FROM decks WHERE id = " + deckId);
+        assertThat(countRows(connection, "deck_share_links WHERE deck_id = " + deckId)).isZero();
     }
 
     private static void assertCollectionIntegrity(Connection connection, long userId) throws Exception {

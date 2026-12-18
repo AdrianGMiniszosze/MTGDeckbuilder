@@ -330,6 +330,23 @@ public class DeckServiceImpl implements DeckService {
 		return this.createWithValidation(copy);
 	}
 
+	@Override
+	@Transactional
+	public DeckWithValidation copySharedWithValidation(Long sourceDeckId, String deckName, Long ownerUserId) {
+		final DeckWithValidation copy = this.duplicateWithValidation(sourceDeckId, deckName, ownerUserId);
+		final DeckEntity source = this.deckRepository.findById(sourceDeckId)
+			.orElseThrow(() -> new DeckNotFoundException(sourceDeckId));
+		final DeckEntity target = this.deckRepository.findById(copy.deck().getId())
+			.orElseThrow(() -> new DeckNotFoundException(copy.deck().getId()));
+		if (source.getCoverCardId() != null
+				&& this.cardInDeckRepository.existsByDeckIdAndCardId(target.getId(), source.getCoverCardId())) {
+			target.setCoverCardId(source.getCoverCardId());
+			target.setCoverManual(source.isCoverManual());
+			return this.buildDeckWithValidation(target);
+		}
+		return copy;
+	}
+
 	private static String copyName(String requested, String sourceName) {
 		if (requested != null && !requested.isBlank()) {
 			final String trimmed = requested.trim();

@@ -236,6 +236,138 @@ describe('DeckPage import and export', () => {
     });
   });
 
+  it('previews and imports from an Archidekt URL with If-Match', async () => {
+    const requests: Array<{
+      body: { url?: string; mode?: string; dry_run?: boolean };
+      ifMatch: string | null;
+    }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : new Request(input, init);
+        const url = new URL(request.url);
+        if (url.pathname.endsWith('/decks/10/import-url') && request.method === 'POST') {
+          const body = JSON.parse(await request.text());
+          requests.push({ body, ifMatch: request.headers.get('If-Match') });
+          return json({
+            dry_run: body.dry_run,
+            summary: { lines: 1, resolved: 1, unresolved: 0, ignored: 0 },
+            issues: [],
+            ...(body.dry_run ? {} : { deck: completeDeck({ version: 2 }) }),
+          });
+        }
+        if (url.pathname.endsWith('/formats')) return json([]);
+        if (url.pathname.endsWith('/folders')) return json([]);
+        if (url.pathname.endsWith('/decks/10') && request.method === 'GET') {
+          return json(completeDeck());
+        }
+        return json({});
+      }),
+    );
+
+    await renderDeckPage(host, root);
+    await waitFor(() => {
+      expect(host.querySelector('h1')?.textContent).toBe('Mono Red');
+    });
+    await openMoreMenuItem('Import list');
+    await waitFor(() => {
+      expect(getOpenDialog(host).textContent).toContain('Import list');
+    });
+    const dialog = getOpenDialog(host);
+    await click(getButton(dialog, 'Archidekt link'));
+    const urlInput = dialog.querySelector<HTMLInputElement>('input[type="url"]');
+    await typeInto(urlInput, 'https://archidekt.com/decks/42');
+    await click(getButton(dialog, 'Preview'));
+    await waitFor(() => {
+      expect(dialog.textContent).toContain('1 of 1 lines resolved');
+    });
+    await click(getButton(dialog, 'Import'));
+    await waitFor(() => {
+      expect(requests.map((request) => request.body.dry_run)).toEqual([true, false]);
+      expect(requests.map((request) => request.ifMatch)).toEqual([null, '1']);
+    });
+  });
+
+  it('offers the text fallback when an external URL is unsupported', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : new Request(input, init);
+        const url = new URL(request.url);
+        if (url.pathname.endsWith('/decks/10/import-url')) {
+          return json(
+            {
+              success: false,
+              error: 'IMPORT_URL_UNSUPPORTED',
+              message: 'Unsupported URL',
+              status: 400,
+              path: '/decks/10/import-url',
+              timestamp: '2026-12-18T00:00:00Z',
+            },
+            400,
+          );
+        }
+        if (url.pathname.endsWith('/formats')) return json([]);
+        if (url.pathname.endsWith('/folders')) return json([]);
+        if (url.pathname.endsWith('/decks/10')) return json(completeDeck());
+        return json({});
+      }),
+    );
+
+    await renderDeckPage(host, root);
+    await waitFor(() => {
+      expect(host.querySelector('h1')?.textContent).toBe('Mono Red');
+    });
+    await openMoreMenuItem('Import list');
+    await waitFor(() => {
+      expect(getOpenDialog(host).textContent).toContain('Import list');
+    });
+    const dialog = getOpenDialog(host);
+    await click(getButton(dialog, 'Archidekt link'));
+    await typeInto(
+      dialog.querySelector<HTMLInputElement>('input[type="url"]'),
+      'https://moxfield.com/decks/abc',
+    );
+    await click(getButton(dialog, 'Preview'));
+    await waitFor(() => {
+      expect(dialog.textContent).toContain(
+        'This link is not supported. Paste the deck list in the text importer.',
+      );
+      expect(getButton(dialog, 'Use text list')).toBeDefined();
+    });
+    await click(getButton(dialog, 'Use text list'));
+    await waitFor(() => {
+      expect(dialog.querySelector('textarea')).not.toBeNull();
+    });
+  });
+
+  it('opens the private share dialog from the deck menu', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : new Request(input, init);
+        const url = new URL(request.url);
+        if (url.pathname.endsWith('/decks/10/share-links')) {
+          return json({ links: [] });
+        }
+        if (url.pathname.endsWith('/formats')) return json([]);
+        if (url.pathname.endsWith('/folders')) return json([]);
+        if (url.pathname.endsWith('/decks/10')) return json(completeDeck());
+        return json({});
+      }),
+    );
+
+    await renderDeckPage(host, root);
+    await waitFor(() => {
+      expect(host.querySelector('h1')?.textContent).toBe('Mono Red');
+    });
+    await openMoreMenuItem('Private link');
+    await waitFor(() => {
+      expect(getOpenDialog(host).textContent).toContain('Private share link');
+      expect(getOpenDialog(host).textContent).toContain('No private links yet.');
+    });
+  });
+
   it('copies a share link for a published deck', async () => {
     stubSimpleDeckFetch(() => json(completeDeck({ status: 'published' })));
     const writeText = vi.fn().mockResolvedValue(undefined);

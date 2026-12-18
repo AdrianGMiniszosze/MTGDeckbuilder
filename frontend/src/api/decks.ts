@@ -12,6 +12,12 @@ export type DeckSummaryListResponse = components['schemas']['DeckSummaryListResp
 export type DeckCardRequest = components['schemas']['DeckCardRequest'];
 export type DeckCardMoveRequest = components['schemas']['DeckCardMoveRequest'];
 export type DeckCardQuantityRequest = components['schemas']['DeckCardQuantityRequest'];
+export type DeckImportUrlRequest = components['schemas']['DeckImportUrlRequest'];
+export type DeckImportUrlInput = Omit<DeckImportUrlRequest, 'dry_run'> & { dry_run?: boolean };
+export type DeckShareLinkCreated = components['schemas']['DeckShareLinkCreated'];
+export type DeckShareLinkMetadata = components['schemas']['DeckShareLinkMetadata'];
+export type SharedDeck = components['schemas']['SharedDeck'];
+export type SharedCard = components['schemas']['SharedCard'];
 export type DeckSection = DeckCardRequest['section'];
 export type DeckImportRequest = components['schemas']['DeckImportRequest'];
 export type DeckImportResponse = components['schemas']['DeckImportResponse'];
@@ -208,6 +214,62 @@ export function importDeck(
       params: { path: { id: deckId } },
       body,
       headers: versionHeaders(body.dry_run ? undefined : version),
+    })
+    .then(unwrap);
+}
+
+export function importDeckFromUrl(
+  deckId: number,
+  body: DeckImportUrlInput,
+  version?: number,
+): Promise<DeckImportResponse> {
+  const dryRun = body.dry_run ?? false;
+  return client
+    .POST('/decks/{id}/import-url', {
+      params: { path: { id: deckId } },
+      body: { ...body, dry_run: dryRun },
+      headers: versionHeaders(dryRun ? undefined : version),
+    })
+    .then(unwrap);
+}
+
+export function listDeckShareLinks(deckId: number): Promise<components['schemas']['DeckShareLinkListResponse']> {
+  return client
+    .GET('/decks/{id}/share-links', { params: { path: { id: deckId } } })
+    .then(unwrap);
+}
+
+export function createDeckShareLink(
+  deckId: number,
+  expiresInDays = 30,
+): Promise<DeckShareLinkCreated> {
+  return client
+    .POST('/decks/{id}/share-links', {
+      params: { path: { id: deckId } },
+      body: { expires_in_days: expiresInDays },
+    })
+    .then(unwrap);
+}
+
+export function revokeDeckShareLink(deckId: number, linkId: number): Promise<void> {
+  return client
+    .DELETE('/decks/{id}/share-links/{link_id}', {
+      params: { path: { id: deckId, link_id: linkId } },
+    })
+    .then(unwrapVoid);
+}
+
+export function getSharedDeck(token: string): Promise<SharedDeck> {
+  return client
+    .GET('/shared/decks/{token}', { params: { path: { token } } })
+    .then(unwrap);
+}
+
+export function copySharedDeck(token: string, deckName?: string): Promise<Deck> {
+  return client
+    .POST('/shared/decks/{token}/copy', {
+      params: { path: { token } },
+      body: { deck_name: deckName?.trim() || undefined },
     })
     .then(unwrap);
 }

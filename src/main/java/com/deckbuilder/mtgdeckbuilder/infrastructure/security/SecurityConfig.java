@@ -58,7 +58,8 @@ public class SecurityConfig {
 								"/auth/password-reset/request", "/auth/password-reset", "/auth/email/confirm")
 						.permitAll()
 						.requestMatchers(HttpMethod.GET, "/cards/**", "/sets/**", "/formats/**", "/tags/**")
-						.permitAll().requestMatchers(HttpMethod.GET, "/decks", "/decks/*", "/decks/*/validation")
+						.permitAll().requestMatchers(HttpMethod.GET, "/decks", "/decks/*", "/decks/*/validation",
+								"/shared/decks/*")
 						.permitAll()
 						.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
 						.requestMatchers("/actuator/**").hasRole("ADMIN")
@@ -78,7 +79,7 @@ public class SecurityConfig {
 		final CorsConfiguration configuration = new CorsConfiguration();
 		configuration.setAllowedOrigins(properties.getAllowedOrigins());
 		configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-		configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+		configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "If-Match"));
 		// Credentialed CORS is required so the browser sends and stores the
 		// HttpOnly refresh cookie; origins remain an explicit allowlist.
 		configuration.setAllowCredentials(true);

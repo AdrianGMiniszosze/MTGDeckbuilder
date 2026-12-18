@@ -18,7 +18,13 @@ public enum AuthRateLimitEndpoint {
 	PASSWORD_RESET("POST", "/auth/password-reset", "password_reset"),
 	PASSWORD_CHANGE("POST", "/auth/password", "password_change"),
 	EMAIL_CHANGE("POST", "/auth/email", "email_change"),
-	EMAIL_CHANGE_CONFIRM("POST", "/auth/email/confirm", "email_change_confirm");
+	EMAIL_CHANGE_CONFIRM("POST", "/auth/email/confirm", "email_change_confirm"),
+	SHARE_LINK_CREATE("POST", "/decks/{id}/share-links", "share_link_create"),
+	SHARE_LINK_LIST("GET", "/decks/{id}/share-links", "share_link_list"),
+	SHARE_LINK_REVOKE("DELETE", "/decks/{id}/share-links/{link_id}", "share_link_revoke"),
+	SHARED_DECK_READ("GET", "/shared/decks/{token}", "shared_deck_read"),
+	SHARED_DECK_COPY("POST", "/shared/decks/{token}/copy", "shared_deck_copy"),
+	DECK_IMPORT_URL("POST", "/decks/{id}/import-url", "deck_import_url");
 
 	private final String method;
 	private final String path;
@@ -39,7 +45,28 @@ public enum AuthRateLimitEndpoint {
 			return Optional.empty();
 		}
 		return Arrays.stream(values())
-				.filter(endpoint -> endpoint.method.equalsIgnoreCase(method) && endpoint.path.equals(path))
+				.filter(endpoint -> endpoint.method.equalsIgnoreCase(method) && endpoint.matches(path))
 				.findFirst();
+	}
+
+	private boolean matches(String requestPath) {
+		if (this.path.equals(requestPath)) {
+			return true;
+		}
+		final String[] pattern = this.path.split("/");
+		final String[] actual = requestPath.split("/");
+		if (pattern.length != actual.length) {
+			return false;
+		}
+		for (int index = 0; index < pattern.length; index++) {
+			if (pattern[index].startsWith("{")) {
+				if (actual[index].isBlank()) {
+					return false;
+				}
+			} else if (!pattern[index].equals(actual[index])) {
+				return false;
+			}
+		}
+		return true;
 	}
 }

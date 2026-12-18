@@ -908,6 +908,36 @@ class DeckServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should preserve manual cover on shared copies and fall back when the card is absent")
+	void shouldCopySharedDeckPreservingCover() {
+		final DeckServiceImpl service = spy(this.deckService);
+		this.testDeckEntity.setCoverCardId(100L);
+		this.testDeckEntity.setCoverManual(true);
+		final DeckEntity target = new DeckEntity();
+		target.setId(9L);
+		target.setName("Copy");
+		final Deck copyDeck = this.testDeck.toBuilder().id(9L).name("Copy").build();
+		final DeckService.DeckWithValidation copy = new DeckService.DeckWithValidation(copyDeck, null);
+		doReturn(copy).when(service).duplicateWithValidation(1L, "Copy", 7L);
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.deckRepository.findById(9L)).thenReturn(Optional.of(target));
+		when(this.cardInDeckRepository.existsByDeckIdAndCardId(9L, 100L)).thenReturn(true);
+		when(this.deckEntityMapper.toModel(target)).thenReturn(copyDeck);
+
+		final DeckService.DeckWithValidation result = service.copySharedWithValidation(1L, "Copy", 7L);
+
+		assertThat(result).isNotNull();
+		assertThat(target.getCoverCardId()).isEqualTo(100L);
+		assertThat(target.isCoverManual()).isTrue();
+
+		when(this.cardInDeckRepository.existsByDeckIdAndCardId(9L, 100L)).thenReturn(false);
+		assertThat(service.copySharedWithValidation(1L, "Copy", 7L)).isSameAs(copy);
+
+		this.testDeckEntity.setCoverCardId(null);
+		assertThat(service.copySharedWithValidation(1L, "Copy", 7L)).isSameAs(copy);
+	}
+
+	@Test
 	@DisplayName("Should throw when duplicating a deck that does not exist")
 	void shouldThrowWhenDuplicatingMissingDeck() {
 		// Given
