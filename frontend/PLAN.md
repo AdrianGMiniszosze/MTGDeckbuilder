@@ -58,6 +58,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 | `F-EDITOR-OPS` | Mover carta atómico, cantidad absoluta y conflicto entre pestañas | Hecho | `B-EDITOR-OPS` (Hecho; D-091) | Consume `POST /decks/{id}/cards/move`, `PUT /decks/{id}/cards/{card_id}` con cantidad absoluta, `version` + `If-Match` en escrituras y `409 STALE_DECK_VERSION` traducido con «Recargar mazo» en la ficha |
 | `F-COLLECTION-EDGES` | Escape de comodines, filtros validados y zona horaria | Hecho | `B-COLLECTION-EDGES` (Hecho) | Búsqueda literal enviada sin alterar `%`/`_`/`\`; `400 INVALID_COLLECTION_DATA` se muestra traducido y separado del vacío, con «Limpiar filtros»; `updated_at` UTC con `Z` se muestra en hora local |
 | `F-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` | Opcional | `B-SEARCH-RELEVANCE` (Opcional) | No bloquea MVP |
+| `F-CARD-TAGS` | Etiquetado canónico: panel admin + tags visibles en ficha | Pendiente | `B-CARD-TAGS` (Pendiente) | Plan completo en `docs/CARD_TAGGING_PLAN.md`; panel solo `ADMIN`, ficha pública con top 5 de tags canónicos visibles + “Ver todos”; filtros por tag fuera de esta pareja |
 
 ### Post-MVP, operación y solo frontend
 
@@ -499,6 +500,7 @@ Se aplica en cada pantalla, no como fase final:
 | Mis mazos | `F-DECKS` / `F-DECKS-FILTERS` | `B-DECKS` / `B-DECK-FILTERS` | No | — |
 | Editor | `F-EDITOR` / `F-EDITOR-OPS` | `B-DECKS` / `B-EDITOR-OPS` | No (bordes cerrados en `B-EDITOR-OPS`) | - |
 | Enlaces privados | `F-PRIVATE-LINKS` | `B-PRIVATE-LINKS` | No | - |
+| Admin de tags / tags en ficha | `F-CARD-TAGS` | `B-CARD-TAGS` | Sí, pareja nueva | Media |
 | Colección | `F-COLLECTION` / `F-COLLECTION-EDGES` | `B-COLLECTION` / `B-COLLECTION-EDGES` | No | — |
 | Cuenta | `F-AUTH` | `B-AUTH` | No | — |
 

@@ -31,6 +31,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 | `B-COLLECTION-EDGES` | Escape/validacion de filtros y zona horaria en coleccion | Hecho | Baja | `F-COLLECTION-EDGES` (Hecho; D-090) |
 | `B-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` opcionales | Opcional | Baja | `F-SEARCH-RELEVANCE` |
 | `B-PRIVATE-LINKS` | Enlaces privados con token e importacion externa segura | Hecho | Media | `F-PRIVATE-LINKS` (Hecho; D-094) |
+| `B-CARD-TAGS` | Etiquetado canonico de cartas (Tagger como evidencia + agente etiquetador) | Pendiente | Media | `F-CARD-TAGS` (Pendiente) |
 | `B-RULES-CR` | Indice/temas de reglas CR | Aparcado (puerta legal) | Baja | `F-RULES-CR` |
 | `B-WISHLIST-PLUS` | Wishlist, entitlements Plus y billing | Aparcado (legal/precio) | Baja | `F-WISHLIST-PLUS` |
 | `B-SEMANTIC-AI` | Busqueda semantica/IA sobre CR | Aparcado | Baja | `F-SEMANTIC-AI` |
@@ -60,6 +61,14 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 
 Estos son los huecos reales de contrato detectados por el frontend. No bloquean el uso
 normal, pero impiden paridad total o eficiencia a escala.
+
+### `B-CARD-TAGS` - Etiquetado canonico de cartas — Pendiente
+
+- **Pareja:** `F-CARD-TAGS` (Pendiente).
+- **Plan completo:** `docs/CARD_TAGGING_PLAN.md` (fases, decisiones fijas, backend/frontend y criterios de aceptacion).
+- **Alcance:** vocabulario global y atomico de tags (efecto, condicion/disparador, afinidad), ingesta del bulk `oracle_tags` de Scryfall/Tagger como evidencia interna, agente etiquetador con playbook versionado y revision admin, panel admin basico y visualizacion publica en ficha.
+- **Fuera de esta pareja:** filtros por tag en explorador/coleccion/editor (tareas posteriores), recomendador de mazos, embeddings/pgvector y relaciones de sinergia.
+- **Estado frontend pareja:** `Pendiente`; no debe inventar contrato. Depende del contrato admin/publico de la fase 1.
 
 ### `B-DECK-FILTERS` - Filtros de mazos en servidor — Hecho
 
@@ -240,9 +249,10 @@ normal, pero impiden paridad total o eficiencia a escala.
 ## Orden recomendado
 
 1. **`B-EDITOR-OPS` ↔ `F-EDITOR-OPS`**: cerrado (D-091/D-092).
-2. **`B-SEARCH-RELEVANCE`**: solo si datos reales muestran necesidad.
-3. **`B-PROD`**: en paralelo antes de cualquier despliegue publico.
-4. **Post-MVP** en el orden de las puertas de `docs/IMPLEMENTATION_PLAN.md` (19 -> 20/21 ->
+2. **`B-CARD-TAGS` ↔ `F-CARD-TAGS`**: nuevo frente planificado; ver `docs/CARD_TAGGING_PLAN.md`. Backend primero (fases 1–3); frontend puede empezar el panel admin al mergear el contrato admin.
+3. **`B-SEARCH-RELEVANCE`**: solo si datos reales muestran necesidad.
+4. **`B-PROD`**: en paralelo antes de cualquier despliegue publico.
+5. **Post-MVP** en el orden de las puertas de `docs/IMPLEMENTATION_PLAN.md` (19 -> 20/21 ->
    22 -> coleccion masiva cuando se retome).
 
 ## Historico
