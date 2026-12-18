@@ -174,6 +174,10 @@ export function SharedDeckPage() {
       issue.code === 'COMPANION_RULE_VIOLATION' ||
       (data.companion_card_id != null && issue.card_id === data.companion_card_id),
   );
+  const hasErrors = issues.some((issue) => issue.severity === 'error');
+  const issueLabels = issues.map((issue) =>
+    t(`issues.${issue.code}`, { defaultValue: issue.message }),
+  );
   const formatLabel = data.format_name ?? `#${data.format}`;
 
   return (
@@ -226,6 +230,20 @@ export function SharedDeckPage() {
             ) : null}
             <span>{formatLabel}</span>
             {data.tournament ? <span>{data.tournament}</span> : null}
+            {issues.length > 0 ? (
+              <span
+                className={`${deckStyles.issueBadge} ${hasErrors ? deckStyles.warningError : ''}`}
+                tabIndex={0}
+                role="img"
+                aria-label={`${t('deckPage.issuesTitle', { count: issues.length })}. ${issueLabels.join(' ')}`}
+                title={issueLabels.join(' ')}
+              >
+                <span aria-hidden="true">⚠</span>
+                <span className={deckStyles.issueCount} aria-hidden="true">
+                  {issues.length}
+                </span>
+              </span>
+            ) : null}
           </div>
           {data.description ? (
             <div className={deckStyles.descriptionBlock}>
@@ -241,21 +259,6 @@ export function SharedDeckPage() {
           <div className={styles.copyError}>
             <FormAlert tone="error">{messageFor(copy.error)}</FormAlert>
           </div>
-        ) : null}
-
-        {issues.length > 0 ? (
-          <details className={styles.issues}>
-            <summary>
-              {t('deckPage.issuesTitle', { count: issues.length })}
-            </summary>
-            <ul className={styles.issueList}>
-              {issues.map((issue, index) => (
-                <li key={`${issue.code}-${issue.card_id ?? 'deck'}-${index}`}>
-                  {t(`issues.${issue.code}`, { defaultValue: issue.message })}
-                </li>
-              ))}
-            </ul>
-          </details>
         ) : null}
 
         <div className={deckStyles.stats}>

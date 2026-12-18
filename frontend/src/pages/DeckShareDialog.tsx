@@ -138,8 +138,12 @@ export function DeckShareDialog({
         <p className={styles.hint}>{t('deckShare.expiryHint')}</p>
 
         {created ? (
-          <section className={styles.created} aria-live="polite">
-            <h3>{t('deckShare.createdTitle')}</h3>
+          <section
+            className={styles.created}
+            aria-live="polite"
+            aria-label={t('deckShare.createdTitle')}
+          >
+            <h3 className="sr-only">{t('deckShare.createdTitle')}</h3>
             <p className={styles.hint}>{t('deckShare.createdHint')}</p>
             <div className={styles.linkRow}>
               <label className="filter-field">
@@ -167,8 +171,8 @@ export function DeckShareDialog({
 
         {error ? <FormAlert tone="error">{messageFor(error)}</FormAlert> : null}
 
-        <section className={styles.listSection}>
-          <h3>{t('deckShare.listTitle')}</h3>
+        <section className={styles.listSection} aria-label={t('deckShare.listTitle')}>
+          <h3 className="sr-only">{t('deckShare.listTitle')}</h3>
           {links.isPending ? (
             <p className={styles.hint} role="status">
               {t('common.loading')}

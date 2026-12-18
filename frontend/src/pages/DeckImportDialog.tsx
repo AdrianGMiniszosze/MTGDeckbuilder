@@ -280,7 +280,7 @@ export function DeckImportDialog(props: DialogProps) {
         ) : (
           <>
             <div className={styles.modeRow}>
-              <span className={styles.label}>{t('deckImport.mode')}</span>
+              <span className="filter-label">{t('deckImport.mode')}</span>
               <div className="segmented-control" role="group" aria-label={t('deckImport.mode')}>
                 {(['merge', 'replace'] as const).map((option) => (
                   <button
@@ -305,7 +305,7 @@ export function DeckImportDialog(props: DialogProps) {
         )}
 
         <div className={styles.modeRow}>
-          <span className={styles.label}>{t('deckImport.source')}</span>
+          <span className="filter-label">{t('deckImport.source')}</span>
           <div className="segmented-control" role="group" aria-label={t('deckImport.source')}>
             {(['text', 'url'] as const).map((option) => (
               <button
