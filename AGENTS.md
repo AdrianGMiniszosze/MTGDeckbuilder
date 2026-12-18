@@ -112,7 +112,8 @@ Lombok-generated methods are excluded (`lombok.config` adds `@lombok.Generated`)
 
 ## Git, PRs, CI
 
-- Mandatory guardrails are in `.github/copilot-instructions.md`: never `git push`, open/edit/merge/close a PR, or use admin overrides without explicit approval in the current session. Default to local edits, tests, and commits; ask a direct yes/no confirmation before publishing, e.g. "I am ready to push. Proceed? (yes/no)".
+- Mandatory guardrails are in `.github/copilot-instructions.md`: every change goes through a pull request to `master` (short-lived branch, trunk-based); never push directly to `master`, never merge commits/rebase (squash only), and use admin bypass only for an explicit emergency requested by the owner.
+- PR check loop: when GitHub Actions fails on a PR, read the failing logs, fix the cause, commit and push to the same PR branch, and repeat until every required check passes (`Build & Test`, `Frontend`, `Package JAR`, and CodeQL clean). Once the PR is green, squash-merge it and delete the branch without asking again; report the result.
 - On PowerShell, write multi-line PR bodies to a file and use `gh pr create --body-file` / `gh pr edit --body-file`; do not embed literal `\n` in `--body`.
 - `ci.yml` runs on PRs to `master` and pushes to `master`: generate-sources → compile → unit tests → Flyway smoke test → integration tests. `build-check.yml` verifies the JAR packages. No Docker-free full-suite equivalent exists.
 
