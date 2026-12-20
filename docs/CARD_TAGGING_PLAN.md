@@ -1,8 +1,9 @@
 # Plan: etiquetado canónico de cartas — `B-CARD-TAGS ↔ F-CARD-TAGS`
 
 - **Fecha:** 2026-12-18
-- **Estado:** planificado; sin implementación todavía.
-- **Pareja propuesta:** `B-CARD-TAGS ↔ F-CARD-TAGS` (registrar en `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`).
+- **Estado:** en curso. Backend Fase 1 y frontend Fases 4–5 implementados; backend Fases 2, 3 y 6 pendientes.
+- **Pareja:** `B-CARD-TAGS ↔ F-CARD-TAGS`, registrada en `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`.
+- **Entregas mergeadas:** #24 (modelo canónico y contratos backend) y #25 (panel admin y visualización pública).
 - **Relacionado:** `docs/DECISION_LOG.md`, `docs/DATA_IMPORT.md`, `docs/backend-plan.md`, `frontend/PLAN.md`, `docs/PROMPT_TEMPLATE.md`.
 - **Fuera de esta pareja:** `B-SEMANTIC-AI ↔ F-SEMANTIC-AI` (CR/RAG, aparcado), filtros públicos por tag, recomendador de mazos, embeddings/pgvector.
 - **Regla de trabajo:** este documento es el contexto de producto y fases para las sesiones backend y frontend; no contiene código de implementación. El esquema exacto, endpoints, DTOs internos y framework de LLM los decide la sesión receptora respetando las decisiones fijas y la arquitectura del repo.
@@ -33,14 +34,15 @@
 - Si se guarda jerarquía de clasificación de tags (taxonomía “es un tipo de”, nunca sinergia), su forma concreta.
 - Detalle de orden/desempate de tags visibles y diseño visual del panel admin.
 
-**Contexto actual del repo que condiciona el diseño:**
+**Contexto inicial del repo antes de la Fase 1 (actualizado tras #24):**
 
-- `tags` existe pero está vacía: solo `id` y `name` único (case-sensitive); sin descripción, aliases, familia, visibilidad ni identificador externo.
-- `card_tag` existe con `weight`, `confidence`, `source`, `model_version`, clave `(card_id, tag_id)` por impresión. `source` en OpenAPI admite `manual`, `ai_text`, `ai_vision`, `heuristic`, `admin`; no hay valor para Tagger. `CardTagRequest`/servicio actual no permiten que un pipeline interno escriba `source` ni `model_version`: hoy el alta manual fuerza `manual`.
+- El esquema canónico está en `V26__canonical_card_tags.sql`: vocabulario, claves/aliases, asignaciones por identidad Oracle con fallback, propuestas y auditoría. Las tablas heredadas `tags` y `card_tag` se conservan; no se migran automáticamente.
+- `/admin/card-tags/**` permite gestionar vocabulario, aliases/fusiones, propuestas, asignaciones y auditoría, protegido para `ADMIN`.
+- `GET /cards/{id}/tags` devuelve `PublicCanonicalCardTag[]` (`tag_id`, `key`, `label_es`, `label_en`, `intensity`) solo para tags `effect` + `public`; no expone campos internos. Las impresiones con el mismo `oracle_id` comparten asignaciones.
 - El importador ya trae `card_text` desde `oracle_text` de Scryfall, caras con `oracle_text`, keywords, tipos/subtipos y rulings. No trae tags.
 - Scryfall publica el bulk diario `oracle_tags` del proyecto Tagger: tags con UUID estable, slug/label (pueden cambiar), descripción, jerarquía padre/hijo, aliases y taggings por `oracle_id` con peso (`very_strong`, `strong`, `median`, `weak`). No usar el slug como identidad permanente y tratarlo como dato comunitario moderado.
-- La API pública actual `GET /cards/{id}/tags` devuelve `CardTag` con `source`, `confidence` y `model_version`. Debe separarse el contrato público del admin para no filtrar datos internos.
-- Stack: Java 21 + Spring Boot 3.5.6, PostgreSQL/Flyway (última migración V25), React 19/Vite 6, Vitest, i18n ES/EN. Suelo JaCoCo 99 % líneas / 97 % ramas.
+- El bulk `oracle_tags` de Scryfall/Tagger aún no se importa; la Fase 2 debe incorporarlo como evidencia interna y permitir mapeo manual, sin auto-crear tags canónicos.
+- Stack: Java 21 + Spring Boot 3.5.6, PostgreSQL/Flyway (última migración V26), React 19/Vite 6, Vitest, i18n ES/EN. Suelo JaCoCo 99 % líneas / 97 % ramas.
 
 **Gates pendientes de producto (no los decide una sesión):**
 
@@ -49,13 +51,13 @@
 
 **Orden de sesiones y dependencias:**
 
-- Backend (`B-CARD-TAGS`): fases 1 → 2 → 3 → 6; puede ser una sola sesión o varias secuenciales.
-- Frontend (`F-CARD-TAGS`): puede empezar el panel admin (fase 4) cuando el contrato admin de la fase 1 esté mergeado; la ficha (fase 5) cuando el contrato público de la fase 1 y datos etiquetados estén listos. No debe inventar campos ni endpoints.
+- Backend (`B-CARD-TAGS`): Fase 1 hecha (#24); pendientes Fase 2 (Tagger), Fase 3 (agente, bloqueada por decisión de proveedor/modelo LLM y presupuesto) y Fase 6 (operación incremental/cierre).
+- Frontend (`F-CARD-TAGS`): Fases 4–5 hechas (#25). No queda implementación frontend pendiente en esta pareja; la ficha ya consume el contrato público y mostrará tags cuando haya datos canónicos.
 - Cada sesión trabaja en su propia rama corta y worktree desde el último `master`, con PR a `master` y la política de checks/merge del repo.
 
 ---
 
-## 1) Fase: modelo canónico, persistencia y contrato de administración
+## 1) Fase: modelo canónico, persistencia y contrato de administración — Hecha (#24)
 
 ### 1.1 Vocabulario canónico y asignaciones (Backend)
 
@@ -186,7 +188,7 @@
 
 ---
 
-## 4) Fase: panel de administración de tags (Frontend; apoyo Backend)
+## 4) Fase: panel de administración de tags (Frontend; apoyo Backend) — Hecha (#25)
 
 > Depende del contrato admin de la Fase 1. Puede comenzar cuando esté mergeado, sin esperar a la ejecución completa del agente. La pantalla es solo para `ADMIN`.
 
@@ -220,7 +222,7 @@
 
 ---
 
-## 5) Fase: ficha pública de carta con tags (Frontend + verificación Backend)
+## 5) Fase: ficha pública de carta con tags (Frontend + verificación Backend) — Hecha (#25)
 
 ### 5.1 Ficha de carta
 

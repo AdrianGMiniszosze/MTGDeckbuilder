@@ -31,7 +31,7 @@
 | `B-EDITOR-OPS` | Hecho | `F-EDITOR-OPS` | Hecho | Media | Backend y frontend completos (D-091/D-092): `POST /decks/{id}/cards/move`, `PUT /decks/{id}/cards/{card_id}` con cantidad absoluta, `version` + `If-Match` en escrituras y `409 STALE_DECK_VERSION` traducido con «Recargar mazo» |
 | `B-COLLECTION-EDGES` | Hecho | `F-COLLECTION-EDGES` | Hecho | Baja | Backend y frontend completos: `search` literal con `%`/`_`/`\`, filtros invalidos `400 INVALID_COLLECTION_DATA` traducidos y separados del vacio, y `updated_at` UTC ISO-8601 con `Z` mostrado en hora local (D-089/D-090) |
 | `B-SEARCH-RELEVANCE` | Opcional | `F-SEARCH-RELEVANCE` | Opcional | Baja | Relevancia fina y sugerencias `unique`; no bloquea MVP |
-| `B-CARD-TAGS` | Fase 1 hecha; fases 2–3 pendientes | `F-CARD-TAGS` | Hecho | Media | Fase 1 backend y frontend completos: panel admin `/card-tags` solo ADMIN (vocabulario, propuestas, asignaciones con evidencia y auditoría) y tags públicos en `/cards/:id` (top 5 por intensidad + «Ver todos», etiquetas ES/EN del vocabulario, error aislado). Fases backend 2–3 (Tagger/agente) pendientes; filtros por tag, recomendador y embeddings fuera |
+| `B-CARD-TAGS` | Parcial: fase 1 hecha; fases 2, 3 y 6 pendientes | `F-CARD-TAGS` | Hecho | Media | #24 entrega el modelo canónico y contrato. #25 completa el panel admin `/card-tags` solo ADMIN y tags públicos en `/cards/:id` (top 5 + «Ver todos», ES/EN, error aislado). Backend pendiente: fase 2 (ingesta/mapeo Tagger), fase 3 (agente; requiere decidir proveedor/modelo LLM y presupuesto) y fase 6 (operación incremental/cierre). Los datos reales visibles dependen de la ingesta y etiquetado. Filtros por tag, recomendador y embeddings fuera |
 
 ## Post-MVP / aparcado
 
