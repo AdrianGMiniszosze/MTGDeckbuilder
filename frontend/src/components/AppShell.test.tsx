@@ -1,10 +1,13 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../i18n';
 import {
+  click,
+  getButton,
+  getLink,
   getByRole,
   json,
   queryByRole,
@@ -14,6 +17,7 @@ import {
 
 const session = vi.hoisted(() => ({
   status: 'anonymous' as 'loading' | 'anonymous' | 'authenticated',
+  signOut: vi.fn(),
   user: null as
     | {
         id: number;
@@ -27,12 +31,18 @@ const session = vi.hoisted(() => ({
 
 vi.mock('../session/SessionProvider', () => ({ useSession: () => session }));
 
+function LocationOutlet() {
+  const { pathname } = useLocation();
+  return <p>Outlet content <span data-testid="route">{pathname}</span></p>;
+}
+
 let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   session.status = 'anonymous';
+  session.signOut.mockReset().mockResolvedValue(undefined);
   session.user = null;
   vi.stubEnv('VITE_API_BASE_URL', 'http://localhost/api');
   vi.stubGlobal(
@@ -66,7 +76,7 @@ async function renderShell(entry = '/explore') {
         <MemoryRouter initialEntries={[entry]}>
           <Routes>
             <Route element={<AppShell />}>
-              <Route path="*" element={<p>Outlet content</p>} />
+              <Route path="*" element={<LocationOutlet />} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -105,22 +115,122 @@ describe('AppShell', () => {
     const brand = getByRole<HTMLAnchorElement>(host, 'link', /MTG Deckbuilder/);
     expect(brand.getAttribute('href')).toBe('/');
     expect(host.textContent).toContain('MTG Deckbuilder');
+    expect(queryByRole(host, 'button', /demo/i)).toBeNull();
   });
 
-  it('shows the profile chip and hides the login link for authenticated users', async () => {
+  it('shows the account button and hides the login link for authenticated users', async () => {
     session.status = 'authenticated';
     session.user = { id: 1, username: 'demo', name: 'Demo', email: 'demo@example.com', role: 'USER' };
     await renderShell('/explore');
     await waitFor(() => {
       expect(host.textContent).toContain('demo');
     });
-    const profile = getByRole<HTMLAnchorElement>(host, 'link', 'demo');
-    expect(profile.getAttribute('href')).toBe('/account');
-    expect(profile.getAttribute('title')).toBe('Signed in as demo');
+    const accountButton = getByRole<HTMLButtonElement>(host, 'button', /demo/i);
+    expect(accountButton.getAttribute('aria-expanded')).toBe('false');
+    expect(accountButton.getAttribute('title')).toBe('Signed in as demo');
+    expect(getLink(host, 'Profile').closest('[hidden]')).not.toBeNull();
+    expect(getButton(host, 'Sign out').closest('[hidden]')).not.toBeNull();
     expect(queryByRole(host, 'link', 'Sign in')).toBeNull();
     expect(navLabels()).not.toContain('Reviews');
     expect(navLabels()).not.toContain('Card tags');
     expect(host.querySelector('details[data-notifications]')).not.toBeNull();
+  });
+
+  it('opens the account dropdown with Profile and Sign out actions', async () => {
+    session.status = 'authenticated';
+    session.user = { id: 1, username: 'demo', name: 'Demo', email: 'demo@example.com', role: 'USER' };
+    await renderShell('/explore');
+
+    const accountButton = getByRole<HTMLButtonElement>(host, 'button', /demo/i);
+    await click(accountButton);
+
+    expect(accountButton.getAttribute('aria-expanded')).toBe('true');
+    const profileLink = getLink(host, 'Profile');
+    expect(profileLink.getAttribute('href')).toBe('/account');
+    expect(getButton(host, 'Sign out')).not.toBeNull();
+    await click(profileLink);
+    await waitFor(() => {
+      expect(host.querySelector('[data-testid="route"]')?.textContent).toBe('/account');
+    });
+    expect(accountButton.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('closes the account dropdown on Escape and restores focus to its trigger', async () => {
+    session.status = 'authenticated';
+    session.user = { id: 1, username: 'demo', name: 'Demo', email: 'demo@example.com', role: 'USER' };
+    await renderShell('/explore');
+
+    const accountButton = getByRole<HTMLButtonElement>(host, 'button', /demo/i);
+    await click(accountButton);
+    const profileLink = getLink(host, 'Profile');
+    profileLink.focus();
+    await act(async () => {
+      profileLink.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+
+    expect(accountButton.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(accountButton);
+  });
+
+  it('closes the account dropdown when the user clicks outside it', async () => {
+    session.status = 'authenticated';
+    session.user = { id: 1, username: 'demo', name: 'Demo', email: 'demo@example.com', role: 'USER' };
+    await renderShell('/explore');
+
+    const accountButton = getByRole<HTMLButtonElement>(host, 'button', /demo/i);
+    await click(accountButton);
+    const main = host.querySelector('main');
+    expect(main).not.toBeNull();
+    await act(async () => {
+      main?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+
+    expect(accountButton.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('closes the account dropdown when keyboard focus moves outside it', async () => {
+    session.status = 'authenticated';
+    session.user = { id: 1, username: 'demo', name: 'Demo', email: 'demo@example.com', role: 'USER' };
+    await renderShell('/explore');
+
+    const accountButton = getByRole<HTMLButtonElement>(host, 'button', /demo/i);
+    await click(accountButton);
+    const main = host.querySelector('main');
+    expect(main).not.toBeNull();
+    await act(async () => {
+      main?.focus();
+    });
+
+    expect(accountButton.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('signs out and returns to the home route from the account dropdown', async () => {
+    session.status = 'authenticated';
+    session.user = { id: 1, username: 'demo', name: 'Demo', email: 'demo@example.com', role: 'USER' };
+    await renderShell('/account');
+
+    await click(getByRole(host, 'button', /demo/i));
+    await click(getButton(host, 'Sign out'));
+
+    expect(session.signOut).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(host.querySelector('[data-testid="route"]')?.textContent).toBe('/');
+    });
+  });
+
+  it('localizes account dropdown labels in Spanish', async () => {
+    session.status = 'authenticated';
+    session.user = { id: 1, username: 'demo', name: 'Demo', email: 'demo@example.com', role: 'USER' };
+    await renderShell('/explore');
+    await act(async () => {
+      await i18n.changeLanguage('es');
+    });
+
+    const accountButton = getByRole<HTMLButtonElement>(host, 'button', /demo/i);
+    expect(accountButton.getAttribute('aria-label')).toBe('Opciones de cuenta de demo');
+    await click(accountButton);
+    expect(getLink(host, 'Perfil').getAttribute('href')).toBe('/account');
+    expect(getButton(host, 'Cerrar sesión')).not.toBeNull();
   });
 
   it('shows the review queue link only to admins', async () => {
@@ -148,7 +258,7 @@ describe('AppShell', () => {
       expect(host.textContent).toContain('Checking session…');
     });
     expect(queryByRole(host, 'link', 'Sign in')).toBeNull();
-    expect(queryByRole(host, 'link', 'demo')).toBeNull();
+    expect(queryByRole(host, 'button', /demo/i)).toBeNull();
   });
 
   it('hides account and login links on authentication routes', async () => {

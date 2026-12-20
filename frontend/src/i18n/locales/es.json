@@ -46,6 +46,8 @@
   "session": {
     "loading": "Comprobando sesión…",
     "signedInAs": "Sesión iniciada como {{name}}",
+    "accountMenu": "Opciones de cuenta de {{name}}",
+    "profile": "Perfil",
     "signOut": "Cerrar sesión"
   },
   "status": {
