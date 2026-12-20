@@ -5,13 +5,13 @@
   "type": "module",
   "scripts": {
     "codegen": "openapi-typescript ../src/main/resources/api/openapi.yml -o src/api/schema.d.ts",
-    "dev": "vite --port 3000",
+    "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "preview": "vite preview --port 3000"
+    "preview": "vite preview --port 3101"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.66.0",

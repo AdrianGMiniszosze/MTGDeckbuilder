@@ -56,7 +56,7 @@ test('register, verify, build a deck, submit and approve it end to end', async (
   const email = `${username}@example.com`;
   const password = 'E2ePassword123!';
   const deckName = `E2E Deck ${suffix}`;
-  const origin = baseURL ?? 'http://localhost:3000';
+  const origin = baseURL ?? 'http://localhost:3101';
   let deckId: string | null = null;
 
   await test.step('register and verify the new account through Mailpit', async () => {

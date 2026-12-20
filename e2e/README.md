@@ -12,7 +12,7 @@ el propietario ve la notificación.
   `localhost:8025`).
 - Catálogo importado con al menos `Lightning Bolt` (el flujo lo busca y lo importa).
 - Backend real (`dev`) en `http://localhost:8080` y frontend Vite en
-  `http://localhost:3000`.
+  `http://localhost:3101`.
 - Un administrador existente. Si partes de una base vacía, arranca el backend con
   `BOOTSTRAP_ADMIN_ENABLED=true`, `BOOTSTRAP_ADMIN_USERNAME`,
   `BOOTSTRAP_ADMIN_EMAIL` y `BOOTSTRAP_ADMIN_PASSWORD`; después desactívalo.
@@ -34,7 +34,7 @@ Variables opcionales:
 
 | Variable | Defecto | Uso |
 |---|---|---|
-| `E2E_BASE_URL` | `http://localhost:3000` | Frontend |
+| `E2E_BASE_URL` | `http://localhost:3101` | Frontend |
 | `E2E_MAILPIT_URL` | `http://localhost:8025` | API de Mailpit para leer el token de verificación |
 | `E2E_ADMIN_USERNAME` | `admin` | Usuario administrador |
 | `E2E_ADMIN_PASSWORD` | — (obligatoria) | Contraseña del administrador |

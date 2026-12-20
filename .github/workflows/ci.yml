@@ -237,7 +237,7 @@ jobs:
           npm ci
           nohup npm run dev -- --host 127.0.0.1 > frontend-e2e.log 2>&1 &
           for i in $(seq 1 60); do
-            if curl -fsS http://localhost:3000/ >/dev/null; then exit 0; fi
+            if curl -fsS http://localhost:3101/ >/dev/null; then exit 0; fi
             sleep 1
           done
           exit 1
@@ -252,7 +252,7 @@ jobs:
         env:
           E2E_ADMIN_USERNAME: admin
           E2E_ADMIN_PASSWORD: e2e-admin-password-123
-          E2E_BASE_URL: http://localhost:3000
+          E2E_BASE_URL: http://localhost:3101
           E2E_MAILPIT_URL: http://localhost:8025
 
       - name: Upload Playwright artifacts
