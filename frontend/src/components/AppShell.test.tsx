@@ -98,6 +98,7 @@ describe('AppShell', () => {
     expect(labels).toContain('Collection');
     expect(labels).toContain('Account');
     expect(labels).not.toContain('Reviews');
+    expect(labels).not.toContain('Card tags');
     expect(labels).not.toContain('Demo');
     const login = getByRole<HTMLAnchorElement>(host, 'link', 'Sign in');
     expect(login.getAttribute('href')).toBe('/login');
@@ -118,6 +119,7 @@ describe('AppShell', () => {
     expect(profile.getAttribute('title')).toBe('Signed in as demo');
     expect(queryByRole(host, 'link', 'Sign in')).toBeNull();
     expect(navLabels()).not.toContain('Reviews');
+    expect(navLabels()).not.toContain('Card tags');
     expect(host.querySelector('details[data-notifications]')).not.toBeNull();
   });
 
@@ -135,6 +137,8 @@ describe('AppShell', () => {
       expect(host.textContent).toContain('reviewer');
     });
     expect(navLabels()).toContain('Reviews');
+    expect(navLabels()).toContain('Card tags');
+    expect(host.querySelector('a[href="/card-tags"]')).not.toBeNull();
   });
 
   it('shows the loading status while the session is resolving', async () => {

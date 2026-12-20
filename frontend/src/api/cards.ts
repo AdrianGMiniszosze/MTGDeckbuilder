@@ -10,6 +10,7 @@ export type CardPrintingsResponse = components['schemas']['CardPrintingsResponse
 export type CardPrinting = components['schemas']['CardPrinting'];
 export type CardLegality = components['schemas']['CardLegality'];
 export type CardRuling = components['schemas']['CardRuling'];
+export type PublicCanonicalCardTag = components['schemas']['PublicCanonicalCardTag'];
 
 export interface RandomCardsOptions {
   count?: number;
@@ -121,6 +122,10 @@ export function getCardLegalities(id: number): Promise<CardLegality[]> {
 
 export function getCardRulings(id: number): Promise<CardRuling[]> {
   return client.GET('/cards/{id}/rulings', { params: { path: { id } } }).then(unwrap);
+}
+
+export function getCardTags(id: number): Promise<PublicCanonicalCardTag[]> {
+  return client.GET('/cards/{id}/tags', { params: { path: { id } } }).then(unwrap);
 }
 
 export interface CardPrintingsOptions {

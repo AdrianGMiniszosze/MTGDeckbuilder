@@ -193,6 +193,7 @@ function installCardFetch(
     legalities: () => Response | Promise<Response>;
     rulings: () => Response | Promise<Response>;
     printings: (url: URL) => Response | Promise<Response>;
+    tags: () => Response | Promise<Response>;
   }> = {},
 ) {
   const requests: Request[] = [];
@@ -203,6 +204,9 @@ function installCardFetch(
     const pathname = url.pathname;
     if (/\/cards\/\d+\/legalities$/.test(pathname)) {
       return overrides.legalities ? overrides.legalities() : json(LEGALITIES);
+    }
+    if (/\/cards\/\d+\/tags$/.test(pathname)) {
+      return overrides.tags ? overrides.tags() : json([]);
     }
     if (/\/cards\/\d+\/rulings$/.test(pathname)) {
       return overrides.rulings ? overrides.rulings() : json(RULINGS);
@@ -515,6 +519,159 @@ describe('CardPage', () => {
     await waitFor(() => {
       expect(host.textContent).not.toContain('Could not load rulings.');
       expect(host.querySelectorAll('[role="tab"]')).toHaveLength(2);
+    });
+  });
+
+  it('shows the top five public tags, expands the rest and hides internal fields', async () => {
+    installCardFetch({
+      tags: () =>
+        json([
+          { tag_id: 't-1', key: 'ramp', label_es: 'Acelerar maná', label_en: 'Ramp', intensity: 'weak' },
+          {
+            tag_id: 't-2',
+            key: 'draw',
+            label_es: 'Robar cartas',
+            label_en: 'Draw cards',
+            intensity: 'strong',
+            confidence: 'low',
+            source: 'ai_text',
+            evidence: 'secret-tagger-evidence',
+            vocabulary_version: 9,
+          },
+          { tag_id: 't-3', key: 'removal', label_es: 'Remoción', label_en: 'Removal', intensity: 'medium' },
+          { tag_id: 't-4', key: 'mill', label_es: 'Moler', label_en: 'Mill', intensity: 'medium' },
+          { tag_id: 't-5', key: 'burn', label_es: 'Quemar', label_en: 'Burn', intensity: 'strong' },
+          { tag_id: 't-6', key: 'counter', label_es: 'Contrarrestar', label_en: 'Counter', intensity: 'weak' },
+          { tag_id: 't-7', key: 'token', label_es: 'Fichas', label_en: 'Tokens', intensity: 'medium' },
+        ]),
+    });
+
+    await renderCard();
+    await waitFor(() => {
+      expect(host.querySelector('h1')?.textContent).toBe('Lightning Bolt');
+      const tags = host.querySelectorAll('[data-testid="card-tag-item"]');
+      expect(tags).toHaveLength(5);
+      expect(Array.from(tags).map((tag) => tag.getAttribute('data-tag-key'))).toEqual([
+        'burn',
+        'draw',
+        'mill',
+        'removal',
+        'token',
+      ]);
+      expect(host.textContent).toContain('Draw cards');
+      expect(host.textContent).toContain('Strong');
+      expect(host.textContent).not.toContain('Counter');
+      expect(host.textContent).not.toContain('Ramp');
+      expect(host.textContent).not.toContain('secret-tagger-evidence');
+      expect(host.textContent).not.toContain('ai_text');
+      expect(host.textContent).not.toContain('Vocabulary version');
+    });
+
+    const toggle = getButton(host, 'View all');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await click(toggle);
+    await waitFor(() => {
+      expect(host.querySelectorAll('[data-testid="card-tag-item"]')).toHaveLength(7);
+      expect(host.textContent).toContain('Counter');
+      expect(host.textContent).toContain('Ramp');
+      expect(getButton(host, 'Show fewer').getAttribute('aria-expanded')).toBe('true');
+    });
+    await click(getButton(host, 'Show fewer'));
+    await waitFor(() => {
+      expect(host.querySelectorAll('[data-testid="card-tag-item"]')).toHaveLength(5);
+      expect(host.textContent).not.toContain('Counter');
+    });
+  });
+
+  it('localises public tag labels from the canonical vocabulary', async () => {
+    installCardFetch({
+      tags: () =>
+        json([
+          { tag_id: 't-2', key: 'draw', label_es: 'Robar cartas', label_en: 'Draw cards', intensity: 'strong' },
+        ]),
+    });
+    await i18n.changeLanguage('es');
+
+    await renderCard();
+    await waitFor(() => {
+      expect(host.querySelector('h1')?.textContent).toBe('Lightning Bolt');
+      expect(host.textContent).toContain('Robar cartas');
+      expect(host.textContent).toContain('Fuerte');
+      expect(host.textContent).not.toContain('Draw cards');
+    });
+    expect(host.querySelector('[data-tag-key="draw"]')).not.toBeNull();
+
+    await act(async () => {
+      await i18n.changeLanguage('en');
+    });
+    await waitFor(() => {
+      expect(host.textContent).toContain('Draw cards');
+      expect(host.textContent).toContain('Strong');
+      expect(host.textContent).not.toContain('Robar cartas');
+    });
+    expect(host.querySelector('[data-tag-key="draw"]')).not.toBeNull();
+  });
+
+  it('renders a tag loading state and omits the block when there are no tags', async () => {
+    const pending = deferred<Response>();
+    const { requests } = installCardFetch({ tags: () => pending.promise });
+
+    await renderCard();
+    await waitFor(() => {
+      expect(host.querySelector('h1')?.textContent).toBe('Lightning Bolt');
+      expect(host.querySelector('[data-testid="card-tags-loading"]')).not.toBeNull();
+      expect(host.textContent).toContain('Loading card tags…');
+    });
+    pending.resolve(json([]));
+    await waitFor(() => {
+      expect(host.querySelector('[data-testid="card-tags-loading"]')).toBeNull();
+      expect(host.querySelector('[data-testid="card-tags"]')).toBeNull();
+      expect(host.querySelector('[data-testid="card-tags-error"]')).toBeNull();
+    });
+    expect(
+      requests.some((request) => new URL(request.url).pathname.endsWith('/cards/1/tags')),
+    ).toBe(true);
+  });
+
+  it('keeps the card usable when tags fail and retries independently', async () => {
+    let fail = true;
+    let attempts = 0;
+    installCardFetch({
+      tags: () => {
+        attempts += 1;
+        if (fail) return json({ error: 'INTERNAL_SERVER_ERROR' }, 500);
+        return json([
+          {
+            tag_id: 't-2',
+            key: 'draw',
+            label_es: 'Robar cartas',
+            label_en: 'Draw cards',
+            intensity: 'medium',
+          },
+        ]);
+      },
+    });
+
+    await renderCard();
+    await waitFor(() => {
+      expect(host.querySelector('h1')?.textContent).toBe('Lightning Bolt');
+      expect(host.textContent).toContain('Lightning Bolt deals 3 damage to any target.');
+      expect(host.querySelector('[data-testid="card-tags-error"]')?.textContent).toContain(
+        'Could not load tags.',
+      );
+    });
+
+    const attemptsBeforeRetry = attempts;
+    fail = false;
+    const errorSection = host.querySelector('[data-testid="card-tags-error"]');
+    const retry = Array.from(errorSection?.querySelectorAll('button') ?? []).find(
+      (button) => button.textContent === 'Retry',
+    );
+    await click(retry);
+    await waitFor(() => {
+      expect(host.querySelector('[data-testid="card-tags-error"]')).toBeNull();
+      expect(host.textContent).toContain('Draw cards');
+      expect(attempts).toBeGreaterThan(attemptsBeforeRetry);
     });
   });
 

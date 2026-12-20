@@ -12,6 +12,7 @@ const NAV_ITEMS = [
   { to: '/decks', label: 'nav.decks' },
   { to: '/collection', label: 'nav.collection' },
   { to: '/reviews', label: 'nav.reviews', admin: true },
+  { to: '/card-tags', label: 'nav.cardTags', admin: true },
   { to: '/account', label: 'nav.account' },
 ] as const;
 

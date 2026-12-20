@@ -1,0 +1,150 @@
+.section {
+  display: grid;
+  gap: 0.65rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.title {
+  min-block-size: 1.1rem;
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.titleLine {
+  display: block;
+  inline-size: 6.5rem;
+  block-size: 0.85rem;
+  border-radius: var(--radius-pill);
+}
+
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.55rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--panel-2);
+}
+
+.label {
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+
+.intensity {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.intensity[data-intensity='strong'] {
+  color: var(--gold-soft);
+}
+
+.meter {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  block-size: 0.8rem;
+}
+
+.meter span {
+  display: block;
+  inline-size: 3px;
+  border-radius: 1px;
+}
+
+.meter span:nth-child(1) {
+  block-size: 0.35rem;
+}
+
+.meter span:nth-child(2) {
+  block-size: 0.55rem;
+}
+
+.meter span:nth-child(3) {
+  block-size: 0.8rem;
+}
+
+.barOn {
+  background: currentColor;
+}
+
+.barOff {
+  background: var(--line);
+}
+
+.toggle {
+  justify-self: start;
+  min-block-size: 2.25rem;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.78rem;
+}
+
+.error {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.loadingRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-block-size: 2.2rem;
+  align-items: center;
+}
+
+.loadingChip {
+  display: block;
+  inline-size: 6.5rem;
+  block-size: 1.75rem;
+  border-radius: var(--radius-pill);
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--panel-3) 70%, transparent),
+    color-mix(in srgb, var(--line) 65%, transparent),
+    color-mix(in srgb, var(--panel-3) 70%, transparent)
+  );
+  background-size: 200% 100%;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
