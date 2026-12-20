@@ -116,4 +116,4 @@
 - [x] **Step 1: Extend Flyway smoke assertions** for V27 tables, constraints, indexes, active mapping uniqueness, and JSON evidence columns.
 - [x] **Step 2: Document the CLI invocation, file limits/options, summary and failure semantics, retained versions, weight interpretation, and Scryfall/Tagger attribution/terms caveat.** Do not edit `frontend/PLAN.md` or `docs/PLAN_PAIRS.md`.
 - [x] **Step 3: Run** `.\mvnw.cmd generate-sources`, `.\mvnw.cmd compile`, the no-Docker unit-test command from `AGENTS.md`, and the Docker-backed smoke/schema/import/admin integration tests when Docker is available.
-- [ ] **Step 4: Review diff and git status** to confirm scope excludes Phase 3/6, frontend, and unrelated work; commit focused changes and open a PR to `master` per repository policy. Wait for all PR checks to finish; leave PR/branch open and do not merge.
+- [x] **Step 4: Review diff and git status** to confirm scope excludes Phase 3/6, frontend, and unrelated work; commit focused changes and open a PR to `master` per repository policy. Wait for all PR checks to finish; leave PR/branch open and do not merge.
