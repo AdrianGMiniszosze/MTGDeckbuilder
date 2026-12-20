@@ -108,7 +108,7 @@
 - Importar el JSON de `oracle_tags` de Scryfall aportado como fichero local en la ejecución de importación/CLI, guardando una instantánea versionada: UUID estable, slug, label, descripción, jerarquía, aliases, taggings por `oracle_id`, peso y anotación.
 - Hacer la importación idempotente: repetir el mismo bulk no duplica evidencia; actualizar la versión y conservar trazabilidad. No depender de internet en tiempo de petición.
 - Permitir al admin mapear tags de Tagger a tags canónicos (un tag externo puede mapear a varios propios; un canónico puede recibir varios externos). El mapeo nunca crea un tag canónico automáticamente.
-- Convertir los pesos de Tagger en evidencia o propuestas de intensidad según una regla documentada, sin presentarlos como tags visibles.
+- Conservar peso y anotación originales como evidencia; no convertirlos en intensidad/confianza canónica hasta que exista una regla de producto aprobada.
 - Documentar atribución/origen y revisar términos de uso de Tagger/Scryfall.
 
 **Criterios de aceptación:**
@@ -120,6 +120,15 @@
 - Un volumen de catálogo realista se procesa en lote sin consultas por carta.
 
 **Entregables:** importador/CLI, tablas o estructuras de evidencia, mapeo admin, tests y documentación de uso.
+
+**Implementación backend Fase 2 (2026-12-20):** la CLI `import` acepta `--import.oracle-tags`
+para un JSON local y puede ejecutarse sola o junto con la importación de cartas/rulings.
+Los snapshots completos son inmutables e idempotentes por SHA-256; evidencia fallida no se
+publica y versiones previas se conservan. UUID Tagger identifica tags, evidencia se agrupa
+por `oracle_id` y las respuestas admin (`ADMIN`) leen snapshots/evidencia y gestionan mapeos
+N:M revocables. Los mapeos no crean tags ni asignaciones canónicas. Ningún dato Tagger se añade
+a respuestas públicas. Uso, límites, resumen, tratamiento de pesos y atribución están en
+`docs/DATA_IMPORT.md`.
 
 ---
 

@@ -18,11 +18,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Verifies that a completely empty database can be provisioned by Flyway alone
- * through V25 (baseline, format seed, validation/commander/import/rulings,
+ * through V27 (baseline, format seed, validation/commander/import/rulings,
  * auth tokens/rate limits/account actions, collection, email change, card
  * metadata, folders/covers/order, finish, manual cover, review/notifications,
  * published-public, quantity cap, pending-email normalization, deck version
- * private share links and canonical card tags) and that the resulting schema keeps data shape
+ * private share links, canonical card tags and versioned Tagger evidence) and that the resulting schema keeps data shape
  * while format policy lives in Java.
  */
 class FlywayMigrationSmokeIntegrationTest {
@@ -58,11 +58,11 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(18);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(19);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
-                            "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26");
+                            "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -86,6 +86,7 @@ class FlywayMigrationSmokeIntegrationTest {
                 assertCollectionIntegrity(connection, legacyUserId);
                 assertShareLinkIntegrity(connection, standardFormatId, legacyUserId);
                 assertCanonicalCardTagSchema(connection);
+                assertTaggerEvidenceSchema(connection);
             }
         }
     }
@@ -128,7 +129,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(9);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(10);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -493,6 +494,48 @@ class FlywayMigrationSmokeIntegrationTest {
         assertThat(hasIndex(connection, "uq_canonical_card_tag_assignments_fallback")).isTrue();
     }
 
+    private static void assertTaggerEvidenceSchema(Connection connection) throws Exception {
+        for (String table : new String[]{
+                "tagger_import_runs", "tagger_import_tags", "tagger_import_evidence",
+                "tagger_canonical_tag_mappings"}) {
+            assertThat(hasTable(connection, table)).as("table %s", table).isTrue();
+        }
+        for (String column : new String[]{
+                "id", "version", "sha256", "status", "tags_count", "evidence_count",
+                "unknown_oracle_count", "error_count", "completed_at"}) {
+            assertThat(hasColumn(connection, "tagger_import_runs", column))
+                    .as("tagger_import_runs.%s", column).isTrue();
+        }
+        for (String column : new String[]{
+                "tagger_tag_id", "slug", "label", "uri", "tag_type", "parent_ids", "child_ids", "aliases"}) {
+            assertThat(hasColumn(connection, "tagger_import_tags", column))
+                    .as("tagger_import_tags.%s", column).isTrue();
+        }
+        for (String column : new String[]{"oracle_id", "weight", "annotation"}) {
+            assertThat(hasColumn(connection, "tagger_import_evidence", column))
+                    .as("tagger_import_evidence.%s", column).isTrue();
+        }
+        assertThat(columnType(connection, "tagger_import_tags", "parent_ids")).isEqualTo("jsonb");
+        assertThat(columnType(connection, "tagger_import_tags", "child_ids")).isEqualTo("jsonb");
+        assertThat(columnType(connection, "tagger_import_tags", "aliases")).isEqualTo("jsonb");
+        assertThat(hasColumn(connection, "tagger_canonical_tag_mappings", "revoked_by")).isTrue();
+        assertThat(hasColumn(connection, "tagger_canonical_tag_mappings", "revoked_at")).isTrue();
+
+        for (String index : new String[]{
+                "uq_tagger_import_runs_completed_sha256", "idx_tagger_import_runs_latest",
+                "idx_tagger_import_tags_tag_id", "idx_tagger_import_evidence_oracle",
+                "idx_tagger_import_evidence_tag", "uq_tagger_canonical_tag_mappings_active",
+                "idx_tagger_canonical_tag_mappings_canonical"}) {
+            assertThat(hasIndex(connection, index)).as("index %s", index).isTrue();
+        }
+        for (String constraint : new String[]{
+                "ck_tagger_import_runs_completion", "uq_tagger_import_tags_version_id",
+                "fk_tagger_import_evidence_tag", "uq_tagger_import_evidence_identity",
+                "ck_tagger_canonical_tag_mappings_revocation"}) {
+            assertThat(hasConstraint(connection, constraint)).as("constraint %s", constraint).isTrue();
+        }
+    }
+
     private static void assertCollectionIntegrity(Connection connection, long userId) throws Exception {
         final long cardId = insertCard(connection, "Collection Smoke Card", false, null);
 
@@ -778,6 +821,37 @@ class FlywayMigrationSmokeIntegrationTest {
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, table);
             statement.setString(2, column);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next();
+            }
+        }
+    }
+
+    private static String columnType(Connection connection, String table, String column) throws Exception {
+        String sql = """
+                SELECT udt_name FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = ? AND column_name = ?
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, table);
+            statement.setString(2, column);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    return null;
+                }
+                return resultSet.getString(1);
+            }
+        }
+    }
+
+    private static boolean hasConstraint(Connection connection, String constraint) throws Exception {
+        String sql = """
+                SELECT 1 FROM pg_constraint constraint_row
+                JOIN pg_namespace namespace ON namespace.oid = constraint_row.connamespace
+                WHERE namespace.nspname = 'public' AND constraint_row.conname = ?
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, constraint);
             try (ResultSet resultSet = statement.executeQuery()) {
                 return resultSet.next();
             }

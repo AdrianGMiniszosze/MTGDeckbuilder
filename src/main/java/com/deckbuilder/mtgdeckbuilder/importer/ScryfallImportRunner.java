@@ -2,6 +2,8 @@ package com.deckbuilder.mtgdeckbuilder.importer;
 
 import com.deckbuilder.mtgdeckbuilder.application.importing.CardImportService;
 import com.deckbuilder.mtgdeckbuilder.application.importing.ImportSummary;
+import com.deckbuilder.mtgdeckbuilder.application.importing.TaggerImportService;
+import com.deckbuilder.mtgdeckbuilder.application.importing.TaggerImportSummary;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,16 +31,26 @@ public class ScryfallImportRunner implements ApplicationRunner {
 
 	private final ImportOptions options;
 	private final CardImportService importService;
+	private final TaggerImportService taggerImportService;
 	private final IntConsumer exit;
 
 	@Autowired
-	public ScryfallImportRunner(ImportOptions options, CardImportService importService) {
-		this(options, importService, System::exit);
+	public ScryfallImportRunner(
+			ImportOptions options,
+			CardImportService importService,
+			TaggerImportService taggerImportService) {
+		this(options, importService, taggerImportService, System::exit);
 	}
 
 	ScryfallImportRunner(ImportOptions options, CardImportService importService, IntConsumer exit) {
+		this(options, importService, null, exit);
+	}
+
+	ScryfallImportRunner(ImportOptions options, CardImportService importService,
+			TaggerImportService taggerImportService, IntConsumer exit) {
 		this.options = options;
 		this.importService = importService;
+		this.taggerImportService = taggerImportService;
 		this.exit = exit;
 	}
 
@@ -46,9 +58,27 @@ public class ScryfallImportRunner implements ApplicationRunner {
 	public void run(ApplicationArguments args) {
 		int code;
 		try {
-			final ImportSummary summary = importService.importAll(options);
-			log.info("Import finished: {}", summary);
-			code = summary.hasFailures() ? 1 : 0;
+			this.options.validate();
+			boolean failures = false;
+			if (this.options.getFile() != null) {
+				final ImportSummary summary = this.importService.importAll(this.options);
+				log.info("Import finished: {}", summary);
+				failures |= summary.hasFailures();
+			}
+			if (this.options.getOracleTags() != null) {
+				if (this.taggerImportService == null) {
+					throw new IllegalStateException("Tagger import service is not configured");
+				}
+				final TaggerImportSummary summary = this.taggerImportService.importFile(
+						this.options.getOracleTags(),
+						this.options.getBatchSize(),
+						this.options.getOracleTagsMaxBytes(),
+						this.options.getOracleTagsMaxErrors());
+				log.info("Tagger import finished: {}", summary);
+				summary.errorMessages().forEach(message -> log.warn("Tagger validation: {}", message));
+				failures |= summary.hasFailures();
+			}
+			code = failures ? 1 : 0;
 		}
 		catch (Exception ex) {
 			log.error("Import aborted: {}", ex.getMessage(), ex);

@@ -61,7 +61,7 @@ public class CardImportService {
 	}
 
 	public ImportSummary importAll(ImportOptions options) throws IOException, SQLException {
-		options.validate();
+		options.validateCards();
 		final Instant started = Instant.now();
 		final Optional<ImportLock> acquired = ImportLock.tryAcquire(dataSource);
 		if (acquired.isEmpty()) {
