@@ -19,3 +19,5 @@ Task 2: complete (official bulk downloaded and locally wrapped; first import ver
 Final review: independent review found no Critical or Important issues; one Minor test-coverage gap deferred (the non-web regression test covers AuthController rather than every controller/advice). Reviewer confirmed all HTTP components currently carry the servlet condition and the Clock change is web-independent.
 
 Final: minor (deferred): ImportCliWebComponentsTest checks AuthController only, so it would not catch a missing condition on another HTTP component; all current controllers/advice were independently confirmed conditional, and full verify passed.
+
+Task 2, Step 6: complete (commit `cd6e26b`; pushed `fix/import-cli-clock`; opened PR #31 to `master`; all 8 remote checks passed; PR left open and not merged).

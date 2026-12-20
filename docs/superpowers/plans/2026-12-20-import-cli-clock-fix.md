@@ -59,4 +59,4 @@
 - [x] **Step 3: Run the importer** on the downloaded JSON array; summary: version 1, 4,612 tags, 242,875 evidence rows, 6,284 unknown Oracle references, zero duplicates/errors.
 - [x] **Step 4: Re-run the exact same file**; summary reported `skipped=true`, with zero new rows.
 - [x] **Step 5: Query the local database**; one completed run, 4,612 tag rows, 242,875 evidence rows, zero failed runs/mappings, and the canonical assignment count remained 12.
-- [ ] **Step 6: Run `git diff --check`, commit the fix and plan, push a short-lived branch, open a PR to `master`, and wait until all checks are terminal. Do not merge.**
+- [x] **Step 6: Run `git diff --check`, commit the fix and plan, push a short-lived branch, open a PR to `master`, and wait until all checks are terminal. PR #31 is green (8 checks); left open and not merged.**
