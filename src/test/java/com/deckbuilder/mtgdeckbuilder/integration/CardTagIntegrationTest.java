@@ -94,17 +94,15 @@ class CardTagIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("Should list the tags of a card after assigning them")
-	void shouldListAssignedTags() throws Exception {
+	@DisplayName("Legacy assignments are not included in the public canonical tag response")
+	void shouldNotExposeLegacyAssignmentsInPublicRead() throws Exception {
 		assign("{\"tag_id\":" + this.removal.getId() + "}");
 		assign("{\"tag_id\":" + this.ramp.getId() + ",\"weight\":2.0}");
 
 		this.mockMvc.perform(get("/cards/{id}/tags", this.card.getId()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$").isArray())
-			.andExpect(jsonPath("$.length()").value(2))
-			.andExpect(jsonPath("$[*].tag_id").value(org.hamcrest.Matchers.containsInAnyOrder(
-					this.removal.getId().intValue(), this.ramp.getId().intValue())));
+			.andExpect(jsonPath("$").isEmpty());
 	}
 
 	@Test

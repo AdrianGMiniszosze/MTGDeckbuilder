@@ -11,10 +11,13 @@ import com.deckbuilder.apigenerator.openapi.api.model.CardSearchResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.CardTagRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.CardTagUpdateDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.PageInfoDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.PublicCanonicalCardTagDTO;
 import com.deckbuilder.mtgdeckbuilder.application.CardService;
 import com.deckbuilder.mtgdeckbuilder.application.CardTagService;
+import com.deckbuilder.mtgdeckbuilder.application.CanonicalCardTagService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CardMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CardTagMapper;
+import com.deckbuilder.mtgdeckbuilder.contract.mapper.CanonicalCardTagMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.TextSearchTerms;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
@@ -43,8 +46,10 @@ import java.util.Locale;
 public class CardController implements CardsApi {
 	private final CardService cardService;
 	private final CardTagService cardTagService;
+	private final CanonicalCardTagService canonicalCardTagService;
 	private final CardMapper cardMapper;
 	private final CardTagMapper cardTagMapper;
+	private final CanonicalCardTagMapper canonicalCardTagMapper;
 	private final PaginationConfig paginationConfig;
 
 	@Override
@@ -172,9 +177,9 @@ public class CardController implements CardsApi {
 	}
 
 	@Override
-	public ResponseEntity<List<CardTagDTO>> listTagsForCard(Integer id) {
-		final var cardTags = this.cardTagService.findByCardId(id.longValue());
-		return ResponseEntity.ok(this.cardTagMapper.toCardTagDTOs(cardTags));
+	public ResponseEntity<List<PublicCanonicalCardTagDTO>> listTagsForCard(Integer id) {
+		final var tags = this.canonicalCardTagService.findPublicTags(id.longValue());
+		return ResponseEntity.ok(this.canonicalCardTagMapper.toPublicDtos(tags));
 	}
 
 	@Override

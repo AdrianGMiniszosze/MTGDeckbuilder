@@ -44,7 +44,7 @@
 | GET | `/cards/{id}/legalities` | publico | `CardLegality[]` |
 | GET | `/cards/{id}/rulings` | publico | `CardRuling[]` |
 | GET | `/cards/{id}/printings` | publico | `CardPrintingsResponse` |
-| GET | `/cards/{id}/tags` | publico | `CardTag[]` |
+| GET | `/cards/{id}/tags` | publico | `PublicCanonicalCardTag[]` (solo tags canónicos `effect`/`public`) |
 | GET | `/sets?q=&pageSize=&pageNumber=` | publico | `SetListResponse` |
 | GET | `/sets/{id}` | publico | `Set` |
 | GET | `/formats`, `/formats/{id}` | publico | `Format` |
@@ -315,6 +315,9 @@ Todas las respuestas de `/collection` llevan `Cache-Control: no-store`.
 | `TAG_NOT_FOUND`, `CARD_TAG_NOT_FOUND` | 404 | Tag inexistente |
 | `CARD_TAG_EXISTS` | 409 | Tag duplicado |
 | `INVALID_CARD_TAG` | 400 | Payload de tag |
+| `CANONICAL_CARD_TAG_NOT_FOUND`, `CANONICAL_CARD_TAG_PROPOSAL_NOT_FOUND`, `CANONICAL_CARD_TAG_ASSIGNMENT_NOT_FOUND` | 404 | Recurso canónico inexistente |
+| `INVALID_CANONICAL_CARD_TAG` | 400 | Payload/filtro canónico inválido |
+| `CANONICAL_CARD_TAG_CONFLICT`, `CANONICAL_CARD_TAG_KEY_EXISTS` | 409 | Estado/tag key canónico incompatible o duplicado |
 | `USER_NOT_FOUND` | 404 | Usuario inexistente |
 | `INVALID_CREDENTIALS` | 401 | Login incorrecto |
 | `INVALID_REFRESH_TOKEN` | 401 | Refresh invalido |
@@ -356,6 +359,23 @@ Todas las respuestas de `/collection` llevan `Cache-Control: no-store`.
   la lista nunca se registra en logs.
 - Pendiente de Fase 17: export de texto, enlace publico y "importar copia"
   desde un enlace.
+
+## Fase 1 de tags canónicos implementada
+
+- `V26` crea almacenamiento canónico separado del legado (`tags` y `card_tag`): tags,
+  claves/aliases únicos, asignaciones, propuestas y auditoría.
+- `/admin/card-tags/**` gestiona vocabulario, aliases/fusiones, propuestas, asignaciones y
+  auditoría; todas las operaciones requieren `ROLE_ADMIN`. Asignaciones se comparten por
+  `oracle_id`; cuando falta, usan `card_id`. Las correcciones de admin se guardan como
+  `source=admin` y `is_locked=true`.
+- **Cambio de compatibilidad:** `GET /cards/{id}/tags` ahora devuelve
+  `PublicCanonicalCardTag[]` con `tag_id`, `key`, etiquetas ES/EN e intensidad. Ya no
+  devuelve `CardTag[]` (`source`, `confidence`, `model_version`); el payload público solo
+  incluye asignaciones de tags activos `effect` y `public`. Los clientes que leían campos
+  internos del payload deben migrar.
+- Se conservan las tablas, operaciones de escritura y DTOs legacy; no se copian sus filas
+  al vocabulario canónico. No hay vocabulario inicial, importación Tagger ni agente LLM en
+  esta fase.
 
 ## Companion (D-083)
 

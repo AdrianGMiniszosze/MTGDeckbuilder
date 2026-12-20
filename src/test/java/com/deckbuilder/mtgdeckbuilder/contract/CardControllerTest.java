@@ -11,8 +11,10 @@ import com.deckbuilder.apigenerator.openapi.api.model.CardTagRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.CardTagUpdateDTO;
 import com.deckbuilder.mtgdeckbuilder.application.CardService;
 import com.deckbuilder.mtgdeckbuilder.application.CardTagService;
+import com.deckbuilder.mtgdeckbuilder.application.CanonicalCardTagService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CardMapper;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CardTagMapper;
+import com.deckbuilder.mtgdeckbuilder.contract.mapper.CanonicalCardTagMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardTagNotFoundException;
@@ -60,10 +62,16 @@ class CardControllerTest {
 	private CardTagService cardTagService;
 
 	@Mock
+	private CanonicalCardTagService canonicalCardTagService;
+
+	@Mock
 	private CardMapper cardMapper;
 
 	@Mock
 	private CardTagMapper cardTagMapper;
+
+	@Mock
+	private CanonicalCardTagMapper canonicalCardTagMapper;
 
 	@Spy
 	private PaginationConfig paginationConfig = new PaginationConfig();

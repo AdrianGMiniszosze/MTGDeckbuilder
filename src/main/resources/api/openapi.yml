@@ -2237,9 +2237,766 @@ paths:
         '204':
           description: Tag deleted
 
+  /admin/card-tags/tags:
+    get:
+      summary: Search canonical card-tag vocabulary
+      description: Administrator-only. Search, filtering and pagination include merged tags only when status=merged.
+      operationId: listCanonicalCardTags
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+        - name: family
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/CanonicalTagFamily'
+        - name: visibility
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/CanonicalTagVisibility'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/CanonicalTagStatus'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageNumber'
+      responses:
+        '200':
+          description: Canonical vocabulary page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalTagListResponse'
+        '400':
+          description: Invalid canonical tag filter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      summary: Create a canonical card tag
+      description: Administrator-only. Creates a vocabulary entry; proposals and external evidence never create tags automatically.
+      operationId: createCanonicalCardTag
+      tags:
+        - Canonical Card Tags
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CanonicalTagRequest'
+      responses:
+        '201':
+          description: Canonical tag created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalTag'
+        '400':
+          description: Invalid tag data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Tag key or alias already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/card-tags/tags/{tag_id}:
+    get:
+      summary: Get canonical tag detail
+      operationId: getCanonicalCardTag
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: tag_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Canonical tag, aliases and audit metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalTag'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Canonical tag not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      summary: Update canonical tag metadata
+      operationId: updateCanonicalCardTag
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: tag_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CanonicalTagRequest'
+      responses:
+        '200':
+          description: Canonical tag updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalTag'
+        '400':
+          description: Invalid tag data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Canonical tag not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Tag key or alias already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/card-tags/tags/{tag_id}/aliases:
+    post:
+      summary: Add an alias for a canonical tag
+      operationId: addCanonicalCardTagAlias
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: tag_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CanonicalTagAliasRequest'
+      responses:
+        '201':
+          description: Alias added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalTag'
+        '400':
+          description: Invalid alias
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Canonical tag not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Alias key already belongs to a canonical tag
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/card-tags/tags/{tag_id}/aliases/{alias_key}:
+    delete:
+      summary: Remove a canonical tag alias
+      operationId: removeCanonicalCardTagAlias
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: tag_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: alias_key
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Alias removed
+        '400':
+          description: Primary keys cannot be removed as aliases
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Tag or alias not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/card-tags/tags/{tag_id}/merge:
+    post:
+      summary: Merge one canonical tag into another
+      description: Repoints old keys as aliases and moves assignments atomically while preserving admin/manual overrides.
+      operationId: mergeCanonicalCardTag
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: tag_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CanonicalTagMergeRequest'
+      responses:
+        '200':
+          description: Resolved canonical destination
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalTag'
+        '400':
+          description: Invalid merge
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Source or target tag not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Cannot merge a tag into itself or a merged tag
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/card-tags/proposals:
+    get:
+      summary: List canonical tag proposals
+      operationId: listCanonicalCardTagProposals
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, approved, rejected, merged]
+            default: pending
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageNumber'
+      responses:
+        '200':
+          description: Proposal page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalTagProposalListResponse'
+        '400':
+          description: Invalid proposal status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      summary: Create a proposal for review
+      operationId: createCanonicalCardTagProposal
+      tags:
+        - Canonical Card Tags
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CanonicalTagProposalRequest'
+      responses:
+        '201':
+          description: Proposal created; no canonical vocabulary was created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalTagProposal'
+        '400':
+          description: Invalid proposal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/card-tags/proposals/{proposal_id}/approve:
+    post:
+      summary: Approve a proposal as a canonical tag
+      operationId: approveCanonicalCardTagProposal
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: proposal_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Canonical tag created from proposal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalTag'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Proposal not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Proposal is no longer pending or key is already used
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/card-tags/proposals/{proposal_id}/reject:
+    post:
+      summary: Reject a tag proposal
+      operationId: rejectCanonicalCardTagProposal
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: proposal_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CanonicalTagReviewRequest'
+      responses:
+        '200':
+          description: Proposal rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalTagProposal'
+        '400':
+          description: Review note is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Proposal not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Proposal is no longer pending
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/card-tags/proposals/{proposal_id}/merge:
+    post:
+      summary: Resolve a proposal by merging it into an existing tag
+      operationId: mergeCanonicalCardTagProposal
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: proposal_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CanonicalTagMergeRequest'
+      responses:
+        '200':
+          description: Proposal merged into existing tag
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalTagProposal'
+        '400':
+          description: Invalid merge
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Proposal or target tag not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Proposal is no longer pending
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/card-tags/cards/{card_id}:
+    get:
+      summary: Read canonical assignments and their evidence for a card
+      description: Assignments are Oracle-scoped across printings, with a card_id fallback only when oracle_id is absent.
+      operationId: getCanonicalCardTagAssignments
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: card_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Admin assignment and evidence view
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalCardTagAssignmentListResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Card not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/card-tags/cards/{card_id}/assignments/{tag_id}:
+    put:
+      summary: Create or correct a canonical card-tag assignment
+      description: Admin corrections are locked against future automated updates.
+      operationId: upsertCanonicalCardTagAssignment
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: card_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: tag_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CanonicalCardTagAssignmentRequest'
+      responses:
+        '200':
+          description: Assignment saved with admin override protection
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalCardTagAssignment'
+        '400':
+          description: Invalid assignment data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Card or canonical tag not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      summary: Remove a canonical card-tag assignment
+      operationId: deleteCanonicalCardTagAssignment
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: card_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: tag_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Assignment removed
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Card, tag or assignment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/card-tags/audit:
+    get:
+      summary: List canonical tag audit events
+      operationId: listCanonicalCardTagAudit
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: target_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageNumber'
+      responses:
+        '200':
+          description: Audit events ordered newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalTagAuditListResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /cards/{id}/tags:
     get:
-      summary: List all tags for a card
+      summary: List public canonical effect tags for a card
+      description: >-
+        Anonymous, sanitized read. Shares assignments by oracle_id and falls
+        back to card_id only when oracle_id is absent. The old CardTag read
+        payload is deprecated; legacy tag writes remain administrator-only.
       operationId: listTagsForCard
       tags:
         - Cards
@@ -2259,7 +3016,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/CardTag'
+                  $ref: '#/components/schemas/PublicCanonicalCardTag'
         '404':
           description: Card not found
     post:
@@ -3894,6 +4651,395 @@ components:
           readOnly: true
           items:
             $ref: '#/components/schemas/DeckIssue'
+
+    CanonicalTagFamily:
+      type: string
+      enum: [effect, condition, affinity]
+
+    CanonicalTagVisibility:
+      type: string
+      enum: [public, internal]
+
+    CanonicalTagStatus:
+      type: string
+      enum: [active, merged]
+
+    CanonicalTagIntensity:
+      type: string
+      enum: [strong, medium, weak]
+      description: Centrality of the effect on the card, not card quality or deck-context weight.
+
+    CanonicalTagConfidence:
+      type: string
+      enum: [high, medium, low]
+
+    CanonicalTag:
+      type: object
+      required: [id, tag_key, label_es, label_en, definition, family, visibility, status, version, aliases]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        tag_key:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+        label_es:
+          type: string
+          minLength: 1
+        label_en:
+          type: string
+          minLength: 1
+        definition:
+          type: string
+          minLength: 1
+        family:
+          $ref: '#/components/schemas/CanonicalTagFamily'
+        visibility:
+          $ref: '#/components/schemas/CanonicalTagVisibility'
+        status:
+          $ref: '#/components/schemas/CanonicalTagStatus'
+          readOnly: true
+        merged_into_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        aliases:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+        version:
+          type: integer
+          minimum: 1
+          readOnly: true
+        created_by:
+          type: string
+          readOnly: true
+        updated_by:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+
+    CanonicalTagRequest:
+      type: object
+      required: [tag_key, label_es, label_en, definition, family, visibility]
+      properties:
+        tag_key:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+        label_es:
+          type: string
+          minLength: 1
+          maxLength: 200
+        label_en:
+          type: string
+          minLength: 1
+          maxLength: 200
+        definition:
+          type: string
+          minLength: 1
+        family:
+          $ref: '#/components/schemas/CanonicalTagFamily'
+        visibility:
+          $ref: '#/components/schemas/CanonicalTagVisibility'
+        aliases:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          maxItems: 50
+
+    CanonicalTagAliasRequest:
+      type: object
+      required: [alias_key]
+      properties:
+        alias_key:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+
+    CanonicalTagMergeRequest:
+      type: object
+      required: [target_tag_id]
+      properties:
+        target_tag_id:
+          type: string
+          format: uuid
+
+    CanonicalTagListResponse:
+      type: object
+      required: [items, total_count, page_info]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CanonicalTag'
+        total_count:
+          type: integer
+          minimum: 0
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
+
+    CanonicalTagProposalRequest:
+      type: object
+      required: [proposed_key, label_es, label_en, definition, family, visibility]
+      properties:
+        proposed_key:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+        label_es:
+          type: string
+          minLength: 1
+          maxLength: 200
+        label_en:
+          type: string
+          minLength: 1
+          maxLength: 200
+        definition:
+          type: string
+          minLength: 1
+        family:
+          $ref: '#/components/schemas/CanonicalTagFamily'
+        visibility:
+          $ref: '#/components/schemas/CanonicalTagVisibility'
+
+    CanonicalTagReviewRequest:
+      type: object
+      required: [review_note]
+      properties:
+        review_note:
+          type: string
+          minLength: 1
+
+    CanonicalTagProposal:
+      type: object
+      required: [id, proposed_key, label_es, label_en, definition, family, visibility, status, created_by, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        proposed_key:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+        label_es:
+          type: string
+          minLength: 1
+        label_en:
+          type: string
+          minLength: 1
+        definition:
+          type: string
+          minLength: 1
+        family:
+          $ref: '#/components/schemas/CanonicalTagFamily'
+        visibility:
+          $ref: '#/components/schemas/CanonicalTagVisibility'
+        status:
+          type: string
+          enum: [pending, approved, rejected, merged]
+          readOnly: true
+        created_by:
+          type: string
+          readOnly: true
+        reviewed_by:
+          type: string
+          nullable: true
+          readOnly: true
+        merged_into_tag_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        review_note:
+          type: string
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+
+    CanonicalTagProposalListResponse:
+      type: object
+      required: [items, total_count, page_info]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CanonicalTagProposal'
+        total_count:
+          type: integer
+          minimum: 0
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
+
+    CanonicalCardTagAssignmentRequest:
+      type: object
+      required: [intensity, confidence]
+      properties:
+        intensity:
+          $ref: '#/components/schemas/CanonicalTagIntensity'
+        confidence:
+          $ref: '#/components/schemas/CanonicalTagConfidence'
+        evidence:
+          type: string
+
+    CanonicalCardTagAssignment:
+      type: object
+      required: [assignment_id, tag_id, tag_key, intensity, confidence, source, vocabulary_version, is_locked, created_by, updated_by, created_at, updated_at]
+      properties:
+        assignment_id:
+          type: string
+          format: uuid
+          readOnly: true
+        tag_id:
+          type: string
+          format: uuid
+          readOnly: true
+        tag_key:
+          type: string
+          readOnly: true
+        intensity:
+          $ref: '#/components/schemas/CanonicalTagIntensity'
+        confidence:
+          $ref: '#/components/schemas/CanonicalTagConfidence'
+        source:
+          type: string
+          enum: [manual, admin, heuristic, ai_text, ai_vision]
+          readOnly: true
+        evidence:
+          type: string
+          nullable: true
+        vocabulary_version:
+          type: integer
+          minimum: 1
+          readOnly: true
+        model_version:
+          type: string
+          nullable: true
+          readOnly: true
+        playbook_version:
+          type: string
+          nullable: true
+          readOnly: true
+        is_locked:
+          type: boolean
+          readOnly: true
+        created_by:
+          type: string
+          readOnly: true
+        updated_by:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+
+    CanonicalCardTagAssignmentListResponse:
+      type: object
+      required: [card_id, assignments]
+      properties:
+        card_id:
+          type: integer
+          minimum: 1
+          readOnly: true
+        oracle_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/CanonicalCardTagAssignment'
+
+    CanonicalTagAuditEvent:
+      type: object
+      required: [id, actor, action, target_type, target_id, details, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        actor:
+          type: string
+          readOnly: true
+        action:
+          type: string
+          readOnly: true
+        target_type:
+          type: string
+          enum: [tag, assignment, proposal, alias]
+          readOnly: true
+        target_id:
+          type: string
+          format: uuid
+          readOnly: true
+        details:
+          type: object
+          additionalProperties: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+
+    CanonicalTagAuditListResponse:
+      type: object
+      required: [items, total_count, page_info]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CanonicalTagAuditEvent'
+        total_count:
+          type: integer
+          minimum: 0
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
+
+    PublicCanonicalCardTag:
+      type: object
+      description: Public allowlist. Never add evidence, source, confidence, versions, non-effect families or internal tags.
+      required: [tag_id, key, label_es, label_en, intensity]
+      properties:
+        tag_id:
+          type: string
+          format: uuid
+        key:
+          type: string
+        label_es:
+          type: string
+        label_en:
+          type: string
+        intensity:
+          $ref: '#/components/schemas/CanonicalTagIntensity'
 
     Tag:
       type: object

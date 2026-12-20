@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * auth tokens/rate limits/account actions, collection, email change, card
  * metadata, folders/covers/order, finish, manual cover, review/notifications,
  * published-public, quantity cap, pending-email normalization, deck version
- * and private share links) and that the resulting schema keeps data shape
+ * private share links and canonical card tags) and that the resulting schema keeps data shape
  * while format policy lives in Java.
  */
 class FlywayMigrationSmokeIntegrationTest {
@@ -58,11 +58,11 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(17);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(18);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
-                            "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25");
+                            "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -85,6 +85,7 @@ class FlywayMigrationSmokeIntegrationTest {
                 assertDeckCommanderIntegrity(connection, standardFormatId, legacyUserId);
                 assertCollectionIntegrity(connection, legacyUserId);
                 assertShareLinkIntegrity(connection, standardFormatId, legacyUserId);
+                assertCanonicalCardTagSchema(connection);
             }
         }
     }
@@ -127,7 +128,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(8);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(9);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -157,7 +158,8 @@ class FlywayMigrationSmokeIntegrationTest {
                 "card_deck", "deck_commander", "tags", "card_tag", "card_relationships",
                 "import_seen", "import_ruling", "refresh_tokens", "auth_rate_limit_buckets",
                 "account_action_tokens", "collection_entries", "deck_folders", "deck_notifications",
-                "deck_share_links"}) {
+                "deck_share_links", "canonical_card_tags", "canonical_card_tag_keys",
+                "canonical_card_tag_assignments", "canonical_card_tag_proposals", "canonical_card_tag_audit"}) {
             assertThat(hasTable(connection, table)).as("table %s", table).isTrue();
         }
     }
@@ -202,6 +204,23 @@ class FlywayMigrationSmokeIntegrationTest {
         assertThat(hasColumn(connection, "deck_share_links", "revoked_by")).isTrue();
         assertThat(hasIndex(connection, "idx_deck_share_links_deck")).isTrue();
         assertThat(hasIndex(connection, "idx_deck_share_links_expires")).isTrue();
+
+        assertThat(hasColumn(connection, "canonical_card_tags", "id")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tags", "tag_key")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tags", "family")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tags", "visibility")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tags", "status")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tags", "merged_into_id")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tag_keys", "alias_key")).isTrue();
+        assertThat(hasIndex(connection, "uq_canonical_card_tag_keys_alias_key")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tag_assignments", "oracle_id")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tag_assignments", "fallback_card_id")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tag_assignments", "intensity")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tag_assignments", "confidence")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tag_assignments", "is_locked")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tag_assignments", "evidence")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tag_proposals", "status")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tag_audit", "actor")).isTrue();
 
         assertThat(hasColumn(connection, "deck_folders", "user_id")).isTrue();
         assertThat(hasColumn(connection, "deck_folders", "parent_id")).isTrue();
@@ -466,6 +485,12 @@ class FlywayMigrationSmokeIntegrationTest {
         // Deleting the deck cascades to its links.
         execute(connection, "DELETE FROM decks WHERE id = " + deckId);
         assertThat(countRows(connection, "deck_share_links WHERE deck_id = " + deckId)).isZero();
+    }
+
+    private static void assertCanonicalCardTagSchema(Connection connection) throws Exception {
+        assertThat(hasIndex(connection, "uq_canonical_card_tag_keys_alias_key")).isTrue();
+        assertThat(hasIndex(connection, "uq_canonical_card_tag_assignments_oracle")).isTrue();
+        assertThat(hasIndex(connection, "uq_canonical_card_tag_assignments_fallback")).isTrue();
     }
 
     private static void assertCollectionIntegrity(Connection connection, long userId) throws Exception {
