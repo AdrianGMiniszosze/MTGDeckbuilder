@@ -33,6 +33,7 @@ import com.deckbuilder.mtgdeckbuilder.model.TaggerMapping;
 import com.deckbuilder.mtgdeckbuilder.model.TaggerTag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -45,6 +46,7 @@ import org.springframework.data.domain.Page;
 import java.util.UUID;
 
 @RestController
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @RequiredArgsConstructor
 public class CanonicalCardTagAdminController implements AdminApi {
 

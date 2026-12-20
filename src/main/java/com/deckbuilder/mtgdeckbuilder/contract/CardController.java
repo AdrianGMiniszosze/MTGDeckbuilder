@@ -33,6 +33,7 @@ import com.deckbuilder.mtgdeckbuilder.model.CardTag;
 import com.deckbuilder.mtgdeckbuilder.model.ColorMatchMode;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -42,6 +43,7 @@ import java.util.List;
 import java.util.Locale;
 
 @RestController
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @RequiredArgsConstructor
 public class CardController implements CardsApi {
 	private final CardService cardService;
