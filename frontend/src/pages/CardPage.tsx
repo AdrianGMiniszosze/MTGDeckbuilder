@@ -15,6 +15,7 @@ import { AddToDeckPanel } from '../components/AddToDeckPanel';
 import { AddToCollectionPanel } from '../components/AddToCollectionPanel';
 import { CardArtwork } from '../components/CardArtwork';
 import { CardPrintings } from '../components/CardPrintings';
+import { CardTagsBlock } from '../components/CardTagsBlock';
 import { FormAlert } from '../components/FormAlert';
 import { ManaCost, ManaText } from '../components/ManaCost';
 import { formatDate } from '../i18n/format';
@@ -328,6 +329,11 @@ export function CardPage() {
 
   const cardContent = (
     <>
+      <CardTagsBlock
+        cardId={cardId}
+        identity={cardQuery.data?.oracle_id ?? cardId}
+      />
+
       <section className={styles.section} aria-labelledby={`${headingId}-rules`}>
         <h2 className={styles.sectionTitle} id={`${headingId}-rules`}>
           {t('cardPage.rules')}

@@ -25,8 +25,9 @@ Unit and page tests run in jsdom without Testing Library or a real network. They
 session refresh single-flight and StrictMode remounts, app shell/error boundary/lazy
 routes, error normalisation, ES/EN key parity, formatting, mana symbols, image URLs,
 the debounce hook, card detail, auth/account flows and deck pages (header/list,
-editing, import/export, commander and review). Prefer role/text or `data-testid`
-selectors and condition-based waits; do not assert page-title blocks or CSS classes.
+editing, import/export, commander, review, canonical card-tag admin and the public card
+tag block). Prefer role/text or `data-testid` selectors and condition-based waits; do not
+assert page-title blocks or CSS classes.
 
 ## API access
 
@@ -53,7 +54,7 @@ src/
   api/          schema.d.ts, client, auth, session store, ApiError
   components/   AppShell, LanguageSwitcher, ThemeSwitcher, ManaCost, StatusBadge, Pagination
   i18n/         i18next setup, es/en resources, Intl formatters
-  pages/        route views (landing, explore, card, decks, reviews, collection, auth)
+  pages/        route views (landing, explore, card, decks, reviews, card-tags, collection, auth)
   session/      SessionProvider (bootstrap, sign in, sign out)
   styles/       tokens.css (theme tokens) + global.css (base layout)
 ```

@@ -21,6 +21,7 @@ async function loadApi() {
     sets: await import('./sets'),
     auth: await import('./auth'),
     formats: await import('./formats'),
+    cardTags: await import('./cardTags'),
   };
 }
 
@@ -392,6 +393,150 @@ describe('API contract query parameters', () => {
     expect(setsUrl.searchParams.get('q')).toBe('modern');
     expect(new URL(requests[1].url).pathname).toBe('/api/sets/4');
     expect(new URL(requests[2].url).pathname).toBe('/api/formats');
+  });
+
+  it('maps canonical card tag admin operations and the public read', async () => {
+    const { requests } = capture();
+    const { cardTags, cards } = await loadApi();
+
+    await cardTags.listCanonicalTags({
+      q: 'draw',
+      family: 'effect',
+      visibility: 'public',
+      status: 'active',
+      pageSize: 15,
+      pageNumber: 2,
+    });
+    await cardTags.createCanonicalTag({
+      tag_key: 'draw-card',
+      label_es: 'Robar carta',
+      label_en: 'Draw card',
+      definition: 'Draws cards.',
+      family: 'effect',
+      visibility: 'public',
+      aliases: ['draw'],
+    });
+    await cardTags.getCanonicalTag('tag-1');
+    await cardTags.updateCanonicalTag('tag-1', {
+      tag_key: 'draw-card',
+      label_es: 'Robar cartas',
+      label_en: 'Draw cards',
+      definition: 'Draws one or more cards.',
+      family: 'effect',
+      visibility: 'internal',
+      aliases: [],
+    });
+    await cardTags.addCanonicalTagAlias('tag-1', 'draw');
+    await cardTags.removeCanonicalTagAlias('tag-1', 'draw');
+    await cardTags.mergeCanonicalTag('tag-1', 'tag-2');
+    await cardTags.listCanonicalProposals({ status: 'pending', pageSize: 10, pageNumber: 1 });
+    await cardTags.createCanonicalProposal({
+      proposed_key: 'ramp',
+      label_es: 'Acelerar maná',
+      label_en: 'Ramp',
+      definition: 'Adds mana.',
+      family: 'effect',
+      visibility: 'public',
+    });
+    await cardTags.approveCanonicalProposal('proposal-1');
+    await cardTags.rejectCanonicalProposal('proposal-1', 'Duplicate');
+    await cardTags.mergeCanonicalProposal('proposal-1', 'tag-2');
+    await cardTags.getCanonicalCardTagAssignments(7);
+    await cardTags.upsertCanonicalCardTagAssignment(7, 'tag-1', {
+      intensity: 'strong',
+      confidence: 'high',
+      evidence: 'Oracle text says draw a card.',
+    });
+    await cardTags.deleteCanonicalCardTagAssignment(7, 'tag-1');
+    await cardTags.listCanonicalCardTagAudit({
+      targetId: 'target-1',
+      pageSize: 5,
+      pageNumber: 1,
+    });
+    await cards.getCardTags(7);
+
+    const listTags = new URL(requests[0].url);
+    expect(listTags.pathname).toBe('/api/admin/card-tags/tags');
+    expect(listTags.searchParams.get('q')).toBe('draw');
+    expect(listTags.searchParams.get('family')).toBe('effect');
+    expect(listTags.searchParams.get('visibility')).toBe('public');
+    expect(listTags.searchParams.get('status')).toBe('active');
+    expect(listTags.searchParams.get('pagesize')).toBe('15');
+    expect(listTags.searchParams.get('pagenumber')).toBe('2');
+
+    expect(new URL(requests[1].url).pathname).toBe('/api/admin/card-tags/tags');
+    expect(requests[1].method).toBe('POST');
+    expect(await requests[1].json()).toEqual({
+      tag_key: 'draw-card',
+      label_es: 'Robar carta',
+      label_en: 'Draw card',
+      definition: 'Draws cards.',
+      family: 'effect',
+      visibility: 'public',
+      aliases: ['draw'],
+    });
+
+    expect(new URL(requests[2].url).pathname).toBe('/api/admin/card-tags/tags/tag-1');
+    expect(requests[2].method).toBe('GET');
+    expect(requests[3].method).toBe('PUT');
+    expect(await requests[3].json()).toMatchObject({ visibility: 'internal', aliases: [] });
+
+    expect(new URL(requests[4].url).pathname).toBe('/api/admin/card-tags/tags/tag-1/aliases');
+    expect(requests[4].method).toBe('POST');
+    expect(await requests[4].json()).toEqual({ alias_key: 'draw' });
+    expect(new URL(requests[5].url).pathname).toBe(
+      '/api/admin/card-tags/tags/tag-1/aliases/draw',
+    );
+    expect(requests[5].method).toBe('DELETE');
+
+    expect(new URL(requests[6].url).pathname).toBe('/api/admin/card-tags/tags/tag-1/merge');
+    expect(requests[6].method).toBe('POST');
+    expect(await requests[6].json()).toEqual({ target_tag_id: 'tag-2' });
+
+    const proposals = new URL(requests[7].url);
+    expect(proposals.pathname).toBe('/api/admin/card-tags/proposals');
+    expect(proposals.searchParams.get('status')).toBe('pending');
+    expect(proposals.searchParams.get('pagesize')).toBe('10');
+    expect(proposals.searchParams.get('pagenumber')).toBe('1');
+    expect(requests[8].method).toBe('POST');
+    expect(new URL(requests[8].url).pathname).toBe('/api/admin/card-tags/proposals');
+
+    expect(new URL(requests[9].url).pathname).toBe(
+      '/api/admin/card-tags/proposals/proposal-1/approve',
+    );
+    expect(requests[9].method).toBe('POST');
+    expect(new URL(requests[10].url).pathname).toBe(
+      '/api/admin/card-tags/proposals/proposal-1/reject',
+    );
+    expect(await requests[10].json()).toEqual({ review_note: 'Duplicate' });
+    expect(new URL(requests[11].url).pathname).toBe(
+      '/api/admin/card-tags/proposals/proposal-1/merge',
+    );
+    expect(await requests[11].json()).toEqual({ target_tag_id: 'tag-2' });
+
+    expect(new URL(requests[12].url).pathname).toBe('/api/admin/card-tags/cards/7');
+    expect(new URL(requests[13].url).pathname).toBe(
+      '/api/admin/card-tags/cards/7/assignments/tag-1',
+    );
+    expect(requests[13].method).toBe('PUT');
+    expect(await requests[13].json()).toEqual({
+      intensity: 'strong',
+      confidence: 'high',
+      evidence: 'Oracle text says draw a card.',
+    });
+    expect(requests[14].method).toBe('DELETE');
+    expect(new URL(requests[14].url).pathname).toBe(
+      '/api/admin/card-tags/cards/7/assignments/tag-1',
+    );
+
+    const audit = new URL(requests[15].url);
+    expect(audit.pathname).toBe('/api/admin/card-tags/audit');
+    expect(audit.searchParams.get('target_id')).toBe('target-1');
+    expect(audit.searchParams.get('pagesize')).toBe('5');
+    expect(audit.searchParams.get('pagenumber')).toBe('1');
+
+    expect(new URL(requests[16].url).pathname).toBe('/api/cards/7/tags');
+    expect(requests[16].method).toBe('GET');
   });
 
   it('maps the auth endpoints and bodies', async () => {
