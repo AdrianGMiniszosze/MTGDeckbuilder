@@ -533,6 +533,41 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void mergeKeepsLockedTargetWhenSourceAssignmentIsUnlocked() throws Exception {
+        String sourceId = createTag("""
+                {"tag_key":"unlocked-source","label_es":"Origen","label_en":"Source",
+                 "definition":"Source tag.","family":"effect","visibility":"public"}
+                """);
+        String targetId = createTag("""
+                {"tag_key":"locked-target","label_es":"Destino","label_en":"Target",
+                 "definition":"Target tag.","family":"effect","visibility":"public"}
+                """);
+        assign(this.firstPrinting.getId(), sourceId, """
+                {"intensity":"weak","confidence":"low","evidence":"unlocked source"}
+                """);
+        assign(this.firstPrinting.getId(), targetId, """
+                {"intensity":"strong","confidence":"high","evidence":"locked target"}
+                """);
+        var source = this.assignmentRepository.findByTagIdAndOracleId(
+                UUID.fromString(sourceId), this.firstPrinting.getOracleId()).orElseThrow();
+        source.setLocked(false);
+        this.assignmentRepository.saveAndFlush(source);
+
+        this.mockMvc.perform(post("/admin/card-tags/tags/{tagId}/merge", sourceId)
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"target_tag_id\":\"" + targetId + "\"}"))
+                .andExpect(status().isOk());
+        this.mockMvc.perform(get("/admin/card-tags/cards/{cardId}", this.firstPrinting.getId())
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignments[0].tag_id").value(targetId))
+                .andExpect(jsonPath("$.assignments[0].intensity").value("strong"))
+                .andExpect(jsonPath("$.assignments[0].evidence").value("locked target"))
+                .andExpect(jsonPath("$.assignments[0].is_locked").value(true));
+    }
+
+    @Test
     void mergedTagIdsResolveToActiveTargetForFutureAssignments() throws Exception {
         String sourceId = createTag("""
                 {"tag_key":"merged-source","label_es":"Origen","label_en":"Source",
