@@ -31,7 +31,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 | `B-COLLECTION-EDGES` | Escape/validacion de filtros y zona horaria en coleccion | Hecho | Baja | `F-COLLECTION-EDGES` (Hecho; D-090) |
 | `B-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` opcionales | Opcional | Baja | `F-SEARCH-RELEVANCE` |
 | `B-PRIVATE-LINKS` | Enlaces privados con token e importacion externa segura | Hecho | Media | `F-PRIVATE-LINKS` (Hecho; D-094) |
-| `B-CARD-TAGS` | Etiquetado canonico de cartas (Tagger como evidencia + agente etiquetador) | Pendiente | Media | `F-CARD-TAGS` (Pendiente) |
+| `B-CARD-TAGS` | Etiquetado canonico de cartas (Tagger como evidencia + agente etiquetador) | Fase 1 hecha; fases 2–3 pendientes | Media | `F-CARD-TAGS` (Pendiente; contrato Fase 1 listo) |
 | `B-RULES-CR` | Indice/temas de reglas CR | Aparcado (puerta legal) | Baja | `F-RULES-CR` |
 | `B-WISHLIST-PLUS` | Wishlist, entitlements Plus y billing | Aparcado (legal/precio) | Baja | `F-WISHLIST-PLUS` |
 | `B-SEMANTIC-AI` | Busqueda semantica/IA sobre CR | Aparcado | Baja | `F-SEMANTIC-AI` |
@@ -55,20 +55,23 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
   `user_id + card_id + finish + condition + language`, merge al crear, cantidad 9999,
   filtros, orden, paginacion y `Cache-Control: no-store` (D-057).
 - **`B-DATA-IMPORT`**: importador Scryfall agrupado con upsert por `scryfall_id`, staging de
-  rulings, migraciones inmutables V1–V25, smoke Flyway y validacion de esquema.
+  rulings, migraciones inmutables V1–V26, smoke Flyway y validacion de esquema.
 
 ## Backlog MVP coordinado
 
 Estos son los huecos reales de contrato detectados por el frontend. No bloquean el uso
 normal, pero impiden paridad total o eficiencia a escala.
 
-### `B-CARD-TAGS` - Etiquetado canonico de cartas — Pendiente
+### `B-CARD-TAGS` - Etiquetado canonico de cartas — Fase 1 hecha
 
 - **Pareja:** `F-CARD-TAGS` (Pendiente).
 - **Plan completo:** `docs/CARD_TAGGING_PLAN.md` (fases, decisiones fijas, backend/frontend y criterios de aceptacion).
 - **Alcance:** vocabulario global y atomico de tags (efecto, condicion/disparador, afinidad), ingesta del bulk `oracle_tags` de Scryfall/Tagger como evidencia interna, agente etiquetador con playbook versionado y revision admin, panel admin basico y visualizacion publica en ficha.
+- **Fase 1 (backend, lista):** `V26__canonical_card_tags.sql` añade vocabulario canónico, registro único de claves/aliases, asignaciones Oracle/fallback, propuestas y auditoría, sin alterar `tags` ni `card_tag`. `/admin/card-tags/**` gestiona vocabulario, aliases/fusiones, propuestas, asignaciones y auditoría; todas las operaciones requieren `ADMIN`. `GET /cards/{id}/tags` devuelve solo tags canónicos `effect` + `public`, saneados y compartidos entre impresiones con el mismo `oracle_id`; sin Oracle usa `card_id`. Las correcciones admin quedan bloqueadas frente a futuras escrituras automáticas.
+- **Compatibilidad:** el shape de `GET /cards/{id}/tags` cambia de `CardTag[]` legado a `PublicCanonicalCardTag[]` (`tag_id`, `key`, `label_es`, `label_en`, `intensity`). Lecturas que dependan de `source`, `confidence` o `model_version` deben migrar; esos campos no se exponen públicamente. Se mantienen las tablas y operaciones heredadas de tags (incluidas las escrituras admin); no se migran datos antiguos al vocabulario canónico.
+- **No incluido en Fase 1:** no se siembra vocabulario, no se ingiere Tagger, no se ejecuta agente/LLM y no se modifica frontend. Fase 2 (ingesta) y Fase 3 (agente) siguen pendientes; `F-CARD-TAGS` puede iniciar UI con este contrato después del merge.
 - **Fuera de esta pareja:** filtros por tag en explorador/coleccion/editor (tareas posteriores), recomendador de mazos, embeddings/pgvector y relaciones de sinergia.
-- **Estado frontend pareja:** `Pendiente`; no debe inventar contrato. Depende del contrato admin/publico de la fase 1.
+- **Estado frontend pareja:** `Pendiente`; no debe inventar contrato. La dependencia del contrato admin/publico de la fase 1 queda satisfecha; datos canónicos visibles dependerán de fases 2/3.
 
 ### `B-DECK-FILTERS` - Filtros de mazos en servidor — Hecho
 

@@ -97,6 +97,7 @@ ni del historial de chat.
 | D-068 | 2026-12-08 | Modo `within` en el filtro de colores | Aceptada e implementada |
 | D-069 | 2026-12-09 | Términos AND en `text_contains` | Aceptada e implementada |
 | D-070 | 2026-12-12 | Acabado por fila en `card_deck` | Aceptada e implementada |
+| D-095 | 2026-12-20 | Vocabulario canónico separado y lectura pública saneada | Aceptada e implementada (Fase 1) |
 
 ## 4. Entradas
 
@@ -2311,3 +2312,14 @@ ni del historial de chat.
 - **Alternativas descartadas:** guardar el token en claro o en `decks.share_url` (fuga y pierde auditoria/revocacion); reutilizar `GET /decks/{id}` con un token (rompe visibilidad y expone metadatos privados); permitir copia anonima (debe pertenecer a un usuario); devolver el `CompleteDeck` completo en la vista publica (filtra biblioteca/revision/ids); copiar carpeta/enlaces del owner (datos privados); scrapear Moxfield/ManaBox (fragil y fuera de alcance); usar regex HTML o clientes que sigan redirecciones automaticamente (SSRF); hacer fetch sin validar DNS/IP o solo al host inicial (bypass por redirect/DNS); confiar en `X-Forwarded-For` o incluir token/URL en metricas/logs; duplicar el parser/validacion para URLs (deriva).
 - **Consecuencias:** `B-PRIVATE-LINKS` pasa a Hecho; `F-PRIVATE-LINKS` sigue Pendiente post-MVP con contrato cerrado en OpenAPI, `docs/api-contract.md` y este D-092. `SecurityConfig` permite solo `GET /shared/decks/*` sin auth y anade `If-Match` a CORS; el rate limit y `AuthRateLimitEndpoint` cubren patrones de ruta nuevos. `V25` es la migracion nueva; `SchemaValidationIntegrationTest` y el smoke Flyway V1-V25 cubren tablas/checks. Los tests nuevos usan fixtures/transporte simulado (sin internet): enlaces/hash/expiry/revocacion/permisos/vista saneada/copia independiente, import-url Archidekt/dry-run/replace/If-Match/pending/publicado/errores/SSRF/allowlist/timeouts/tamano, rate limit HTTP/PostgreSQL y concurrencia de version existente.
 - **Revisar si:** se anaden mas fuentes estructuradas, se necesita cache de respuestas externas o `ETag` en la vista compartida, se quiere limitar por usuario ademas de por IP, se decide copiar tambien `added_at` o no preservar `parent_deck_id` al importar copias, o se cambia el formato de URL publica de enlaces privados.
+
+### D-095 - Vocabulario canónico separado y lectura pública saneada
+
+- **Fecha:** 2026-12-20
+- **Estado:** Aceptada e implementada (Fase 1 backend)
+- **Decisión:** El modelo canónico usa tablas nuevas (`V26`) y mantiene intactas las tablas y escrituras legacy `tags`/`card_tag`. `GET /cards/{id}/tags` pasa a devolver solo `PublicCanonicalCardTag[]`: tags activos de familia `effect` y visibilidad `public`, con `tag_id`, clave, etiquetas ES/EN e intensidad. Las asignaciones se comparten por `oracle_id` y usan `card_id` solo como fallback cuando falta `oracle_id`. Las operaciones administrativas viven en `/admin/card-tags/**`, requieren `ADMIN`, auditan cambios y bloquean correcciones manuales/admin frente a escrituras automáticas.
+- **Contexto:** `CardTag[]` público contenía `source`, `confidence` y `model_version`, mezclando lectura para ficha con evidencia interna. El contrato de Fase 1 necesitaba preparar la UI sin exponer evidencia ni hacer que los datos/importadores heredados se convirtieran en vocabulario canónico.
+- **Por qué:** separar almacenamiento evita romper importadores y consumidores legacy ajenos; una proyección pública explícita permite añadir evidencia/versionado interno sin filtrarlos. La identidad Oracle evita duplicar tags entre impresiones y el fallback conserva compatibilidad para cartas sin `oracle_id`.
+- **Alternativas descartadas:** reutilizar `tags`/`card_tag` (identidad y campos insuficientes, riesgo de alterar datos heredados); devolver el DTO legacy más campos nuevos (mantiene la exposición interna); publicar todas las familias/visibilidades (filtra anotaciones y estado editorial); convertir datos legacy automáticamente (no hay equivalencia canónica aprobada).
+- **Consecuencias:** cambio de compatibilidad en el shape de `GET /cards/{id}/tags`; clientes que lean `source`, `confidence` o `model_version` deben migrar. Se mantienen las operaciones legacy de escritura; no hay backfill/seed de vocabulario, ingesta Tagger ni agente LLM en esta fase. El contrato admin/publico queda listo para que `F-CARD-TAGS` comience al mergearse.
+- **Revisar si:** se decide ofrecer una ruta pública versionada para el DTO legacy, se aprueban reglas de migración de tags antiguos o se acepta una fuente automática de asignaciones.
