@@ -58,7 +58,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 | `F-EDITOR-OPS` | Mover carta atómico, cantidad absoluta y conflicto entre pestañas | Hecho | `B-EDITOR-OPS` (Hecho; D-091) | Consume `POST /decks/{id}/cards/move`, `PUT /decks/{id}/cards/{card_id}` con cantidad absoluta, `version` + `If-Match` en escrituras y `409 STALE_DECK_VERSION` traducido con «Recargar mazo» en la ficha |
 | `F-COLLECTION-EDGES` | Escape de comodines, filtros validados y zona horaria | Hecho | `B-COLLECTION-EDGES` (Hecho) | Búsqueda literal enviada sin alterar `%`/`_`/`\`; `400 INVALID_COLLECTION_DATA` se muestra traducido y separado del vacío, con «Limpiar filtros»; `updated_at` UTC con `Z` se muestra en hora local |
 | `F-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` | Opcional | `B-SEARCH-RELEVANCE` (Opcional) | No bloquea MVP |
-| `F-CARD-TAGS` | Etiquetado canónico: panel admin + tags visibles en ficha | Hecho | `B-CARD-TAGS` (Fase 1 hecha; fases 2–3 pendientes) | Panel `/card-tags` solo `ADMIN` (vocabulario, propuestas, asignaciones con evidencia y auditoría) y bloque público en `/cards/:id` con top 5 por intensidad + «Ver todos»; filtros por tag fuera de esta pareja |
+| `F-CARD-TAGS` | Etiquetado canónico: panel admin + tags visibles en ficha | Hecho | `B-CARD-TAGS` (Parcial: fase 1 hecha; fases 2, 3 y 6 pendientes) | #25 completa panel `/card-tags` solo `ADMIN` (vocabulario, propuestas, asignaciones con evidencia y auditoría) y bloque público en `/cards/:id` (top 5 + «Ver todos», etiquetas ES/EN, error aislado). La UI está hecha; la disponibilidad de tags reales depende de la ingesta y etiquetado backend. Filtros por tag fuera de esta pareja |
 
 ### Post-MVP, operación y solo frontend
 
