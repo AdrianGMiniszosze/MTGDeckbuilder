@@ -935,6 +935,229 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/card-tags/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search canonical card-tag vocabulary
+         * @description Administrator-only. Search, filtering and pagination include merged tags only when status=merged.
+         */
+        get: operations["listCanonicalCardTags"];
+        put?: never;
+        /**
+         * Create a canonical card tag
+         * @description Administrator-only. Creates a vocabulary entry; proposals and external evidence never create tags automatically.
+         */
+        post: operations["createCanonicalCardTag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/tags/{tag_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get canonical tag detail */
+        get: operations["getCanonicalCardTag"];
+        /** Update canonical tag metadata */
+        put: operations["updateCanonicalCardTag"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/tags/{tag_id}/aliases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add an alias for a canonical tag */
+        post: operations["addCanonicalCardTagAlias"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/tags/{tag_id}/aliases/{alias_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a canonical tag alias */
+        delete: operations["removeCanonicalCardTagAlias"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/tags/{tag_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge one canonical tag into another
+         * @description Repoints old keys as aliases and moves assignments atomically while preserving admin/manual overrides.
+         */
+        post: operations["mergeCanonicalCardTag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List canonical tag proposals */
+        get: operations["listCanonicalCardTagProposals"];
+        put?: never;
+        /** Create a proposal for review */
+        post: operations["createCanonicalCardTagProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/proposals/{proposal_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a proposal as a canonical tag */
+        post: operations["approveCanonicalCardTagProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/proposals/{proposal_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject a tag proposal */
+        post: operations["rejectCanonicalCardTagProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/proposals/{proposal_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve a proposal by merging it into an existing tag */
+        post: operations["mergeCanonicalCardTagProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/cards/{card_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read canonical assignments and their evidence for a card
+         * @description Assignments are Oracle-scoped across printings, with a card_id fallback only when oracle_id is absent.
+         */
+        get: operations["getCanonicalCardTagAssignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/cards/{card_id}/assignments/{tag_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Create or correct a canonical card-tag assignment
+         * @description Admin corrections are locked against future automated updates.
+         */
+        put: operations["upsertCanonicalCardTagAssignment"];
+        post?: never;
+        /** Remove a canonical card-tag assignment */
+        delete: operations["deleteCanonicalCardTagAssignment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List canonical tag audit events */
+        get: operations["listCanonicalCardTagAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cards/{id}/tags": {
         parameters: {
             query?: never;
@@ -942,7 +1165,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all tags for a card */
+        /**
+         * List public canonical effect tags for a card
+         * @description Anonymous, sanitized read. Shares assignments by oracle_id and falls back to card_id only when oracle_id is absent. The old CardTag read payload is deprecated; legacy tag writes remain administrator-only.
+         */
         get: operations["listTagsForCard"];
         put?: never;
         /** Assign a tag to a card */
@@ -1549,6 +1775,160 @@ export interface components {
             readonly validation_status?: "legal" | "illegal" | "unknown" | null;
             issue_count?: components["schemas"]["IssueCount"];
             readonly issues?: components["schemas"]["DeckIssue"][] | null;
+        };
+        /** @enum {string} */
+        CanonicalTagFamily: "effect" | "condition" | "affinity";
+        /** @enum {string} */
+        CanonicalTagVisibility: "public" | "internal";
+        /** @enum {string} */
+        CanonicalTagStatus: "active" | "merged";
+        /**
+         * @description Centrality of the effect on the card, not card quality or deck-context weight.
+         * @enum {string}
+         */
+        CanonicalTagIntensity: "strong" | "medium" | "weak";
+        /** @enum {string} */
+        CanonicalTagConfidence: "high" | "medium" | "low";
+        CanonicalTag: {
+            /** Format: uuid */
+            readonly id: string;
+            tag_key: string;
+            label_es: string;
+            label_en: string;
+            definition: string;
+            family: components["schemas"]["CanonicalTagFamily"];
+            visibility: components["schemas"]["CanonicalTagVisibility"];
+            readonly status: components["schemas"]["CanonicalTagStatus"];
+            /** Format: uuid */
+            readonly merged_into_id?: string | null;
+            aliases: string[];
+            readonly version: number;
+            readonly created_by?: string;
+            readonly updated_by?: string;
+            /** Format: date-time */
+            readonly created_at?: string;
+            /** Format: date-time */
+            readonly updated_at?: string;
+        };
+        CanonicalTagRequest: {
+            tag_key: string;
+            label_es: string;
+            label_en: string;
+            definition: string;
+            family: components["schemas"]["CanonicalTagFamily"];
+            visibility: components["schemas"]["CanonicalTagVisibility"];
+            aliases?: string[];
+        };
+        CanonicalTagAliasRequest: {
+            alias_key: string;
+        };
+        CanonicalTagMergeRequest: {
+            /** Format: uuid */
+            target_tag_id: string;
+        };
+        CanonicalTagListResponse: {
+            items: components["schemas"]["CanonicalTag"][];
+            total_count: number;
+            page_info: components["schemas"]["PageInfo"];
+        };
+        CanonicalTagProposalRequest: {
+            proposed_key: string;
+            label_es: string;
+            label_en: string;
+            definition: string;
+            family: components["schemas"]["CanonicalTagFamily"];
+            visibility: components["schemas"]["CanonicalTagVisibility"];
+        };
+        CanonicalTagReviewRequest: {
+            review_note: string;
+        };
+        CanonicalTagProposal: {
+            /** Format: uuid */
+            readonly id: string;
+            proposed_key: string;
+            label_es: string;
+            label_en: string;
+            definition: string;
+            family: components["schemas"]["CanonicalTagFamily"];
+            visibility: components["schemas"]["CanonicalTagVisibility"];
+            /** @enum {string} */
+            readonly status: "pending" | "approved" | "rejected" | "merged";
+            readonly created_by: string;
+            readonly reviewed_by?: string | null;
+            /** Format: uuid */
+            readonly merged_into_tag_id?: string | null;
+            readonly review_note?: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly reviewed_at?: string | null;
+        };
+        CanonicalTagProposalListResponse: {
+            items: components["schemas"]["CanonicalTagProposal"][];
+            total_count: number;
+            page_info: components["schemas"]["PageInfo"];
+        };
+        CanonicalCardTagAssignmentRequest: {
+            intensity: components["schemas"]["CanonicalTagIntensity"];
+            confidence: components["schemas"]["CanonicalTagConfidence"];
+            evidence?: string;
+        };
+        CanonicalCardTagAssignment: {
+            /** Format: uuid */
+            readonly assignment_id: string;
+            /** Format: uuid */
+            readonly tag_id: string;
+            readonly tag_key: string;
+            intensity: components["schemas"]["CanonicalTagIntensity"];
+            confidence: components["schemas"]["CanonicalTagConfidence"];
+            /** @enum {string} */
+            readonly source: "manual" | "admin" | "heuristic" | "ai_text" | "ai_vision";
+            evidence?: string | null;
+            readonly vocabulary_version: number;
+            readonly model_version?: string | null;
+            readonly playbook_version?: string | null;
+            readonly is_locked: boolean;
+            readonly created_by: string;
+            readonly updated_by: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        CanonicalCardTagAssignmentListResponse: {
+            readonly card_id: number;
+            /** Format: uuid */
+            readonly oracle_id?: string | null;
+            assignments: components["schemas"]["CanonicalCardTagAssignment"][];
+        };
+        CanonicalTagAuditEvent: {
+            /** Format: uuid */
+            readonly id: string;
+            readonly actor: string;
+            readonly action: string;
+            /** @enum {string} */
+            readonly target_type: "tag" | "assignment" | "proposal" | "alias";
+            /** Format: uuid */
+            readonly target_id: string;
+            readonly details: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        CanonicalTagAuditListResponse: {
+            items: components["schemas"]["CanonicalTagAuditEvent"][];
+            total_count: number;
+            page_info: components["schemas"]["PageInfo"];
+        };
+        /** @description Public allowlist. Never add evidence, source, confidence, versions, non-effect families or internal tags. */
+        PublicCanonicalCardTag: {
+            /** Format: uuid */
+            tag_id: string;
+            key: string;
+            label_es: string;
+            label_en: string;
+            intensity: components["schemas"]["CanonicalTagIntensity"];
         };
         Tag: {
             readonly id?: number;
@@ -4473,6 +4853,949 @@ export interface operations {
             };
         };
     };
+    listCanonicalCardTags: {
+        parameters: {
+            query?: {
+                q?: string;
+                family?: components["schemas"]["CanonicalTagFamily"];
+                visibility?: components["schemas"]["CanonicalTagVisibility"];
+                status?: components["schemas"]["CanonicalTagStatus"];
+                /** @description Number of items per page (1-100) */
+                pagesize?: components["parameters"]["PageSize"];
+                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                pagenumber?: components["parameters"]["PageNumber"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical vocabulary page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanonicalTagListResponse"];
+                };
+            };
+            /** @description Invalid canonical tag filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createCanonicalCardTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CanonicalTagRequest"];
+            };
+        };
+        responses: {
+            /** @description Canonical tag created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanonicalTag"];
+                };
+            };
+            /** @description Invalid tag data */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Tag key or alias already exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getCanonicalCardTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical tag, aliases and audit metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanonicalTag"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Canonical tag not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateCanonicalCardTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CanonicalTagRequest"];
+            };
+        };
+        responses: {
+            /** @description Canonical tag updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanonicalTag"];
+                };
+            };
+            /** @description Invalid tag data */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Canonical tag not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Tag key or alias already exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    addCanonicalCardTagAlias: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CanonicalTagAliasRequest"];
+            };
+        };
+        responses: {
+            /** @description Alias added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanonicalTag"];
+                };
+            };
+            /** @description Invalid alias */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Canonical tag not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alias key already belongs to a canonical tag */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    removeCanonicalCardTagAlias: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag_id: string;
+                alias_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Alias removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Primary keys cannot be removed as aliases */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Tag or alias not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    mergeCanonicalCardTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CanonicalTagMergeRequest"];
+            };
+        };
+        responses: {
+            /** @description Resolved canonical destination */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanonicalTag"];
+                };
+            };
+            /** @description Invalid merge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Source or target tag not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Cannot merge a tag into itself or a merged tag */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listCanonicalCardTagProposals: {
+        parameters: {
+            query?: {
+                status?: "pending" | "approved" | "rejected" | "merged";
+                /** @description Number of items per page (1-100) */
+                pagesize?: components["parameters"]["PageSize"];
+                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                pagenumber?: components["parameters"]["PageNumber"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Proposal page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanonicalTagProposalListResponse"];
+                };
+            };
+            /** @description Invalid proposal status */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createCanonicalCardTagProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CanonicalTagProposalRequest"];
+            };
+        };
+        responses: {
+            /** @description Proposal created; no canonical vocabulary was created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanonicalTagProposal"];
+                };
+            };
+            /** @description Invalid proposal */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    approveCanonicalCardTagProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical tag created from proposal */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanonicalTag"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Proposal not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Proposal is no longer pending or key is already used */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rejectCanonicalCardTagProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CanonicalTagReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Proposal rejected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanonicalTagProposal"];
+                };
+            };
+            /** @description Review note is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Proposal not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Proposal is no longer pending */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    mergeCanonicalCardTagProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CanonicalTagMergeRequest"];
+            };
+        };
+        responses: {
+            /** @description Proposal merged into existing tag */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanonicalTagProposal"];
+                };
+            };
+            /** @description Invalid merge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Proposal or target tag not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Proposal is no longer pending */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getCanonicalCardTagAssignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Admin assignment and evidence view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanonicalCardTagAssignmentListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Card not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    upsertCanonicalCardTagAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: number;
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CanonicalCardTagAssignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Assignment saved with admin override protection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanonicalCardTagAssignment"];
+                };
+            };
+            /** @description Invalid assignment data */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Card or canonical tag not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteCanonicalCardTagAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: number;
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Assignment removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Card, tag or assignment not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listCanonicalCardTagAudit: {
+        parameters: {
+            query?: {
+                target_id?: string;
+                /** @description Number of items per page (1-100) */
+                pagesize?: components["parameters"]["PageSize"];
+                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                pagenumber?: components["parameters"]["PageNumber"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Audit events ordered newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanonicalTagAuditListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     listTagsForCard: {
         parameters: {
             query?: never;
@@ -4490,7 +5813,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CardTag"][];
+                    "application/json": components["schemas"]["PublicCanonicalCardTag"][];
                 };
             };
             /** @description Card not found */

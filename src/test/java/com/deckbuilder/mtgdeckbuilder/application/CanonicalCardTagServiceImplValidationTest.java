@@ -7,7 +7,11 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.CanonicalCardTagKeyReposito
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CanonicalCardTagProposalRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CanonicalCardTagRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CanonicalCardTagConflictException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidCanonicalCardTagException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CanonicalCardTagAssignmentEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CanonicalCardTagEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
 import com.deckbuilder.mtgdeckbuilder.model.CanonicalCardTagAssignmentData;
 import com.deckbuilder.mtgdeckbuilder.model.CanonicalCardTagData;
 import com.deckbuilder.mtgdeckbuilder.model.CanonicalCardTagProposalData;
@@ -21,11 +25,15 @@ import org.springframework.data.domain.Pageable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -141,6 +149,38 @@ class CanonicalCardTagServiceImplValidationTest {
         when(this.proposalRepository.findAllByStatusOrderByCreatedAtAscIdAsc(eq("pending"), any(Pageable.class)))
                 .thenReturn(Page.empty());
         this.service.findProposals(" ", Pageable.unpaged());
+    }
+
+    @Test
+    void findAssignmentsToleratesMissingTagReference() {
+        final CardEntity card = mock(CardEntity.class);
+        final CanonicalCardTagAssignmentEntity assignment = new CanonicalCardTagAssignmentEntity();
+        assignment.setId(UUID.randomUUID());
+        assignment.setTagId(UUID.randomUUID());
+        assignment.setVocabularyVersion(1L);
+        when(this.cardRepository.findById(1L)).thenReturn(Optional.of(card));
+        when(this.assignmentRepository.findAllByFallbackCardIdOrderByTagId(1L)).thenReturn(List.of(assignment));
+        when(this.tagRepository.findAllById(any())).thenReturn(List.of());
+
+        final var result = this.service.findAssignments(1L);
+
+        assertEquals(1, result.assignments().size());
+        assertEquals("", result.assignments().get(0).tagKey());
+    }
+
+    @Test
+    void rejectsMergeIntoMergedTag() {
+        final CanonicalCardTagEntity source = new CanonicalCardTagEntity();
+        source.setId(UUID.randomUUID());
+        source.setStatus("active");
+        final CanonicalCardTagEntity target = new CanonicalCardTagEntity();
+        target.setId(UUID.randomUUID());
+        target.setStatus("merged");
+        when(this.tagRepository.findById(source.getId())).thenReturn(Optional.of(source));
+        when(this.tagRepository.findById(target.getId())).thenReturn(Optional.of(target));
+
+        assertThrows(CanonicalCardTagConflictException.class,
+                () -> this.service.mergeTag(source.getId(), target.getId(), "admin"));
     }
 
     private static CanonicalCardTagData tag(String key, List<String> aliases) {
