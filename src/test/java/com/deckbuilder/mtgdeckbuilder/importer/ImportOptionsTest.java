@@ -31,6 +31,9 @@ class ImportOptionsTest {
 			assertThat(options.getLimit()).isNull();
 			assertThat(options.getRulings()).isNull();
 			assertThat(options.getFile()).isNull();
+			assertThat(options.getOracleTags()).isNull();
+			assertThat(options.getOracleTagsMaxBytes()).isEqualTo(536_870_912L);
+			assertThat(options.getOracleTagsMaxErrors()).isEqualTo(100);
 		}
 	}
 
@@ -63,7 +66,98 @@ class ImportOptionsTest {
 		void shouldRejectMissingFileOption() {
 			assertThatThrownBy(() -> new ImportOptions().validate())
 				.isInstanceOf(IllegalArgumentException.class)
-				.hasMessageContaining("--import.file is required");
+				.hasMessageContaining("at least one import file is required");
+		}
+
+		@Test
+		@DisplayName("Should allow an oracle-tags file without the card bulk")
+		void shouldAcceptTaggerFileAlone() throws Exception {
+			final ImportOptions options = new ImportOptions();
+			options.setOracleTags(Files.writeString(tempDir.resolve("oracle-tags.json"), "[]"));
+
+			assertThatCode(options::validate).doesNotThrowAnyException();
+			assertThatCode(options::validateOracleTags).doesNotThrowAnyException();
+		}
+
+		@Test
+		@DisplayName("Should reject a missing oracle-tags file")
+		void shouldRejectMissingTaggerFile() {
+			final ImportOptions options = new ImportOptions();
+			options.setOracleTags(tempDir.resolve("missing-tags.json"));
+
+			assertThatThrownBy(options::validate)
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("--import.oracle-tags");
+			assertThatThrownBy(options::validateOracleTags)
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("--import.oracle-tags");
+		}
+
+		@Test
+		@DisplayName("Should require a Tagger file when validating a Tagger-only import")
+		void shouldRequireTaggerFileForTaggerImport() {
+			assertThatThrownBy(() -> new ImportOptions().validateOracleTags())
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("--import.oracle-tags is required");
+		}
+
+		@Test
+		@DisplayName("Should keep card validation requiring the card bulk")
+		void shouldRequireCardBulkForCardImport() throws Exception {
+			final ImportOptions options = new ImportOptions();
+			options.setOracleTags(Files.writeString(tempDir.resolve("oracle-tags.json"), "[]"));
+
+			assertThatThrownBy(options::validateCards)
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("--import.file");
+		}
+
+		@Test
+		@DisplayName("Should reject rulings without a card bulk")
+		void shouldRequireCardsForRulings() throws Exception {
+			final ImportOptions options = new ImportOptions();
+			options.setOracleTags(Files.writeString(tempDir.resolve("oracle-tags.json"), "[]"));
+			options.setRulings(Files.writeString(tempDir.resolve("rulings.jsonl"), "{}"));
+
+			assertThatThrownBy(options::validate)
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("--import.rulings requires --import.file");
+		}
+
+		@Test
+		@DisplayName("Should reject positive card limits without a card bulk")
+		void shouldRequireCardsForPartialLimit() throws Exception {
+			final ImportOptions options = new ImportOptions();
+			options.setOracleTags(Files.writeString(tempDir.resolve("oracle-tags.json"), "[]"));
+			options.setLimit(1);
+
+			assertThatThrownBy(options::validate)
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("--import.limit");
+		}
+
+		@Test
+		@DisplayName("Should reject invalid oracle-tags limits")
+		void shouldRejectInvalidTaggerLimits() throws Exception {
+			final ImportOptions options = new ImportOptions();
+			options.setOracleTags(Files.writeString(tempDir.resolve("oracle-tags.json"), "[]"));
+			options.setOracleTagsMaxBytes(0);
+
+			assertThatThrownBy(options::validate)
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("--import.oracle-tags-max-bytes");
+		}
+
+		@Test
+		@DisplayName("Should reject a negative oracle-tags error limit")
+		void shouldRejectNegativeTaggerErrorLimit() throws Exception {
+			final ImportOptions options = new ImportOptions();
+			options.setOracleTags(Files.writeString(tempDir.resolve("oracle-tags.json"), "[]"));
+			options.setOracleTagsMaxErrors(-1);
+
+			assertThatThrownBy(options::validate)
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("--import.oracle-tags-max-errors");
 		}
 
 		@Test

@@ -31,7 +31,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 | `B-COLLECTION-EDGES` | Escape/validacion de filtros y zona horaria en coleccion | Hecho | Baja | `F-COLLECTION-EDGES` (Hecho; D-090) |
 | `B-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` opcionales | Opcional | Baja | `F-SEARCH-RELEVANCE` |
 | `B-PRIVATE-LINKS` | Enlaces privados con token e importacion externa segura | Hecho | Media | `F-PRIVATE-LINKS` (Hecho; D-094) |
-| `B-CARD-TAGS` | Etiquetado canonico de cartas (Tagger como evidencia + agente etiquetador) | Parcial: Fase 1 hecha; fases 2, 3 y 6 pendientes | Media | `F-CARD-TAGS` (Hecho; panel admin y tags en ficha, #25) |
+| `B-CARD-TAGS` | Etiquetado canonico de cartas (Tagger como evidencia + agente etiquetador) | Fases 1–2 hechas; fases 3 y 6 pendientes | Media | `F-CARD-TAGS` (Hecho; panel admin y tags en ficha, #25) |
 | `B-RULES-CR` | Indice/temas de reglas CR | Aparcado (puerta legal) | Baja | `F-RULES-CR` |
 | `B-WISHLIST-PLUS` | Wishlist, entitlements Plus y billing | Aparcado (legal/precio) | Baja | `F-WISHLIST-PLUS` |
 | `B-SEMANTIC-AI` | Busqueda semantica/IA sobre CR | Aparcado | Baja | `F-SEMANTIC-AI` |
@@ -55,24 +55,25 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
   `user_id + card_id + finish + condition + language`, merge al crear, cantidad 9999,
   filtros, orden, paginacion y `Cache-Control: no-store` (D-057).
 - **`B-DATA-IMPORT`**: importador Scryfall agrupado con upsert por `scryfall_id`, staging de
-  rulings, migraciones inmutables V1–V26, smoke Flyway y validacion de esquema.
+  rulings, migraciones inmutables V1–V27, smoke Flyway y validacion de esquema.
 
 ## Backlog MVP coordinado
 
 Estos son los huecos reales de contrato detectados por el frontend. No bloquean el uso
 normal, pero impiden paridad total o eficiencia a escala.
 
-### `B-CARD-TAGS` - Etiquetado canonico de cartas — Parcial
+### `B-CARD-TAGS` - Etiquetado canonico de cartas — Fases 1–2 hechas
 
 - **Pareja:** `F-CARD-TAGS` (Hecho; panel admin y ficha pública implementados en #25).
 - **Plan completo:** `docs/CARD_TAGGING_PLAN.md` (fases, decisiones fijas, backend/frontend y criterios de aceptacion).
-- **Alcance:** vocabulario global y atómico de tags (efecto, condición/disparador, afinidad), evidencia de Scryfall/Tagger, agente etiquetador con playbook versionado y revisión admin. Backend Fase 1 y frontend Fases 4–5 implementados; backend Fases 2, 3 y 6 pendientes.
+- **Alcance:** vocabulario global y atomico de tags (efecto, condicion/disparador, afinidad), ingesta del bulk `oracle_tags` de Scryfall/Tagger como evidencia interna, agente etiquetador con playbook versionado y revision admin.
 - **Fase 1 (backend, hecha en #24):** `V26__canonical_card_tags.sql` añade vocabulario canónico, registro único de claves/aliases, asignaciones Oracle/fallback, propuestas y auditoría, sin alterar `tags` ni `card_tag`. `/admin/card-tags/**` gestiona vocabulario, aliases/fusiones, propuestas, asignaciones y auditoría; todas las operaciones requieren `ADMIN`. `GET /cards/{id}/tags` devuelve solo tags canónicos `effect` + `public`, saneados y compartidos entre impresiones con el mismo `oracle_id`; sin Oracle usa `card_id`. Las correcciones admin quedan bloqueadas frente a futuras escrituras automáticas.
+- **Fase 2 (backend, hecha en este PR):** `V27__scryfall_tagger_evidence.sql` conserva snapshots locales completos e inmutables del bulk Oracle Tags, versionados e idempotentes por SHA-256. La CLI `import` acepta `--import.oracle-tags` sin requerir el bulk de cartas; evidencia se asocia por `oracle_id`, mantiene pesos/anotaciones originales y no publica snapshots parciales. Los endpoints `ADMIN` permiten consultar tags/evidencia por versión y gestionar mapeos N:M revocables; nunca crean asignaciones canónicas ni exponen Tagger en rutas públicas. Operación y atribución: `docs/DATA_IMPORT.md`.
 - **Compatibilidad:** el shape de `GET /cards/{id}/tags` cambió de `CardTag[]` legado a `PublicCanonicalCardTag[]` (`tag_id`, `key`, `label_es`, `label_en`, `intensity`). Lecturas que dependían de `source`, `confidence` o `model_version` deben migrar; esos campos no se exponen públicamente. Se mantienen las tablas y operaciones heredadas de tags (incluidas las escrituras admin); no se migraron datos antiguos al vocabulario canónico.
-- **Fase 2 (pendiente):** importar el bulk local `oracle_tags` como evidencia versionada e idempotente, enlazar taggings por `oracle_id` y permitir el mapeo revisable a tags canónicos sin auto-crear vocabulario.
-- **Fase 3 (pendiente, con gate de producto):** playbook, golden set, agente/pipeline, evaluación piloto y ejecución inicial. Antes de ejecutar el agente, el producto debe aprobar proveedor/modelo LLM (local o externo) y presupuesto; no bloquear la fase 2.
+- **Fase 3 (pendiente, con gate de producto):** playbook, golden set, agente/pipeline, evaluación piloto y ejecución inicial. Antes de ejecutar el agente, el producto debe aprobar proveedor/modelo LLM (local o externo) y presupuesto; no bloquea la Fase 2.
 - **Fase 6 (pendiente):** documentar y verificar operación incremental, reprocesado selectivo, conservación de correcciones admin y runbook de cierre; depende de las fases 2–3.
 - **Frontend (hecho en #25):** panel `/card-tags` protegido por rol `ADMIN` para vocabulario, propuestas, asignaciones/evidencia y auditoría; ficha `/cards/:id` muestra tags canónicos públicos con top 5 por intensidad, expansión «Ver todos», etiquetas ES/EN y error aislado. La interfaz está completa; la población de datos depende de las fases 2–3.
+- **No incluido en Fases 1–2:** no se siembra vocabulario, no se ejecuta agente/LLM y no se añade trabajo frontend en esta fase.
 - **Fuera de esta pareja:** filtros por tag en explorador/coleccion/editor (tareas posteriores), recomendador de mazos, embeddings/pgvector y relaciones de sinergia.
 - **Estado frontend pareja:** `Hecho` (#25). Filtros por tag en explorador/colección/editor, recomendador, embeddings/pgvector y relaciones de sinergia siguen fuera de esta pareja.
 

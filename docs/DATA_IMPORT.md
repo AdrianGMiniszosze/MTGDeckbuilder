@@ -2,7 +2,7 @@
 
 - **Estado:** importador Java en producción interna; el script Python ya no existe
 - **Alcance:** cómo poblar `cards`, `card_faces`, `card_legality`, `card_keywords`,
-  `card_rulings` y `sets` desde el bulk de Scryfall
+  `card_rulings`, `sets` y las instantáneas internas de Tagger desde ficheros locales
 - **Relacionado:** `docs/IMPORTER_PLAN.md` (diseño y fases), `docs/DECISION_LOG.md`
   (D-023–D-033), `docs/DECK_VALIDATION_MODEL.md` (reglas de mazo)
 - **Sustituye a:** `src/main/resources/scripts/import_cards.py`, retirado en la fase 6.6
@@ -54,7 +54,7 @@ La importación es una **CLI Java** dentro del JAR de la aplicación, activada c
 
 1. **Java 21** y el JAR construido (`.\mvnw.cmd clean package -DskipTests`).
 2. **PostgreSQL + pgvector** levantado (Compose: `localhost:5433/mtg_db`). Flyway aplica
-   `V1`–`V6` la primera vez; no hay que preparar el esquema a mano.
+   `V1`–`V27` la primera vez; no hay que preparar el esquema a mano.
 3. **Variables de conexión**: `DB_PASSWORD` es obligatoria fuera del perfil `dev`;
    `DB_URL` (por defecto `jdbc:postgresql://localhost:5433/mtg_db`) y `DB_USERNAME`
    (por defecto `user`) son opcionales.
@@ -124,6 +124,72 @@ partial=true sweepSkipped=true rulingMirrorSkipped=false; duration=9239ms
 - `failed`: líneas ilegibles o filas que la BD rechazó.
 - `obsolete`: cartas marcadas como obsoletas en esta pasada.
 - `rulings staged/inserted/deleted`: filas del fichero de rulings, altas y bajas del espejo.
+
+### 3.6 Ingesta local de Oracle Tags de Tagger
+
+El bulk `Oracle Tags` de Scryfall es un **array JSON**, no JSONL. La CLI lo lee desde disco:
+no hace peticiones HTTP ni ofrece un endpoint de upload. Para ejecutarlo de forma independiente:
+
+```powershell
+$env:DB_PASSWORD = "..."
+java -jar target\mtgdeckbuilder-0.0.1-SNAPSHOT.jar `
+  --spring.profiles.active=import `
+  --import.oracle-tags=docs/oracle-tags.json
+```
+
+También se puede combinar con las cartas y rulings en una sola ejecución:
+
+```powershell
+java -jar target\mtgdeckbuilder-0.0.1-SNAPSHOT.jar `
+  --spring.profiles.active=import `
+  --import.file=docs/default-cards.jsonl `
+  --import.rulings=docs/rulings.jsonl `
+  --import.oracle-tags=docs/oracle-tags.json
+```
+
+Opciones adicionales:
+
+| Opción | Por defecto | Límites |
+|---|---:|---|
+| `--import.oracle-tags` | ninguna | fichero regular legible; puede ejecutarse sin `--import.file` |
+| `--import.oracle-tags-max-bytes` | `536870912` (512 MiB) | entero positivo |
+| `--import.oracle-tags-max-errors` | `100` | entero no negativo; limita mensajes de validación |
+| `--import.batch-size` | `500` | compartido con la importación de cartas; 1–5000 |
+
+El lector valida la estructura del array y solo acepta `object=tag`, `type=oracle`, UUIDs,
+pesos conocidos y evidencia asociada a `oracle_id`. Las filas idénticas repetidas se cuentan
+una vez; duplicados contradictorios invalidan el snapshot. Un fichero con cualquier error de
+fila queda en estado fallido y sus filas de staging se eliminan: nunca se publica un snapshot
+parcial. Los mensajes de error están acotados por `--import.oracle-tags-max-errors`.
+
+Cada carga completa queda como versión inmutable. El SHA-256 hace que repetir exactamente el
+mismo fichero sea un no-op; un fichero distinto publica una versión nueva sin borrar versiones
+anteriores, tags canónicos, mapeos ni asignaciones revisadas. La tabla de evidencia usa
+`oracle_id`, no impresiones, por lo que varios reprints no multiplican una misma evidencia.
+Oracle IDs que todavía no existan en `cards` se conservan y se contabilizan; importar las cartas
+más tarde no exige reimportar Tagger. Los endpoints internos de lectura/mapeo son solo
+`ADMIN`: listan tags de la última versión completa, permiten consultar evidencia de una versión
+concreta y gestionan mapeos N:M revocables. Un mapeo relaciona identificadores externos y
+canónicos; no crea tags ni asignaciones de carta.
+
+La CLI imprime una línea `Tagger sha256=… version=… tags=… evidence=… duplicateEvidence=…`
+con los contadores de Oracle desconocidos, errores y si se omitió por idéntico. Código de salida
+`1` indica errores en filas; configuración, fichero demasiado grande, IO o lock ocupado usan
+`2`. Un snapshot fallido conserva su resumen de ejecución, no su evidencia.
+
+Se conservan literalmente los pesos `very_strong`, `strong`, `median`, `weak` y la anotación
+original. No se convierten en intensidad/confianza canónica: no hay una regla aprobada que haga
+equivalentes ambas escalas. El significado de los pesos depende del campo de origen según la
+documentación de Scryfall.
+
+**Origen y atribución:** los Oracle Tags son datos comunitarios del proyecto Tagger, publicados
+por Scryfall como bulk y sujetos a cambios/errores comunitarios. Consultar la
+[documentación de Tags](https://scryfall.com/docs/api/tags), el
+[bulk data](https://scryfall.com/docs/api/bulk-data) y las
+[condiciones de uso de la API](https://scryfall.com/docs/api) vigentes antes de redistribuir o
+mostrar datos derivados. Dar atribución a Scryfall/Tagger cuando corresponda; no sugerir
+patrocinio ni aprobación. Esta carga solo conserva evidencia para revisión administrativa y no
+la presenta como etiquetas públicas.
 
 ## 4. Mapeos
 

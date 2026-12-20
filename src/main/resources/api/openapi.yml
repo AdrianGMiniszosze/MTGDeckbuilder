@@ -2859,6 +2859,220 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /admin/card-tags/tagger-tags:
+    get:
+      summary: List Tagger tags from the latest completed import
+      operationId: listTaggerTags
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageNumber'
+      responses:
+        '200':
+          description: Internal Tagger tags from the latest completed version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaggerTagListResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/card-tags/tagger-tags/{tagger_tag_id}/evidence:
+    get:
+      summary: List original Tagger evidence for an Oracle ID
+      operationId: listTaggerEvidence
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: tagger_tag_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: oracle_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: version
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageNumber'
+      responses:
+        '200':
+          description: Original weights and annotations from the requested completed version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaggerEvidenceListResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Tagger tag or completed import version not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/card-tags/tagger-tags/{tagger_tag_id}/mappings:
+    get:
+      summary: List canonical mappings for a Tagger tag
+      operationId: listTaggerCanonicalMappings
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: tagger_tag_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageNumber'
+      responses:
+        '200':
+          description: Mapping history, including revoked mappings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaggerMappingListResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Tagger tag not found in any completed import
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/card-tags/tagger-tags/{tagger_tag_id}/mappings/{canonical_tag_id}:
+    put:
+      summary: Create or reactivate a Tagger-to-canonical mapping
+      operationId: upsertTaggerCanonicalMapping
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: tagger_tag_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: canonical_tag_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Active mapping
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaggerMapping'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Tagger tag or canonical tag not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Canonical tag is merged or inactive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      summary: Revoke an active Tagger-to-canonical mapping
+      operationId: revokeTaggerCanonicalMapping
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: tagger_tag_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: canonical_tag_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Mapping revoked; repeated revocation is idempotent
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Mapping or tag not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /admin/card-tags/cards/{card_id}/assignments/{tag_id}:
     put:
       summary: Create or correct a canonical card-tag assignment
@@ -4787,6 +5001,141 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CanonicalTag'
+        total_count:
+          type: integer
+          minimum: 0
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
+
+    TaggerTag:
+      type: object
+      required: [tagger_tag_id, version, slug, label, uri, tag_type, parent_ids, child_ids, aliases]
+      properties:
+        tagger_tag_id:
+          type: string
+          format: uuid
+          readOnly: true
+        version:
+          type: integer
+          minimum: 1
+          readOnly: true
+        slug:
+          type: string
+        label:
+          type: string
+        uri:
+          type: string
+          format: uri
+        tag_type:
+          type: string
+          enum: [oracle]
+        description:
+          type: string
+          nullable: true
+        parent_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        child_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        aliases:
+          type: array
+          items:
+            type: string
+
+    TaggerTagListResponse:
+      type: object
+      required: [items, total_count, page_info]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaggerTag'
+        total_count:
+          type: integer
+          minimum: 0
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
+
+    TaggerEvidence:
+      type: object
+      required: [oracle_id, weight]
+      properties:
+        oracle_id:
+          type: string
+          format: uuid
+        weight:
+          type: string
+          enum: [very_strong, strong, median, weak]
+        annotation:
+          type: string
+          nullable: true
+
+    TaggerEvidenceListResponse:
+      type: object
+      required: [items, total_count, page_info]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaggerEvidence'
+        total_count:
+          type: integer
+          minimum: 0
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
+
+    TaggerMapping:
+      type: object
+      required: [mapping_id, tagger_tag_id, canonical_tag_id, canonical_tag_key, canonical_label_en, created_by, created_at]
+      properties:
+        mapping_id:
+          type: string
+          format: uuid
+          readOnly: true
+        tagger_tag_id:
+          type: string
+          format: uuid
+          readOnly: true
+        canonical_tag_id:
+          type: string
+          format: uuid
+          readOnly: true
+        canonical_tag_key:
+          type: string
+          readOnly: true
+        canonical_label_en:
+          type: string
+          readOnly: true
+        created_by:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        revoked_by:
+          type: string
+          nullable: true
+          readOnly: true
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+
+    TaggerMappingListResponse:
+      type: object
+      required: [items, total_count, page_info]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaggerMapping'
         total_count:
           type: integer
           minimum: 0

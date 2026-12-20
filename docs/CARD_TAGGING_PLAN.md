@@ -34,15 +34,13 @@
 - Si se guarda jerarquía de clasificación de tags (taxonomía “es un tipo de”, nunca sinergia), su forma concreta.
 - Detalle de orden/desempate de tags visibles y diseño visual del panel admin.
 
-**Contexto inicial del repo antes de la Fase 1 (actualizado tras #24):**
+**Estado de la pareja (actualizado tras PR #30):**
 
-- El esquema canónico está en `V26__canonical_card_tags.sql`: vocabulario, claves/aliases, asignaciones por identidad Oracle con fallback, propuestas y auditoría. Las tablas heredadas `tags` y `card_tag` se conservan; no se migran automáticamente.
-- `/admin/card-tags/**` permite gestionar vocabulario, aliases/fusiones, propuestas, asignaciones y auditoría, protegido para `ADMIN`.
+- `V26__canonical_card_tags.sql` define el vocabulario canónico y sus asignaciones; `V27__scryfall_tagger_evidence.sql` conserva snapshots locales de Tagger. Las tablas heredadas `tags` y `card_tag` se mantienen, sin migración automática.
+- `/admin/card-tags/**` gestiona vocabulario, aliases/fusiones, propuestas, asignaciones y auditoría; la Fase 2 añade lectura de evidencia/mapeos Tagger, todo protegido para `ADMIN`.
 - `GET /cards/{id}/tags` devuelve `PublicCanonicalCardTag[]` (`tag_id`, `key`, `label_es`, `label_en`, `intensity`) solo para tags `effect` + `public`; no expone campos internos. Las impresiones con el mismo `oracle_id` comparten asignaciones.
-- El importador ya trae `card_text` desde `oracle_text` de Scryfall, caras con `oracle_text`, keywords, tipos/subtipos y rulings. No trae tags.
-- Scryfall publica el bulk diario `oracle_tags` del proyecto Tagger: tags con UUID estable, slug/label (pueden cambiar), descripción, jerarquía padre/hijo, aliases y taggings por `oracle_id` con peso (`very_strong`, `strong`, `median`, `weak`). No usar el slug como identidad permanente y tratarlo como dato comunitario moderado.
-- El bulk `oracle_tags` de Scryfall/Tagger aún no se importa; la Fase 2 debe incorporarlo como evidencia interna y permitir mapeo manual, sin auto-crear tags canónicos.
-- Stack: Java 21 + Spring Boot 3.5.6, PostgreSQL/Flyway (última migración V26), React 19/Vite 6, Vitest, i18n ES/EN. Suelo JaCoCo 99 % líneas / 97 % ramas.
+- La CLI `import` carga el bulk local de Oracle Tags y asocia evidencia por `oracle_id`; conserva versiones y pesos/anotaciones originales sin crear asignaciones canónicas ni alterar la respuesta pública.
+- Stack: Java 21 + Spring Boot 3.5.6, PostgreSQL/Flyway (última migración V27), React 19/Vite 6, Vitest, i18n ES/EN. Suelo JaCoCo 99 % líneas / 97 % ramas.
 
 **Gates pendientes de producto (no los decide una sesión):**
 
@@ -51,7 +49,7 @@
 
 **Orden de sesiones y dependencias:**
 
-- Backend (`B-CARD-TAGS`): Fase 1 hecha (#24); pendientes Fase 2 (Tagger), Fase 3 (agente, bloqueada por decisión de proveedor/modelo LLM y presupuesto) y Fase 6 (operación incremental/cierre).
+- Backend (`B-CARD-TAGS`): Fases 1–2 hechas (#24, #30); pendientes Fase 3 (agente, con gate de decisión de proveedor/modelo LLM y presupuesto) y Fase 6 (operación incremental/cierre).
 - Frontend (`F-CARD-TAGS`): Fases 4–5 hechas (#25). No queda implementación frontend pendiente en esta pareja; la ficha ya consume el contrato público y mostrará tags cuando haya datos canónicos.
 - Cada sesión trabaja en su propia rama corta y worktree desde el último `master`, con PR a `master` y la política de checks/merge del repo.
 
@@ -110,7 +108,7 @@
 - Importar el JSON de `oracle_tags` de Scryfall aportado como fichero local en la ejecución de importación/CLI, guardando una instantánea versionada: UUID estable, slug, label, descripción, jerarquía, aliases, taggings por `oracle_id`, peso y anotación.
 - Hacer la importación idempotente: repetir el mismo bulk no duplica evidencia; actualizar la versión y conservar trazabilidad. No depender de internet en tiempo de petición.
 - Permitir al admin mapear tags de Tagger a tags canónicos (un tag externo puede mapear a varios propios; un canónico puede recibir varios externos). El mapeo nunca crea un tag canónico automáticamente.
-- Convertir los pesos de Tagger en evidencia o propuestas de intensidad según una regla documentada, sin presentarlos como tags visibles.
+- Conservar peso y anotación originales como evidencia; no convertirlos en intensidad/confianza canónica hasta que exista una regla de producto aprobada.
 - Documentar atribución/origen y revisar términos de uso de Tagger/Scryfall.
 
 **Criterios de aceptación:**
@@ -122,6 +120,15 @@
 - Un volumen de catálogo realista se procesa en lote sin consultas por carta.
 
 **Entregables:** importador/CLI, tablas o estructuras de evidencia, mapeo admin, tests y documentación de uso.
+
+**Implementación backend Fase 2 (2026-12-20):** la CLI `import` acepta `--import.oracle-tags`
+para un JSON local y puede ejecutarse sola o junto con la importación de cartas/rulings.
+Los snapshots completos son inmutables e idempotentes por SHA-256; evidencia fallida no se
+publica y versiones previas se conservan. UUID Tagger identifica tags, evidencia se agrupa
+por `oracle_id` y las respuestas admin (`ADMIN`) leen snapshots/evidencia y gestionan mapeos
+N:M revocables. Los mapeos no crean tags ni asignaciones canónicas. Ningún dato Tagger se añade
+a respuestas públicas. Uso, límites, resumen, tratamiento de pesos y atribución están en
+`docs/DATA_IMPORT.md`.
 
 ---
 

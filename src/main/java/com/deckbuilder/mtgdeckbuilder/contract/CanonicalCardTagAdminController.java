@@ -14,13 +14,23 @@ import com.deckbuilder.apigenerator.openapi.api.model.CanonicalTagProposalListRe
 import com.deckbuilder.apigenerator.openapi.api.model.CanonicalTagProposalRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.CanonicalTagRequestDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.CanonicalTagReviewRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.TaggerEvidenceDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.TaggerEvidenceListResponseDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.TaggerMappingDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.TaggerMappingListResponseDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.TaggerTagDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.TaggerTagListResponseDTO;
 import com.deckbuilder.mtgdeckbuilder.application.CanonicalCardTagService;
+import com.deckbuilder.mtgdeckbuilder.application.TaggerEvidenceService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CanonicalCardTagMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidCanonicalCardTagException;
 import com.deckbuilder.mtgdeckbuilder.model.CanonicalCardTagAssignmentData;
 import com.deckbuilder.mtgdeckbuilder.model.CanonicalCardTagData;
 import com.deckbuilder.mtgdeckbuilder.model.CanonicalCardTagProposalData;
+import com.deckbuilder.mtgdeckbuilder.model.TaggerEvidence;
+import com.deckbuilder.mtgdeckbuilder.model.TaggerMapping;
+import com.deckbuilder.mtgdeckbuilder.model.TaggerTag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -30,6 +40,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.data.domain.Page;
 
 import java.util.UUID;
 
@@ -38,6 +49,7 @@ import java.util.UUID;
 public class CanonicalCardTagAdminController implements AdminApi {
 
 	private final CanonicalCardTagService service;
+	private final TaggerEvidenceService taggerEvidenceService;
 	private final CanonicalCardTagMapper mapper;
 	private final PaginationConfig pagination;
 
@@ -183,6 +195,73 @@ public class CanonicalCardTagAdminController implements AdminApi {
 		return ResponseEntity.ok(this.mapper.toAuditList(results));
 	}
 
+	@Override
+	@PreAuthorize("hasRole('ADMIN')")
+	public ResponseEntity<TaggerTagListResponseDTO> listTaggerTags(
+			@RequestParam(name = "q", required = false) String q,
+			@RequestParam(name = "pagesize", required = false) Integer pagesize,
+			@RequestParam(name = "pagenumber", required = false) Integer pagenumber) {
+		final Page<TaggerTag> results = this.taggerEvidenceService.findLatestTags(q,
+				PageRequest.of(this.pagination.validatePageNumber(pagenumber),
+						this.pagination.validatePageSize(pagesize)));
+		return ResponseEntity.ok(TaggerTagListResponseDTO.builder()
+				.items(results.getContent().stream().map(CanonicalCardTagAdminController::toDto).toList())
+				.total_count(Math.toIntExact(results.getTotalElements()))
+				.page_info(PaginationConfig.pageInfo(results.getNumber(), results.getSize(),
+						Math.toIntExact(results.getTotalElements())))
+				.build());
+	}
+
+	@Override
+	@PreAuthorize("hasRole('ADMIN')")
+	public ResponseEntity<TaggerEvidenceListResponseDTO> listTaggerEvidence(String tagger_tag_id,
+			@RequestParam(name = "oracle_id", required = false) String oracle_id,
+			@RequestParam(name = "version", required = false) Integer version,
+			@RequestParam(name = "pagesize", required = false) Integer pagesize,
+			@RequestParam(name = "pagenumber", required = false) Integer pagenumber) {
+		final Page<TaggerEvidence> results = this.taggerEvidenceService.findEvidence(parseUuid(tagger_tag_id),
+				oracle_id == null ? null : parseUuid(oracle_id), version == null ? null : version.longValue(),
+				PageRequest.of(this.pagination.validatePageNumber(pagenumber),
+						this.pagination.validatePageSize(pagesize)));
+		return ResponseEntity.ok(TaggerEvidenceListResponseDTO.builder()
+				.items(results.getContent().stream().map(CanonicalCardTagAdminController::toDto).toList())
+				.total_count(Math.toIntExact(results.getTotalElements()))
+				.page_info(PaginationConfig.pageInfo(results.getNumber(), results.getSize(),
+						Math.toIntExact(results.getTotalElements())))
+				.build());
+	}
+
+	@Override
+	@PreAuthorize("hasRole('ADMIN')")
+	public ResponseEntity<TaggerMappingListResponseDTO> listTaggerCanonicalMappings(String tagger_tag_id,
+			@RequestParam(name = "pagesize", required = false) Integer pagesize,
+			@RequestParam(name = "pagenumber", required = false) Integer pagenumber) {
+		final Page<TaggerMapping> results = this.taggerEvidenceService.findMappings(parseUuid(tagger_tag_id),
+				PageRequest.of(this.pagination.validatePageNumber(pagenumber),
+						this.pagination.validatePageSize(pagesize)));
+		return ResponseEntity.ok(TaggerMappingListResponseDTO.builder()
+				.items(results.getContent().stream().map(CanonicalCardTagAdminController::toDto).toList())
+				.total_count(Math.toIntExact(results.getTotalElements()))
+				.page_info(PaginationConfig.pageInfo(results.getNumber(), results.getSize(),
+						Math.toIntExact(results.getTotalElements())))
+				.build());
+	}
+
+	@Override
+	@PreAuthorize("hasRole('ADMIN')")
+	public ResponseEntity<TaggerMappingDTO> upsertTaggerCanonicalMapping(String tagger_tag_id,
+			String canonical_tag_id) {
+		return ResponseEntity.ok(toDto(this.taggerEvidenceService.upsertMapping(parseUuid(tagger_tag_id),
+				parseUuid(canonical_tag_id), actor())));
+	}
+
+	@Override
+	@PreAuthorize("hasRole('ADMIN')")
+	public ResponseEntity<Void> revokeTaggerCanonicalMapping(String tagger_tag_id, String canonical_tag_id) {
+		this.taggerEvidenceService.revokeMapping(parseUuid(tagger_tag_id), parseUuid(canonical_tag_id), actor());
+		return ResponseEntity.noContent().build();
+	}
+
 	private static CanonicalCardTagData toTagData(CanonicalTagRequestDTO dto) {
 		return new CanonicalCardTagData(dto.getTag_key(), dto.getLabel_es(), dto.getLabel_en(), dto.getDefinition(),
 				dto.getFamily().getValue(), dto.getVisibility().getValue(), dto.getAliases());
@@ -208,5 +287,40 @@ public class CanonicalCardTagAdminController implements AdminApi {
 
 	private static String lower(String value) {
 		return value == null ? null : value.trim().toLowerCase(java.util.Locale.ROOT);
+	}
+
+	private static TaggerTagDTO toDto(TaggerTag tag) {
+		return TaggerTagDTO.builder()
+				.tagger_tag_id(tag.taggerTagId().toString())
+				.version(Math.toIntExact(tag.version()))
+				.slug(tag.slug())
+				.label(tag.label())
+				.uri(tag.uri())
+				.tag_type(TaggerTagDTO.Tag_type.ORACLE)
+				.description(tag.description())
+				.parent_ids(tag.parentIds().stream().map(UUID::toString).toList())
+				.child_ids(tag.childIds().stream().map(UUID::toString).toList())
+				.aliases(tag.aliases())
+				.build();
+	}
+
+	private static TaggerEvidenceDTO toDto(TaggerEvidence evidence) {
+		return TaggerEvidenceDTO.builder().oracle_id(evidence.oracleId().toString())
+				.weight(TaggerEvidenceDTO.Weight.valueOf(evidence.weight().toUpperCase(java.util.Locale.ROOT)))
+				.annotation(evidence.annotation()).build();
+	}
+
+	private static TaggerMappingDTO toDto(TaggerMapping mapping) {
+		return TaggerMappingDTO.builder()
+				.mapping_id(mapping.mappingId().toString())
+				.tagger_tag_id(mapping.taggerTagId().toString())
+				.canonical_tag_id(mapping.canonicalTagId().toString())
+				.canonical_tag_key(mapping.canonicalTagKey())
+				.canonical_label_en(mapping.canonicalLabelEn())
+				.created_by(mapping.createdBy())
+				.created_at(mapping.createdAt().toLocalDateTime())
+				.revoked_by(mapping.revokedBy())
+				.revoked_at(mapping.revokedAt() == null ? null : mapping.revokedAt().toLocalDateTime())
+				.build();
 	}
 }

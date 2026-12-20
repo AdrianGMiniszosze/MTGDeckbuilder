@@ -1120,6 +1120,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/card-tags/tagger-tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tagger tags from the latest completed import */
+        get: operations["listTaggerTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/tagger-tags/{tagger_tag_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List original Tagger evidence for an Oracle ID */
+        get: operations["listTaggerEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/tagger-tags/{tagger_tag_id}/mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List canonical mappings for a Tagger tag */
+        get: operations["listTaggerCanonicalMappings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/tagger-tags/{tagger_tag_id}/mappings/{canonical_tag_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Create or reactivate a Tagger-to-canonical mapping */
+        put: operations["upsertTaggerCanonicalMapping"];
+        post?: never;
+        /** Revoke an active Tagger-to-canonical mapping */
+        delete: operations["revokeTaggerCanonicalMapping"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/card-tags/cards/{card_id}/assignments/{tag_id}": {
         parameters: {
             query?: never;
@@ -1828,6 +1897,59 @@ export interface components {
         };
         CanonicalTagListResponse: {
             items: components["schemas"]["CanonicalTag"][];
+            total_count: number;
+            page_info: components["schemas"]["PageInfo"];
+        };
+        TaggerTag: {
+            /** Format: uuid */
+            readonly tagger_tag_id: string;
+            readonly version: number;
+            slug: string;
+            label: string;
+            /** Format: uri */
+            uri: string;
+            /** @enum {string} */
+            tag_type: "oracle";
+            description?: string | null;
+            parent_ids: string[];
+            child_ids: string[];
+            aliases: string[];
+        };
+        TaggerTagListResponse: {
+            items: components["schemas"]["TaggerTag"][];
+            total_count: number;
+            page_info: components["schemas"]["PageInfo"];
+        };
+        TaggerEvidence: {
+            /** Format: uuid */
+            oracle_id: string;
+            /** @enum {string} */
+            weight: "very_strong" | "strong" | "median" | "weak";
+            annotation?: string | null;
+        };
+        TaggerEvidenceListResponse: {
+            items: components["schemas"]["TaggerEvidence"][];
+            total_count: number;
+            page_info: components["schemas"]["PageInfo"];
+        };
+        TaggerMapping: {
+            /** Format: uuid */
+            readonly mapping_id: string;
+            /** Format: uuid */
+            readonly tagger_tag_id: string;
+            /** Format: uuid */
+            readonly canonical_tag_id: string;
+            readonly canonical_tag_key: string;
+            readonly canonical_label_en: string;
+            readonly created_by: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly revoked_by?: string | null;
+            /** Format: date-time */
+            readonly revoked_at?: string | null;
+        };
+        TaggerMappingListResponse: {
+            items: components["schemas"]["TaggerMapping"][];
             total_count: number;
             page_info: components["schemas"]["PageInfo"];
         };
@@ -5631,6 +5753,267 @@ export interface operations {
                 };
             };
             /** @description Card not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listTaggerTags: {
+        parameters: {
+            query?: {
+                q?: string;
+                /** @description Number of items per page (1-100) */
+                pagesize?: components["parameters"]["PageSize"];
+                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                pagenumber?: components["parameters"]["PageNumber"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Internal Tagger tags from the latest completed version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaggerTagListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listTaggerEvidence: {
+        parameters: {
+            query?: {
+                oracle_id?: string;
+                version?: number;
+                /** @description Number of items per page (1-100) */
+                pagesize?: components["parameters"]["PageSize"];
+                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                pagenumber?: components["parameters"]["PageNumber"];
+            };
+            header?: never;
+            path: {
+                tagger_tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Original weights and annotations from the requested completed version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaggerEvidenceListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Tagger tag or completed import version not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listTaggerCanonicalMappings: {
+        parameters: {
+            query?: {
+                /** @description Number of items per page (1-100) */
+                pagesize?: components["parameters"]["PageSize"];
+                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                pagenumber?: components["parameters"]["PageNumber"];
+            };
+            header?: never;
+            path: {
+                tagger_tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mapping history, including revoked mappings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaggerMappingListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Tagger tag not found in any completed import */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    upsertTaggerCanonicalMapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tagger_tag_id: string;
+                canonical_tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active mapping */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaggerMapping"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Tagger tag or canonical tag not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Canonical tag is merged or inactive */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revokeTaggerCanonicalMapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tagger_tag_id: string;
+                canonical_tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mapping revoked; repeated revocation is idempotent */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Mapping or tag not found */
             404: {
                 headers: {
                     [name: string]: unknown;
