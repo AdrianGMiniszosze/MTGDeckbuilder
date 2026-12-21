@@ -24,7 +24,7 @@
 
 | Area | Technology |
 |---|---|
-| Backend | Java 21, Spring Boot 3.5.6, Spring Security (JWT), Spring Data JPA |
+| Backend | Java 21, Spring Boot 4.2.1 / Spring Framework 7.1, Jackson 3, Spring Security (JWT), Spring Data JPA |
 | Data | PostgreSQL 16 + pgvector, Flyway migrations |
 | API contract | OpenAPI 3 (`src/main/resources/api/openapi.yml`), generated interfaces, MapStruct, Lombok |
 | Tests | JUnit 5, Mockito, AssertJ, Testcontainers, JaCoCo |

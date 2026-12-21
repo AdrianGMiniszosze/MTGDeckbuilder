@@ -3,9 +3,9 @@ package com.deckbuilder.mtgdeckbuilder.infrastructure.importer;
 import com.deckbuilder.mtgdeckbuilder.application.importing.ImportCard;
 import com.deckbuilder.mtgdeckbuilder.application.importing.ImportCardAttributes;
 import com.deckbuilder.mtgdeckbuilder.application.importing.ImportFace;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 

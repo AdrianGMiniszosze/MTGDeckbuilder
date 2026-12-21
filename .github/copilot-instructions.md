@@ -6,7 +6,7 @@ This document guides AI agents working in the MTG Deckbuilder codebase. It provi
 
 MTG Deckbuilder is a Spring Boot application for managing Magic: The Gathering card collections and decks. The system uses:
 
-- Java 21 with Spring Boot 3.5.6
+- Java 21 with Spring Boot 4.2.1 / Spring Framework 7.1 and Jackson 3
 - PostgreSQL with pgvector enabled; card embeddings and similarity search are deferred (no column or endpoint yet)
 - OpenAPI-driven API design with automatic code generation
 - Docker Compose for local development

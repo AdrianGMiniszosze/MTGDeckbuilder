@@ -9,7 +9,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.importer.CardImportDao;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.importer.ImportLock;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.importer.RulingImportDao;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.importer.ScryfallBulkReader;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;

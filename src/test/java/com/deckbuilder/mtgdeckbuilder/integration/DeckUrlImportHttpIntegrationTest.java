@@ -24,7 +24,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -309,7 +309,7 @@ class DeckUrlImportHttpIntegrationTest extends PostgresIntegrationTest {
 				"IMPORT_URL_UNSUPPORTED"
 		};
 		for (int index = 0; index < urls.length; index++) {
-			final String urlJson = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(urls[index]);
+			final String urlJson = new tools.jackson.databind.ObjectMapper().writeValueAsString(urls[index]);
 			this.mockMvc.perform(post("/decks/{id}/import-url", this.deck.getId())
 					.header("Authorization", bearer(this.owner))
 					.contentType(MediaType.APPLICATION_JSON)
