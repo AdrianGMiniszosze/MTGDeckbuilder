@@ -57,6 +57,7 @@
 
 **Files:**
 - Verify: `frontend/src/api/schema.d.ts`
+- Modify: `frontend/vitest.config.ts` if Vite 8 reports an incompatible config-loader import
 - Modify: `docs/IMPLEMENTATION_PLAN.md` §9
 - Modify: `docs/PLAN_PAIRS.md`
 
@@ -64,12 +65,17 @@
 - Consumes: Task 1's clean install and compiler-specific scripts.
 - Produces: verified frontend toolchain and completed `UPGRADE-FRONTEND-TOOLCHAIN` plan status; no backend/frontend pair.
 
-- [ ] Run `npm run codegen` in `frontend/`; expected: generation succeeds using the TypeScript 5 peer.
-- [ ] Run `git diff --exit-code -- frontend/src/api/schema.d.ts`; expected: generated API types remain unchanged.
-- [ ] Run `npm test`; expected: all existing Vitest tests pass.
-- [ ] Run `npm run test:coverage`; expected: tests pass and coverage remains at or above 76% statements, 70% branches, 67% functions, and 79% lines.
-- [ ] Run the real-stack Playwright smoke if its local dependencies are available; otherwise rely on and observe the CI E2E Smoke job.
-- [ ] Mark `UPGRADE-FRONTEND-TOOLCHAIN` complete in `docs/IMPLEMENTATION_PLAN.md` §9 and `docs/PLAN_PAIRS.md`; state that it has no backend/frontend pair.
-- [ ] Run `git diff --check` and review `git status` to ensure only scoped toolchain, necessary compatibility tests/config, and plan files changed.
-- [ ] Commit the verified changes, push `feat/upgrade-frontend-toolchain`, open the PR to `master` with plain-language description and concrete app test steps, then wait using `gh pr checks <n> --watch --interval 15`.
-- [ ] If a required CI check fails, inspect it with `gh run view <run-id> --log-failed`, fix the cause on this branch, push, and repeat the check loop; do not merge or delete the branch.
+- [x] Run `npm run codegen` in `frontend/`; expected: generation succeeds using the TypeScript 5 peer.
+- [x] Run `git diff --exit-code -- frontend/src/api/schema.d.ts`; expected: generated API types remain unchanged.
+- [x] When Vitest's first run warned that the extensionless Vite config import is unsupported by the upcoming native loader, change it to `./vite.config.ts` and rerun `npm test`; expected: warning gone and suite passes.
+- [x] Run `npm test`; expected: all existing Vitest tests pass.
+- [x] Run `npm run test:coverage`; expected: tests pass and coverage remains at or above 76% statements, 70% branches, 67% functions, and 79% lines.
+- [x] Run the real-stack Playwright smoke if its local dependencies are available; otherwise rely on and observe the CI E2E Smoke job. Local smoke skipped to avoid using shared Docker app/database services; CI job remains pending.
+- [x] Mark `UPGRADE-FRONTEND-TOOLCHAIN` complete in `docs/IMPLEMENTATION_PLAN.md` §9 and `docs/PLAN_PAIRS.md`; state that it has no backend/frontend pair.
+- [x] Run `git diff --check` and review `git status`; only scoped toolchain, compatibility config, and plan files should be changed.
+- [ ] Commit Task 2 as `chore(frontend): verify upgraded toolchain`.
+
+## Branch closeout
+
+- [ ] After final review, push `feat/upgrade-frontend-toolchain` and open a PR to `master` with a plain-language description and concrete app test steps.
+- [ ] Wait using `gh pr checks <n> --watch --interval 15`; if a required check fails, inspect it with `gh run view <run-id> --log-failed`, fix on this branch, push, and repeat until terminal. Do not merge or delete the branch.
