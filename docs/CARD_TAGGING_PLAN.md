@@ -1,10 +1,11 @@
 # Plan: etiquetado canónico de cartas — `B-CARD-TAGS ↔ F-CARD-TAGS`
 
 - **Fecha:** 2026-12-18
-- **Estado:** en curso. Backend Fase 1 y frontend Fases 4–5 implementados; backend Fases 2, 3 y 6 pendientes.
+- **Estado:** en curso. Backend Fases 1–2 y frontend Fases 4–5 implementadas; backend Fases 3 y 6 pendientes. La documentación candidata de Fase 3.1 está preparada para revisión, sin aprobar vocabulario ni completar la fase.
 - **Pareja:** `B-CARD-TAGS ↔ F-CARD-TAGS`, registrada en `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`.
-- **Entregas mergeadas:** #24 (modelo canónico y contratos backend) y #25 (panel admin y visualización pública).
+- **Entregas mergeadas:** #24 (modelo canónico y contratos backend), #30 (evidencia Tagger) y #25 (panel admin y visualización pública).
 - **Relacionado:** `docs/DECISION_LOG.md`, `docs/DATA_IMPORT.md`, `docs/backend-plan.md`, `frontend/PLAN.md`, `docs/PROMPT_TEMPLATE.md`.
+- **Borradores de revisión:** [`docs/card-tags-playbook-v0.1.md`](card-tags-playbook-v0.1.md) y [`docs/card-tags-golden-set-v0.1.md`](card-tags-golden-set-v0.1.md); ambos pendientes de aprobación de producto.
 - **Fuera de esta pareja:** `B-SEMANTIC-AI ↔ F-SEMANTIC-AI` (CR/RAG, aparcado), filtros públicos por tag, recomendador de mazos, embeddings/pgvector.
 - **Regla de trabajo:** este documento es el contexto de producto y fases para las sesiones backend y frontend; no contiene código de implementación. El esquema exacto, endpoints, DTOs internos y framework de LLM los decide la sesión receptora respetando las decisiones fijas y la arquitectura del repo.
 
@@ -135,6 +136,8 @@ a respuestas públicas. Uso, límites, resumen, tratamiento de pesos y atribuci�
 ## 3) Fase: agente etiquetador, playbook y calidad
 
 ### 3.1 Playbook versionado y golden set
+
+**Preparación documental:** existen borradores v0.1 separados para playbook/rúbrica/vocabulario candidato y golden set (`docs/card-tags-playbook-v0.1.md`, `docs/card-tags-golden-set-v0.1.md`). Cada esperado está marcado `BORRADOR PENDIENTE DE APROBACIÓN`; no es ground truth ni fixture ejecutable. Esta preparación no completa la Fase 3.1 ni cierra los gates de vocabulario atómico y proveedor/modelo/presupuesto.
 
 **Tareas:**
 
