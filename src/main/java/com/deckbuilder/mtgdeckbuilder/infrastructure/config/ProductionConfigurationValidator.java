@@ -10,9 +10,11 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.UnknownHostException;
 import java.util.Locale;
 import java.util.Set;
-import java.net.URI;
 
 /**
  * Fail-fast checks for configuration mistakes that would make production
@@ -23,7 +25,7 @@ import java.net.URI;
 @RequiredArgsConstructor
 public class ProductionConfigurationValidator {
 
-	private static final Set<String> LOCAL_SMTP_HOSTS = Set.of("localhost", "127.0.0.1", "::1", "mailpit");
+	private static final Set<String> LOCAL_SMTP_HOSTS = Set.of("localhost", "mailpit");
 
 	private final Environment environment;
 	private final AuthEmailProperties emailProperties;
@@ -88,8 +90,8 @@ public class ProductionConfigurationValidator {
 	}
 
 	private static void requireRemoteSmtp(String host) {
-		if (host == null || host.isBlank()
-				|| LOCAL_SMTP_HOSTS.contains(host.toLowerCase(Locale.ROOT))) {
+		if (host == null || host.isBlank() || isLoopbackHost(host)
+				|| LOCAL_SMTP_HOSTS.contains(normalizeHost(host))) {
 			throw new IllegalStateException("Production MAIL_HOST must be a remote SMTP provider");
 		}
 	}
@@ -129,7 +131,54 @@ public class ProductionConfigurationValidator {
 	}
 
 	private static boolean isLoopback(String value) {
-		final String lower = value.toLowerCase(Locale.ROOT);
-		return lower.contains("localhost") || lower.contains("127.0.0.1") || lower.contains("[::1]");
+		if (!value.regionMatches(true, 0, "jdbc:", 0, 5)) {
+			return true;
+		}
+		try {
+			final URI url = URI.create(value.substring("jdbc:".length()));
+			if (!"postgresql".equalsIgnoreCase(url.getScheme()) || url.getRawAuthority() == null) {
+				return true;
+			}
+			String authority = url.getRawAuthority();
+			final int userInfoEnd = authority.lastIndexOf('@');
+			if (userInfoEnd >= 0) {
+				authority = authority.substring(userInfoEnd + 1);
+			}
+			for (String hostAndPort : authority.split(",")) {
+				final String host = URI.create("postgresql://" + hostAndPort).getHost();
+				if (host == null || isLoopbackHost(host)) {
+					return true;
+				}
+			}
+			return false;
+		} catch (IllegalArgumentException exception) {
+			return true;
+		}
+	}
+
+	private static boolean isLoopbackHost(String value) {
+		final String host = normalizeHost(value);
+		if (LOCAL_SMTP_HOSTS.contains(host) || host.endsWith(".localhost")) {
+			return true;
+		}
+		if (!host.matches("[0-9.]+") && !host.contains(":")) {
+			return false;
+		}
+		try {
+			return InetAddress.getByName(host).isLoopbackAddress();
+		} catch (UnknownHostException exception) {
+			return true;
+		}
+	}
+
+	private static String normalizeHost(String value) {
+		String host = value.trim().toLowerCase(Locale.ROOT);
+		if (host.startsWith("[") && host.endsWith("]")) {
+			host = host.substring(1, host.length() - 1);
+		}
+		while (host.endsWith(".")) {
+			host = host.substring(0, host.length() - 1);
+		}
+		return host;
 	}
 }

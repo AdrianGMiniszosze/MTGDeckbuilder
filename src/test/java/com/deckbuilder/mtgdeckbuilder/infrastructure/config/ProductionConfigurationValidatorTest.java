@@ -32,6 +32,8 @@ class ProductionConfigurationValidatorTest {
 		assertInvalid(environment -> environment.setProperty("spring.datasource.url", ""));
 		assertInvalid(environment -> environment.setProperty("spring.datasource.url", "jdbc:postgresql://localhost/db"));
 		assertInvalid(environment -> environment.setProperty("spring.datasource.url", "jdbc:postgresql://127.0.0.1/db"));
+		assertInvalid(environment -> environment.setProperty("spring.datasource.url", "jdbc:postgresql://127.0.0.2/db"));
+		assertInvalid(environment -> environment.setProperty("spring.datasource.url", "jdbc:postgresql://2130706433/db"));
 		assertInvalid(environment -> environment.setProperty("spring.datasource.url", "jdbc:postgresql://[::1]/db"));
 		assertInvalid(environment -> removeProperty(environment, "spring.datasource.url"));
 	}
@@ -65,6 +67,8 @@ class ProductionConfigurationValidatorTest {
 		assertInvalid(environment -> removeProperty(environment, "spring.mail.host"));
 		assertInvalid(environment -> environment.setProperty("spring.mail.host", "localhost"));
 		assertInvalid(environment -> environment.setProperty("spring.mail.host", "127.0.0.1"));
+		assertInvalid(environment -> environment.setProperty("spring.mail.host", "127.0.0.2"));
+		assertInvalid(environment -> environment.setProperty("spring.mail.host", "2130706433"));
 		assertInvalid(environment -> environment.setProperty("spring.mail.host", "mailpit"));
 		assertInvalid(environment -> environment.setProperty("spring.mail.host", " "));
 	}

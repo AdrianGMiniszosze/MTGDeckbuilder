@@ -25,7 +25,7 @@ The `prod` profile fails startup unless these are configured:
 `BOOTSTRAP_ADMIN_ENABLED` defaults to false. If enabled for initial provisioning,
 use a secret-manager value, create the first admin, then disable it and restart.
 `application-prod.properties` disables Flyway auto-baselining; provision a clean
-schema with `V1`–`V25`. Do not set `baseline-on-migrate=true` to make a failed
+schema with `V1`–`V27`. Do not set `baseline-on-migrate=true` to make a failed
 migration appear successful.
 
 ## Migration rollout notes
@@ -58,10 +58,11 @@ applying Flyway and again after it finishes. On a clean install there is no
    review the listed blank rows and resolve them before or after the rollout.
    There is no unique constraint on `pending_email`, so normalization does not
    fail on duplicates.
-5. **Verification.** After Flyway completes, confirm step 1 ends at `V25` with
+5. **Verification.** After Flyway completes, confirm step 1 ends at `V27` with
    `success = true`, step 4 reports `indisvalid = true`, step 8 lists both
    `decks_published_public_check` and `card_deck_quantity_max_check`, and the
-   V22/V23 views return zero unnormalized/over-limit rows. Then run the
+   V22/V23 checks return zero unnormalized/over-limit rows and step 9 lists all
+   nine V26/V27 tables. Then run the
    restore-rehearsal tests described in [Database backups and rollout](#database-backups-and-rollout).
 
 Migration history remains forward-only. Never edit an applied `V*` file and
@@ -92,7 +93,8 @@ limits, and auto-baselining.
   required, add double-submit CSRF protection first.
 - `GET /actuator/health` and readiness/liveness status are public, with details
   hidden. Other actuator endpoints, including metrics and Prometheus, require
-  `ADMIN`; expose/scrape them only on a trusted network.
+  `ADMIN`; expose/scrape them only on a trusted network. `SecurityIntegrationTest`
+  covers anonymous health/probe reads and denies anonymous metrics access.
 - The container uses a JRE and non-root `app` user. Do not publish Mailpit or use
   the development Compose stack in production.
 
@@ -121,15 +123,41 @@ limits, and auto-baselining.
 - Roll out one instance first so Flyway completes, then add replicas. Rate-limit
   buckets and account-action tokens are shared in PostgreSQL.
 
-## Release gates
+## Readiness checklist
+
+This checklist separates controls implemented/tested in the repository from
+environment choices and operational work. Repository checks do **not** approve a
+production release.
+
+### Repository controls (automated or source-verified)
+
+- Production startup rejects missing or literal loopback database/SMTP hosts,
+  insecure frontend/CORS and cookie settings, insecure SMTP, disabled rate
+  limiting, and Flyway auto-baselining. Unit coverage:
+  `ProductionConfigurationValidatorTest`.
+- `/actuator/health` and readiness/liveness are public without details; all other
+  `/actuator/**` endpoints are admin-only. Integration coverage:
+  `SecurityIntegrationTest`.
+- Rate limiting keys on the TCP peer address, not forwarding headers. Keep
+  `server.forward-headers-strategy=none`; this repository does not establish a
+  trusted-proxy allowlist.
+- CI runs compilation, unit/integration suites, the Flyway clean-install smoke
+  test and schema checks. The production preflight SQL remains an operator-run
+  checklist; check the current PR/branch run for CI results.
+- `infra/Dockerfile` uses a JRE and non-root `app` user. The release image build
+  is a manual verification command below, not a deployment approval.
+
+### Environment decisions and operations (still pending)
 
 - [ ] Choose hosting/region, DNS, TLS termination and trusted ingress.
 - [ ] Supply production DB, JWT, SMTP, frontend URL, and exact CORS origins.
 - [ ] Provision an admin; disable bootstrap afterward.
 - [ ] Choose backup retention/RPO/RTO and complete a restore rehearsal.
 - [ ] Restrict actuator/Prometheus scraping to trusted monitoring.
-- [ ] Confirm GitHub CI and CodeQL pass; master protection should require review
-      and checks rather than bypass.
+- [ ] Configure edge rate limiting while the app uses the TCP peer behind a proxy;
+      do not trust `X-Forwarded-For` without a separately approved trusted-proxy design.
+- [ ] Confirm GitHub CI and CodeQL pass; configure master protection to require
+      review and checks rather than bypass.
 - [ ] Smoke-test register → verify → login → refresh → reset → login in staging,
       including the `mtg_refresh_token` cookie attributes and logout clearing it.
 
@@ -140,6 +168,6 @@ Local verification before release:
 docker build -f infra/Dockerfile -t mtgdeckbuilder:release .
 ```
 
-**Current gate:** code/schema checks pass, but a production sign-off still needs
-the deployment-specific items above, especially a real SMTP provider, public
-frontend origin, trusted ingress/rate-limit strategy, and backup/restore target.
+**Current gate:** no hosting, region, domain, SMTP provider, backup target, or
+RPO/RTO is selected. Even green automated checks would leave production
+sign-off pending on the environment and operations above.

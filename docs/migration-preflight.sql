@@ -1,4 +1,4 @@
--- Read-only preflight/postflight checks for applying migrations V16-V25 to an
+-- Read-only preflight/postflight checks for applying migrations V16-V27 to an
 -- existing database. Run against a restored production backup (or a read-only
 -- production snapshot) before deploying, and again after Flyway finishes.
 -- Every statement is a SELECT; nothing here mutates data or schema.
@@ -85,12 +85,23 @@ WHERE purpose = 'EMAIL_CHANGE'
 ORDER BY id;
 
 -- 8. Postflight after Flyway completes:
--- - flyway_schema_history ends with V25 and success = true;
+-- - flyway_schema_history ends with V27 and success = true;
 -- - idx_cards_name_trgm exists and indisvalid = true;
 -- - both constraints below exist;
--- - the V22 view from step 5 returns over_limit = 0;
--- - the V23 view from step 7 returns unnormalized counts = 0.
+-- - the V22 query from step 5 returns over_limit = 0;
+-- - the V23 queries from step 7 return unnormalized counts = 0.
 SELECT conname, pg_get_constraintdef(oid) AS definition
 FROM pg_constraint
 WHERE conname IN ('decks_published_public_check', 'card_deck_quantity_max_check')
 ORDER BY conname;
+
+-- 9. V26/V27 canonical-tag and Tagger-evidence tables exist after migration.
+SELECT to_regclass('canonical_card_tags') AS canonical_card_tags,
+       to_regclass('canonical_card_tag_keys') AS canonical_card_tag_keys,
+       to_regclass('canonical_card_tag_assignments') AS canonical_card_tag_assignments,
+       to_regclass('canonical_card_tag_proposals') AS canonical_card_tag_proposals,
+       to_regclass('canonical_card_tag_audit') AS canonical_card_tag_audit,
+       to_regclass('tagger_import_runs') AS tagger_import_runs,
+       to_regclass('tagger_import_tags') AS tagger_import_tags,
+       to_regclass('tagger_import_evidence') AS tagger_import_evidence,
+       to_regclass('tagger_canonical_tag_mappings') AS tagger_canonical_tag_mappings;

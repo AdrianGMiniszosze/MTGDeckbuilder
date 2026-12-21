@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -41,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("Authorization and Visibility Integration Tests")
 @Transactional
 @AutoConfigureMockMvc
+@TestPropertySource(properties = "management.endpoint.health.probes.enabled=true")
 class SecurityIntegrationTest extends PostgresIntegrationTest {
 
 	private static final String PASSWORD = "secret-password";
@@ -323,6 +325,12 @@ class SecurityIntegrationTest extends PostgresIntegrationTest {
 		this.authRateLimitMetrics.record(AuthRateLimitEndpoint.LOGIN, true);
 
 		this.mockMvc.perform(get("/actuator/health")).andExpect(status().isOk());
+		this.mockMvc.perform(get("/actuator/health/readiness"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.components").doesNotExist());
+		this.mockMvc.perform(get("/actuator/health/liveness"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.components").doesNotExist());
 		this.mockMvc.perform(get("/actuator/metrics/auth.rate_limit.allowed"))
 			.andExpect(status().isUnauthorized());
 		this.mockMvc.perform(get("/actuator/metrics/auth.rate_limit.allowed")

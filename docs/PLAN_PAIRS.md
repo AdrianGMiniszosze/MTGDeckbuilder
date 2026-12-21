@@ -47,7 +47,7 @@
 
 | Backend | Estado back | Frontend | Estado front | Nota de pareja |
 |---|---|---|---|---|
-| `B-PROD` | Pendiente (gates de release) | `F-PROD` | Pendiente (gates de release) | Hosting/DNS/TLS, SMTP real, ingress/CORS, backups/restore, monitorizacion, CI/CodeQL; no es feature de UI |
+| `B-PROD` | Pendiente (gates de release) | `F-PROD` | Pendiente (gates de release) | Hosting/DNS/TLS, SMTP/secretos, ingress y rate limit tras proxy, bootstrap admin, backups/restore, monitorizacion, CI/CodeQL y smoke de staging; no es feature de UI |
 | — | — | `F-MOBILE-PWA` | Pendiente (Fase 18) | Revision movil y PWA offline; sin pareja backend propia, depende de `F-PROD`/`B-PROD` para hosting |
 | — | — | `F-IDENTITY` | Aparcado (D-086) | Identidad visual/logo/rediseno; se retoma cuando terminen las funcionalidades web |
 
