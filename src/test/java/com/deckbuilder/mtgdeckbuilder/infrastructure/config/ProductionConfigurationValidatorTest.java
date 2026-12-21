@@ -35,7 +35,18 @@ class ProductionConfigurationValidatorTest {
 		assertInvalid(environment -> environment.setProperty("spring.datasource.url", "jdbc:postgresql://127.0.0.2/db"));
 		assertInvalid(environment -> environment.setProperty("spring.datasource.url", "jdbc:postgresql://2130706433/db"));
 		assertInvalid(environment -> environment.setProperty("spring.datasource.url", "jdbc:postgresql://[::1]/db"));
+		assertInvalid(environment -> environment.setProperty("spring.datasource.url", "jdbc:postgresql://db.example.com,localhost/db"));
+		assertInvalid(environment -> environment.setProperty("spring.datasource.url", "postgresql://db.example.com/db"));
+		assertInvalid(environment -> environment.setProperty("spring.datasource.url", "jdbc:mysql://db.example.com/db"));
+		assertInvalid(environment -> environment.setProperty("spring.datasource.url", "jdbc:postgresql:/db"));
+		assertInvalid(environment -> environment.setProperty("spring.datasource.url", "jdbc:postgresql://[broken/db"));
+		assertInvalid(environment -> environment.setProperty("spring.datasource.url", "jdbc:postgresql://999.999.999.999/db"));
+		assertInvalid(environment -> environment.setProperty("spring.datasource.url", "jdbc:postgresql://:5432/db"));
 		assertInvalid(environment -> removeProperty(environment, "spring.datasource.url"));
+		assertThatCode(() -> assertValid(environment -> environment.setProperty("spring.datasource.url",
+				"jdbc:postgresql://db-a.example.com,db-b.example.com/db"))).doesNotThrowAnyException();
+		assertThatCode(() -> assertValid(environment -> environment.setProperty("spring.datasource.url",
+				"jdbc:postgresql://user:pass@db.example.com/db"))).doesNotThrowAnyException();
 	}
 
 	@Test
@@ -69,6 +80,8 @@ class ProductionConfigurationValidatorTest {
 		assertInvalid(environment -> environment.setProperty("spring.mail.host", "127.0.0.1"));
 		assertInvalid(environment -> environment.setProperty("spring.mail.host", "127.0.0.2"));
 		assertInvalid(environment -> environment.setProperty("spring.mail.host", "2130706433"));
+		assertInvalid(environment -> environment.setProperty("spring.mail.host", "smtp.localhost."));
+		assertInvalid(environment -> environment.setProperty("spring.mail.host", "[::1"));
 		assertInvalid(environment -> environment.setProperty("spring.mail.host", "mailpit"));
 		assertInvalid(environment -> environment.setProperty("spring.mail.host", " "));
 	}

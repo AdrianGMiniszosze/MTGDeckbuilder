@@ -90,8 +90,7 @@ public class ProductionConfigurationValidator {
 	}
 
 	private static void requireRemoteSmtp(String host) {
-		if (host == null || host.isBlank() || isLoopbackHost(host)
-				|| LOCAL_SMTP_HOSTS.contains(normalizeHost(host))) {
+		if (host == null || host.isBlank() || isLoopbackHost(host)) {
 			throw new IllegalStateException("Production MAIL_HOST must be a remote SMTP provider");
 		}
 	}
