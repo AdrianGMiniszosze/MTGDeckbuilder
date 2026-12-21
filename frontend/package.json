@@ -6,8 +6,8 @@
   "scripts": {
     "codegen": "openapi-typescript ../src/main/resources/api/openapi.yml -o src/api/schema.d.ts",
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
+    "build": "node ./node_modules/typescript7/bin/tsc --noEmit && vite build",
+    "typecheck": "node ./node_modules/typescript7/bin/tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
@@ -26,12 +26,13 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.0.3",
-    "@vitejs/plugin-react": "^4.3.4",
+    "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.3.0",
-    "openapi-typescript": "^7.6.1",
-    "typescript": "~5.7.2",
-    "vite": "^6.1.0",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.3",
+    "typescript7": "npm:typescript@^7.1.2",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2"
   }
 }
