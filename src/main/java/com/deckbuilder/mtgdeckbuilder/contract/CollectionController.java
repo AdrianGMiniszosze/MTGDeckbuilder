@@ -16,6 +16,7 @@ import com.deckbuilder.mtgdeckbuilder.model.CollectionEntryResult;
 import com.deckbuilder.mtgdeckbuilder.model.CollectionListResult;
 import com.deckbuilder.mtgdeckbuilder.model.CollectionSearchCriteria;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @RequiredArgsConstructor
 public class CollectionController implements CollectionApi {
 
