@@ -50,11 +50,13 @@ yet. Create it (`New-Item -ItemType Directory target`) or run `clean` and the co
 invocation separately.
 
 Coverage is JaCoCo (`pom.xml`): agent on every `test` run, HTML report at
-`target/site/jacoco/index.html`, and `jacoco:check` enforcing a bundle floor (99 % lines,
-97 % branches) on `verify` or when invoked explicitly. The floors were recalibrated on
-2026-12-08 after pruning tautological tests (measured 99.28 % lines / 97.18 % branches; D-067).
+`target/site/jacoco/index.html`, and `jacoco:check` enforcing a bundle floor (99.2 % lines,
+97.3 % branches) on `verify` or when invoked explicitly. The current floors were recalibrated
+on 2026-12-16 after the test-suite cleanup (measured 99.29 % lines / 97.42 % branches; D-082);
+D-067 records an earlier cleanup and calibration.
 They stay a ratchet: raise them when coverage improves, not to chase 100 % with tests that only
-call their own mocks. Generated OpenAPI classes, MapStruct `*Impl` and
+call their own mocks. D-096 records the investigation of suspected gate intermittency; do not lower
+the floors without new reproducible evidence. Generated OpenAPI classes, MapStruct `*Impl` and
 Lombok-generated methods are excluded (`lombok.config` adds `@lombok.Generated`).
 
 ## API contract and generated code
