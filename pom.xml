@@ -263,7 +263,7 @@
                     <argLine>
                         @{argLine}
                         -XX:+EnableDynamicAgentLoading
-                        -javaagent:${settings.localRepository}/org/mockito/mockito-core/5.25.0/mockito-core-5.25.0.jar
+                        -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar
                     </argLine>
                 </configuration>
             </plugin>
