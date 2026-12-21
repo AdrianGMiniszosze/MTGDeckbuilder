@@ -2323,3 +2323,13 @@ ni del historial de chat.
 - **Alternativas descartadas:** reutilizar `tags`/`card_tag` (identidad y campos insuficientes, riesgo de alterar datos heredados); devolver el DTO legacy más campos nuevos (mantiene la exposición interna); publicar todas las familias/visibilidades (filtra anotaciones y estado editorial); convertir datos legacy automáticamente (no hay equivalencia canónica aprobada).
 - **Consecuencias:** cambio de compatibilidad en el shape de `GET /cards/{id}/tags`; clientes que lean `source`, `confidence` o `model_version` deben migrar. Se mantienen las operaciones legacy de escritura; no hay backfill/seed de vocabulario, ingesta Tagger ni agente LLM en esta fase. El contrato admin/publico queda listo para que `F-CARD-TAGS` comience al mergearse.
 - **Revisar si:** se decide ofrecer una ruta pública versionada para el DTO legacy, se aprueban reglas de migración de tags antiguos o se acepta una fuente automática de asignaciones.
+
+### D-096 - Conservar los suelos JaCoCo tras investigar la supuesta intermitencia
+
+- **Fecha:** 2026-12-21
+- **Estado:** Aceptada (investigación completada)
+- **Decisión:** Mantener los mínimos del bundle en `pom.xml`: 99,2 % de líneas y 97,3 % de ramas. No reducirlos ni excluir más código: la variación descrita como fallo intermitente en PRs sin cambios backend no se reprodujo.
+- **Contexto:** Se revisaron las 100 ejecuciones más recientes de CI. Los tres fallos del gate correspondían a cambios backend: `fix(decks)` (0,972 ramas), `feat(card-tags)` (0,972 ramas) y producción (0,991 líneas / 0,971 ramas; con líneas nuevas sin cubrir en `ProductionConfigurationValidator`). Los PRs sin cambios backend inspeccionados pasaron. No se encontraron `@Disabled`, `Assumptions` ni controles equivalentes de ejecución condicional en `src/test`.
+- **Por qué:** Tres ejecuciones completas e independientes desde `clean`, con la misma revisión y las tres tandas de CI, pasaron tests y gate. Los CSV JaCoCo conservados de las dos últimas ejecuciones fueron idénticos: 6.943/6.996 líneas (99,2424 %) y 3.257/3.344 ramas (97,3983 %). La evidencia apunta a cobertura insuficiente al añadir código backend, no a una suite condicional ni a fluctuación del gate.
+- **Alternativas descartadas:** bajar el suelo para absorber fallos que son regresiones reales de cobertura; excluir clases productivas para que el gate pase; añadir reintentos, que ocultarían la causa sin estabilizar la medida.
+- **Consecuencias:** no cambia `pom.xml` ni la política de cobertura. `AGENTS.md` refleja los mínimos exactos; `STABILIZE-JACOCO-GATE` queda Hecho. Si vuelve a fallar sin cambios backend, comparar el SHA y los CSV completos antes de ajustar el suelo.

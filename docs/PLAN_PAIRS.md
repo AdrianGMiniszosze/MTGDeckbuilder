@@ -59,7 +59,7 @@ Sin pareja backend/frontend; tareas independientes planificadas en `docs/IMPLEME
 |---|---|---|---|
 | `UPGRADE-FRONTEND-TOOLCHAIN` | Frontend | Pendiente | Vite 8 + plugin-react 6 + TypeScript 7 + `openapi-typescript` compatible |
 | `UPGRADE-SPRING-BOOT-4` | Backend | Hecho | Spring Boot 4.2.1 + Framework 7.1 + Jackson 3 + Testcontainers 2.0.5; sin pareja backend/frontend |
-| `STABILIZE-JACOCO-GATE` | Backend/CI | Pendiente | Fallo intermitente de cobertura `0.991` vs `0.992` |
+| `STABILIZE-JACOCO-GATE` | Backend/CI | Hecho | Sin pareja backend/frontend; investigación D-096: tres ejecuciones limpias estables, sin bajar los suelos |
 
 ## Como notificar una pareja
 
