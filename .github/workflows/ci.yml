@@ -44,9 +44,7 @@ jobs:
           distribution: 'temurin'
           cache: 'maven'
 
-      # docker-java (via Testcontainers 1.21.x) defaults to Docker API 1.32,
-      # which Docker 29+ rejects (minimum 1.40). Read the daemon's API version
-      # instead of hardcoding one, so this works on older and newer runners.
+      # Match Testcontainers' Docker API to the daemon used by this job.
       - name: Detect Docker API version
         run: echo "DOCKER_API_VERSION=$(docker version --format '{{.Server.APIVersion}}')" >> "$GITHUB_ENV"
 

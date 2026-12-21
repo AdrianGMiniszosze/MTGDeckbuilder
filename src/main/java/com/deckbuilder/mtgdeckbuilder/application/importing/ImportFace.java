@@ -1,6 +1,6 @@
 package com.deckbuilder.mtgdeckbuilder.application.importing;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import java.util.List;
 

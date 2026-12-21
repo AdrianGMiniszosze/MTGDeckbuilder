@@ -2,7 +2,7 @@ package com.deckbuilder.mtgdeckbuilder.contract.config;
 
 import com.deckbuilder.apigenerator.openapi.api.model.CollectionEntryDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.UserDTO;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -16,13 +16,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Jackson Config Tests")
 class JacksonConfigTest {
 
-	private ObjectMapper objectMapper;
+	private JsonMapper objectMapper;
 
 	@BeforeEach
 	void setUp() {
-		this.objectMapper = new ObjectMapper();
-		this.objectMapper.registerModule(new JacksonConfig().userPasswordMixin());
-		this.objectMapper.registerModule(new JacksonConfig().collectionEntryTimeMixin());
+		this.objectMapper = JsonMapper.builder()
+			.addModule(new JacksonConfig().userPasswordMixin())
+			.addModule(new JacksonConfig().collectionEntryTimeMixin())
+			.build();
 	}
 
 	@Test

@@ -1,8 +1,9 @@
 package com.deckbuilder.mtgdeckbuilder.contract;
 
 import com.deckbuilder.apigenerator.openapi.api.model.DeckDTO;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpHeaders;
@@ -56,15 +57,17 @@ public class DeckPayloadPresenceAdvice extends RequestBodyAdviceAdapter {
 	private Set<String> fieldNames(byte[] body) {
 		if (body.length == 0) {
 			return Set.of();
-		}		try {
+		}
+		try {
 			final JsonNode node = this.objectMapper.readTree(body);
 			if (!node.isObject()) {
 				return Set.of();
 			}
 			final Set<String> names = new HashSet<>();
-			node.fieldNames().forEachRemaining(names::add);
+			node.propertyNames().forEach(names::add);
 			return Set.copyOf(names);
-		} catch (IOException exception) {
+		}
+		catch (JacksonException exception) {
 			// Binding will report the malformed body with its own 400.
 			return Set.of();
 		}

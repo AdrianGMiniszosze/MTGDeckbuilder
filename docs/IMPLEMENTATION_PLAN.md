@@ -320,5 +320,5 @@ Dependabot ignora `version-update:semver-major` en `.github/dependabot.yml`; est
 | Tarea | Ámbito | Motivo / alcance | Estado |
 |---|---|---|---|
 | `UPGRADE-FRONTEND-TOOLCHAIN` | Frontend | Vite 8 + `@vitejs/plugin-react` 6 + TypeScript 7 + `openapi-typescript` compatible (hoy v7 exige TS 5). Un solo PR de toolchain con build/tests/E2E. | Pendiente |
-| `UPGRADE-SPRING-BOOT-4` | Backend | Spring Boot 4.2 + Spring Framework 7 + gestión de Testcontainers sin BOM de Boot 3. Migración mayor con PR dedicado. | Pendiente |
+| `UPGRADE-SPRING-BOOT-4` | Backend | Migración a Spring Boot 4.2.1 / Framework 7.1, Jackson 3 y Testcontainers 2.0.5; sin cambios de contrato ni esquema. | Hecho |
 | `STABILIZE-JACOCO-GATE` | Backend/CI | El gate de cobertura de líneas falla de forma intermitente (`0.991` vs `0.992`) en PRs sin cambios backend; estabilizar tests o ajustar umbral con margen documentado. | Pendiente |

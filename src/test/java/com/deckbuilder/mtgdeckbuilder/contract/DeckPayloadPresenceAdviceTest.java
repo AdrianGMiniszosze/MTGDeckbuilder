@@ -1,7 +1,7 @@
 package com.deckbuilder.mtgdeckbuilder.contract;
 
 import com.deckbuilder.apigenerator.openapi.api.model.DeckDTO;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.converter.HttpMessageConverter;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -35,7 +35,7 @@ class DeckPayloadPresenceAdviceTest {
 	@Test
 	@DisplayName("Should only inspect deck bodies")
 	void shouldOnlyInspectDeckBodies() throws Exception {
-		final Class<? extends HttpMessageConverter<?>> converter = MappingJackson2HttpMessageConverter.class;
+		final Class<? extends HttpMessageConverter<?>> converter = JacksonJsonHttpMessageConverter.class;
 
 		assertThat(this.advice.supports(parameter(DeckDTO.class), DeckDTO.class, converter)).isTrue();
 		assertThat(this.advice.supports(parameter(String.class), String.class, converter)).isFalse();
@@ -48,7 +48,7 @@ class DeckPayloadPresenceAdviceTest {
 		final byte[] body = "{\"deck_name\":\"D\",\"commander_card_ids\":[]}".getBytes(StandardCharsets.UTF_8);
 
 		final HttpInputMessage cached = this.advice.beforeBodyRead(new MockHttpInputMessage(body),
-				parameter(DeckDTO.class), DeckDTO.class, MappingJackson2HttpMessageConverter.class);
+				parameter(DeckDTO.class), DeckDTO.class, JacksonJsonHttpMessageConverter.class);
 
 		assertThat(request.getAttribute(DeckPayloadFields.ATTRIBUTE))
 			.isEqualTo(Set.of("deck_name", "commander_card_ids"));
@@ -61,15 +61,15 @@ class DeckPayloadPresenceAdviceTest {
 		final MockHttpServletRequest request = this.request();
 
 		this.advice.beforeBodyRead(new MockHttpInputMessage(new byte[0]), parameter(DeckDTO.class), DeckDTO.class,
-				MappingJackson2HttpMessageConverter.class);
+				JacksonJsonHttpMessageConverter.class);
 		assertThat(request.getAttribute(DeckPayloadFields.ATTRIBUTE)).isEqualTo(Set.of());
 
 		this.advice.beforeBodyRead(new MockHttpInputMessage("[]".getBytes(StandardCharsets.UTF_8)),
-				parameter(DeckDTO.class), DeckDTO.class, MappingJackson2HttpMessageConverter.class);
+				parameter(DeckDTO.class), DeckDTO.class, JacksonJsonHttpMessageConverter.class);
 		assertThat(request.getAttribute(DeckPayloadFields.ATTRIBUTE)).isEqualTo(Set.of());
 
 		this.advice.beforeBodyRead(new MockHttpInputMessage("{".getBytes(StandardCharsets.UTF_8)),
-				parameter(DeckDTO.class), DeckDTO.class, MappingJackson2HttpMessageConverter.class);
+				parameter(DeckDTO.class), DeckDTO.class, JacksonJsonHttpMessageConverter.class);
 		assertThat(request.getAttribute(DeckPayloadFields.ATTRIBUTE)).isEqualTo(Set.of());
 	}
 
@@ -79,7 +79,7 @@ class DeckPayloadPresenceAdviceTest {
 		final byte[] body = "{\"deck_name\":\"D\"}".getBytes(StandardCharsets.UTF_8);
 
 		final HttpInputMessage cached = this.advice.beforeBodyRead(new MockHttpInputMessage(body),
-				parameter(DeckDTO.class), DeckDTO.class, MappingJackson2HttpMessageConverter.class);
+				parameter(DeckDTO.class), DeckDTO.class, JacksonJsonHttpMessageConverter.class);
 
 		assertThat(cached.getBody().readAllBytes()).isEqualTo(body);
 		assertThat(DeckPayloadFields.wasSent(DeckPayloadFields.DECK_CONTENTS)).isTrue();

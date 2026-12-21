@@ -2,14 +2,14 @@ package com.deckbuilder.mtgdeckbuilder.infrastructure.importer;
 
 import com.deckbuilder.mtgdeckbuilder.model.ScryfallTaggerEvidence;
 import com.deckbuilder.mtgdeckbuilder.model.ScryfallTaggerTag;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -43,35 +43,40 @@ public class ScryfallTaggerBulkReader {
 		int index = 0;
 		final List<String> errorMessages = new ArrayList<>(Math.min(maxErrors, 100));
 
-		try (JsonParser parser = this.objectMapper.getFactory().createParser(Files.newInputStream(file))) {
-			if (parser.nextToken() != JsonToken.START_ARRAY) {
-				throw new IOException("Tagger bulk must be a JSON array");
-			}
-			JsonToken token;
-			while ((token = parser.nextToken()) != JsonToken.END_ARRAY) {
-				if (token == null) {
-					throw new IOException("Tagger bulk ended before the JSON array was complete");
+		try (JsonParser parser = this.objectMapper.createParser(file)) {
+			try {
+				if (parser.nextToken() != JsonToken.START_ARRAY) {
+					throw new IOException("Tagger bulk must be a JSON array");
 				}
-				index++;
-				final JsonNode node = this.objectMapper.readTree(parser);
-				final ParsedTag parsed;
-				try {
-					parsed = toTag(node);
-				}
-				catch (IllegalArgumentException ex) {
-					errors++;
-					if (errorMessages.size() < maxErrors) {
-						errorMessages.add("Tag " + index + ": " + ex.getMessage());
+				JsonToken token;
+				while ((token = parser.nextToken()) != JsonToken.END_ARRAY) {
+					if (token == null) {
+						throw new IOException("Tagger bulk ended before the JSON array was complete");
 					}
-					continue;
+					index++;
+					final JsonNode node = parser.readValueAsTree();
+					final ParsedTag parsed;
+					try {
+						parsed = toTag(node);
+					}
+					catch (IllegalArgumentException ex) {
+						errors++;
+						if (errorMessages.size() < maxErrors) {
+							errorMessages.add("Tag " + index + ": " + ex.getMessage());
+						}
+						continue;
+					}
+					onTag.accept(parsed.tag());
+					tagsRead++;
+					evidenceRead += parsed.tag().taggings().size();
+					duplicateEvidence += parsed.duplicateEvidence();
 				}
-				onTag.accept(parsed.tag());
-				tagsRead++;
-				evidenceRead += parsed.tag().taggings().size();
-				duplicateEvidence += parsed.duplicateEvidence();
+				if (parser.nextToken() != null) {
+					throw new IOException("Unexpected content after Tagger JSON array");
+				}
 			}
-			if (parser.nextToken() != null) {
-				throw new IOException("Unexpected content after Tagger JSON array");
+			catch (JacksonException exception) {
+				throw new IOException("Invalid Tagger JSON", exception);
 			}
 		}
 		return new ReadResult(tagsRead, evidenceRead, duplicateEvidence, errors, List.copyOf(errorMessages));
