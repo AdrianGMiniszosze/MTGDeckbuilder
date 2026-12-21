@@ -1,6 +1,6 @@
 # Frontend toolchain upgrade — design
 
-**Status:** proposed; implementation waits for user approval.
+**Status:** approved and implemented; PR checks pending.
 
 ## Intent
 
@@ -12,7 +12,7 @@ Complete `UPGRADE-FRONTEND-TOOLCHAIN` from `docs/IMPLEMENTATION_PLAN.md` §9 in 
 - Keep `openapi-typescript` on its latest stable 7.x release for now. It still uses the classic TypeScript compiler API and requires TypeScript 5; no TS7-compatible release is published.
 - Keep TypeScript 5.9 as the generator's `typescript` peer. Add TypeScript 7 under an npm alias and invoke its `tsc` explicitly for frontend typecheck/build.
 - Preserve `src/api/schema.d.ts` output; run codegen and ensure CI's generated-types check remains clean.
-- Verify typecheck, production build, unit tests, coverage thresholds, and the real-stack smoke where available. CI remains the final E2E gate.
+- Verify typecheck, production build, unit tests, coverage thresholds, and the real-stack smoke where available. CI's E2E Smoke job is informational (`continue-on-error`), so report its result without treating it as a blocking gate.
 - No backend, API contract, feature, or dependency changes outside this frontend toolchain migration.
 - Update the planned task status in `docs/IMPLEMENTATION_PLAN.md` §9 and `docs/PLAN_PAIRS.md` when complete; it has no backend/frontend pair.
 
