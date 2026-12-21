@@ -1,6 +1,6 @@
 # Frontend toolchain upgrade — design
 
-**Status:** approved and implemented; PR checks pending.
+**Status:** approved and implemented; PR #47.
 
 ## Intent
 

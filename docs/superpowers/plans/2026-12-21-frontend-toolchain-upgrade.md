@@ -70,12 +70,12 @@
 - [x] When Vitest's first run warned that the extensionless Vite config import is unsupported by the upcoming native loader, change it to `./vite.config.ts` and rerun `npm test`; expected: warning gone and suite passes.
 - [x] Run `npm test`; expected: all existing Vitest tests pass.
 - [x] Run `npm run test:coverage`; expected: tests pass and coverage remains at or above 76% statements, 70% branches, 67% functions, and 79% lines.
-- [x] Run the real-stack Playwright smoke if its local dependencies are available; otherwise rely on and observe the CI E2E Smoke job. Local smoke skipped to avoid using shared Docker app/database services; CI job remains pending.
+- [x] Run the real-stack Playwright smoke if its local dependencies are available; otherwise rely on and observe the CI E2E Smoke job. Local smoke skipped to avoid using shared Docker app/database services; the informational CI E2E Smoke job completed successfully.
 - [x] Mark `UPGRADE-FRONTEND-TOOLCHAIN` complete in `docs/IMPLEMENTATION_PLAN.md` §9 and `docs/PLAN_PAIRS.md`; state that it has no backend/frontend pair.
 - [x] Run `git diff --check` and review `git status`; only scoped toolchain, compatibility config, and plan files should be changed.
 - [x] Commit Task 2 as `chore(frontend): verify upgraded toolchain`.
 
 ## Branch closeout
 
-- [ ] After final review, push `feat/upgrade-frontend-toolchain` and open a PR to `master` with a plain-language description and concrete app test steps.
-- [ ] Wait using `gh pr checks <n> --watch --interval 15`; if a required check fails, inspect it with `gh run view <run-id> --log-failed`, fix on this branch, push, and repeat until terminal. Do not merge or delete the branch.
+- [x] After final review, push `feat/upgrade-frontend-toolchain` and open a PR to `master` with a plain-language description and concrete app test steps.
+- [x] Wait using `gh pr checks <n> --watch --interval 15`; if a required check fails, inspect it with `gh run view <run-id> --log-failed`, fix on this branch, push, and repeat until terminal. Do not merge or delete the branch.
