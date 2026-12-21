@@ -73,7 +73,7 @@
 - [x] Run the real-stack Playwright smoke if its local dependencies are available; otherwise rely on and observe the CI E2E Smoke job. Local smoke skipped to avoid using shared Docker app/database services; CI job remains pending.
 - [x] Mark `UPGRADE-FRONTEND-TOOLCHAIN` complete in `docs/IMPLEMENTATION_PLAN.md` §9 and `docs/PLAN_PAIRS.md`; state that it has no backend/frontend pair.
 - [x] Run `git diff --check` and review `git status`; only scoped toolchain, compatibility config, and plan files should be changed.
-- [ ] Commit Task 2 as `chore(frontend): verify upgraded toolchain`.
+- [x] Commit Task 2 as `chore(frontend): verify upgraded toolchain`.
 
 ## Branch closeout
 
