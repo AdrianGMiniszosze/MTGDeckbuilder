@@ -2,7 +2,7 @@ package com.deckbuilder.mtgdeckbuilder.application.implement;
 
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ImportUrlInvalidContentException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ImportUrlUnsupportedException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

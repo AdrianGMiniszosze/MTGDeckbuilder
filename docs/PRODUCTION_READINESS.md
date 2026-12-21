@@ -4,6 +4,9 @@ Phase 13 prepares deployable defaults and startup checks. It does **not** mean a
 production deployment is approved: no hosting platform, public domain, SMTP
 provider, backup target, or recovery objective has been selected.
 
+The verified build baseline is Java 21, Spring Boot 4.2.1 / Spring Framework 7.1,
+Jackson 3, and Testcontainers 2.0.5 for PostgreSQL-backed verification.
+
 ## Production profile
 
 The image defaults to `SPRING_PROFILES_ACTIVE=prod`. The local

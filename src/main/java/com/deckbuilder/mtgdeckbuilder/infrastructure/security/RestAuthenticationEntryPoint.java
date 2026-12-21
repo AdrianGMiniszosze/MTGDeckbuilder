@@ -1,7 +1,7 @@
 package com.deckbuilder.mtgdeckbuilder.infrastructure.security;
 
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ErrorResponse;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;

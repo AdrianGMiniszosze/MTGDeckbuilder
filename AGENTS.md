@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Spring Boot REST API for Magic: The Gathering deck building. One Maven module, Java 21, Spring Boot 3.5.6. This file is verified against `pom.xml`, CI, and source; parts of `README.md` and `docs/*.md` are stale.
+Spring Boot REST API for Magic: The Gathering deck building. One Maven module, Java 21, Spring Boot 4.2.1 / Spring Framework 7.1, Jackson 3, Testcontainers 2.0.5. This file is verified against `pom.xml`, CI, and source; parts of `README.md` and `docs/*.md` are stale.
 
 ## Read this first
 
@@ -107,7 +107,7 @@ Lombok-generated methods are excluded (`lombok.config` adds `@lombok.Generated`)
 - The `testcontainers` profile sets Hibernate `ddl-auto=create-drop` and disables Flyway, so `SchemaValidationIntegrationTest` is the drift gate: it applies the migrations to an empty database and boots the context with `ddl-auto=validate`. Use it (or a real local database) after touching entities. `FlywayMigrationSmokeIntegrationTest` starts an empty database, applies migrations `V1`-`V27` and asserts the canonical schema, seed rules, import support, ruling staging, refresh-token, rate-limit, account-action-token, collection, email-change, deck-folder/cover, card-deck finish, review, notification, published-public, deck-version, share-link and Tagger-evidence storage, and that `card_deck` enforces shape while the format-rule trigger is gone. It no longer uses the removed bootstrap scripts.
 - Naming drives CI suites: plain `*Test` runs in the no-Docker job; `*IntegrationTest` plus `CardLegalityRepositoryTest` and `CardInDeckRepositoryExtendedTest` need Docker. If you add another Testcontainers test not ending in `IntegrationTest`, update the filter lists in `README.md` and `.github/workflows/ci.yml`.
 - `DeckServiceIntegrationTest` (formerly `DeckServiceH2IntegrationTest`) runs on PostgreSQL/Testcontainers. Ignore the H2 references in `application-test.properties`; H2 is not a dependency and no test uses the `test` profile.
-- **Known issue — Docker Desktop 29.x + Testcontainers 1.21.x (mitigated):** `docker-java` 3.4.2 defaults to Docker API `1.32`, but Docker 29 rejects API versions below `1.40` with `400 Bad Request`, so Testcontainers fails with `Could not find a valid Docker environment` even though `docker info` works. CI detects the daemon version (`docker version --format '{{.Server.APIVersion}}'`) and passes `-Dapi.version=$DOCKER_API_VERSION` to Maven, so no version is hardcoded. Locally, pass the same property explicitly (for example `-Dapi.version=1.56`). Permanent fix: upgrade Testcontainers/docker-java to a version that negotiates the daemon API (latest on Maven Central at time of writing is Testcontainers `2.0.5`; verify before adopting).
+- Testcontainers 2.0.5 works with Docker Desktop 29.x. CI detects the daemon API (`docker version --format '{{.Server.APIVersion}}'`) and passes `-Dapi.version=$DOCKER_API_VERSION` to Maven; local tests passed against Docker Desktop 29.10.1 / API 1.57 without an override.
 
 ## Frontend UI conventions
 

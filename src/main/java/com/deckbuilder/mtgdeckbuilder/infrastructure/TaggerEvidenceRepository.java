@@ -7,8 +7,9 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.TaggerTagNotFound
 import com.deckbuilder.mtgdeckbuilder.model.TaggerEvidence;
 import com.deckbuilder.mtgdeckbuilder.model.TaggerMapping;
 import com.deckbuilder.mtgdeckbuilder.model.TaggerTag;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.data.domain.Page;
@@ -19,7 +20,6 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.IOException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
@@ -216,7 +216,7 @@ public class TaggerEvidenceRepository {
 	private <T> T readJson(String value, TypeReference<T> type) {
 		try {
 			return this.objectMapper.readValue(value, type);
-		} catch (IOException ex) {
+		} catch (JacksonException ex) {
 			throw new IllegalStateException("Stored Tagger JSON is invalid", ex);
 		}
 	}

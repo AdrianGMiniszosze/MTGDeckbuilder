@@ -1,6 +1,6 @@
 package com.deckbuilder.mtgdeckbuilder.application.importing;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -252,7 +252,7 @@ public final class ScryfallCardMapper {
 			return Map.of();
 		}
 		final Map<String, String> legalities = new LinkedHashMap<>();
-		node.fields().forEachRemaining(entry -> LegalityRules
+		node.properties().forEach(entry -> LegalityRules
 			.formatName(entry.getKey())
 			.flatMap(format -> LegalityRules.status(entry.getValue().asText())
 				.map(status -> Map.entry(format, status)))
