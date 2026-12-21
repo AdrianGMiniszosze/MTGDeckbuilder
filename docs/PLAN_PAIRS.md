@@ -51,6 +51,16 @@
 | — | — | `F-MOBILE-PWA` | Pendiente (Fase 18) | Revision movil y PWA offline; sin pareja backend propia, depende de `F-PROD`/`B-PROD` para hosting |
 | — | — | `F-IDENTITY` | Aparcado (D-086) | Identidad visual/logo/rediseno; se retoma cuando terminen las funcionalidades web |
 
+## Deuda técnica planificada (upgrades mayores)
+
+Sin pareja backend/frontend; tareas independientes planificadas en `docs/IMPLEMENTATION_PLAN.md` sección 9. Dependabot ignora `semver-major`.
+
+| Tarea | Capa | Estado | Nota |
+|---|---|---|---|
+| `UPGRADE-FRONTEND-TOOLCHAIN` | Frontend | Pendiente | Vite 8 + plugin-react 6 + TypeScript 7 + `openapi-typescript` compatible |
+| `UPGRADE-SPRING-BOOT-4` | Backend | Pendiente | Spring Boot 4.2 + Framework 7 + Testcontainers |
+| `STABILIZE-JACOCO-GATE` | Backend/CI | Pendiente | Fallo intermitente de cobertura `0.991` vs `0.992` |
+
 ## Como notificar una pareja
 
 - **Backend preguntado:** responder estado backend y añadir "Pareja frontend: `F-...`
