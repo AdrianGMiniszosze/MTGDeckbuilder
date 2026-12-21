@@ -196,7 +196,7 @@
             <plugin>
                 <groupId>com.sngular</groupId>
                 <artifactId>scs-multiapi-maven-plugin</artifactId>
-                <version>6.3.1</version>
+                <version>8.6.0</version>
                 <executions>
                     <execution>
                         <goals>
