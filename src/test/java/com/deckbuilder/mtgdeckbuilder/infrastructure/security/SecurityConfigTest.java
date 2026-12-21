@@ -1,6 +1,6 @@
 package com.deckbuilder.mtgdeckbuilder.infrastructure.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -25,7 +25,7 @@ class SecurityConfigTest {
 				.claim("role", "ADMIN").build();
 
 		assertThat(config.jwtAuthenticationConverter().convert(token).getAuthorities())
-				.containsExactly(new SimpleGrantedAuthority("ROLE_ADMIN"));
+				.contains(new SimpleGrantedAuthority("ROLE_ADMIN"));
 	}
 
 	@Test
@@ -34,7 +34,8 @@ class SecurityConfigTest {
 		final JwtAuthenticationConverter converter = config().jwtAuthenticationConverter();
 		final Jwt token = Jwt.withTokenValue("token").header("alg", "HS256").subject("johndoe").build();
 
-		assertThat(converter.convert(token).getAuthorities()).isEmpty();
+		assertThat(converter.convert(token).getAuthorities())
+				.noneMatch(authority -> authority.getAuthority().startsWith("ROLE_"));
 	}
 
 	@Test

@@ -41,7 +41,7 @@
 - `/admin/card-tags/**` gestiona vocabulario, aliases/fusiones, propuestas, asignaciones y auditoría; la Fase 2 añade lectura de evidencia/mapeos Tagger, todo protegido para `ADMIN`.
 - `GET /cards/{id}/tags` devuelve `PublicCanonicalCardTag[]` (`tag_id`, `key`, `label_es`, `label_en`, `intensity`) solo para tags `effect` + `public`; no expone campos internos. Las impresiones con el mismo `oracle_id` comparten asignaciones.
 - La CLI `import` carga el bulk local de Oracle Tags y asocia evidencia por `oracle_id`; conserva versiones y pesos/anotaciones originales sin crear asignaciones canónicas ni alterar la respuesta pública.
-- Stack: Java 21 + Spring Boot 3.5.6, PostgreSQL/Flyway (última migración V27), React 19/Vite 6, Vitest, i18n ES/EN. Suelo JaCoCo 99 % líneas / 97 % ramas.
+- Stack: Java 21 + Spring Boot 4.2.1 / Spring Framework 7.1, Jackson 3, PostgreSQL/Flyway (última migración V27), React 19/Vite 6, Vitest, i18n ES/EN. Suelo JaCoCo 99 % líneas / 97 % ramas.
 
 **Gates pendientes de producto (no los decide una sesión):**
 

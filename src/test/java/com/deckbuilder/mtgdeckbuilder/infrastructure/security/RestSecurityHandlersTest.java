@@ -1,6 +1,6 @@
 package com.deckbuilder.mtgdeckbuilder.infrastructure.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("REST Security Handlers Tests")
 class RestSecurityHandlersTest {
 
-	private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+	private final JsonMapper objectMapper = JsonMapper.builder().build();
 
 	@Test
 	@DisplayName("Should render a JSON 401")

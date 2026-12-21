@@ -1,6 +1,6 @@
 package com.deckbuilder.mtgdeckbuilder.infrastructure.model;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;

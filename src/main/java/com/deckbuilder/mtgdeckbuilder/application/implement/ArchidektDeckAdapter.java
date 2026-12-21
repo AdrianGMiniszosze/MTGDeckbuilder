@@ -2,9 +2,9 @@ package com.deckbuilder.mtgdeckbuilder.application.implement;
 
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ImportUrlInvalidContentException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ImportUrlUnsupportedException;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -54,7 +54,7 @@ public class ArchidektDeckAdapter {
 		final JsonNode root;
 		try {
 			root = this.objectMapper.readTree(payload);
-		} catch (JsonProcessingException ex) {
+		} catch (JacksonException ex) {
 			throw new ImportUrlInvalidContentException("Archidekt returned an invalid deck");
 		}
 		if (!root.isObject()) {

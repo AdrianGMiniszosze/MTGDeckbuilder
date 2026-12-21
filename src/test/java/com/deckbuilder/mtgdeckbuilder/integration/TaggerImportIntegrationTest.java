@@ -4,7 +4,7 @@ import com.deckbuilder.mtgdeckbuilder.application.importing.TaggerImportService;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.importer.ScryfallTaggerBulkReader;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.importer.TaggerImportDao;
 import com.deckbuilder.mtgdeckbuilder.model.ScryfallTaggerTag;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
