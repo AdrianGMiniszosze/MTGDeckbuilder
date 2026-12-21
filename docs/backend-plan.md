@@ -228,7 +228,7 @@ normal, pero impiden paridad total o eficiencia a escala.
   - Tests unitarios (servicio, mapper, adapter, fetcher SSRF/allowlist/redirects,
     transporte HTTP JDK simulado, validador de propiedades, rate limits) e integracion
     HTTP/PostgreSQL de enlaces, vista saneada, copia independiente, import-url con
-    fixtures simulados, lifecycle/permisos, rate limit y `schema`/Flyway V1-V25.
+    fixtures simulados, lifecycle/permisos, rate limit y `schema`/Flyway V1-V27.
 - **Estado frontend pareja:** `F-PRIVATE-LINKS` en `Hecho` (D-094); `frontend/` consume
   enlaces privados, vista `/shared/decks/:token`, copia e importación por URL con fallback
   a texto.
@@ -245,11 +245,13 @@ normal, pero impiden paridad total o eficiencia a escala.
 
 ## Operacion y despliegue
 
-- **`B-PROD` ↔ `F-PROD`:** los perfiles `prod`, validaciones fail-fast, migraciones, backups
-  y preflight ya existen; quedan gates de entorno: hosting/region/DNS/TLS, SMTP real,
-  ingress/CORS de confianza, provisionar admin y desactivar bootstrap, backups/restore
-  probados, monitorizacion/actuador restringido, CI/CodeQL. Ver
-  `docs/PRODUCTION_READINESS.md`; es pareja de despliegue frontend, no una feature de UI.
+- **`B-PROD` ↔ `F-PROD` (ambos Pendiente):** el backend ya tiene perfil `prod`,
+  validaciones fail-fast, probes de salud, controles de Actuator y smoke automatizado
+  de instalación Flyway; el preflight SQL es una comprobación operativa manual.
+  `docs/PRODUCTION_READINESS.md` separa esas protecciones de los
+  gates de entorno todavía abiertos: hosting/región/DNS/TLS, secretos/SMTP, ingress y
+  estrategia de rate limit tras proxy, bootstrap admin, backup/restore, monitorización,
+  CI/CodeQL y smoke de staging. No equivale a aprobación de release ni requiere feature UI.
 - **`B-DATA-IMPORT` sin pareja de UI:** su pareja son los datos/operacion; no crear pantalla
   de mantenimiento salvo peticion expresa.
 

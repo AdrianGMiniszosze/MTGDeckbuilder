@@ -173,7 +173,7 @@ MTGDeckbuilder/
 │   └── model/                      # domain
 ├── src/main/resources/
 │   ├── api/openapi.yml             # API contract (source of truth)
-│   ├── db/migration/               # Flyway V1-V25
+│   ├── db/migration/               # Flyway V1-V27
 │   └── application*.properties
 ├── src/test/                       # *Test (no Docker) and *IntegrationTest
 ├── docs/                           # decisions, data import, validation model
