@@ -121,12 +121,14 @@ class ProductionConfigurationValidatorTest {
 	}
 
 	@Test
-	@DisplayName("Should require a Secure refresh cookie without SameSite=None")
+	@DisplayName("Should require the production refresh cookie policy")
 	void shouldRequireHardenedRefreshCookie() {
 		assertInvalidCookie(cookie -> cookie.setSecure(false));
 		assertInvalidCookie(cookie -> cookie.setSameSite("None"));
+		assertInvalidCookie(cookie -> cookie.setSameSite("Lax"));
 		assertInvalidCookie(cookie -> cookie.setSameSite(null));
 		assertInvalidCookie(cookie -> cookie.setSameSite(" "));
+		assertInvalidCookie(cookie -> cookie.setPath("/"));
 	}
 
 	private static void assertInvalid(EnvironmentChange change) {
