@@ -194,7 +194,7 @@ Never edit `target/generated-sources/` or `frontend/src/api/schema.d.ts`: both a
 
 - [`AGENTS.md`](AGENTS.md) — canonical developer and agent rules: architecture, contract rules, security model, testing quirks.
 - [`docs/DECISION_LOG.md`](docs/DECISION_LOG.md) and [`docs/ARCHITECTURE_DECISIONS.md`](docs/ARCHITECTURE_DECISIONS.md) — product and architecture decisions.
-- [`docs/DATA_IMPORT.md`](docs/DATA_IMPORT.md) and [`docs/IMPORTER_PLAN.md`](docs/IMPORTER_PLAN.md) — Scryfall import.
+- [`docs/DATA_IMPORT.md`](docs/DATA_IMPORT.md) — Scryfall import.
 - [`docs/DECK_VALIDATION_MODEL.md`](docs/DECK_VALIDATION_MODEL.md) and [`docs/DB_MIGRATION_STRATEGY.md`](docs/DB_MIGRATION_STRATEGY.md) — deck rules and schema policy.
 - [`docs/PRODUCTION_READINESS.md`](docs/PRODUCTION_READINESS.md) — pre-release checklist.
 - [`frontend/README.md`](frontend/README.md) — frontend setup, API access and design-system notes.

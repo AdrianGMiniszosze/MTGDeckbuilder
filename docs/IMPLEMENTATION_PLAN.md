@@ -4,8 +4,8 @@
 - **Estado:** vivo
 - **Alcance:** orden de implementación del producto web/PWA, con las dependencias de backend,
   i18n, import/export, reglas y suscripción.
-- **Relacionado:** `docs/DECISION_LOG.md`, `docs/CARD_DETAIL_API_GAPS.md`,
-  `docs/PRODUCTION_READINESS.md`, `docs/DECK_VALIDATION_MODEL.md`
+- **Relacionado:** `docs/DECISION_LOG.md`, `docs/PRODUCTION_READINESS.md`,
+  `docs/DECK_VALIDATION_MODEL.md`
 - **Estado operativo (2026-12-17):** para el backlog actual, estado por capa y parejas
   backend/frontend usar `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`.
   Este documento conserva la visión de producto y el orden de fases; varias fases antiguas
