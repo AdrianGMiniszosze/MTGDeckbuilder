@@ -82,10 +82,11 @@ public class ProductionConfigurationValidator {
 		if (!this.refreshCookieProperties.isSecure()) {
 			throw new IllegalStateException("Production refresh cookie must set Secure");
 		}
-		if (this.refreshCookieProperties.getSameSite() == null
-				|| this.refreshCookieProperties.getSameSite().isBlank()
-				|| "none".equalsIgnoreCase(this.refreshCookieProperties.getSameSite())) {
-			throw new IllegalStateException("Production refresh cookie must not use SameSite=None");
+		if (!"Strict".equalsIgnoreCase(this.refreshCookieProperties.getSameSite())) {
+			throw new IllegalStateException("Production refresh cookie must use SameSite=Strict");
+		}
+		if (!"/auth".equals(this.refreshCookieProperties.getPath())) {
+			throw new IllegalStateException("Production refresh cookie path must be /auth");
 		}
 	}
 
