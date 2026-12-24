@@ -15,7 +15,7 @@ This document defines the migration policy for schema changes in `MTGDeckbuilder
 > `V1` ya crea `card_faces`, `card_rulings` y los precios en `cards`, `V3` añade
 > `copies_limit` y `V4` es el rol de comandante. La importación Java entra en `V5`
 > (`cards.is_obsolete` + `import_seen`) y `V6` añade el staging `import_ruling`; ver
-> `docs/IMPORTER_PLAN.md`.
+> `docs/DATA_IMPORT.md`.
 
 - `card_legality` stores one status per card printing and format; the status values support Scryfall's `legal`, `not_legal`, `restricted`, and `banned` values.
 - The latest nullable USD, EUR, and MTGO TIX price values live directly on `cards` with `price_observed_at` since `V1`; the old plan's temporary `card_prices` table was never applied.

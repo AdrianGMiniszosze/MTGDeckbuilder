@@ -509,8 +509,7 @@ Integración (implementadas):
 4. Contrato: `format` requerido, `status`, `validation_status`, `issues`,
    `copies_limit`; regenerar. **Hecha.**
 5. `addCard` / `removeCard` por HTTP. **Hecha.**
-6. Importación de datos (ver `docs/DATA_IMPORT.md` y el plan en
-   `docs/IMPORTER_PLAN.md`, decisiones D-023–D-031).
+6. Importación de datos (ver `docs/DATA_IMPORT.md` y decisiones D-023–D-031).
 7. Comandante: campo en esquema y contrato, `MISSING_COMMANDER`, parejas e identidad de
    color. **Hecha** (`V4`, D-021).
 

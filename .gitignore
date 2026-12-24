@@ -65,6 +65,8 @@ docs/rulings-*.jsonl.gz
 
 # Local planning artifacts
 plan-*.prompt.md
+.superpowers/
+docs/superpowers/
 
 # Local Scryfall documentation snapshot
 docs/scryfall_api_completa.md

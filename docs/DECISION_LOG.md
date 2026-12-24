@@ -245,7 +245,7 @@ ni del historial de chat.
 - **Actualización (2026-11-18, fase 6.6):** El script se retiró. La CLI Java cubre
   upsert, `is_obsolete`, caras, precios, rulings y códigos de salida; validada con el
   bulk real (118.404 líneas) y una segunda pasada con `inserted=0`. Ver
-  `docs/IMPORTER_PLAN.md` §11.1.
+  `plan histórico del importador` §11.1.
 - **Revisar si:** aparece la necesidad de refrescar precios o sets con frecuencia.
 - **Detalle:** `docs/DATA_IMPORT.md`.
 
@@ -684,7 +684,7 @@ ni del historial de chat.
 - **Consecuencias:** `import_cards.py` se retira tras validar la CLI. El JAR sirve para
   ambos modos.
 - **Revisar si:** la importación pasa a ser un job programado con reintentos y alertas.
-- **Detalle:** `docs/IMPORTER_PLAN.md` §3, §8; relacionada con D-008 y D-018.
+- **Detalle:** `plan histórico del importador` §3, §8; relacionada con D-008 y D-018.
 
 ### D-024 - Escritura con JDBC y SQL explícito, sin Hibernate
 
@@ -704,7 +704,7 @@ ni del historial de chat.
 - **Consecuencias:** El importador tiene su propio DAO; los repositorios JPA no se
   tocan. Las reglas de dominio siguen en `application`.
 - **Revisar si:** la duración real supera lo aceptable o se migra a `COPY`.
-- **Detalle:** `docs/IMPORTER_PLAN.md` §7; relacionada con D-022.
+- **Detalle:** `plan histórico del importador` §7; relacionada con D-022.
 
 ### D-025 - Streaming línea a línea y lotes con reintento fila a fila
 
@@ -723,7 +723,7 @@ ni del historial de chat.
   Una carga con `--import.limit` no marca obsoletas.
 - **Revisar si:** aparecen lotes fallidos con frecuencia (entonces conviene validar antes
   de escribir).
-- **Detalle:** `docs/IMPORTER_PLAN.md` §4, §7, §8.
+- **Detalle:** `plan histórico del importador` §4, §7, §8.
 
 ### D-026 - `is_obsolete` para lo que desaparece; nunca borrar cartas
 
@@ -748,7 +748,7 @@ ni del historial de chat.
   (hoy no filtran). Una carga parcial (`--import.limit`) nunca marca obsoletas: no ha
   visto el catálogo entero.
 - **Revisar si:** se añade búsqueda semántica o el catálogo necesita ocultar retiradas.
-- **Detalle:** `docs/IMPORTER_PLAN.md` §5, §7.
+- **Detalle:** `plan histórico del importador` §5, §7.
 
 ### D-027 - Hijos y legalidades se reemplazan por carta
 
@@ -765,7 +765,7 @@ ni del historial de chat.
   la atomicidad por carta y multiplica el trabajo).
 - **Consecuencias:** Reimportar corrige datos antiguos, no solo añade.
 - **Revisar si:** el reemplazo por carta domina el tiempo de importación.
-- **Detalle:** `docs/IMPORTER_PLAN.md` §7.
+- **Detalle:** `plan histórico del importador` §7.
 
 ### D-028 - Caras reales en `card_faces`; sin limpieza automática de sintéticas
 
@@ -784,7 +784,7 @@ ni del historial de chat.
 - **Consecuencias:** La BD local se recrea antes de la primera pasada completa; el
   importador avisa si encuentra sintéticas. La limpieza automática queda fuera de alcance.
 - **Revisar si:** hay una BD con mazos reales que no se pueda recrear.
-- **Detalle:** `docs/IMPORTER_PLAN.md` §5.2.
+- **Detalle:** `plan histórico del importador` §5.2.
 
 ### D-029 - Precios: último valor en `cards`, sin histórico
 
@@ -801,7 +801,7 @@ ni del historial de chat.
 - **Consecuencias:** Cada importación sobrescribe el precio anterior; el histórico se
   añade cuando exista una pantalla que lo use.
 - **Revisar si:** se quieren gráficas de precio o alertas.
-- **Detalle:** `docs/IMPORTER_PLAN.md` §6.
+- **Detalle:** `plan histórico del importador` §6.
 
 ### D-030 - Rulings por `oracle_id`, desde un bulk aparte
 
@@ -819,7 +819,7 @@ ni del historial de chat.
 - **Consecuencias:** Si un comentario superase el límite de índice de Postgres, se migra
   a clave sustituta. No hay endpoint que las exponga todavía.
 - **Revisar si:** se añade una pantalla de rulings o el `comment` crece.
-- **Detalle:** `docs/IMPORTER_PLAN.md` §4, §6.
+- **Detalle:** `plan histórico del importador` §4, §6.
 
 ### D-031 - Operación: advisory lock, códigos de salida y resumen
 
@@ -838,7 +838,7 @@ ni del historial de chat.
   el código de salida. El importador no se ejecuta en el pipeline de despliegue.
   `--import.limit` existe solo para desarrollo y el resumen lo marca como carga parcial.
 - **Revisar si:** se programa semanalmente o se quiere `--import.dry-run`.
-- **Detalle:** `docs/IMPORTER_PLAN.md` §4, §8; relacionada con D-023.
+- **Detalle:** `plan histórico del importador` §4, §8; relacionada con D-023.
 
 ### D-032 - Barrido seguro: guarda `seen = 0`, `updated_at` y limpieza por `run_id`
 
@@ -863,7 +863,7 @@ ni del historial de chat.
   sigue sin barrer aunque `seen > 0`.
 - **Revisar si:** se añade un modo `--import.resume` o se quiere conservar el `run_id` para
   auditoría.
-- **Detalle:** `docs/IMPORTER_PLAN.md` §4; relacionada con D-026 y D-031.
+- **Detalle:** `plan histórico del importador` §4; relacionada con D-026 y D-031.
 
 ### D-033 - Espejo de rulings con staging; pasos destructivos solo sin fallos
 
@@ -898,7 +898,7 @@ ni del historial de chat.
   `sweepSkipped`/`rulingMirrorSkipped`.
 - **Revisar si:** Scryfall añade un id estable, la tabla crece hasta hacer caro el espejo o
   se quiere conservar histórico de rulings.
-- **Detalle:** `docs/IMPORTER_PLAN.md` §4, §5, §7; relacionada con D-030 y D-032.
+- **Detalle:** `plan histórico del importador` §4, §5, §7; relacionada con D-030 y D-032.
 
 ### D-034 - Las obsoletas se ocultan por defecto; `include_obsolete` las muestra
 
@@ -1406,7 +1406,7 @@ ni del historial de chat.
   datos apretados).
 - **Consecuencias:** El frontend necesita una ruta de modal con historial. El backend debe
   ampliar el contrato con set, legalidades, rulings e impresiones; el detalle está en
-  `docs/CARD_DETAIL_API_GAPS.md`. La maqueta usa datos e imágenes locales de Scryfall y no
+  `la ficha de carta histórica (D-053/D-055)`. La maqueta usa datos e imágenes locales de Scryfall y no
   es una fuente de producción.
 - **Revisar si:** se quieren páginas públicas indexables de carta o la ficha crece hacia
   comparador, historial de precios o colección personal.
@@ -1420,7 +1420,7 @@ ni del historial de chat.
   MTGDecks, Archidekt o Moxfield. Tampoco entra como fase del plan. Es una posibilidad de
   futuro, solo si la app tiene uso real y hay licencia para los datos. La investigación
   queda guardada como nota interna, fuera del roadmap.
-- **Contexto:** La investigación de `docs/EXTERNAL_DECK_DATA_RESEARCH.md` revisó términos y
+- **Contexto:** La investigación de `la investigación interna de datos externos` revisó términos y
   viabilidad. EDHREC, MTGGoldfish y MTGDecks limitan el acceso a uso personal no comercial
   y prohíben la recolección automatizada; Moxfield no tiene API pública y solo plantea
   acceso no comercial; Archidekt tiene API de lectura pero sus términos siguen prohibiendo
@@ -1442,7 +1442,7 @@ ni del historial de chat.
 - **Revisar si:** la app tiene uso sostenido y corpus propio suficiente para muestras de al
   menos ~30 mazos por comandante/formato; aparece una licencia o partnership con Space Cow
   Media, MTGGoldfish o MTGDecks; o se decide explícitamente abrir esa línea de producto.
-- **Detalle:** `docs/EXTERNAL_DECK_DATA_RESEARCH.md`, conservado solo como investigación.
+- **Detalle:** `la investigación interna de datos externos`, conservado solo como investigación.
 
 ### D-055 - Contrato de la ficha de carta y envoltorios paginados
 
@@ -1473,7 +1473,7 @@ ni del historial de chat.
   `card_rulings`, `card_legality`, `sets.code` y `sets.released_at` ya existen. Los
   endpoints nuevos son publicos, devuelven `[]` o pagina vacia sin datos y `404
   CARD_NOT_FOUND` para una carta inexistente. Las caras y los sets se cargan en lote para
-  evitar N+1. El detalle queda en `docs/CARD_DETAIL_API_GAPS.md`.
+  evitar N+1. El detalle queda en `la ficha de carta histórica (D-053/D-055)`.
 - **Revisar si:** se anaden precios a la ficha, se necesita orden de legalidades distinto
   del alfabetico por formato, o el volumen de rulings obliga a paginar.
 
@@ -1887,7 +1887,7 @@ ni del historial de chat.
   mensajes de excepcion, enum y arranque, y fusionar finders y validaciones repetidas. El handler
   global de errores pasa a tablas parametrizadas. El suelo de JaCoCo baja de 100 % lineas /
   97,2 % ramas a 99 % / 97 %, medido tras la poda en 99,28 % / 97,18 %.
-- **Contexto:** la auditoria `docs/qa-audit.md` encontro que el 51 % de los casos vivia en clases
+- **Contexto:** la auditoria `la auditoría interna de tests` encontro que el 51 % de los casos vivia en clases
   con `MockitoExtension` y que los tests de repositorio con `@Mock` pasaban aunque se rompiera
   cualquier consulta. El suelo de 100 % de lineas premiaba escribir un test por linea, no por
   riesgo, y penalizaba cada refactor interno.
@@ -1903,7 +1903,7 @@ ni del historial de chat.
   de excepciones, 2 alias de `CardService`, `ValidationStatus.getValue` y una linea del mixin de
   `JacksonConfig`). Si se quiere volver a 100 %, el primer paso es un test parametrizado de
   mensajes de excepcion, no seis tests separados.
-- **Revisar si:** se anaden los cinco tests de alto valor de `docs/qa-audit.md` (catalogo HTTP,
+- **Revisar si:** se anaden los cinco tests de alto valor de `la auditoría interna de tests` (catalogo HTTP,
   resumenes HTTP, contrato de query params, sesion UI y concurrencia de auth) y la cobertura sube;
   en ese caso, subir el suelo de nuevo.
 

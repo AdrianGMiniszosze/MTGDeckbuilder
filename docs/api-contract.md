@@ -1,7 +1,7 @@
 # API contract - resumen para frontend
 
 - **Fuente de verdad:** `src/main/resources/api/openapi.yml`.
-- **Actualizado:** 2026-12-18.
+- **Actualizado:** 2026-12-25.
 - **Uso:** resumen operativo para el frontend. Si hay conflicto, manda `openapi.yml`.
 - **Generacion:** tras cambiar el contrato, `.\mvnw.cmd generate-sources` y, en
   `frontend/`, `npm run codegen`. No editar `frontend/src/api/schema.d.ts`.
@@ -56,7 +56,8 @@
 | PUT | `/decks/{id}` | dueno/admin | 200 `Deck` |
 | DELETE | `/decks/{id}` | dueno/admin | 204 |
 | GET | `/decks/{id}/validation` | publico/dueno | `DeckValidation` |
-| POST | `/decks/{id}/publish` | dueno/admin | 200 `Deck`; 409 si ilegal |
+| POST | `/decks/{id}/submit` | dueno/admin | 200 `Deck`; 409 `DECK_NOT_LEGAL` si hay errores |
+| POST | `/decks/{id}/review` | admin | 200 `Deck`; 403 si es propio; 409 `DECK_NOT_LEGAL` al aprobar ilegal |
 | POST | `/decks/{id}/unpublish` | dueno/admin | 200 `Deck` |
 | POST | `/decks/{id}/cards` | dueno/admin | 200 `Deck` |
 | POST | `/decks/{id}/cards/move` | dueno/admin | 200 `Deck`; 409 `STALE_DECK_VERSION` si `If-Match` obsoleto |

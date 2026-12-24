@@ -3,8 +3,8 @@
 - **Estado:** importador Java en producción interna; el script Python ya no existe
 - **Alcance:** cómo poblar `cards`, `card_faces`, `card_legality`, `card_keywords`,
   `card_rulings`, `sets` y las instantáneas internas de Tagger desde ficheros locales
-- **Relacionado:** `docs/IMPORTER_PLAN.md` (diseño y fases), `docs/DECISION_LOG.md`
-  (D-023–D-033), `docs/DECK_VALIDATION_MODEL.md` (reglas de mazo)
+- **Relacionado:** `docs/DECISION_LOG.md` (D-023–D-033), `docs/DECK_VALIDATION_MODEL.md`
+  (reglas de mazo)
 - **Sustituye a:** `src/main/resources/scripts/import_cards.py`, retirado en la fase 6.6
 
 ## 1. Qué hay hoy
