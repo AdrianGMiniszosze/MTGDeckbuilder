@@ -2714,17 +2714,18 @@ export interface components {
              */
             expires_in: number;
         };
+        /** @description Standard envelope used for domain and Spring MVC errors. */
         ErrorResponse: {
             /** @example false */
-            success?: boolean;
-            message?: string;
+            success: boolean;
+            message: string;
             /** @example DECK_NOT_FOUND */
-            error?: string;
+            error: string;
             /** @example 404 */
-            status?: number;
-            path?: string;
+            status: number;
+            path: string;
             /** Format: date-time */
-            timestamp?: string;
+            timestamp: string;
             validationErrors?: {
                 field?: string;
                 message?: string;
@@ -3752,6 +3753,24 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description User does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Cannot delete the final administrator */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getUserDecks: {
@@ -4428,12 +4447,14 @@ export interface operations {
                     "application/json": components["schemas"]["Deck"];
                 };
             };
-            /** @description Invalid quantity, section, finish, copy limit, missing row or published deck */
+            /** @description Invalid or missing quantity, section, finish, copy limit, missing row or published deck */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
             };
             /** @description Deck not found */
             404: {
@@ -4477,19 +4498,23 @@ export interface operations {
                     "application/json": components["schemas"]["Deck"];
                 };
             };
-            /** @description Invalid quantity, section or card not in that section */
+            /** @description Invalid quantity, section or card not in that section, or required query parameter is missing */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
             };
             /** @description Deck not found */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
             };
         };
     };
