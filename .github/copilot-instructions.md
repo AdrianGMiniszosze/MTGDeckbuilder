@@ -119,6 +119,7 @@ These rules apply to all agent sessions in this repository:
 7. Whenever a branch with changes is created, open a pull request automatically without waiting for the user to ask explicitly.
 8. PR descriptions must explain what was done in plain language without technical detail and include concrete steps to test the change in the running application (account, screen, action, expected result).
 9. Never finish a task while a PR's checks are pending: after pushing, run `gh pr checks <n> --watch --interval 15` until all required checks are terminal, inspect failures with `gh run view <run-id> --log-failed`, fix and repeat; once green, stop and wait for merge approval. Open PR states can be listed with `gh pr list --state open --json number,title,statusCheckRollup,mergeStateStatus`.
+10. Do not add unsolicited documentation to a PR: no new files under `docs/`, plans, playbooks, specs, audits, design notes, `docs/superpowers/` artifacts, summary `.md` files or README rewrites unless the user explicitly requested them or they are strictly required to keep an existing canonical contract/plan accurate. For code changes, limit doc edits to the minimal status update of an existing canonical doc/plan; keep temporary notes/reports outside the repo or in gitignored local files.
 
 ## PR Body Formatting Guardrail
 
