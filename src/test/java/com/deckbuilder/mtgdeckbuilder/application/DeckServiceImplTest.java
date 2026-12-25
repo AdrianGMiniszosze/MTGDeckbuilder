@@ -1131,6 +1131,69 @@ class DeckServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should apply service-owned values and lifecycle transitions on update")
+	void shouldApplyServiceOwnedValues_WhenUpdatingDeck() {
+		final LocalDateTime created = LocalDateTime.of(2026, 1, 1, 10, 0);
+		final LocalDateTime clientTimestamp = LocalDateTime.of(2000, 1, 1, 0, 0);
+		this.testDeckEntity.setCreated(created);
+		this.testDeckEntity.setModified(created.minusDays(1));
+		this.testDeckEntity.setParentDeckId(21L);
+		this.testDeckEntity.setShareUrl("https://example.test/legacy-share");
+		this.testDeckEntity.setFolderId(22L);
+		this.testDeckEntity.setCoverCardId(23L);
+		this.testDeckEntity.setCoverManual(true);
+		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
+		this.testDeckEntity.setVersion(4L);
+		this.testDeckEntity.setSubmittedAt(created.plusDays(1));
+		this.testDeckEntity.setReviewedAt(created.plusDays(2));
+		this.testDeckEntity.setReviewedBy(24L);
+		this.testDeckEntity.setReviewNote("Existing review");
+		final Deck request = Deck.builder()
+				.id(999L)
+				.name("Service edit")
+				.created(clientTimestamp)
+				.modified(clientTimestamp)
+				.userId(999L)
+				.parentDeckId(999L)
+				.shareUrl("https://example.test/forged")
+				.folderId(999L)
+				.coverCardId(999L)
+				.status(DeckStatus.PUBLISHED)
+				.version(999L)
+				.build();
+		when(this.deckRepository.findByIdForUpdate(1L)).thenReturn(Optional.empty());
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.deckRepository.save(any(DeckEntity.class))).thenReturn(this.testDeckEntity);
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of());
+		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList()))
+				.thenReturn(validationResult());
+		when(this.cardInDeckRepository.existsByDeckIdAndCardId(1L, 23L)).thenReturn(true);
+
+		this.deckService.updateWithValidation(1L, request);
+
+		final ArgumentCaptor<Deck> mappedDeck = ArgumentCaptor.forClass(Deck.class);
+		verify(this.deckEntityMapper).updateEntity(mappedDeck.capture(), same(this.testDeckEntity));
+		assertThat(mappedDeck.getValue().getId()).isEqualTo(1L);
+		assertThat(mappedDeck.getValue().getUserId()).isEqualTo(1L);
+		assertThat(mappedDeck.getValue().getCreated()).isEqualTo(created);
+		assertThat(mappedDeck.getValue().getModified()).isNotEqualTo(clientTimestamp);
+		assertThat(mappedDeck.getValue().getName()).isEqualTo("Service edit");
+		assertThat(this.testDeckEntity.getStatus()).isEqualTo(DeckStatus.DRAFT.getValue());
+		assertThat(this.testDeckEntity.getVersion()).isEqualTo(5L);
+		assertThat(this.testDeckEntity.getParentDeckId()).isEqualTo(21L);
+		assertThat(this.testDeckEntity.getShareUrl()).isEqualTo("https://example.test/legacy-share");
+		assertThat(this.testDeckEntity.getFolderId()).isEqualTo(22L);
+		assertThat(this.testDeckEntity.getCoverCardId()).isEqualTo(23L);
+		assertThat(this.testDeckEntity.isCoverManual()).isTrue();
+		assertThat(this.testDeckEntity.getSubmittedAt()).isNull();
+		assertThat(this.testDeckEntity.getReviewedAt()).isNull();
+		assertThat(this.testDeckEntity.getReviewedBy()).isNull();
+		assertThat(this.testDeckEntity.getReviewNote()).isNull();
+	}
+
+	@Test
 	@DisplayName("Should throw exception when updating non-existent deck")
 	void shouldThrowException_WhenUpdatingNonExistentDeck() {
 		// Given

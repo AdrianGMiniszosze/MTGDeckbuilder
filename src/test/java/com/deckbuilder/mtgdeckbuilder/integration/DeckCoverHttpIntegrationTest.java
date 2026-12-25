@@ -25,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -208,6 +210,113 @@ class DeckCoverHttpIntegrationTest extends PostgresIntegrationTest {
 		final DeckEntity stored = this.deckRepository.findById(pending.getId()).orElseThrow();
 		org.assertj.core.api.Assertions.assertThat(stored.getSubmittedAt()).isNotNull();
 		org.assertj.core.api.Assertions.assertThat(stored.getStatus()).isEqualTo("pending_review");
+	}
+
+	@Test
+	@DisplayName("Should preserve server-managed values when updating a deck")
+	void shouldPreserveServerManagedValuesOnPut() throws Exception {
+		final DeckEntity parent = saveDeck("Parent Deck", this.owner, "draft", true);
+		final DeckEntity child = saveDeck("Child Deck", this.owner, "pending_review", true);
+		final Long folderId = this.deckFolderService.create(this.owner.getId(), "Managed Fields", null).getId();
+		final LocalDateTime submittedAt = LocalDateTime.of(2026, 1, 1, 10, 0);
+		final LocalDateTime reviewedAt = submittedAt.plusDays(1);
+		child.setParentDeckId(parent.getId());
+		child.setShareUrl("https://example.test/legacy-share");
+		child.setFolderId(folderId);
+		child.setCoverCardId(this.oldCard.getId());
+		child.setCoverManual(true);
+		child.setVersion(4L);
+		child.setSubmittedAt(submittedAt);
+		child.setReviewedAt(reviewedAt);
+		child.setReviewedBy(this.other.getId());
+		child.setReviewNote("Existing review note");
+		this.deckRepository.saveAndFlush(child);
+		this.cardInDeckRepository.saveAndFlush(CardInDeckEntity.builder()
+			.deckId(child.getId()).cardId(this.oldCard.getId()).quantity(1).section("main").build());
+
+		this.mockMvc.perform(put("/decks/{id}", child.getId())
+				.header("Authorization", bearer(this.owner))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"id":999999,"deck_name":"Edited Child","description":"Updated description",
+					 "format":%d,"parent_deck_id":999999,"share_url":"https://example.test/forged",
+					 "user_id":%d,"folder_id":999999,"cover_card_id":%d,"status":"published",
+					 "version":999999,"creation_date":"2000-01-01T00:00:00",
+					 "last_modification":"2000-01-01T00:00:00","review_note":"Forged"}
+					""".formatted(this.format.getId(), this.other.getId(), this.outsideCard.getId())))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.deck_name").value("Edited Child"))
+			.andExpect(jsonPath("$.parent_deck_id").value(parent.getId().intValue()))
+			.andExpect(jsonPath("$.share_url").value("https://example.test/legacy-share"))
+			.andExpect(jsonPath("$.user_id").value(this.owner.getId().intValue()))
+			.andExpect(jsonPath("$.folder_id").value(folderId.intValue()))
+			.andExpect(jsonPath("$.cover_card_id").value(this.oldCard.getId().intValue()))
+			.andExpect(jsonPath("$.status").value("draft"))
+			.andExpect(jsonPath("$.version").value(5))
+			.andExpect(jsonPath("$.submitted_at").doesNotExist())
+			.andExpect(jsonPath("$.review_note").doesNotExist());
+
+		final DeckEntity stored = this.deckRepository.findById(child.getId()).orElseThrow();
+		assertThat(stored.getParentDeckId()).isEqualTo(parent.getId());
+		assertThat(stored.getShareUrl()).isEqualTo("https://example.test/legacy-share");
+		assertThat(stored.getUserId()).isEqualTo(this.owner.getId());
+		assertThat(stored.getFolderId()).isEqualTo(folderId);
+		assertThat(stored.getCoverCardId()).isEqualTo(this.oldCard.getId());
+		assertThat(stored.isCoverManual()).isTrue();
+		assertThat(stored.getVersion()).isEqualTo(5L);
+		assertThat(stored.getStatus()).isEqualTo("draft");
+		assertThat(stored.getSubmittedAt()).isNull();
+		assertThat(stored.getReviewedAt()).isNull();
+		assertThat(stored.getReviewedBy()).isNull();
+		assertThat(stored.getReviewNote()).isNull();
+	}
+
+	@Test
+	@DisplayName("Should ignore server-managed input values when creating a deck")
+	void shouldIgnoreServerManagedValuesOnCreate() throws Exception {
+		this.mockMvc.perform(post("/decks")
+				.header("Authorization", bearer(this.owner))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"id":999999,"deck_name":"New Deck","format":%d,"parent_deck_id":999999,
+					 "share_url":"https://example.test/forged","user_id":%d,"version":999999,
+					 "status":"published","creation_date":"2000-01-01T00:00:00",
+					 "last_modification":"2000-01-01T00:00:00"}
+					""".formatted(this.format.getId(), this.other.getId())))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.deck_name").value("New Deck"))
+			.andExpect(jsonPath("$.user_id").value(this.owner.getId().intValue()))
+			.andExpect(jsonPath("$.parent_deck_id").doesNotExist())
+			.andExpect(jsonPath("$.status").value("draft"))
+			.andExpect(jsonPath("$.version").value(1));
+
+		final DeckEntity stored = this.deckRepository.findAll().stream()
+			.filter(deck -> "New Deck".equals(deck.getName()))
+			.findFirst()
+			.orElseThrow();
+		assertThat(stored.getUserId()).isEqualTo(this.owner.getId());
+		assertThat(stored.getParentDeckId()).isNull();
+		assertThat(stored.getShareUrl()).isNull();
+		assertThat(stored.getStatus()).isEqualTo("draft");
+		assertThat(stored.getVersion()).isEqualTo(1L);
+		assertThat(stored.getPublishedAt()).isNull();
+	}
+
+	@Test
+	@DisplayName("Should keep published decks read-only when PUT contains a forged draft status")
+	void shouldRejectPutToPublishedDeckEvenWithForgedDraftStatus() throws Exception {
+		final DeckEntity published = saveDeck("Published PUT Deck", this.owner, "published", false);
+
+		this.mockMvc.perform(put("/decks/{id}", published.getId())
+				.header("Authorization", bearer(this.owner))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"deck_name\":\"Forged edit\",\"format\":" + this.format.getId()
+						+ ",\"status\":\"draft\"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("INVALID_DECK_COMPOSITION"));
+
+		assertThat(this.deckRepository.findById(published.getId()).orElseThrow().getName())
+			.isEqualTo("Published PUT Deck");
 	}
 
 	private String bearer(UserEntity user) {
