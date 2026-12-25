@@ -49,7 +49,7 @@ public class AdminBootstrapRunner implements ApplicationRunner {
 		admin.setIsActive(true);
 		admin.setEmailVerifiedAt(LocalDateTime.now());
 		this.userRepository.save(admin);
-		log.info("Bootstrapped administrator '{}'", admin.getUsername());
+		log.info("Bootstrapped administrator");
 	}
 
 	private static boolean isBlank(String value) {

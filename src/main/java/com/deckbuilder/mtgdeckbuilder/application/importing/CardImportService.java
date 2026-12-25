@@ -110,7 +110,7 @@ public class CardImportService {
 				}
 				catch (RuntimeException ex) {
 					failed++;
-					log.warn("Card line {} skipped: {}", processed, ex.getMessage());
+					log.warn("Card line {} skipped due to invalid data", processed);
 					continue;
 				}
 				if (card.isEmpty()) {
@@ -161,8 +161,7 @@ public class CardImportService {
 			});
 		}
 		catch (RuntimeException batchFailure) {
-			log.warn("Card batch of {} failed, retrying row by row: {}",
-					batch.size(), batchFailure.getMessage());
+			log.warn("Card batch of {} failed, retrying row by row", batch.size());
 			totals[0] = 0;
 			totals[1] = 0;
 			for (final ImportCard card : batch) {
@@ -174,7 +173,7 @@ public class CardImportService {
 				}
 				catch (RuntimeException rowFailure) {
 					totals[2]++;
-					log.warn("Card {} failed: {}", card.scryfallId(), rowFailure.getMessage());
+					log.warn("Card row failed during persistence");
 				}
 			}
 		}
@@ -204,7 +203,7 @@ public class CardImportService {
 				}
 				catch (RuntimeException ex) {
 					failed++;
-					log.warn("Ruling line {} skipped: {}", processed, ex.getMessage());
+					log.warn("Ruling line {} skipped due to invalid data", processed);
 					continue;
 				}
 				if (ruling.isEmpty()) {
@@ -245,8 +244,7 @@ public class CardImportService {
 			return 0;
 		}
 		catch (RuntimeException batchFailure) {
-			log.warn("Ruling batch of {} failed, retrying row by row: {}",
-					batch.size(), batchFailure.getMessage());
+			log.warn("Ruling batch of {} failed, retrying row by row", batch.size());
 			int failed = 0;
 			for (final ImportRuling ruling : batch) {
 				try {
@@ -254,7 +252,7 @@ public class CardImportService {
 				}
 				catch (RuntimeException rowFailure) {
 					failed++;
-					log.warn("Ruling for {} failed: {}", ruling.oracleId(), rowFailure.getMessage());
+					log.warn("Ruling row failed during persistence");
 				}
 			}
 			return failed;
@@ -266,13 +264,13 @@ public class CardImportService {
 			cardImportDao.clearSeen(runId);
 		}
 		catch (RuntimeException ex) {
-			log.warn("Could not clear import_seen for run {}: {}", runId, ex.getMessage());
+			log.warn("Could not clear import_seen");
 		}
 		try {
 			rulingImportDao.clearStaged(runId);
 		}
 		catch (RuntimeException ex) {
-			log.warn("Could not clear import_ruling for run {}: {}", runId, ex.getMessage());
+			log.warn("Could not clear import_ruling");
 		}
 	}
 

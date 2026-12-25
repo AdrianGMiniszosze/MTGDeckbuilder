@@ -8,11 +8,16 @@ import com.deckbuilder.mtgdeckbuilder.model.DeckIssueCode;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
 import com.deckbuilder.mtgdeckbuilder.model.IssueSeverity;
 import com.deckbuilder.mtgdeckbuilder.model.ValidationStatus;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.constraints.NotNull;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,9 +35,11 @@ import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,6 +53,7 @@ class GlobalExceptionHandlerTest {
 
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler(
             new RefreshCookieService(new RefreshCookieProperties(), new JwtProperties()));
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     private static MockHttpServletRequest request() {
         return new MockHttpServletRequest("GET", PATH);
@@ -82,6 +90,62 @@ class GlobalExceptionHandlerTest {
     @DisplayName("Should map each domain exception to its HTTP status and error code")
     void shouldMapDomainExceptions(DomainException ex, HttpStatus status, String error) {
         assertMapped(this.handler.handleDomainException(ex, request()), status, error);
+    }
+
+    @Test
+    @DisplayName("Should not expose user-provided values in domain error responses")
+    void shouldHideUserProvidedValuesFromDomainErrorResponse() {
+        final String sentinel = "sensitive-user@example.test";
+        final ResponseEntity<ErrorResponse> response = this.handler.handleDomainException(
+                new DuplicateUserException("email", sentinel), request());
+
+        assertMapped(response, HttpStatus.CONFLICT, "USER_ALREADY_EXISTS");
+        assertThat(body(response).getMessage()).doesNotContain(sentinel);
+    }
+
+    @Test
+    @DisplayName("Should not expose dynamic identifiers or values in domain error responses")
+    void shouldHideDynamicValuesFromDomainErrorResponses() {
+        final UUID uuid = UUID.fromString("98765432-1234-5678-9876-123456789012");
+        final long numericSentinel = 987654321L;
+        final String tagSentinel = "private-tag-value";
+        final List<DomainException> exceptions = List.of(
+                new TaggingRunNotFoundException(uuid),
+                new TaggingRecommendationNotFoundException(uuid),
+                new TaggerTagNotFoundException(uuid),
+                new StaleDeckVersionException(numericSentinel, numericSentinel + 1, numericSentinel + 2),
+                new DeckImportHasUnresolvedException((int) numericSentinel),
+                new DuplicateCardTagException(numericSentinel, numericSentinel + 1),
+                new CanonicalCardTagProposalNotFoundException(uuid),
+                new CanonicalCardTagNotFoundException(uuid),
+                new CollectionEntryNotFoundException(numericSentinel),
+                new FolderNotFoundException(numericSentinel),
+                new FolderNotEmptyException(numericSentinel),
+                new CanonicalCardTagAssignmentNotFoundException(numericSentinel, tagSentinel),
+                new CardTagNotFoundException(numericSentinel, numericSentinel + 1),
+                new CollectionQuantityLimitException((int) numericSentinel));
+
+        for (final DomainException exception : exceptions) {
+            final ResponseEntity<ErrorResponse> response = this.handler.handleDomainException(exception, request());
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().getMessage()).doesNotContain(uuid.toString(),
+                    tagSentinel, Long.toString(numericSentinel), Long.toString(numericSentinel + 1),
+                    Long.toString(numericSentinel + 2));
+        }
+    }
+
+    @Test
+    @DisplayName("Should redact shared-deck tokens in error paths")
+    void shouldRedactSharedDeckTokenInErrorPath() {
+        final String token = "share-token-sentinel";
+        final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/shared/decks/" + token);
+
+        final ResponseEntity<ErrorResponse> response = this.handler.handleDomainException(
+                new ShareLinkNotFoundException(), request);
+
+        assertError(response, HttpStatus.NOT_FOUND, "SHARE_LINK_NOT_FOUND");
+        assertThat(body(response).getPath()).isEqualTo("/shared/decks/{token}");
+        assertThat(body(response).getPath()).doesNotContain(token);
     }
 
     static Stream<Arguments> domainErrors() {
@@ -162,15 +226,17 @@ class GlobalExceptionHandlerTest {
         // Given
         final DeckIssue issue = DeckIssue.builder().severity(IssueSeverity.ERROR).code(DeckIssueCode.DECK_TOO_SMALL)
                 .message("Deck has 4 cards, minimum is 60").build();
-        final DeckValidationResult validation = DeckValidationResult.builder().deckId(1L).issues(List.of(issue))
+        final long deckIdSentinel = 987654321L;
+        final DeckValidationResult validation = DeckValidationResult.builder().deckId(deckIdSentinel).issues(List.of(issue))
                 .validationStatus(ValidationStatus.ILLEGAL).build();
 
         // When
         final ResponseEntity<ErrorResponse> response = this.handler.handleDeckNotLegal(
-                new DeckNotLegalException(1L, validation), request());
+                new DeckNotLegalException(deckIdSentinel, validation), request());
 
         // Then
         assertMapped(response, HttpStatus.CONFLICT, "DECK_NOT_LEGAL");
+        assertThat(body(response).getMessage()).doesNotContain(Long.toString(deckIdSentinel));
         assertThat(body(response).getIssues()).containsExactly(issue);
     }
 
@@ -194,7 +260,8 @@ class GlobalExceptionHandlerTest {
     void shouldMapValidationErrors() {
         // Given
         final BeanPropertyBindingResult binding = new BeanPropertyBindingResult(new Object(), "card");
-        binding.addError(new FieldError("card", "name", null, false, null, null, "must not be null"));
+        binding.addError(new FieldError("card", "name", "credential-sentinel", false, null, null,
+                "must not be null"));
         final MethodArgumentNotValidException ex = new MethodArgumentNotValidException(null, binding);
 
         // When
@@ -205,6 +272,8 @@ class GlobalExceptionHandlerTest {
         assertThat(body(response).getValidationErrors()).hasSize(1);
         assertThat(body(response).getValidationErrors().get(0).getField()).isEqualTo("name");
         assertThat(body(response).getValidationErrors().get(0).getMessage()).isEqualTo("must not be null");
+        final String json = this.objectMapper.writeValueAsString(body(response));
+        assertThat(json).doesNotContain("rejectedValue", "credential-sentinel");
     }
 
     @Test
@@ -313,6 +382,36 @@ class GlobalExceptionHandlerTest {
         // Then
         assertMapped(response, HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR");
         assertThat(body(response).getMessage()).doesNotContain("database exploded");
+    }
+
+    @Test
+    @DisplayName("Should not log domain values or exception details")
+    void shouldNotLogSensitiveFailureDetails() {
+        final String sentinel = "postgres-password-sentinel";
+        final Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.setContext((LoggerContext) LoggerFactory.getILoggerFactory());
+        appender.start();
+        logger.addAppender(appender);
+
+        try {
+            this.handler.handleDomainException(new DuplicateUserException("email", sentinel), request());
+            this.handler.handleDataIntegrityViolation(
+                    new DataIntegrityViolationException("duplicate key; detail: " + sentinel), request());
+            this.handler.handleGenericException(new IllegalStateException(sentinel), request());
+            this.handler.handleUnreadableBody(new HttpMessageNotReadableException(sentinel,
+                    new MockHttpInputMessage(new byte[0])), request());
+            this.handler.handleConstraintViolation(new ConstraintViolationException(sentinel, Set.of()), request());
+
+            assertThat(appender.list).isNotEmpty();
+            assertThat(appender.list).allSatisfy(event -> {
+                assertThat(event.getFormattedMessage()).doesNotContain(sentinel, "duplicate key");
+                assertThat(event.getThrowableProxy()).isNull();
+            });
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
     }
 
     @Test

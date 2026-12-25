@@ -19,6 +19,11 @@ import com.deckbuilder.mtgdeckbuilder.model.CollectionEntry;
 import com.deckbuilder.mtgdeckbuilder.model.CollectionEntryResult;
 import com.deckbuilder.mtgdeckbuilder.model.CollectionListResult;
 import com.deckbuilder.mtgdeckbuilder.model.CollectionSearchCriteria;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,6 +31,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -184,6 +190,31 @@ class CollectionServiceImplTest {
 		assertThat(result.getTotalEntries()).isZero();
 		assertThat(result.getTotalCards()).isZero();
 		verify(this.cardRepository, never()).findAllById(any());
+	}
+
+	@Test
+	@DisplayName("Should not log the collection owner's identifier")
+	void shouldNotLogCollectionOwnerIdentifier() {
+		final long userId = 987654321L;
+		when(this.collectionEntryRepository.search(any(), eq(0), eq(20)))
+				.thenReturn(new CollectionQueryResult(List.of(), 0, 0));
+		final Logger logger = (Logger) LoggerFactory.getLogger(CollectionServiceImpl.class);
+		final Level previousLevel = logger.getLevel();
+		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+		appender.setContext((LoggerContext) LoggerFactory.getILoggerFactory());
+		appender.start();
+		logger.setLevel(Level.DEBUG);
+		logger.addAppender(appender);
+
+		try {
+			this.service.getCollection(CollectionSearchCriteria.builder().userId(userId).build(), 20, 0);
+			assertThat(appender.list).allSatisfy(event ->
+					assertThat(event.getFormattedMessage()).doesNotContain(Long.toString(userId)));
+		} finally {
+			logger.detachAppender(appender);
+			appender.stop();
+			logger.setLevel(previousLevel);
+		}
 	}
 
 	@Test

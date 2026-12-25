@@ -2728,7 +2728,6 @@ export interface components {
             validationErrors?: {
                 field?: string;
                 message?: string;
-                rejectedValue?: Record<string, never> | null;
             }[];
             issues?: components["schemas"]["DeckIssue"][];
         };

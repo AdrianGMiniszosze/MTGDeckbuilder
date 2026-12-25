@@ -42,84 +42,104 @@ public class GlobalExceptionHandler {
 
 	private static final Map<Class<? extends DomainException>, ErrorSpec> DOMAIN_ERRORS = Map.ofEntries(
 			Map.entry(AccountDisabledException.class, spec(HttpStatus.FORBIDDEN, "ACCOUNT_DISABLED", false, true)),
-			Map.entry(CardNotFoundException.class, spec(HttpStatus.NOT_FOUND, "CARD_NOT_FOUND")),
+			Map.entry(CardNotFoundException.class, spec(HttpStatus.NOT_FOUND, "CARD_NOT_FOUND", "Card not found")),
 			Map.entry(CanonicalCardTagAssignmentNotFoundException.class,
-					spec(HttpStatus.NOT_FOUND, "CANONICAL_CARD_TAG_ASSIGNMENT_NOT_FOUND")),
+					spec(HttpStatus.NOT_FOUND, "CANONICAL_CARD_TAG_ASSIGNMENT_NOT_FOUND",
+							"Canonical card tag assignment not found")),
 			Map.entry(CanonicalCardTagConflictException.class,
-					spec(HttpStatus.CONFLICT, "CANONICAL_CARD_TAG_CONFLICT")),
+					spec(HttpStatus.CONFLICT, "CANONICAL_CARD_TAG_CONFLICT", "Canonical card tag already exists")),
 			Map.entry(CanonicalCardTagKeyConflictException.class,
-					spec(HttpStatus.CONFLICT, "CANONICAL_CARD_TAG_KEY_EXISTS")),
+					spec(HttpStatus.CONFLICT, "CANONICAL_CARD_TAG_KEY_EXISTS", "Canonical card tag key already exists")),
 			Map.entry(CanonicalCardTagNotFoundException.class,
-					spec(HttpStatus.NOT_FOUND, "CANONICAL_CARD_TAG_NOT_FOUND")),
+					spec(HttpStatus.NOT_FOUND, "CANONICAL_CARD_TAG_NOT_FOUND", "Canonical card tag not found")),
 			Map.entry(CanonicalCardTagProposalNotFoundException.class,
-					spec(HttpStatus.NOT_FOUND, "CANONICAL_CARD_TAG_PROPOSAL_NOT_FOUND")),
-			Map.entry(CardTagNotFoundException.class, spec(HttpStatus.NOT_FOUND, "CARD_TAG_NOT_FOUND")),
+					spec(HttpStatus.NOT_FOUND, "CANONICAL_CARD_TAG_PROPOSAL_NOT_FOUND",
+							"Canonical card tag proposal not found")),
+			Map.entry(CardTagNotFoundException.class,
+					spec(HttpStatus.NOT_FOUND, "CARD_TAG_NOT_FOUND", "Card tag not found")),
 			Map.entry(CollectionEntryNotFoundException.class,
-					spec(HttpStatus.NOT_FOUND, "COLLECTION_ENTRY_NOT_FOUND", true, false)),
+					spec(HttpStatus.NOT_FOUND, "COLLECTION_ENTRY_NOT_FOUND", true, false,
+							"Collection entry not found")),
 			Map.entry(CollectionQuantityLimitException.class,
-					spec(HttpStatus.BAD_REQUEST, "COLLECTION_QUANTITY_LIMIT", true, false)),
+					spec(HttpStatus.BAD_REQUEST, "COLLECTION_QUANTITY_LIMIT", true, false,
+							"Collection quantity limit exceeded")),
 			Map.entry(DeckImportHasUnresolvedException.class,
-					spec(HttpStatus.BAD_REQUEST, "IMPORT_HAS_UNRESOLVED", true, false)),
-			Map.entry(DeckNotFoundException.class, spec(HttpStatus.NOT_FOUND, "DECK_NOT_FOUND")),
+					spec(HttpStatus.BAD_REQUEST, "IMPORT_HAS_UNRESOLVED", true, false,
+							"Import has unresolved issues; nothing was changed")),
+			Map.entry(DeckNotFoundException.class, spec(HttpStatus.NOT_FOUND, "DECK_NOT_FOUND", "Deck not found")),
 			Map.entry(ImportUrlFetchFailedException.class,
-					spec(HttpStatus.BAD_REQUEST, "IMPORT_URL_FETCH_FAILED")),
+					spec(HttpStatus.BAD_REQUEST, "IMPORT_URL_FETCH_FAILED", "Could not fetch external deck")),
 			Map.entry(ImportUrlInvalidContentException.class,
-					spec(HttpStatus.BAD_REQUEST, "IMPORT_URL_INVALID_CONTENT")),
+					spec(HttpStatus.BAD_REQUEST, "IMPORT_URL_INVALID_CONTENT", "External deck content is invalid")),
 			Map.entry(ImportUrlTooLargeException.class,
-					spec(HttpStatus.BAD_REQUEST, "IMPORT_URL_TOO_LARGE")),
+					spec(HttpStatus.BAD_REQUEST, "IMPORT_URL_TOO_LARGE", "External deck response is too large")),
 			Map.entry(ImportUrlUnsupportedException.class,
-					spec(HttpStatus.BAD_REQUEST, "IMPORT_URL_UNSUPPORTED")),
+					spec(HttpStatus.BAD_REQUEST, "IMPORT_URL_UNSUPPORTED", "External deck format is not supported")),
 			Map.entry(InvalidImportUrlException.class,
-					spec(HttpStatus.BAD_REQUEST, "INVALID_IMPORT_URL")),
+					spec(HttpStatus.BAD_REQUEST, "INVALID_IMPORT_URL", "The supplied URL is invalid")),
 			Map.entry(InvalidShareLinkDataException.class,
-					spec(HttpStatus.BAD_REQUEST, "INVALID_SHARE_LINK_DATA")),
+					spec(HttpStatus.BAD_REQUEST, "INVALID_SHARE_LINK_DATA", "Share link data is invalid")),
 			Map.entry(ShareLinkNotFoundException.class,
 					spec(HttpStatus.NOT_FOUND, "SHARE_LINK_NOT_FOUND", true, false)),
 			Map.entry(TaggerMappingNotFoundException.class,
 					spec(HttpStatus.NOT_FOUND, "TAGGER_MAPPING_NOT_FOUND")),
 			Map.entry(TaggingRecommendationNotFoundException.class,
-					spec(HttpStatus.NOT_FOUND, "TAG_RECOMMENDATION_NOT_FOUND")),
+					spec(HttpStatus.NOT_FOUND, "TAG_RECOMMENDATION_NOT_FOUND", "Tag recommendation not found")),
 			Map.entry(TaggingReviewConflictException.class,
-					spec(HttpStatus.CONFLICT, "TAGGING_REVIEW_CONFLICT")),
+					spec(HttpStatus.CONFLICT, "TAGGING_REVIEW_CONFLICT", "Tagging review conflicts with current state")),
 			Map.entry(TaggingRunNotFoundException.class,
-					spec(HttpStatus.NOT_FOUND, "TAGGING_RUN_NOT_FOUND")),
+					spec(HttpStatus.NOT_FOUND, "TAGGING_RUN_NOT_FOUND", "Tagging run not found")),
 			Map.entry(TaggerTagNotFoundException.class,
-					spec(HttpStatus.NOT_FOUND, "TAGGER_TAG_NOT_FOUND")),
-			Map.entry(DeckTooLargeException.class, spec(HttpStatus.BAD_REQUEST, "DECK_TOO_LARGE")),
+					spec(HttpStatus.NOT_FOUND, "TAGGER_TAG_NOT_FOUND",
+							"Tagger tag or completed import version not found")),
+			Map.entry(DeckTooLargeException.class,
+					spec(HttpStatus.BAD_REQUEST, "DECK_TOO_LARGE", "Deck exceeds the supported size")),
 			Map.entry(DuplicateCardException.class,
-					spec(HttpStatus.BAD_REQUEST, "DUPLICATE_CARD_LIMIT_EXCEEDED")),
-			Map.entry(DuplicateCardTagException.class, spec(HttpStatus.CONFLICT, "CARD_TAG_EXISTS")),
-			Map.entry(DuplicateUserException.class, spec(HttpStatus.CONFLICT, "USER_ALREADY_EXISTS")),
+					spec(HttpStatus.BAD_REQUEST, "DUPLICATE_CARD_LIMIT_EXCEEDED", "Card exceeds the copy limit")),
+			Map.entry(DuplicateCardTagException.class,
+					spec(HttpStatus.CONFLICT, "CARD_TAG_EXISTS", "Card already has this tag")),
+			Map.entry(DuplicateUserException.class,
+					spec(HttpStatus.CONFLICT, "USER_ALREADY_EXISTS", "A user with that username or email already exists")),
 			Map.entry(EmailNotVerifiedException.class, spec(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED", false, true)),
-			Map.entry(FolderNameConflictException.class, spec(HttpStatus.CONFLICT, "FOLDER_NAME_CONFLICT")),
-			Map.entry(FolderNotEmptyException.class, spec(HttpStatus.CONFLICT, "FOLDER_NOT_EMPTY")),
-			Map.entry(FolderNotFoundException.class, spec(HttpStatus.NOT_FOUND, "FOLDER_NOT_FOUND")),
-			Map.entry(FormatNotFoundException.class, spec(HttpStatus.NOT_FOUND, "FORMAT_NOT_FOUND")),
-			Map.entry(FormatViolationException.class, spec(HttpStatus.BAD_REQUEST, "FORMAT_VIOLATION")),
+			Map.entry(FolderNameConflictException.class,
+					spec(HttpStatus.CONFLICT, "FOLDER_NAME_CONFLICT", "A folder with that name already exists")),
+			Map.entry(FolderNotEmptyException.class,
+					spec(HttpStatus.CONFLICT, "FOLDER_NOT_EMPTY", "Folder is not empty")),
+			Map.entry(FolderNotFoundException.class, spec(HttpStatus.NOT_FOUND, "FOLDER_NOT_FOUND", "Folder not found")),
+			Map.entry(FormatNotFoundException.class, spec(HttpStatus.NOT_FOUND, "FORMAT_NOT_FOUND", "Format not found")),
+			Map.entry(FormatViolationException.class,
+					spec(HttpStatus.BAD_REQUEST, "FORMAT_VIOLATION", "Card is not valid for this format")),
 			Map.entry(InvalidAccountActionTokenException.class, spec(HttpStatus.BAD_REQUEST, "INVALID_ACTION_TOKEN")),
 			Map.entry(InvalidCanonicalCardTagException.class,
-					spec(HttpStatus.BAD_REQUEST, "INVALID_CANONICAL_CARD_TAG")),
-			Map.entry(InvalidCardTagException.class, spec(HttpStatus.BAD_REQUEST, "INVALID_CARD_TAG")),
+					spec(HttpStatus.BAD_REQUEST, "INVALID_CANONICAL_CARD_TAG", "Canonical card tag data is invalid")),
+			Map.entry(InvalidCardTagException.class,
+					spec(HttpStatus.BAD_REQUEST, "INVALID_CARD_TAG", "Card tag data is invalid")),
 			Map.entry(InvalidCollectionDataException.class,
-					spec(HttpStatus.BAD_REQUEST, "INVALID_COLLECTION_DATA", true, false)),
+					spec(HttpStatus.BAD_REQUEST, "INVALID_COLLECTION_DATA", true, false, "Collection data is invalid")),
 			Map.entry(InvalidCredentialsException.class, spec(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS")),
 			Map.entry(InvalidCurrentPasswordException.class,
 					spec(HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD", true, false)),
 			Map.entry(InvalidDeckCompositionException.class,
-					spec(HttpStatus.BAD_REQUEST, "INVALID_DECK_COMPOSITION")),
-			Map.entry(InvalidFolderDataException.class, spec(HttpStatus.BAD_REQUEST, "INVALID_FOLDER_DATA")),
-			Map.entry(InvalidImportTextException.class, spec(HttpStatus.BAD_REQUEST, "INVALID_IMPORT_TEXT")),
-			Map.entry(InvalidQueryParameterException.class, spec(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER")),
+					spec(HttpStatus.BAD_REQUEST, "INVALID_DECK_COMPOSITION", "Deck composition is invalid")),
+			Map.entry(InvalidFolderDataException.class,
+					spec(HttpStatus.BAD_REQUEST, "INVALID_FOLDER_DATA", "Folder data is invalid")),
+			Map.entry(InvalidImportTextException.class,
+					spec(HttpStatus.BAD_REQUEST, "INVALID_IMPORT_TEXT", "Import text is invalid")),
+			Map.entry(InvalidQueryParameterException.class,
+					spec(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "A query parameter is invalid")),
 			Map.entry(InvalidRefreshTokenException.class,
 					spec(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN", false, true)),
-			Map.entry(InvalidUserDataException.class, spec(HttpStatus.BAD_REQUEST, "INVALID_USER_DATA")),
+			Map.entry(InvalidUserDataException.class,
+					spec(HttpStatus.BAD_REQUEST, "INVALID_USER_DATA", "User data is invalid")),
 			Map.entry(InvalidTaggingReviewRequestException.class,
-					spec(HttpStatus.BAD_REQUEST, "INVALID_TAGGING_REVIEW_REQUEST")),
-			Map.entry(SetNotFoundException.class, spec(HttpStatus.NOT_FOUND, "SET_NOT_FOUND")),
-			Map.entry(StaleDeckVersionException.class, spec(HttpStatus.CONFLICT, "STALE_DECK_VERSION")),
-			Map.entry(TagNotFoundException.class, spec(HttpStatus.NOT_FOUND, "TAG_NOT_FOUND")),
+					spec(HttpStatus.BAD_REQUEST, "INVALID_TAGGING_REVIEW_REQUEST",
+							"Tagging review request is invalid")),
+			Map.entry(SetNotFoundException.class, spec(HttpStatus.NOT_FOUND, "SET_NOT_FOUND", "Set not found")),
+			Map.entry(StaleDeckVersionException.class,
+					spec(HttpStatus.CONFLICT, "STALE_DECK_VERSION", "Deck version is stale")),
+			Map.entry(TagNotFoundException.class, spec(HttpStatus.NOT_FOUND, "TAG_NOT_FOUND", "Tag not found")),
 			Map.entry(UnauthenticatedException.class, spec(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED")),
-			Map.entry(UserNotFoundException.class, spec(HttpStatus.NOT_FOUND, "USER_NOT_FOUND")));
+			Map.entry(UserNotFoundException.class, spec(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found")));
 
 	private final RefreshCookieService refreshCookieService;
 
@@ -129,14 +149,15 @@ public class GlobalExceptionHandler {
 		if (spec == null) {
 			return handleGenericException(ex, request);
 		}
-		log.warn("Domain error: {}", ex.getMessage());
+		log.warn("Domain error: {}", spec.code());
 
 		final HttpHeaders headers = spec.clearRefreshCookie() ? refreshFailureHeaders(request) : new HttpHeaders();
 		if (spec.noStore()) {
 			headers.setCacheControl(CacheControl.noStore());
 		}
-		final ErrorResponse error = ErrorResponse.builder().success(false).message(ex.getMessage())
-				.error(spec.code()).status(spec.status().value()).path(request.getRequestURI())
+		final String message = spec.publicMessage() == null ? ex.getMessage() : spec.publicMessage();
+		final ErrorResponse error = ErrorResponse.builder().success(false).message(message)
+				.error(spec.code()).status(spec.status().value()).path(ErrorResponse.safePath(request.getRequestURI()))
 				.timestamp(LocalDateTime.now()).build();
 		return ResponseEntity.status(spec.status()).headers(headers).body(error);
 	}
@@ -145,7 +166,8 @@ public class GlobalExceptionHandler {
 	public ResponseEntity<ErrorResponse> handleNoResourceFound(NoResourceFoundException ex,
 			HttpServletRequest request) {
 		final ErrorResponse error = ErrorResponse.builder().success(false).message("Resource not found")
-				.error("NOT_FOUND").status(HttpStatus.NOT_FOUND.value()).path(request.getRequestURI())
+				.error("NOT_FOUND").status(HttpStatus.NOT_FOUND.value())
+				.path(ErrorResponse.safePath(request.getRequestURI()))
 				.timestamp(LocalDateTime.now()).build();
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
 	}
@@ -155,10 +177,12 @@ public class GlobalExceptionHandler {
 	 */
 	@ExceptionHandler(DeckNotLegalException.class)
 	public ResponseEntity<ErrorResponse> handleDeckNotLegal(DeckNotLegalException ex, HttpServletRequest request) {
-		log.warn("Deck not legal: {}", ex.getMessage());
+		log.warn("Deck validation failed");
 
-		final ErrorResponse error = ErrorResponse.builder().success(false).message(ex.getMessage())
-				.error("DECK_NOT_LEGAL").status(HttpStatus.CONFLICT.value()).path(request.getRequestURI())
+		final ErrorResponse error = ErrorResponse.builder().success(false)
+				.message("Deck cannot be published because it has blocking issues")
+				.error("DECK_NOT_LEGAL").status(HttpStatus.CONFLICT.value())
+				.path(ErrorResponse.safePath(request.getRequestURI()))
 				.timestamp(LocalDateTime.now())
 				.issues(ex.getValidation().getIssues()).build();
 
@@ -171,11 +195,12 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler({ ForbiddenOperationException.class,
 			org.springframework.security.access.AccessDeniedException.class })
 	public ResponseEntity<ErrorResponse> handleForbidden(Exception ex, HttpServletRequest request) {
-		log.warn("Forbidden operation: {}", ex.getMessage());
+		log.warn("Forbidden operation");
 
 		final ErrorResponse error = ErrorResponse.builder().success(false)
 				.message("You are not allowed to perform this operation").error("FORBIDDEN")
-				.status(HttpStatus.FORBIDDEN.value()).path(request.getRequestURI()).timestamp(LocalDateTime.now())
+				.status(HttpStatus.FORBIDDEN.value()).path(ErrorResponse.safePath(request.getRequestURI()))
+				.timestamp(LocalDateTime.now())
 				.build();
 
 		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(error);
@@ -189,7 +214,7 @@ public class GlobalExceptionHandler {
 			HttpServletRequest request) {
 		final ErrorResponse error = ErrorResponse.builder().success(false).message(ex.getMessage())
 				.error("RATE_LIMIT_EXCEEDED").status(HttpStatus.TOO_MANY_REQUESTS.value())
-				.path(request.getRequestURI()).timestamp(LocalDateTime.now()).build();
+				.path(ErrorResponse.safePath(request.getRequestURI())).timestamp(LocalDateTime.now()).build();
 		return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
 				.header(HttpHeaders.RETRY_AFTER, Long.toString(ex.getRetryAfterSeconds())).body(error);
 	}
@@ -203,7 +228,7 @@ public class GlobalExceptionHandler {
 		log.error("Authentication rate-limit store unavailable");
 		final ErrorResponse error = ErrorResponse.builder().success(false).message(ex.getMessage())
 				.error("RATE_LIMIT_UNAVAILABLE").status(HttpStatus.SERVICE_UNAVAILABLE.value())
-				.path(request.getRequestURI()).timestamp(LocalDateTime.now()).build();
+				.path(ErrorResponse.safePath(request.getRequestURI())).timestamp(LocalDateTime.now()).build();
 		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(error);
 	}
 
@@ -214,12 +239,12 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException ex,
 			HttpServletRequest request) {
-		log.warn("Unreadable request body: {}", ex.getMostSpecificCause().getMessage());
+		log.warn("Unreadable request body");
 
 		final ErrorResponse error = ErrorResponse.builder().success(false)
 				.message("Request body is missing or invalid")
 				.error("INVALID_REQUEST_BODY").status(HttpStatus.BAD_REQUEST.value())
-				.path(request.getRequestURI()).timestamp(LocalDateTime.now()).build();
+				.path(ErrorResponse.safePath(request.getRequestURI())).timestamp(LocalDateTime.now()).build();
 
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
 	}
@@ -235,13 +260,13 @@ public class GlobalExceptionHandler {
 		final List<ErrorResponse.ValidationError> validationErrors = new ArrayList<>();
 		for (final FieldError error : ex.getBindingResult().getFieldErrors()) {
 			validationErrors.add(ErrorResponse.ValidationError.builder().field(error.getField())
-					.message(error.getDefaultMessage()).rejectedValue(error.getRejectedValue()).build());
+					.message(error.getDefaultMessage()).build());
 		}
 
 		final boolean collectionRequest = isCollectionRequest(request);
 		final ErrorResponse error = ErrorResponse.builder().success(false).message("Validation failed")
 				.error(collectionRequest ? "INVALID_COLLECTION_DATA" : "VALIDATION_ERROR")
-				.status(HttpStatus.BAD_REQUEST.value()).path(request.getRequestURI())
+				.status(HttpStatus.BAD_REQUEST.value()).path(ErrorResponse.safePath(request.getRequestURI()))
 				.timestamp(LocalDateTime.now()).validationErrors(validationErrors).build();
 
 		final ResponseEntity.BodyBuilder response = ResponseEntity.status(HttpStatus.BAD_REQUEST);
@@ -257,16 +282,17 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(ConstraintViolationException.class)
 	public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex,
 			HttpServletRequest request) {
-		log.warn("Constraint violation: {}", ex.getMessage());
+		log.warn("Constraint violation");
 
 		final List<ErrorResponse.ValidationError> validationErrors = new ArrayList<>();
 		ex.getConstraintViolations().forEach(violation -> {
 			validationErrors.add(ErrorResponse.ValidationError.builder().field(violation.getPropertyPath().toString())
-					.message(violation.getMessage()).rejectedValue(violation.getInvalidValue()).build());
+					.message(violation.getMessage()).build());
 		});
 
 		final ErrorResponse error = ErrorResponse.builder().success(false).message("Constraint violation")
-				.error("CONSTRAINT_VIOLATION").status(HttpStatus.BAD_REQUEST.value()).path(request.getRequestURI())
+				.error("CONSTRAINT_VIOLATION").status(HttpStatus.BAD_REQUEST.value())
+				.path(ErrorResponse.safePath(request.getRequestURI()))
 				.timestamp(LocalDateTime.now()).validationErrors(validationErrors).build();
 
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
@@ -278,7 +304,7 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(DataIntegrityViolationException ex,
 			HttpServletRequest request) {
-		log.error("Data integrity violation", ex);
+		log.error("Data integrity violation");
 
 		String message = "Data integrity violation occurred";
 		if (ex.getMessage() != null) {
@@ -290,7 +316,8 @@ public class GlobalExceptionHandler {
 		}
 
 		final ErrorResponse error = ErrorResponse.builder().success(false).message(message)
-				.error("DATA_INTEGRITY_VIOLATION").status(HttpStatus.CONFLICT.value()).path(request.getRequestURI())
+				.error("DATA_INTEGRITY_VIOLATION").status(HttpStatus.CONFLICT.value())
+				.path(ErrorResponse.safePath(request.getRequestURI()))
 				.timestamp(LocalDateTime.now()).build();
 
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
@@ -309,7 +336,8 @@ public class GlobalExceptionHandler {
 				ex.getRequiredType() != null ? ex.getRequiredType().getSimpleName() : "unknown");
 
 		final ErrorResponse error = ErrorResponse.builder().success(false).message(message)
-				.error("INVALID_PARAMETER_TYPE").status(HttpStatus.BAD_REQUEST.value()).path(request.getRequestURI())
+				.error("INVALID_PARAMETER_TYPE").status(HttpStatus.BAD_REQUEST.value())
+				.path(ErrorResponse.safePath(request.getRequestURI()))
 				.timestamp(LocalDateTime.now()).build();
 
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
@@ -320,11 +348,11 @@ public class GlobalExceptionHandler {
 	 */
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<ErrorResponse> handleGenericException(Exception ex, HttpServletRequest request) {
-		log.error("Unexpected error occurred", ex);
+		log.error("Unexpected error occurred");
 
 		final ErrorResponse error = ErrorResponse.builder().success(false)
 				.message("An unexpected error occurred. Please try again later.").error("INTERNAL_SERVER_ERROR")
-				.status(HttpStatus.INTERNAL_SERVER_ERROR.value()).path(request.getRequestURI())
+				.status(HttpStatus.INTERNAL_SERVER_ERROR.value()).path(ErrorResponse.safePath(request.getRequestURI()))
 				.timestamp(LocalDateTime.now()).build();
 
 		return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
@@ -354,13 +382,23 @@ public class GlobalExceptionHandler {
 	}
 
 	private static ErrorSpec spec(HttpStatus status, String code) {
-		return new ErrorSpec(status, code, false, false);
+		return new ErrorSpec(status, code, false, false, null);
+	}
+
+	private static ErrorSpec spec(HttpStatus status, String code, String publicMessage) {
+		return new ErrorSpec(status, code, false, false, publicMessage);
 	}
 
 	private static ErrorSpec spec(HttpStatus status, String code, boolean noStore, boolean clearRefreshCookie) {
-		return new ErrorSpec(status, code, noStore, clearRefreshCookie);
+		return new ErrorSpec(status, code, noStore, clearRefreshCookie, null);
 	}
 
-	private record ErrorSpec(HttpStatus status, String code, boolean noStore, boolean clearRefreshCookie) {
+	private static ErrorSpec spec(HttpStatus status, String code, boolean noStore, boolean clearRefreshCookie,
+			String publicMessage) {
+		return new ErrorSpec(status, code, noStore, clearRefreshCookie, publicMessage);
+	}
+
+	private record ErrorSpec(HttpStatus status, String code, boolean noStore, boolean clearRefreshCookie,
+			String publicMessage) {
 	}
 }

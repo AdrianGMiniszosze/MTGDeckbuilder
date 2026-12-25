@@ -70,7 +70,7 @@ public class CollectionServiceImpl implements CollectionService {
 
 		final CollectionQueryResult result = this.collectionEntryRepository.search(criteria, boundedOffset, size);
 		final List<CollectionEntry> entries = enrich(result.entries());
-		log.debug("Collection page for user {} returned {} entries", criteria.getUserId(), entries.size());
+		log.debug("Collection page returned {} entries", entries.size());
 		return CollectionListResult.of(entries, result.totalEntries(), result.totalCards());
 	}
 
@@ -100,8 +100,7 @@ public class CollectionServiceImpl implements CollectionService {
 
 		final CollectionEntryEntity stored = this.collectionEntryRepository.findById(upsert.id())
 			.orElseThrow(() -> new CollectionEntryNotFoundException(upsert.id()));
-		log.debug("Collection entry {} {} for user {}", stored.getId(), upsert.created() ? "created" : "merged",
-				userId);
+		log.debug("Collection entry {}", upsert.created() ? "created" : "merged");
 		return new CollectionEntryResult(enrich(stored), upsert.created());
 	}
 

@@ -27,7 +27,8 @@ public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
 	public void commence(HttpServletRequest request, HttpServletResponse response,
 			AuthenticationException authException) throws IOException {
 		final ErrorResponse error = ErrorResponse.builder().success(false).message("Authentication is required")
-				.error("UNAUTHORIZED").status(HttpServletResponse.SC_UNAUTHORIZED).path(request.getRequestURI())
+				.error("UNAUTHORIZED").status(HttpServletResponse.SC_UNAUTHORIZED)
+				.path(ErrorResponse.safePath(request.getRequestURI()))
 				.timestamp(LocalDateTime.now()).build();
 
 		response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

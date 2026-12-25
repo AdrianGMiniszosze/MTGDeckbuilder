@@ -41,7 +41,7 @@ public class TaggingRunRunner implements ApplicationRunner {
 			log.error("Tagging run aborted: TAGGING_CLIENT_DISABLED");
 			this.exit.accept(2);
 		} catch (Exception exception) {
-			log.error("Tagging run aborted: {}", exception.getMessage());
+			log.error("Tagging run aborted due to an internal error");
 			this.exit.accept(2);
 		}
 	}

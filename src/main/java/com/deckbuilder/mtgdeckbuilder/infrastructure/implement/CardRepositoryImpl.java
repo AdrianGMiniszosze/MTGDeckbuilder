@@ -42,7 +42,7 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
 
     @Override
     public Page<CardEntity> searchCardsWithDetailedCriteria(CardSearchCriteria criteria, Pageable pageable) {
-        log.debug("Searching cards with criteria: {}", criteria);
+        log.debug("Searching cards with detailed criteria");
 
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
 
@@ -184,7 +184,7 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                 conditions.add("(c.power IS NOT NULL AND c.power >= ?)");
                 params.add(criteria.getPowerMin());
             } else {
-                log.debug("Invalid power min value: {}", criteria.getPowerMin());
+                log.debug("Invalid power minimum filter");
             }
         }
         if (criteria.getPowerMax() != null) {
@@ -192,7 +192,7 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                 conditions.add("(c.power IS NOT NULL AND c.power <= ?)");
                 params.add(criteria.getPowerMax());
             } else {
-                log.debug("Invalid power max value: {}", criteria.getPowerMax());
+                log.debug("Invalid power maximum filter");
             }
         }
         if (criteria.getToughnessMin() != null) {
@@ -200,7 +200,7 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                 conditions.add("(c.toughness IS NOT NULL AND c.toughness >= ?)");
                 params.add(criteria.getToughnessMin());
             } else {
-                log.debug("Invalid toughness min value: {}", criteria.getToughnessMin());
+                log.debug("Invalid toughness minimum filter");
             }
         }
         if (criteria.getToughnessMax() != null) {
@@ -208,7 +208,7 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                 conditions.add("(c.toughness IS NOT NULL AND c.toughness <= ?)");
                 params.add(criteria.getToughnessMax());
             } else {
-                log.debug("Invalid toughness max value: {}", criteria.getToughnessMax());
+                log.debug("Invalid toughness maximum filter");
             }
         }
         if (criteria.getSetId() != null) {
@@ -343,7 +343,7 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
 
     @Override
     public List<CardEntity> findRandomCards(int count, String type, String rarity, Long formatId) {
-        log.debug("Finding {} random cards with type={}, rarity={}, formatId={}", count, type, rarity, formatId);
+        log.debug("Finding {} random cards", count);
         if (count <= 0) {
             return List.of();
         }
@@ -569,7 +569,7 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                     cb.greaterThanOrEqualTo(cardRoot.get("power"), criteria.getPowerMin())
                 ));
             } catch (NumberFormatException e) {
-                log.debug("Invalid power min value: {}", criteria.getPowerMin());
+                log.debug("Invalid power minimum filter");
             }
         }
         if (criteria.getPowerMax() != null) {
@@ -580,7 +580,7 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                     cb.lessThanOrEqualTo(cardRoot.get("power"), criteria.getPowerMax())
                 ));
             } catch (NumberFormatException e) {
-                log.debug("Invalid power max value: {}", criteria.getPowerMax());
+                log.debug("Invalid power maximum filter");
             }
         }
 
@@ -593,7 +593,7 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                     cb.greaterThanOrEqualTo(cardRoot.get("toughness"), criteria.getToughnessMin())
                 ));
             } catch (NumberFormatException e) {
-                log.debug("Invalid toughness min value: {}", criteria.getToughnessMin());
+                log.debug("Invalid toughness minimum filter");
             }
         }
         if (criteria.getToughnessMax() != null) {
@@ -604,7 +604,7 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                     cb.lessThanOrEqualTo(cardRoot.get("toughness"), criteria.getToughnessMax())
                 ));
             } catch (NumberFormatException e) {
-                log.debug("Invalid toughness max value: {}", criteria.getToughnessMax());
+                log.debug("Invalid toughness maximum filter");
             }
         }
 

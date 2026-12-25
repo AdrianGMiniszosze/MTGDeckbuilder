@@ -84,7 +84,7 @@ public class CardServiceImpl implements CardService {
 
 	@Override
 	public CardSearchResult searchCardsWithCriteria(CardSearchCriteria criteria, int pageSize, int pageNumber) {
-		log.debug("Advanced search with criteria: {}, pageSize={}, pageNumber={}", criteria, pageSize, pageNumber);
+		log.debug("Advanced search with pageSize={}, pageNumber={}", pageSize, pageNumber);
 
 		final PageRequest pageRequest = createPageRequest(pageSize, pageNumber);
 		final Page<CardEntity> page = Boolean.TRUE.equals(criteria.getUnique())
@@ -99,7 +99,7 @@ public class CardServiceImpl implements CardService {
 
 	@Override
 	public List<Card> getRandomCards(int count, String type, String rarity, Long formatId) {
-		log.debug("Getting {} random cards with type={}, rarity={}, formatId={}", count, type, rarity, formatId);
+		log.debug("Getting {} random cards", count);
 
 		final List<CardEntity> entities = this.cardRepository.findRandomCards(count, type, rarity, formatId);
 		final List<Card> cards = mapEntities(entities);

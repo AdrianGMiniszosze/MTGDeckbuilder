@@ -22,6 +22,11 @@ import com.deckbuilder.mtgdeckbuilder.model.CardPrintingsResult;
 import com.deckbuilder.mtgdeckbuilder.model.CardRuling;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchResult;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,6 +35,7 @@ import org.mockito.InjectMocks;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -353,6 +359,35 @@ class CardServiceImplTest {
 		assertThat(result.getCards().get(0).getName()).isEqualTo("Lightning Bolt");
 
 		verify(this.cardRepository, times(1)).searchCardsWithDetailedCriteria(eq(criteria), any(Pageable.class));
+	}
+
+	@Test
+	@DisplayName("Should not log card search criteria")
+	void shouldNotLogSearchCriteria() {
+		final String sentinel = "private-search-sentinel";
+		final CardSearchCriteria criteria = CardSearchCriteria.builder().textContains(sentinel).build();
+		final Page<CardEntity> entityPage = new PageImpl<>(List.of(), PageRequest.of(0, 20), 0);
+		when(this.paginationConfig.validatePageSize(20)).thenReturn(20);
+		when(this.paginationConfig.validatePageNumber(0)).thenReturn(0);
+		when(this.cardRepository.searchCardsWithDetailedCriteria(eq(criteria), any(Pageable.class)))
+				.thenReturn(entityPage);
+		final Logger logger = (Logger) LoggerFactory.getLogger(CardServiceImpl.class);
+		final Level previousLevel = logger.getLevel();
+		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+		appender.setContext((LoggerContext) LoggerFactory.getILoggerFactory());
+		appender.start();
+		logger.setLevel(Level.DEBUG);
+		logger.addAppender(appender);
+
+		try {
+			this.cardService.searchCardsWithCriteria(criteria, 20, 0);
+			assertThat(appender.list).allSatisfy(event ->
+					assertThat(event.getFormattedMessage()).doesNotContain(sentinel));
+		} finally {
+			logger.detachAppender(appender);
+			appender.stop();
+			logger.setLevel(previousLevel);
+		}
 	}
 
 	@Test

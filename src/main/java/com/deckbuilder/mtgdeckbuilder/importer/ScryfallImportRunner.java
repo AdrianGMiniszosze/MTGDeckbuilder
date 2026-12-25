@@ -75,13 +75,15 @@ public class ScryfallImportRunner implements ApplicationRunner {
 						this.options.getOracleTagsMaxBytes(),
 						this.options.getOracleTagsMaxErrors());
 				log.info("Tagger import finished: {}", summary);
-				summary.errorMessages().forEach(message -> log.warn("Tagger validation: {}", message));
+				if (!summary.errorMessages().isEmpty()) {
+					log.warn("Tagger import has {} validation errors", summary.errorMessages().size());
+				}
 				failures |= summary.hasFailures();
 			}
 			code = failures ? 1 : 0;
 		}
 		catch (Exception ex) {
-			log.error("Import aborted: {}", ex.getMessage(), ex);
+			log.error("Import aborted due to an internal error");
 			code = 2;
 		}
 		exit.accept(code);

@@ -27,7 +27,8 @@ public class RestAccessDeniedHandler implements AccessDeniedHandler {
 			AccessDeniedException accessDeniedException) throws IOException {
 		final ErrorResponse error = ErrorResponse.builder().success(false)
 				.message("You are not allowed to perform this operation").error("FORBIDDEN")
-				.status(HttpServletResponse.SC_FORBIDDEN).path(request.getRequestURI()).timestamp(LocalDateTime.now())
+				.status(HttpServletResponse.SC_FORBIDDEN)
+				.path(ErrorResponse.safePath(request.getRequestURI())).timestamp(LocalDateTime.now())
 				.build();
 
 		response.setStatus(HttpServletResponse.SC_FORBIDDEN);

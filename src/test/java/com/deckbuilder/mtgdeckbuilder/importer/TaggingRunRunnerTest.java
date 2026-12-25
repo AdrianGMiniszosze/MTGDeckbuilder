@@ -3,8 +3,13 @@ package com.deckbuilder.mtgdeckbuilder.importer;
 import com.deckbuilder.mtgdeckbuilder.application.tagging.TaggingBatchService;
 import com.deckbuilder.mtgdeckbuilder.application.tagging.TaggingClientDisabledException;
 import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingRunSummary;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.DefaultApplicationArguments;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -54,11 +59,25 @@ class TaggingRunRunnerTest {
 		assertThat(disabledExits).containsExactly(2);
 
 		final TaggingBatchService broken = mock(TaggingBatchService.class);
-		when(broken.execute(any())).thenThrow(new IllegalStateException("fixture failure"));
+		when(broken.execute(any())).thenThrow(new IllegalStateException("tagging-secret-sentinel"));
 		final List<Integer> brokenExits = new ArrayList<>();
-		new TaggingRunRunner(new TaggingOptions(), broken, brokenExits::add)
-				.run(new DefaultApplicationArguments());
-		assertThat(brokenExits).containsExactly(2);
+		final Logger logger = (Logger) LoggerFactory.getLogger(TaggingRunRunner.class);
+		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+		appender.setContext((LoggerContext) LoggerFactory.getILoggerFactory());
+		appender.start();
+		logger.addAppender(appender);
+		try {
+			new TaggingRunRunner(new TaggingOptions(), broken, brokenExits::add)
+					.run(new DefaultApplicationArguments());
+			assertThat(brokenExits).containsExactly(2);
+			assertThat(appender.list).allSatisfy(event -> {
+				assertThat(event.getFormattedMessage()).doesNotContain("tagging-secret-sentinel");
+				assertThat(event.getThrowableProxy()).isNull();
+			});
+		} finally {
+			logger.detachAppender(appender);
+			appender.stop();
+		}
 	}
 
 	@Test
