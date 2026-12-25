@@ -7,6 +7,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DuplicateUserException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidAccountActionTokenException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidUserDataException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.LastAdminCannotBeDeletedException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UserNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.UserEntityMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
@@ -237,6 +238,11 @@ public class UserServiceImpl implements UserService {
 	@Override
 	@Transactional
 	public void deleteById(Long id) {
+		final UserEntity user = this.userRepository.findById(id)
+				.orElseThrow(() -> new UserNotFoundException(id));
+		if ("ADMIN".equals(user.getRole()) && this.userRepository.findAdminsForUpdate().size() <= 1) {
+			throw new LastAdminCannotBeDeletedException();
+		}
 		this.userRepository.deleteById(id);
 	}
 

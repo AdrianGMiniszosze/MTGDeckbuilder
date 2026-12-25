@@ -963,6 +963,9 @@ class DeckServiceImplTest {
 		when(this.deckEntityMapper.toEntity(any(Deck.class))).thenReturn(this.testDeckEntity);
 		when(this.deckRepository.save(any(DeckEntity.class))).thenReturn(this.testDeckEntity);
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
+		final CardEntity existingCard = new CardEntity();
+		existingCard.setId(10L);
+		when(this.cardRepository.findAllById(anyIterable())).thenReturn(List.of(existingCard));
 
 		// When
 		this.deckService.create(newDeck);
@@ -1109,6 +1112,41 @@ class DeckServiceImplTest {
 
 		// Then
 		verify(this.cardInDeckRepository, never()).deleteByDeckId(anyLong());
+	}
+
+	@Test
+	@DisplayName("Should reject an unknown deck card before replacing existing contents")
+	void shouldRejectUnknownCardBeforeReplacingContents() {
+		final Deck update = this.testDeck.toBuilder()
+				.cards(List.of(new Deck.CardInDeck(null, 999L, null, 1, "main")))
+				.commanderCardIds(null)
+				.build();
+		stubSuccessfulDeckUpdate();
+
+		assertThatThrownBy(() -> this.deckService.update(1L, update))
+				.isInstanceOf(CardNotFoundException.class);
+
+		verify(this.cardInDeckRepository, never()).deleteByDeckId(1L);
+	}
+
+	@Test
+	@DisplayName("Should reject an unknown commander before replacing existing commanders")
+	void shouldRejectUnknownCommanderBeforeReplacingCommanders() {
+		final Deck update = this.testDeck.toBuilder()
+				.cards(null)
+				.commanderCardIds(List.of(999L))
+				.build();
+		stubSuccessfulDeckUpdate();
+
+		assertThatThrownBy(() -> this.deckService.update(1L, update))
+				.isInstanceOf(CardNotFoundException.class);
+
+		verify(this.deckCommanderRepository, never()).deleteByDeckId(1L);
+	}
+
+	private void stubSuccessfulDeckUpdate() {
+		when(this.deckRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.deckRepository.save(any(DeckEntity.class))).thenReturn(this.testDeckEntity);
 	}
 
 	@Test

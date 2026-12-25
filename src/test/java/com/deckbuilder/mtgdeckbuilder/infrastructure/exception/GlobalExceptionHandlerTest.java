@@ -26,6 +26,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.http.MockHttpInputMessage;
@@ -33,8 +34,19 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
@@ -43,6 +55,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 @DisplayName("Global Exception Handler Tests")
 class GlobalExceptionHandlerTest {
@@ -51,7 +64,7 @@ class GlobalExceptionHandlerTest {
 
     private static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
 
-    private final GlobalExceptionHandler handler = new GlobalExceptionHandler(
+    private final TestGlobalExceptionHandler handler = new TestGlobalExceptionHandler(
             new RefreshCookieService(new RefreshCookieProperties(), new JwtProperties()));
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -83,6 +96,98 @@ class GlobalExceptionHandlerTest {
         assertThat(body.getStatus()).isEqualTo(status.value());
         assertThat(body.getTimestamp()).isNotNull();
         assertThat(body.getMessage()).isNotBlank();
+    }
+
+    @ParameterizedTest(name = "{index}: {0} -> {2}")
+    @MethodSource("mvcErrors")
+    @DisplayName("Should map Spring MVC exceptions to the standard error envelope")
+    void shouldMapMvcExceptions(Exception exception, HttpStatusCode status, String error) {
+        final ResponseEntity<Object> response = this.handler.mapMvc(exception, status,
+                new ServletWebRequest(request()));
+
+        assertThat(response.getStatusCode()).isEqualTo(status);
+        assertThat(response.getBody()).isInstanceOf(ErrorResponse.class);
+        final ErrorResponse body = (ErrorResponse) response.getBody();
+        assertThat(body.isSuccess()).isFalse();
+        assertThat(body.getError()).isEqualTo(error);
+        assertThat(body.getStatus()).isEqualTo(status.value());
+        assertThat(body.getPath()).isEqualTo(PATH);
+        assertThat(body.getTimestamp()).isNotNull();
+        assertThat(body.getMessage()).isNotBlank();
+    }
+
+    private static Stream<Arguments> mvcErrors() {
+        return Stream.of(
+                Arguments.of(mock(HttpRequestMethodNotSupportedException.class), HttpStatus.METHOD_NOT_ALLOWED,
+                        "METHOD_NOT_ALLOWED"),
+                Arguments.of(mock(HttpMediaTypeNotSupportedException.class), HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                        "UNSUPPORTED_MEDIA_TYPE"),
+                Arguments.of(mock(HttpMediaTypeNotAcceptableException.class), HttpStatus.NOT_ACCEPTABLE,
+                        "NOT_ACCEPTABLE"),
+                Arguments.of(mock(MissingServletRequestParameterException.class), HttpStatus.BAD_REQUEST,
+                        "MISSING_REQUEST_PARAMETER"),
+                Arguments.of(mock(MissingServletRequestPartException.class), HttpStatus.BAD_REQUEST,
+                        "MISSING_REQUEST_PART"),
+                Arguments.of(mock(HttpMessageNotReadableException.class), HttpStatus.BAD_REQUEST,
+                        "INVALID_REQUEST_BODY"),
+                Arguments.of(mock(MethodArgumentNotValidException.class), HttpStatus.BAD_REQUEST,
+                        "VALIDATION_ERROR"),
+                Arguments.of(mock(HandlerMethodValidationException.class), HttpStatus.BAD_REQUEST,
+                        "VALIDATION_ERROR"),
+                Arguments.of(mock(HandlerMethodValidationException.class), HttpStatus.INTERNAL_SERVER_ERROR,
+                        "INTERNAL_SERVER_ERROR"),
+                Arguments.of(mock(MethodArgumentTypeMismatchException.class), HttpStatus.BAD_REQUEST,
+                        "INVALID_PARAMETER_TYPE"),
+                Arguments.of(mock(TypeMismatchException.class), HttpStatus.BAD_REQUEST, "INVALID_PARAMETER_TYPE"),
+                Arguments.of(mock(NoHandlerFoundException.class), HttpStatus.NOT_FOUND, "NOT_FOUND"),
+                Arguments.of(mock(NoResourceFoundException.class), HttpStatus.NOT_FOUND, "NOT_FOUND"),
+                Arguments.of(new Exception(), HttpStatus.BAD_REQUEST, "BAD_REQUEST"),
+                Arguments.of(new Exception(), HttpStatus.NOT_FOUND, "NOT_FOUND"),
+                Arguments.of(new Exception(), HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED"),
+                Arguments.of(new Exception(), HttpStatus.NOT_ACCEPTABLE, "NOT_ACCEPTABLE"),
+                Arguments.of(new Exception(), HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE"),
+                Arguments.of(new Exception(), HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR"),
+                Arguments.of(new Exception(), HttpStatus.UNPROCESSABLE_ENTITY, "HTTP_ERROR"));
+    }
+
+    @Test
+    @DisplayName("Should handle servlet and non-servlet requests when mapping MVC exceptions")
+    void shouldHandleNonServletRequestInMvcMapping() {
+        final ResponseEntity<Object> response = this.handler.mapMvc(new Exception(),
+                HttpStatus.BAD_REQUEST, mock(WebRequest.class));
+
+        assertThat(response.getBody()).isInstanceOf(ErrorResponse.class);
+        assertThat(((ErrorResponse) response.getBody()).getPath()).isNull();
+    }
+
+    @Test
+    @DisplayName("Should adapt specialized and generic type mismatch exceptions")
+    void shouldMapTypeMismatchHook() {
+        final WebRequest request = new ServletWebRequest(request());
+        final ResponseEntity<Object> specific = this.handler.mapTypeMismatch(
+                mock(MethodArgumentTypeMismatchException.class), HttpHeaders.EMPTY,
+                HttpStatus.BAD_REQUEST, request);
+        final ResponseEntity<Object> generic = this.handler.mapTypeMismatch(
+                new TypeMismatchException("bad", Integer.class), HttpHeaders.EMPTY,
+                HttpStatus.BAD_REQUEST, request);
+
+        assertThat(((ErrorResponse) specific.getBody()).getError()).isEqualTo("INVALID_PARAMETER_TYPE");
+        assertThat(((ErrorResponse) generic.getBody()).getError()).isEqualTo("INVALID_PARAMETER_TYPE");
+    }
+
+    private static final class TestGlobalExceptionHandler extends GlobalExceptionHandler {
+        private TestGlobalExceptionHandler(RefreshCookieService refreshCookieService) {
+            super(refreshCookieService);
+        }
+
+        private ResponseEntity<Object> mapMvc(Exception exception, HttpStatusCode status, WebRequest request) {
+            return this.handleExceptionInternal(exception, null, HttpHeaders.EMPTY, status, request);
+        }
+
+        private ResponseEntity<Object> mapTypeMismatch(TypeMismatchException exception, HttpHeaders headers,
+                HttpStatusCode status, WebRequest request) {
+            return this.handleTypeMismatch(exception, headers, status, request);
+        }
     }
 
     @ParameterizedTest(name = "{index}: {1} -> {2}")

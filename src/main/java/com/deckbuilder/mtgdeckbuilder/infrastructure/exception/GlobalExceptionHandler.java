@@ -6,18 +6,27 @@ import jakarta.validation.ConstraintViolationException;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.LocalDateTime;
@@ -36,7 +45,7 @@ import java.util.Map;
 @RestControllerAdvice
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @RequiredArgsConstructor
-public class GlobalExceptionHandler {
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
@@ -132,6 +141,8 @@ public class GlobalExceptionHandler {
 					spec(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN", false, true)),
 			Map.entry(InvalidUserDataException.class,
 					spec(HttpStatus.BAD_REQUEST, "INVALID_USER_DATA", "User data is invalid")),
+			Map.entry(LastAdminCannotBeDeletedException.class,
+					spec(HttpStatus.CONFLICT, "LAST_ADMIN_CANNOT_BE_DELETED", "Cannot delete the last administrator")),
 			Map.entry(InvalidTaggingReviewRequestException.class,
 					spec(HttpStatus.BAD_REQUEST, "INVALID_TAGGING_REVIEW_REQUEST",
 							"Tagging review request is invalid")),
@@ -163,7 +174,6 @@ public class GlobalExceptionHandler {
 		return ResponseEntity.status(spec.status()).headers(headers).body(error);
 	}
 
-	@ExceptionHandler(NoResourceFoundException.class)
 	public ResponseEntity<ErrorResponse> handleNoResourceFound(NoResourceFoundException ex,
 			HttpServletRequest request) {
 		final ErrorResponse error = ErrorResponse.builder().success(false).message("Resource not found")
@@ -237,7 +247,6 @@ public class GlobalExceptionHandler {
 	 * Handle unreadable bodies, including missing required fields enforced by the
 	 * generated DTOs.
 	 */
-	@ExceptionHandler(HttpMessageNotReadableException.class)
 	public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException ex,
 			HttpServletRequest request) {
 		log.warn("Unreadable request body");
@@ -253,7 +262,6 @@ public class GlobalExceptionHandler {
 	/**
 	 * Handle validation errors from @Valid annotations.
 	 */
-	@ExceptionHandler(MethodArgumentNotValidException.class)
 	public ResponseEntity<ErrorResponse> handleValidationErrors(MethodArgumentNotValidException ex,
 			HttpServletRequest request) {
 		log.warn("Validation failed: {} errors", ex.getBindingResult().getErrorCount());
@@ -328,7 +336,6 @@ public class GlobalExceptionHandler {
 	 * Handle method argument type mismatch (e.g., passing string where integer
 	 * expected).
 	 */
-	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
 	public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex,
 			HttpServletRequest request) {
 		log.warn("Type mismatch: parameter '{}' expected type '{}'", ex.getName(), ex.getRequiredType());
@@ -342,6 +349,120 @@ public class GlobalExceptionHandler {
 				.timestamp(LocalDateTime.now()).build();
 
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleHttpRequestMethodNotSupported(HttpRequestMethodNotSupportedException ex,
+			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		return handleExceptionInternal(ex, null, headers, status, request);
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleHttpMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex,
+			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		return handleExceptionInternal(ex, null, headers, status, request);
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex,
+			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		return asObject(this.handleUnreadableBody(ex, servletRequest(request)));
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
+			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		return asObject(this.handleValidationErrors(ex, servletRequest(request)));
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleNoResourceFoundException(NoResourceFoundException ex,
+			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		return asObject(this.handleNoResourceFound(ex, servletRequest(request)));
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleTypeMismatch(TypeMismatchException ex, HttpHeaders headers,
+			HttpStatusCode status, WebRequest request) {
+		if (ex instanceof MethodArgumentTypeMismatchException argumentTypeMismatch) {
+			return asObject(this.handleTypeMismatch(argumentTypeMismatch, servletRequest(request)));
+		}
+		return handleExceptionInternal(ex, null, headers, status, request);
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body, HttpHeaders headers,
+			HttpStatusCode status, WebRequest request) {
+		final String code = mvcErrorCode(ex, status);
+		final String message = mvcErrorMessage(code);
+		final HttpServletRequest servletRequest = servletRequest(request);
+		final ErrorResponse error = ErrorResponse.builder().success(false).error(code).message(message)
+				.status(status.value())
+				.path(ErrorResponse.safePath(servletRequest != null ? servletRequest.getRequestURI() : null))
+				.timestamp(LocalDateTime.now()).build();
+		return ResponseEntity.status(status).headers(headers).body(error);
+	}
+
+	private static ResponseEntity<Object> asObject(ResponseEntity<ErrorResponse> response) {
+		return ResponseEntity.status(response.getStatusCode()).headers(response.getHeaders()).body(response.getBody());
+	}
+
+	private static HttpServletRequest servletRequest(WebRequest request) {
+		return request instanceof ServletWebRequest servletWebRequest ? servletWebRequest.getRequest() : null;
+	}
+
+	private static String mvcErrorCode(Exception ex, HttpStatusCode status) {
+		if (ex instanceof HttpRequestMethodNotSupportedException) {
+			return "METHOD_NOT_ALLOWED";
+		}
+		if (ex instanceof HttpMediaTypeNotSupportedException) {
+			return "UNSUPPORTED_MEDIA_TYPE";
+		}
+		if (ex instanceof org.springframework.web.HttpMediaTypeNotAcceptableException) {
+			return "NOT_ACCEPTABLE";
+		}
+		if (ex instanceof org.springframework.web.bind.MissingServletRequestParameterException) {
+			return "MISSING_REQUEST_PARAMETER";
+		}
+		if (ex instanceof org.springframework.web.multipart.support.MissingServletRequestPartException) {
+			return "MISSING_REQUEST_PART";
+		}
+		if (ex instanceof HttpMessageNotReadableException) {
+			return "INVALID_REQUEST_BODY";
+		}
+		if (ex instanceof MethodArgumentNotValidException || ex instanceof HandlerMethodValidationException) {
+			return status.is4xxClientError() ? "VALIDATION_ERROR" : "INTERNAL_SERVER_ERROR";
+		}
+		if (ex instanceof MethodArgumentTypeMismatchException || ex instanceof TypeMismatchException) {
+			return "INVALID_PARAMETER_TYPE";
+		}
+		if (ex instanceof NoHandlerFoundException || ex instanceof NoResourceFoundException) {
+			return "NOT_FOUND";
+		}
+		return switch (status.value()) {
+			case 400 -> "BAD_REQUEST";
+			case 404 -> "NOT_FOUND";
+			case 405 -> "METHOD_NOT_ALLOWED";
+			case 406 -> "NOT_ACCEPTABLE";
+			case 415 -> "UNSUPPORTED_MEDIA_TYPE";
+			default -> status.is5xxServerError() ? "INTERNAL_SERVER_ERROR" : "HTTP_ERROR";
+		};
+	}
+
+	private static String mvcErrorMessage(String code) {
+		return switch (code) {
+			case "MISSING_REQUEST_PARAMETER" -> "A required request parameter is missing";
+			case "MISSING_REQUEST_PART" -> "A required request part is missing";
+			case "METHOD_NOT_ALLOWED" -> "HTTP method is not supported for this resource";
+			case "UNSUPPORTED_MEDIA_TYPE" -> "Request media type is not supported";
+			case "NOT_ACCEPTABLE" -> "Requested response media type is not supported";
+			case "NOT_FOUND" -> "Resource not found";
+			case "INVALID_REQUEST_BODY" -> "Request body is missing or invalid";
+			case "VALIDATION_ERROR" -> "Validation failed";
+			case "INVALID_PARAMETER_TYPE" -> "A request parameter has an invalid value";
+			case "INTERNAL_SERVER_ERROR" -> "An unexpected error occurred. Please try again later.";
+			default -> "Request could not be processed";
+		};
 	}
 
 	/**

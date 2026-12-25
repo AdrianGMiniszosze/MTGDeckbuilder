@@ -8,6 +8,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.AccountActionTokenRepositor
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DuplicateUserException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidAccountActionTokenException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidUserDataException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.LastAdminCannotBeDeletedException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UserNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.UserEntityMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
@@ -385,14 +386,52 @@ class UserServiceImplTest {
 	@Test
 	@DisplayName("Should delete user by ID")
 	void shouldDeleteUserById() {
-		// Given
 		final Long userId = 1L;
+		this.testUserEntity.setRole("USER");
+		when(this.userRepository.findById(userId)).thenReturn(Optional.of(this.testUserEntity));
 
-		// When
 		this.userService.deleteById(userId);
 
-		// Then
 		verify(this.userRepository).deleteById(userId);
+	}
+
+	@Test
+	@DisplayName("Should return not found when deleting a missing user")
+	void shouldThrowWhenDeletingMissingUser() {
+		when(this.userRepository.findById(999L)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> this.userService.deleteById(999L))
+				.isInstanceOf(UserNotFoundException.class);
+
+		verify(this.userRepository, never()).deleteById(anyLong());
+	}
+
+	@Test
+	@DisplayName("Should not delete the last administrator")
+	void shouldRejectDeletingLastAdministrator() {
+		this.testUserEntity.setRole("ADMIN");
+		when(this.userRepository.findById(1L)).thenReturn(Optional.of(this.testUserEntity));
+
+		assertThatThrownBy(() -> this.userService.deleteById(1L))
+				.isInstanceOf(LastAdminCannotBeDeletedException.class)
+				.hasMessage("Cannot delete the last administrator");
+
+		verify(this.userRepository, never()).deleteById(anyLong());
+	}
+
+	@Test
+	@DisplayName("Should delete an administrator when another administrator remains")
+	void shouldDeleteAdministratorWhenAnotherRemains() {
+		this.testUserEntity.setRole("ADMIN");
+		final UserEntity otherAdmin = new UserEntity();
+		otherAdmin.setId(2L);
+		otherAdmin.setRole("ADMIN");
+		when(this.userRepository.findById(1L)).thenReturn(Optional.of(this.testUserEntity));
+		when(this.userRepository.findAdminsForUpdate()).thenReturn(List.of(this.testUserEntity, otherAdmin));
+
+		this.userService.deleteById(1L);
+
+		verify(this.userRepository).deleteById(1L);
 	}
 
 	@Test
