@@ -23,14 +23,18 @@ class AuthRateLimitPropertiesTest {
 				.isEqualTo(new AuthRateLimitProperties.Rule(10, Duration.ofHours(1)));
 		assertThat(properties.ruleFor(AuthRateLimitEndpoint.REFRESH))
 				.isEqualTo(new AuthRateLimitProperties.Rule(60, Duration.ofMinutes(5)));
-		assertThat(properties.ruleFor(AuthRateLimitEndpoint.LOGOUT))
-				.isEqualTo(new AuthRateLimitProperties.Rule(60, Duration.ofMinutes(5)));
+		assertThat(properties.identityRuleFor(AuthRateLimitEndpoint.LOGIN))
+				.isEqualTo(new AuthRateLimitProperties.Rule(5, Duration.ofMinutes(15)));
 		assertThat(properties.ruleFor(AuthRateLimitEndpoint.EMAIL_VERIFY))
 				.isEqualTo(new AuthRateLimitProperties.Rule(20, Duration.ofHours(1)));
 		assertThat(properties.ruleFor(AuthRateLimitEndpoint.EMAIL_RESEND))
 				.isEqualTo(new AuthRateLimitProperties.Rule(5, Duration.ofHours(1)));
+		assertThat(properties.identityRuleFor(AuthRateLimitEndpoint.EMAIL_RESEND))
+				.isEqualTo(new AuthRateLimitProperties.Rule(3, Duration.ofHours(1)));
 		assertThat(properties.ruleFor(AuthRateLimitEndpoint.PASSWORD_RESET_REQUEST))
 				.isEqualTo(new AuthRateLimitProperties.Rule(5, Duration.ofHours(1)));
+		assertThat(properties.identityRuleFor(AuthRateLimitEndpoint.PASSWORD_RESET_REQUEST))
+				.isEqualTo(new AuthRateLimitProperties.Rule(3, Duration.ofHours(1)));
 		assertThat(properties.ruleFor(AuthRateLimitEndpoint.PASSWORD_RESET))
 				.isEqualTo(new AuthRateLimitProperties.Rule(10, Duration.ofHours(1)));
 		assertThat(properties.ruleFor(AuthRateLimitEndpoint.PASSWORD_CHANGE))
@@ -51,6 +55,14 @@ class AuthRateLimitPropertiesTest {
 				.isEqualTo(new AuthRateLimitProperties.Rule(20, Duration.ofHours(1)));
 		assertThat(properties.ruleFor(AuthRateLimitEndpoint.DECK_IMPORT_URL))
 				.isEqualTo(new AuthRateLimitProperties.Rule(20, Duration.ofHours(1)));
+		assertThat(properties.ruleFor(AuthRateLimitEndpoint.CARD_SEARCH))
+				.isEqualTo(new AuthRateLimitProperties.Rule(120, Duration.ofMinutes(5)));
+		assertThat(properties.ruleFor(AuthRateLimitEndpoint.DECK_VALIDATION))
+				.isEqualTo(new AuthRateLimitProperties.Rule(60, Duration.ofMinutes(5)));
+		assertThat(properties.ruleFor(AuthRateLimitEndpoint.DECK_IMPORT))
+				.isEqualTo(new AuthRateLimitProperties.Rule(20, Duration.ofMinutes(5)));
+		assertThat(properties.ruleFor(AuthRateLimitEndpoint.COLLECTION_READ))
+				.isEqualTo(new AuthRateLimitProperties.Rule(120, Duration.ofMinutes(5)));
 	}
 
 	@Test

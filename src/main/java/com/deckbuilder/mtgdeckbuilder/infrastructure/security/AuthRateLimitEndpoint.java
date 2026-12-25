@@ -4,14 +4,13 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * The small, explicit set of public authentication routes that consume a
+ * The explicit set of application routes that consume a peer-address
  * rate-limit bucket.
  */
 public enum AuthRateLimitEndpoint {
 	LOGIN("POST", "/auth/login", "login"),
 	REGISTER("POST", "/auth/register", "register"),
 	REFRESH("POST", "/auth/refresh", "refresh"),
-	LOGOUT("POST", "/auth/logout", "logout"),
 	EMAIL_VERIFY("POST", "/auth/verify-email", "email_verify"),
 	EMAIL_RESEND("POST", "/auth/verify-email/resend", "email_resend"),
 	PASSWORD_RESET_REQUEST("POST", "/auth/password-reset/request", "password_reset_request"),
@@ -24,7 +23,17 @@ public enum AuthRateLimitEndpoint {
 	SHARE_LINK_REVOKE("DELETE", "/decks/{id}/share-links/{link_id}", "share_link_revoke"),
 	SHARED_DECK_READ("GET", "/shared/decks/{token}", "shared_deck_read"),
 	SHARED_DECK_COPY("POST", "/shared/decks/{token}/copy", "shared_deck_copy"),
-	DECK_IMPORT_URL("POST", "/decks/{id}/import-url", "deck_import_url");
+	DECK_IMPORT_URL("POST", "/decks/{id}/import-url", "deck_import_url"),
+	CARD_LIST("GET", "/cards", "card_list"),
+	CARD_SEARCH("GET", "/cards/search", "card_search"),
+	DECK_LIST("GET", "/decks", "deck_list"),
+	DECK_SUMMARIES("GET", "/decks/summaries", "deck_summaries"),
+	DECK_VALIDATION("GET", "/decks/{id}/validation", "deck_validation"),
+	DECK_IMPORT("POST", "/decks/{id}/import", "deck_import"),
+	COLLECTION_READ("GET", "/collection", "collection_read"),
+	COLLECTION_ADD("POST", "/collection", "collection_add"),
+	COLLECTION_UPDATE("PUT", "/collection/{id}", "collection_update"),
+	COLLECTION_DELETE("DELETE", "/collection/{id}", "collection_delete");
 
 	private final String method;
 	private final String path;

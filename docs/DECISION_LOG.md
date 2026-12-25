@@ -98,6 +98,7 @@ ni del historial de chat.
 | D-069 | 2026-12-09 | Términos AND en `text_contains` | Aceptada e implementada |
 | D-070 | 2026-12-12 | Acabado por fila en `card_deck` | Aceptada e implementada |
 | D-095 | 2026-12-20 | Vocabulario canónico separado y lectura pública saneada | Aceptada e implementada (Fase 1) |
+| D-097 | 2026-12-25 | Logout inmune al rate limit y límites por identidad/ruta canónica | Aceptada e implementada |
 
 ## 4. Entradas
 
@@ -2333,3 +2334,14 @@ ni del historial de chat.
 - **Por qué:** Tres ejecuciones completas e independientes desde `clean`, con la misma revisión y las tres tandas de CI, pasaron tests y gate. Los CSV JaCoCo conservados de las dos últimas ejecuciones fueron idénticos: 6.943/6.996 líneas (99,2424 %) y 3.257/3.344 ramas (97,3983 %). La evidencia apunta a cobertura insuficiente al añadir código backend, no a una suite condicional ni a fluctuación del gate.
 - **Alternativas descartadas:** bajar el suelo para absorber fallos que son regresiones reales de cobertura; excluir clases productivas para que el gate pase; añadir reintentos, que ocultarían la causa sin estabilizar la medida.
 - **Consecuencias:** no cambia `pom.xml` ni la política de cobertura. `AGENTS.md` refleja los mínimos exactos; `STABILIZE-JACOCO-GATE` queda Hecho. Si vuelve a fallar sin cambios backend, comparar el SHA y los CSV completos antes de ajustar el suelo.
+
+### D-097 - Logout inmune al rate limit y límites por identidad/ruta canónica
+
+- **Fecha:** 2026-12-25
+- **Estado:** Aceptada e implementada (`#69`)
+- **Decisión:** El interceptor identifica endpoints con el patrón que Spring MVC ya resolvió, nunca con la ruta cruda. `POST /auth/logout` queda fuera del limitador de aplicación para que siempre pueda limpiar la cookie y revocar el refresh token; si falla la llamada, el cliente limpia su estado local, avisa que el refresh podría seguir activo y ofrece reintentar. Login añade un límite fijo por identificador normalizado (5/15 min) que devuelve el error `429` genérico. Resend de verificación y solicitud de reset añaden buckets por email normalizado (3/h); al agotarse omiten el envío y conservan la respuesta `202` genérica.
+- **Contexto:** D-050 protegía auth por peer IP, pero permitía credential stuffing y email bombing distribuidos entre IPs; el bucket de logout podía dejar vivo un refresh token aunque la UI aparentara cerrar sesión. La resolución literal de `servletPath` tampoco representaba de forma segura la ruta ya interpretada por MVC.
+- **Por qué:** el patrón MVC es la fuente de verdad del handler que se ejecutará. Los límites temporales por identidad frenan abuso distribuido sin desactivar cuentas ni revelar si un email existe. HMAC-SHA256 impide guardar username/email en claro. Quitar el throttle de logout elimina una condición en la que el servidor rechaza la revocación solicitada; el cliente sigue advirtiendo y permitiendo retry ante fallos de red/servidor.
+- **Alternativas descartadas:** mantener el bucket de logout y limpiar cookie en un `429` (no revoca de forma fiable el token del servidor); decidir la ruta desde el URI crudo (puede divergir del mapping MVC); responder `429` en resend/reset (filtra el estado de un email); bloquear la cuenta hasta intervención manual (lockout dirigido).
+- **Consecuencias:** se conservan límites por peer y se añaden límites configurables por identidad. Las rutas de cartas/listas y búsqueda usan 120/5 min; listas/resúmenes de mazos 60/5 min; validación 60/5 min; importación de texto 20/5 min; lectura de colección 120/5 min y escrituras 60/5 min. Importación URL y share-links conservan sus reglas existentes. El edge debe limitar auth y rutas costosas; el peer sigue siendo la conexión TCP, así que no se confía en `X-Forwarded-For` sin una allowlist de proxies confiables. Métricas mantienen tags de baja cardinalidad. Tests cubren logout repetido, rutas MVC/camino codificado, cooldowns HMAC entre IPs, supresión de email y rutas costosas; frontend anuncia fallo de logout y ofrece retry.
+- **Revisar si:** se aprueba una allowlist de proxies confiables, cambia el gateway/WAF, o la telemetría muestra falsos positivos por NAT.

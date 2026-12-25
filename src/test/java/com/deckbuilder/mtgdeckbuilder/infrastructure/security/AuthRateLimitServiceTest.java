@@ -103,6 +103,23 @@ class AuthRateLimitServiceTest {
 	}
 
 	@Test
+	@DisplayName("Should keep identity buckets private and separate from peer buckets")
+	void shouldHashIdentityBucketsSeparately() {
+		when(this.jdbcTemplate.queryForObject(eq(AuthRateLimitService.CONSUME_SQL), eq(Long.class), any(Object[].class)))
+				.thenReturn(1L, 1L);
+		final AuthRateLimitProperties.Rule rule = new AuthRateLimitProperties.Rule(5, Duration.ofMinutes(15));
+
+		this.service.consumeIdentity(AuthRateLimitEndpoint.LOGIN, "user@example.com", rule);
+		this.service.consume(AuthRateLimitEndpoint.LOGIN, "user@example.com", rule);
+
+		final ArgumentCaptor<Object[]> arguments = ArgumentCaptor.forClass(Object[].class);
+		verify(this.jdbcTemplate, org.mockito.Mockito.times(2)).queryForObject(
+				eq(AuthRateLimitService.CONSUME_SQL), eq(Long.class), arguments.capture());
+		assertThat(arguments.getAllValues().get(0)[0]).isNotEqualTo(arguments.getAllValues().get(1)[0])
+				.asString().hasSize(64).doesNotContain("user@example.com");
+	}
+
+	@Test
 	@DisplayName("Should coalesce absent or blank peer addresses without storing them")
 	void shouldUseUnknownAddressForMissingPeer() {
 		when(this.jdbcTemplate.queryForObject(eq(AuthRateLimitService.CONSUME_SQL), eq(Long.class), any(Object[].class)))

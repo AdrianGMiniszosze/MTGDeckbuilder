@@ -17,8 +17,7 @@ class AuthRateLimitEndpointTest {
 				.contains(AuthRateLimitEndpoint.REGISTER);
 		assertThat(AuthRateLimitEndpoint.resolve("POST", "/auth/refresh"))
 				.contains(AuthRateLimitEndpoint.REFRESH);
-		assertThat(AuthRateLimitEndpoint.resolve("POST", "/auth/logout"))
-				.contains(AuthRateLimitEndpoint.LOGOUT);
+		assertThat(AuthRateLimitEndpoint.resolve("POST", "/auth/logout")).isEmpty();
 		assertThat(AuthRateLimitEndpoint.resolve("POST", "/auth/verify-email"))
 				.contains(AuthRateLimitEndpoint.EMAIL_VERIFY);
 		assertThat(AuthRateLimitEndpoint.resolve("POST", "/auth/verify-email/resend"))
@@ -45,6 +44,26 @@ class AuthRateLimitEndpointTest {
 				.contains(AuthRateLimitEndpoint.SHARED_DECK_COPY);
 		assertThat(AuthRateLimitEndpoint.resolve("POST", "/decks/42/import-url"))
 				.contains(AuthRateLimitEndpoint.DECK_IMPORT_URL);
+		assertThat(AuthRateLimitEndpoint.resolve("GET", "/cards"))
+				.contains(AuthRateLimitEndpoint.CARD_LIST);
+		assertThat(AuthRateLimitEndpoint.resolve("GET", "/cards/search"))
+				.contains(AuthRateLimitEndpoint.CARD_SEARCH);
+		assertThat(AuthRateLimitEndpoint.resolve("GET", "/decks"))
+				.contains(AuthRateLimitEndpoint.DECK_LIST);
+		assertThat(AuthRateLimitEndpoint.resolve("GET", "/decks/summaries"))
+				.contains(AuthRateLimitEndpoint.DECK_SUMMARIES);
+		assertThat(AuthRateLimitEndpoint.resolve("GET", "/decks/42/validation"))
+				.contains(AuthRateLimitEndpoint.DECK_VALIDATION);
+		assertThat(AuthRateLimitEndpoint.resolve("POST", "/decks/42/import"))
+				.contains(AuthRateLimitEndpoint.DECK_IMPORT);
+		assertThat(AuthRateLimitEndpoint.resolve("GET", "/collection"))
+				.contains(AuthRateLimitEndpoint.COLLECTION_READ);
+		assertThat(AuthRateLimitEndpoint.resolve("POST", "/collection"))
+				.contains(AuthRateLimitEndpoint.COLLECTION_ADD);
+		assertThat(AuthRateLimitEndpoint.resolve("PUT", "/collection/9"))
+				.contains(AuthRateLimitEndpoint.COLLECTION_UPDATE);
+		assertThat(AuthRateLimitEndpoint.resolve("DELETE", "/collection/9"))
+				.contains(AuthRateLimitEndpoint.COLLECTION_DELETE);
 		assertThat(AuthRateLimitEndpoint.LOGIN.metricName()).isEqualTo("login");
 		assertThat(AuthRateLimitEndpoint.SHARED_DECK_READ.metricName()).isEqualTo("shared_deck_read");
 	}

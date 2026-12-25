@@ -80,9 +80,12 @@ limits, and auto-baselining.
 - Terminate TLS at the ingress/load balancer and redirect HTTP to HTTPS there.
 - `server.forward-headers-strategy=none`: forwarded headers are not trusted by
   the application. Ingress must strip client-supplied forwarding headers.
-- Rate limits use the TCP peer address. Behind a proxy, all callers may appear as
-  one peer; configure an edge rate limiter until a trusted-proxy design is
-  approved. Never trust `X-Forwarded-For` directly.
+- Application rate limits use the TCP peer address, plus HMAC identity buckets
+  for login and email resend/reset. Logout is deliberately exempt so a limiter
+  cannot prevent cookie clearing or refresh-token revocation. Behind a proxy,
+  callers may share one peer; configure edge limits for auth and expensive API
+  routes. Strip client-supplied forwarding headers and never trust
+  `X-Forwarded-For` without an approved trusted-proxy allowlist.
 - CORS accepts only the explicit HTTPS origins in `CORS_ALLOWED_ORIGINS`; no
   wildcard. Credentials are enabled because the browser must send the refresh
   cookie, so every origin must be trusted.
@@ -111,7 +114,8 @@ limits, and auto-baselining.
 - Use an SMTP provider with TLS and an authenticated, verified sender. The app
   does not bundle a production mail provider.
 - Email action delivery failures are counted by `auth.email.delivery.failure`
-  without email/token labels. Resend/reset requests remain generic `202`.
+  without email/token labels. Resend/reset requests remain generic `202`, even
+  when the HMAC identity cooldown suppresses delivery.
 
 ## Database backups and rollout
 
@@ -141,9 +145,13 @@ production release.
 - `/actuator/health` and readiness/liveness are public without details; all other
   `/actuator/**` endpoints are admin-only. Integration coverage:
   `SecurityIntegrationTest`.
-- Rate limiting keys on the TCP peer address, not forwarding headers. Keep
-  `server.forward-headers-strategy=none`; this repository does not establish a
-  trusted-proxy allowlist.
+- Rate limiting keys on the TCP peer address and HMACs of normalized identity
+  values; no raw identity or forwarding header is stored. Login identity limits
+  return `429`; resend/reset identity limits suppress delivery but keep `202`.
+  Cost limits cover card reads/search, deck lists/summaries, validation, text
+  import, collection reads/writes and existing URL import routes. Logout is
+  excluded. Keep `server.forward-headers-strategy=none`; this repository does
+  not establish a trusted-proxy allowlist.
 - CI runs compilation, unit/integration suites, the Flyway clean-install smoke
   test and schema checks. The production preflight SQL remains an operator-run
   checklist; check the current PR/branch run for CI results.
@@ -157,8 +165,9 @@ production release.
 - [ ] Provision an admin; disable bootstrap afterward.
 - [ ] Choose backup retention/RPO/RTO and complete a restore rehearsal.
 - [ ] Restrict actuator/Prometheus scraping to trusted monitoring.
-- [ ] Configure edge rate limiting while the app uses the TCP peer behind a proxy;
-      do not trust `X-Forwarded-For` without a separately approved trusted-proxy design.
+- [ ] Configure edge rate limiting for auth and expensive API routes while the app
+      uses the TCP peer behind a proxy; strip client forwarding headers and do not
+      trust `X-Forwarded-For` without a separately approved trusted-proxy design.
 - [ ] Confirm GitHub CI and CodeQL pass; configure master protection to require
       review and checks rather than bypass.
 - [ ] Smoke-test register → verify → login → refresh → reset → login in staging,
