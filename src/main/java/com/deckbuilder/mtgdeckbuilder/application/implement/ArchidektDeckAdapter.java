@@ -38,11 +38,11 @@ public class ArchidektDeckAdapter {
 		final String path = input.getPath() == null ? "" : input.getPath();
 		final Matcher publicPath = PUBLIC_PATH.matcher(path);
 		if (publicPath.matches()) {
-			return URI.create("https://archidekt.com/api/decks/" + publicPath.group(1) + "/");
+			return URI.create("https://" + input.getHost() + "/api/decks/" + publicPath.group(1) + "/");
 		}
 		final Matcher apiPath = API_PATH.matcher(path);
 		if (apiPath.matches()) {
-			return URI.create("https://archidekt.com/api/decks/" + apiPath.group(1) + "/");
+			return URI.create("https://" + input.getHost() + "/api/decks/" + apiPath.group(1) + "/");
 		}
 		throw new ImportUrlUnsupportedException("Only public Archidekt deck URLs are supported");
 	}

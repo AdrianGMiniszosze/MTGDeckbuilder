@@ -28,7 +28,7 @@ class ArchidektDeckAdapterTest {
 		assertThat(this.adapter.resolveFetchUri(URI.create("https://archidekt.com/decks/12345/my-deck")))
 			.isEqualTo(URI.create("https://archidekt.com/api/decks/12345/"));
 		assertThat(this.adapter.resolveFetchUri(URI.create("https://www.archidekt.com/decks/9/")))
-			.isEqualTo(URI.create("https://archidekt.com/api/decks/9/"));
+			.isEqualTo(URI.create("https://www.archidekt.com/api/decks/9/"));
 		assertThat(this.adapter.resolveFetchUri(URI.create("https://archidekt.com/api/decks/7")))
 			.isEqualTo(URI.create("https://archidekt.com/api/decks/7/"));
 		assertThatThrownBy(() -> this.adapter.resolveFetchUri(URI.create("https://archidekt.com/collection/1")))

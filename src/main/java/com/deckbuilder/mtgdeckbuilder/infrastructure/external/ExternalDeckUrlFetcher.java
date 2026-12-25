@@ -46,6 +46,7 @@ public class ExternalDeckUrlFetcher {
 		Cidr.v4(224, 0, 0, 0, 4),
 		Cidr.v4(240, 0, 0, 0, 4));
 	private static final List<Cidr> BLOCKED_IPV6_PREFIX = List.of(
+		new Cidr(0x2002L, 0xffffL),
 		new Cidr(0xfc00L, 0xfe00L),
 		new Cidr(0xfec0L, 0xffc0L));
 
@@ -86,8 +87,8 @@ public class ExternalDeckUrlFetcher {
 	public FetchedExternalResource fetch(URI initial) {
 		URI current = stripFragment(initial);
 		for (int redirects = 0; ; redirects++) {
-			validateAllowedAndResolve(current);
-			final ExternalHttpResponse response = this.transport.get(current, this.properties);
+			final List<InetAddress> addresses = validateAllowedAndResolve(current);
+			final ExternalHttpResponse response = this.transport.get(current, addresses, this.properties);
 			final int status = response.statusCode();
 			if (status / 100 == 3) {
 				if (redirects >= this.properties.getMaxRedirects()) {
@@ -118,7 +119,7 @@ public class ExternalDeckUrlFetcher {
 		}
 	}
 
-	private void validateAllowedAndResolve(URI uri) {
+	private List<InetAddress> validateAllowedAndResolve(URI uri) {
 		final String host = validateAllowedShapeOnly(uri);
 		final List<InetAddress> addresses;
 		try {
@@ -134,6 +135,7 @@ public class ExternalDeckUrlFetcher {
 				throw new InvalidImportUrlException("Import URL host is not allowed");
 			}
 		}
+		return List.copyOf(addresses);
 	}
 
 	private String validateAllowedShapeOnly(URI uri) {
@@ -203,6 +205,28 @@ public class ExternalDeckUrlFetcher {
 		final long prefix = ((long) (bytes[0] & 0xff) << 8) | (long) (bytes[1] & 0xff);
 		for (final Cidr cidr : BLOCKED_IPV6_PREFIX) {
 			if (cidr.contains(prefix)) {
+				return false;
+			}
+		}
+		if (bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0 && bytes[3] == 0) {
+			return false; // Teredo transition addresses.
+		}
+		if (bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x0d && bytes[3] == (byte) 0xb8) {
+			return false; // Documentation prefix.
+		}
+		if (bytes[0] == 0x00 && bytes[1] == 0x64 && bytes[2] == (byte) 0xff && bytes[3] == (byte) 0x9b
+				&& (allZero(bytes, 4, 12) || (bytes[4] == 0 && bytes[5] == 1))) {
+			return false; // NAT64 can encode non-public IPv4 destinations.
+		}
+		if (allZero(bytes, 0, 12)) {
+			return false; // Deprecated IPv4-compatible transition form.
+		}
+		return true;
+	}
+
+	private static boolean allZero(byte[] bytes, int from, int to) {
+		for (int index = from; index < to; index++) {
+			if (bytes[index] != 0) {
 				return false;
 			}
 		}
