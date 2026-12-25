@@ -31,7 +31,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 | `B-COLLECTION-EDGES` | Escape/validacion de filtros y zona horaria en coleccion | Hecho | Baja | `F-COLLECTION-EDGES` (Hecho; D-090) |
 | `B-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` opcionales | Opcional | Baja | `F-SEARCH-RELEVANCE` |
 | `B-PRIVATE-LINKS` | Enlaces privados con token e importacion externa segura | Hecho | Media | `F-PRIVATE-LINKS` (Hecho; D-094) |
-| `B-CARD-TAGS` | Etiquetado canonico de cartas (Tagger como evidencia + agente etiquetador) | Fases 1–2 y revisión documental 3.1 hechas; fases 3.2, 3.3 y 6 pendientes | Media | `F-CARD-TAGS` (Hecho; requerirá ajuste de etiqueta única al cambiar contrato) |
+| `B-CARD-TAGS` | Etiquetado canonico de cartas (Tagger como evidencia + agente etiquetador) | Fases 1–2, revisión documental 3.1 y pipeline/revisión API 3.2 hechas; fases 3.3 y 6 pendientes | Media | `F-CARD-TAGS` (Hecho; requerirá ajuste de etiqueta única al cambiar contrato) |
 | `B-RULES-CR` | Indice/temas de reglas CR | Aparcado (puerta legal) | Baja | `F-RULES-CR` |
 | `B-WISHLIST-PLUS` | Wishlist, entitlements Plus y billing | Aparcado (legal/precio) | Baja | `F-WISHLIST-PLUS` |
 | `B-SEMANTIC-AI` | Busqueda semantica/IA sobre CR | Aparcado | Baja | `F-SEMANTIC-AI` |
@@ -62,7 +62,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 Estos son los huecos reales de contrato detectados por el frontend. No bloquean el uso
 normal, pero impiden paridad total o eficiencia a escala.
 
-### `B-CARD-TAGS` - Etiquetado canonico de cartas — Fases 1–2 y revisión documental 3.1 hechas; fases 3.2, 3.3 y 6 pendientes
+### `B-CARD-TAGS` - Etiquetado canonico de cartas — Fases 1–2, revisión documental 3.1 y pipeline/revisión API 3.2 hechas; fases 3.3 y 6 pendientes
 
 - **Pareja:** `F-CARD-TAGS` (Hecho; panel admin y ficha pública implementados en #25).
 - **Plan completo:** `docs/CARD_TAGGING_PLAN.md` (fases, decisiones fijas, backend/frontend y criterios de aceptacion).
@@ -71,8 +71,9 @@ normal, pero impiden paridad total o eficiencia a escala.
 - **Fase 2 (backend, hecha en #30):** `V27__scryfall_tagger_evidence.sql` conserva snapshots locales completos e inmutables del bulk Oracle Tags, versionados e idempotentes por SHA-256. La CLI `import` acepta `--import.oracle-tags` sin requerir el bulk de cartas; evidencia se asocia por `oracle_id`, mantiene pesos/anotaciones originales y no publica snapshots parciales. Los endpoints `ADMIN` permiten consultar tags/evidencia por versión y gestionar mapeos N:M revocables; nunca crean asignaciones canónicas ni exponen Tagger en rutas públicas. Operación y atribución: `docs/DATA_IMPORT.md`.
 - **Compatibilidad:** el shape de `GET /cards/{id}/tags` cambió de `CardTag[]` legado a `PublicCanonicalCardTag[]` (`tag_id`, `key`, `label_es`, `label_en`, `intensity`). Lecturas que dependían de `source`, `confidence` o `model_version` deben migrar; esos campos no se exponen públicamente. Se mantienen las tablas y operaciones heredadas de tags (incluidas las escrituras admin); no se migraron datos antiguos al vocabulario canónico.
 - **Fase 3.1 (revisión documental cerrada):** producto aprobó playbook y golden set v0.2 (`docs/card-tags-playbook-v0.2.md`, `docs/card-tags-golden-set-v0.2.md`), incluidos los textos canónicos exactos en inglés de las 15 claves. Los 13 casos cubren las 15 claves; son referencia documental, no fixture de CI ni benchmark y no autorizan ejecutar un agente. Antes de comparar modelos o iniciar el piloto, ampliar a unos 25–30 casos de borde.
+- **Fase 3.2 (backend implementada):** V29 guarda snapshots, ejecuciones, items, recomendaciones y gaps; la CLI opera aislada con cliente desactivado por defecto. La API `ADMIN` lista/revisa recomendaciones y consulta ejecuciones/gaps. Aprobar promueve una asignación canónica; rechazar solo registra revisión. No se ha configurado proveedor ni ejecutado el pipeline contra el catálogo.
 - **Gates abiertos antes de sembrar vocabulario:** falta cambiar el contrato actual de V26/API/admin/ficha, que exige `label_es` y `label_en` no nulos, a una sola etiqueta en inglés mediante una tarea posterior de contrato/datos/UI, no incluida aquí. También siguen abiertos proveedor/modelo, privacidad/residencia, credenciales y presupuesto.
-- **Fases pendientes:** pipeline 3.2, piloto 3.3 y Fase 6 (operación incremental/cierre) no hechos. No se ha sembrado vocabulario ni ejecutado agente/LLM.
+- **Fases pendientes:** piloto 3.3 y Fase 6 (operación incremental/cierre). No se ha sembrado vocabulario ni ejecutado agente/LLM.
 - **Fase 6 (pendiente):** documentar y verificar operación incremental, reprocesado selectivo, conservación de correcciones admin y runbook de cierre; depende de las fases 2–3.
 - **Frontend (hecho en #25):** panel `/card-tags` protegido por `ADMIN` y ficha `/cards/:id` para el contrato actual de etiquetas ES/EN. Cuando se implemente el contrato de etiqueta única, la UI necesitará ajuste posterior; no se implementa en esta tarea.
 - **No incluido en esta preparación documental:** no se siembra vocabulario, no se crean asignaciones/mapeos, no se ejecuta agente/LLM ni piloto, y no se añade trabajo frontend. Fase 6 también permanece pendiente.

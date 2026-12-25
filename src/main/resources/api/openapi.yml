@@ -3204,6 +3204,374 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /admin/card-tags/recommendations:
+    get:
+      summary: List model tag recommendations for human review
+      operationId: listTaggingRecommendations
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, approved, rejected, superseded]
+        - name: confidence
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [high, medium, low]
+        - name: tag_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: oracle_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: run_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageNumber'
+      responses:
+        '200':
+          description: Recommendations, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaggingRecommendationListResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/card-tags/recommendations/{recommendation_id}:
+    parameters:
+      - name: recommendation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Get a recommendation and current assignment conflict state
+      operationId: getTaggingRecommendation
+      tags:
+        - Canonical Card Tags
+      responses:
+        '200':
+          description: Recommendation detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaggingRecommendation'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Recommendation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/card-tags/recommendations/{recommendation_id}/approve:
+    parameters:
+      - name: recommendation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: Approve and promote a recommendation to a canonical assignment
+      operationId: approveTaggingRecommendation
+      tags:
+        - Canonical Card Tags
+      responses:
+        '200':
+          description: Approved recommendation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaggingRecommendation'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Recommendation, run or canonical tag not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Recommendation is stale or assignment conflicts with reviewed data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/card-tags/recommendations/{recommendation_id}/reject:
+    parameters:
+      - name: recommendation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: Reject a recommendation without changing canonical assignments
+      operationId: rejectTaggingRecommendation
+      tags:
+        - Canonical Card Tags
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaggingReviewRequest'
+      responses:
+        '200':
+          description: Rejected recommendation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaggingRecommendation'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Recommendation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Recommendation is no longer pending
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/card-tags/runs:
+    get:
+      summary: List tagging runs
+      operationId: listTaggingRuns
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [running, completed, failed]
+        - name: mode
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pilot, full, incremental]
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageNumber'
+      responses:
+        '200':
+          description: Tagging runs, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaggingRunListResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/card-tags/runs/{run_id}:
+    parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Get tagging run metadata and counters
+      operationId: getTaggingRun
+      tags:
+        - Canonical Card Tags
+      responses:
+        '200':
+          description: Tagging run detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaggingRun'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Run not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/card-tags/runs/{run_id}/items:
+    parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: List run items, optionally filtered by outcome
+      operationId: listTaggingRunItems
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: outcome
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [proposed, abstained, skipped_unchanged, failed]
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageNumber'
+      responses:
+        '200':
+          description: Run items; failures expose only sanitized error codes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaggingRunItemListResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Run not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/card-tags/vocabulary-gaps:
+    get:
+      summary: List review-only vocabulary gap suggestions
+      operationId: listTaggingVocabularyGaps
+      tags:
+        - Canonical Card Tags
+      parameters:
+        - name: run_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: oracle_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageNumber'
+      responses:
+        '200':
+          description: Vocabulary gaps; suggestions never create canonical tags
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaggingVocabularyGapListResponse'
+        '401':
+          description: Missing or invalid access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Run not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /cards/{id}/tags:
     get:
       summary: List public canonical effect tags for a card
@@ -5314,6 +5682,256 @@ components:
           items:
             $ref: '#/components/schemas/CanonicalCardTagAssignment'
 
+    TaggingReviewRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        review_note:
+          type: string
+          nullable: true
+          maxLength: 500
+
+    TaggingRecommendation:
+      type: object
+      required: [id, run_id, oracle_id, fallback_card_id, tag_id, intensity, confidence, evidence, status, created_at, assignment_conflict]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        run_id:
+          type: string
+          format: uuid
+          readOnly: true
+        oracle_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        fallback_card_id:
+          type: integer
+          format: int64
+          nullable: true
+          readOnly: true
+        tag_id:
+          type: string
+          format: uuid
+          readOnly: true
+        intensity:
+          $ref: '#/components/schemas/CanonicalTagIntensity'
+        confidence:
+          type: string
+          enum: [high, medium, low]
+        evidence:
+          type: string
+          readOnly: true
+        status:
+          type: string
+          enum: [pending, approved, rejected, superseded]
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        reviewed_by:
+          type: string
+          nullable: true
+          readOnly: true
+        reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+        review_note:
+          type: string
+          nullable: true
+          readOnly: true
+        assignment_conflict:
+          type: boolean
+          description: True only when a manual, admin, or locked canonical assignment blocks promotion.
+          readOnly: true
+
+    TaggingRecommendationListResponse:
+      type: object
+      required: [items, total_count, page_info]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaggingRecommendation'
+        total_count:
+          type: integer
+          minimum: 0
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
+
+    TaggingRun:
+      type: object
+      required: [id, mode, status, playbook_version, vocabulary_version, vocabulary_fingerprint, processed, skipped, proposed, abstained, failed, started_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        mode:
+          type: string
+          enum: [pilot, full, incremental]
+        status:
+          type: string
+          enum: [running, completed, failed]
+        provider:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        playbook_version:
+          type: string
+        vocabulary_version:
+          type: integer
+          format: int64
+        vocabulary_fingerprint:
+          type: string
+          minLength: 64
+          maxLength: 64
+        processed:
+          type: integer
+          minimum: 0
+        skipped:
+          type: integer
+          minimum: 0
+        proposed:
+          type: integer
+          minimum: 0
+        abstained:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+        input_tokens:
+          type: integer
+          format: int64
+          nullable: true
+        output_tokens:
+          type: integer
+          format: int64
+          nullable: true
+        estimated_cost:
+          type: number
+          format: double
+          nullable: true
+        duration_millis:
+          type: integer
+          format: int64
+          nullable: true
+        started_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    TaggingRunListResponse:
+      type: object
+      required: [items, total_count, page_info]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaggingRun'
+        total_count:
+          type: integer
+          minimum: 0
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
+
+    TaggingRunItem:
+      type: object
+      required: [id, oracle_id, fallback_card_id, content_fingerprint, outcome, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        oracle_id:
+          type: string
+          format: uuid
+          nullable: true
+        fallback_card_id:
+          type: integer
+          format: int64
+          nullable: true
+        content_fingerprint:
+          type: string
+          minLength: 64
+          maxLength: 64
+        outcome:
+          type: string
+          enum: [proposed, abstained, skipped_unchanged, failed]
+        error_code:
+          type: string
+          nullable: true
+          enum: [MODEL_UNAVAILABLE, INVALID_MODEL_OUTPUT, CARD_INPUT_INVALID, PERSISTENCE_FAILED]
+        created_at:
+          type: string
+          format: date-time
+
+    TaggingRunItemListResponse:
+      type: object
+      required: [items, total_count, page_info]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaggingRunItem'
+        total_count:
+          type: integer
+          minimum: 0
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
+
+    TaggingVocabularyGap:
+      type: object
+      required: [id, run_id, oracle_id, fallback_card_id, suggested_key, explanation, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        run_id:
+          type: string
+          format: uuid
+        oracle_id:
+          type: string
+          format: uuid
+          nullable: true
+        fallback_card_id:
+          type: integer
+          format: int64
+          nullable: true
+        suggested_key:
+          type: string
+          nullable: true
+          maxLength: 100
+        explanation:
+          type: string
+          maxLength: 200
+        created_at:
+          type: string
+          format: date-time
+
+    TaggingVocabularyGapListResponse:
+      type: object
+      required: [items, total_count, page_info]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaggingVocabularyGap'
+        total_count:
+          type: integer
+          minimum: 0
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
+
     CanonicalTagAuditEvent:
       type: object
       required: [id, actor, action, target_type, target_id, details, created_at]
@@ -5330,7 +5948,7 @@ components:
           readOnly: true
         target_type:
           type: string
-          enum: [tag, assignment, proposal, alias]
+          enum: [tag, assignment, proposal, alias, recommendation]
           readOnly: true
         target_id:
           type: string

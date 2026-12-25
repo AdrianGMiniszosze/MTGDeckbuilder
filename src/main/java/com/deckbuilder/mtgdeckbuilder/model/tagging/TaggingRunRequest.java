@@ -1,0 +1,14 @@
+package com.deckbuilder.mtgdeckbuilder.model.tagging;
+
+import java.util.Set;
+import java.util.UUID;
+
+public record TaggingRunRequest(String mode, boolean dryRun, Integer limit, UUID retryFailedRunId) {
+	public TaggingRunRequest {
+		if (mode == null || !Set.of("pilot", "full", "incremental").contains(mode)
+				|| (limit != null && (limit < 1 || limit > 1_000))
+				|| ("pilot".equals(mode) && limit == null)) {
+			throw new IllegalArgumentException("Invalid tagging run options");
+		}
+	}
+}
