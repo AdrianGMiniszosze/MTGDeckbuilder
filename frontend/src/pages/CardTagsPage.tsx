@@ -63,13 +63,6 @@ const TABS = ['vocabulary', 'proposals', 'assignments', 'audit'] as const;
 type TabKey = (typeof TABS)[number];
 type AssignmentFilter = 'all' | 'low' | 'automated' | 'unlocked';
 
-function localizedLabel(
-  item: { label_es: string; label_en: string },
-  language: string,
-): string {
-  return language.toLowerCase().startsWith('es') ? item.label_es : item.label_en;
-}
-
 function formatDateTime(value?: string | null): string {
   if (!value) return '—';
   return formatDate(value, { dateStyle: 'medium', timeStyle: 'short' }) || '—';
@@ -95,7 +88,7 @@ function TagPicker({
   onChange: (value: string) => void;
   excludeId?: string;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const messageFor = useErrorMessage();
   const [search, setSearch] = useState('');
   const debounced = useDebouncedValue(search.trim(), 250);
@@ -145,7 +138,7 @@ function TagPicker({
                 <option value="">{t('cardTags.merge.selectTarget')}</option>
                 {items.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.tag_key} — {localizedLabel(item, i18n.language)}
+                    {item.tag_key} — {item.label}
                   </option>
                 ))}
               </select>
@@ -173,8 +166,7 @@ function TagForm({
   const messageFor = useErrorMessage();
   const queryClient = useQueryClient();
   const [tagKey, setTagKey] = useState(initial?.tag_key ?? '');
-  const [labelEs, setLabelEs] = useState(initial?.label_es ?? '');
-  const [labelEn, setLabelEn] = useState(initial?.label_en ?? '');
+  const [label, setLabel] = useState(initial?.label ?? '');
   const [definition, setDefinition] = useState(initial?.definition ?? '');
   const [family, setFamily] = useState<CanonicalTagFamily>(initial?.family ?? 'effect');
   const [visibility, setVisibility] = useState<CanonicalTagVisibility>(
@@ -196,8 +188,7 @@ function TagForm({
     event.preventDefault();
     save.mutate({
       tag_key: tagKey.trim(),
-      label_es: labelEs.trim(),
-      label_en: labelEn.trim(),
+      label: label.trim(),
       definition: definition.trim(),
       family,
       visibility,
@@ -254,30 +245,17 @@ function TagForm({
         </label>
       </div>
       <p className={styles.hint}>{t('cardTags.vocabulary.tagKeyHint')}</p>
-      <div className={styles.formGrid}>
-        <label className="filter-field">
-          <span className="filter-label">{t('cardTags.fields.labelEs')}</span>
-          <span className="field">
-            <input
-              value={labelEs}
-              onChange={(event) => setLabelEs(event.target.value)}
-              maxLength={200}
-              required
-            />
-          </span>
-        </label>
-        <label className="filter-field">
-          <span className="filter-label">{t('cardTags.fields.labelEn')}</span>
-          <span className="field">
-            <input
-              value={labelEn}
-              onChange={(event) => setLabelEn(event.target.value)}
-              maxLength={200}
-              required
-            />
-          </span>
-        </label>
-      </div>
+      <label className="filter-field">
+        <span className="filter-label">{t('cardTags.fields.label')}</span>
+        <span className="field">
+          <input
+            value={label}
+            onChange={(event) => setLabel(event.target.value)}
+            maxLength={200}
+            required
+          />
+        </span>
+      </label>
       <label className="filter-field">
         <span className="filter-label">{t('cardTags.fields.definition')}</span>
         <span className="field">
@@ -331,7 +309,7 @@ function TagDetail({
   tag: CanonicalTag;
   onTagSelected: (id: string) => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const messageFor = useErrorMessage();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -377,7 +355,7 @@ function TagDetail({
         <div>
           <p className="eyebrow">{t('cardTags.vocabulary.detail')}</p>
           <h3>
-            {localizedLabel(tag, i18n.language)}{' '}
+            {tag.label}{' '}
             <code className={styles.code}>{tag.tag_key}</code>
           </h3>
         </div>
@@ -424,12 +402,8 @@ function TagDetail({
               </dd>
             </div>
             <div>
-              <dt>{t('cardTags.fields.labelEs')}</dt>
-              <dd>{tag.label_es}</dd>
-            </div>
-            <div>
-              <dt>{t('cardTags.fields.labelEn')}</dt>
-              <dd>{tag.label_en}</dd>
+              <dt>{t('cardTags.fields.label')}</dt>
+              <dd>{tag.label}</dd>
             </div>
             <div>
               <dt>{t('cardTags.fields.family')}</dt>
@@ -576,7 +550,7 @@ function TagDetail({
 }
 
 function VocabularyTab() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const messageFor = useErrorMessage();
   const [draftQuery, setDraftQuery] = useState('');
   const [query, setQuery] = useState('');
@@ -765,7 +739,7 @@ function VocabularyTab() {
                     onClick={() => setSelectedId(tag.id)}
                   >
                     <span className={styles.itemTitle}>
-                      {localizedLabel(tag, i18n.language)}{' '}
+                      {tag.label}{' '}
                       <code className={styles.code}>{tag.tag_key}</code>
                     </span>
                     <span className={styles.itemMeta}>
@@ -833,8 +807,7 @@ function ProposalForm({
   const messageFor = useErrorMessage();
   const queryClient = useQueryClient();
   const [proposedKey, setProposedKey] = useState('');
-  const [labelEs, setLabelEs] = useState('');
-  const [labelEn, setLabelEn] = useState('');
+  const [label, setLabel] = useState('');
   const [definition, setDefinition] = useState('');
   const [family, setFamily] = useState<CanonicalTagFamily>('effect');
   const [visibility, setVisibility] = useState<CanonicalTagVisibility>('public');
@@ -851,8 +824,7 @@ function ProposalForm({
     event.preventDefault();
     save.mutate({
       proposed_key: proposedKey.trim(),
-      label_es: labelEs.trim(),
-      label_en: labelEn.trim(),
+      label: label.trim(),
       definition: definition.trim(),
       family,
       visibility,
@@ -907,30 +879,17 @@ function ProposalForm({
           </span>
         </label>
       </div>
-      <div className={styles.formGrid}>
-        <label className="filter-field">
-          <span className="filter-label">{t('cardTags.fields.labelEs')}</span>
-          <span className="field">
-            <input
-              value={labelEs}
-              onChange={(event) => setLabelEs(event.target.value)}
-              maxLength={200}
-              required
-            />
-          </span>
-        </label>
-        <label className="filter-field">
-          <span className="filter-label">{t('cardTags.fields.labelEn')}</span>
-          <span className="field">
-            <input
-              value={labelEn}
-              onChange={(event) => setLabelEn(event.target.value)}
-              maxLength={200}
-              required
-            />
-          </span>
-        </label>
-      </div>
+      <label className="filter-field">
+        <span className="filter-label">{t('cardTags.fields.label')}</span>
+        <span className="field">
+          <input
+            value={label}
+            onChange={(event) => setLabel(event.target.value)}
+            maxLength={200}
+            required
+          />
+        </span>
+      </label>
       <label className="filter-field">
         <span className="filter-label">{t('cardTags.fields.definition')}</span>
         <span className="field">
@@ -961,7 +920,7 @@ function ProposalForm({
 }
 
 function ProposalItem({ proposal }: { proposal: CanonicalTagProposal }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const messageFor = useErrorMessage();
   const queryClient = useQueryClient();
   const [rejecting, setRejecting] = useState(false);
@@ -997,7 +956,7 @@ function ProposalItem({ proposal }: { proposal: CanonicalTagProposal }) {
       <div className={styles.detailHead}>
         <div>
           <h3>
-            {localizedLabel(proposal, i18n.language)}{' '}
+            {proposal.label}{' '}
             <code className={styles.code}>{proposal.proposed_key}</code>
           </h3>
           <div className={styles.itemMeta}>
@@ -1016,12 +975,8 @@ function ProposalItem({ proposal }: { proposal: CanonicalTagProposal }) {
       <p className={styles.definitionText}>{proposal.definition}</p>
       <dl className={styles.facts}>
         <div>
-          <dt>{t('cardTags.fields.labelEs')}</dt>
-          <dd>{proposal.label_es}</dd>
-        </div>
-        <div>
-          <dt>{t('cardTags.fields.labelEn')}</dt>
-          <dd>{proposal.label_en}</dd>
+          <dt>{t('cardTags.fields.label')}</dt>
+          <dd>{proposal.label}</dd>
         </div>
         <div>
           <dt>{t('cardTags.proposals.createdBy')}</dt>

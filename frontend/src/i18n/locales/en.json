@@ -930,8 +930,7 @@
     },
     "fields": {
       "tagKey": "Tag key",
-      "labelEs": "Spanish label",
-      "labelEn": "English label",
+      "label": "Label",
       "definition": "Definition",
       "aliases": "Aliases",
       "family": "Family",

@@ -526,23 +526,22 @@ describe('CardPage', () => {
     installCardFetch({
       tags: () =>
         json([
-          { tag_id: 't-1', key: 'ramp', label_es: 'Acelerar maná', label_en: 'Ramp', intensity: 'weak' },
+          { tag_id: 't-1', key: 'ramp', label: 'Ramp', intensity: 'weak' },
           {
             tag_id: 't-2',
             key: 'draw',
-            label_es: 'Robar cartas',
-            label_en: 'Draw cards',
+            label: 'Draw cards',
             intensity: 'strong',
             confidence: 'low',
             source: 'ai_text',
             evidence: 'secret-tagger-evidence',
             vocabulary_version: 9,
           },
-          { tag_id: 't-3', key: 'removal', label_es: 'Remoción', label_en: 'Removal', intensity: 'medium' },
-          { tag_id: 't-4', key: 'mill', label_es: 'Moler', label_en: 'Mill', intensity: 'medium' },
-          { tag_id: 't-5', key: 'burn', label_es: 'Quemar', label_en: 'Burn', intensity: 'strong' },
-          { tag_id: 't-6', key: 'counter', label_es: 'Contrarrestar', label_en: 'Counter', intensity: 'weak' },
-          { tag_id: 't-7', key: 'token', label_es: 'Fichas', label_en: 'Tokens', intensity: 'medium' },
+          { tag_id: 't-3', key: 'removal', label: 'Removal', intensity: 'medium' },
+          { tag_id: 't-4', key: 'mill', label: 'Mill', intensity: 'medium' },
+          { tag_id: 't-5', key: 'burn', label: 'Burn', intensity: 'strong' },
+          { tag_id: 't-6', key: 'counter', label: 'Counter', intensity: 'weak' },
+          { tag_id: 't-7', key: 'token', label: 'Tokens', intensity: 'medium' },
         ]),
     });
 
@@ -583,11 +582,11 @@ describe('CardPage', () => {
     });
   });
 
-  it('localises public tag labels from the canonical vocabulary', async () => {
+  it('shows the canonical English tag label in every UI language', async () => {
     installCardFetch({
       tags: () =>
         json([
-          { tag_id: 't-2', key: 'draw', label_es: 'Robar cartas', label_en: 'Draw cards', intensity: 'strong' },
+          { tag_id: 't-2', key: 'draw', label: 'Draw cards', intensity: 'strong' },
         ]),
     });
     await i18n.changeLanguage('es');
@@ -595,9 +594,9 @@ describe('CardPage', () => {
     await renderCard();
     await waitFor(() => {
       expect(host.querySelector('h1')?.textContent).toBe('Lightning Bolt');
-      expect(host.textContent).toContain('Robar cartas');
+      expect(host.textContent).toContain('Draw cards');
       expect(host.textContent).toContain('Fuerte');
-      expect(host.textContent).not.toContain('Draw cards');
+      expect(host.textContent).not.toContain('Robar cartas');
     });
     expect(host.querySelector('[data-tag-key="draw"]')).not.toBeNull();
 
@@ -644,8 +643,7 @@ describe('CardPage', () => {
           {
             tag_id: 't-2',
             key: 'draw',
-            label_es: 'Robar cartas',
-            label_en: 'Draw cards',
+            label: 'Draw cards',
             intensity: 'medium',
           },
         ]);

@@ -17,16 +17,12 @@ const INTENSITY_BARS: Record<PublicCanonicalCardTag['intensity'], number> = {
   weak: 1,
 };
 
-function tagLabel(tag: PublicCanonicalCardTag, language: string): string {
-  return language.toLowerCase().startsWith('es') ? tag.label_es : tag.label_en;
-}
-
-function TagItem({ tag, language }: { tag: PublicCanonicalCardTag; language: string }) {
+function TagItem({ tag }: { tag: PublicCanonicalCardTag }) {
   const { t } = useTranslation();
   const bars = INTENSITY_BARS[tag.intensity];
   return (
     <li className={styles.tag} data-testid="card-tag-item" data-tag-key={tag.key}>
-      <span className={styles.label}>{tagLabel(tag, language)}</span>
+      <span className={styles.label}>{tag.label}</span>
       <span className={styles.intensity} data-intensity={tag.intensity}>
         <span className="sr-only">{t('cardTagsPublic.intensityLabel')}: </span>
         <span className={styles.meter} aria-hidden="true">
@@ -54,7 +50,7 @@ export function CardTagsBlock({
   cardId: number;
   identity: string | number;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const headingId = useId();
   const listId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -121,7 +117,6 @@ export function CardTagsBlock({
   );
   const top = sorted.slice(0, 5);
   const rest = sorted.slice(5);
-  const language = i18n.language ?? 'es';
 
   return (
     <section className={styles.section} aria-labelledby={headingId} data-testid="card-tags">
@@ -130,10 +125,10 @@ export function CardTagsBlock({
       </h2>
       <ul className={styles.list} id={listId} aria-label={t('cardTagsPublic.listLabel')}>
         {top.map((tag) => (
-          <TagItem key={tag.tag_id} tag={tag} language={language} />
+          <TagItem key={tag.tag_id} tag={tag} />
         ))}
         {expanded
-          ? rest.map((tag) => <TagItem key={tag.tag_id} tag={tag} language={language} />)
+          ? rest.map((tag) => <TagItem key={tag.tag_id} tag={tag} />)
           : null}
       </ul>
       {rest.length > 0 ? (

@@ -51,8 +51,7 @@ const PAGE_INFO = {
 const TAG: {
   id: string;
   tag_key: string;
-  label_es: string;
-  label_en: string;
+  label: string;
   definition: string;
   family: 'effect' | 'condition' | 'affinity';
   visibility: 'public' | 'internal';
@@ -67,8 +66,7 @@ const TAG: {
 } = {
   id: 'tag-1',
   tag_key: 'draw-card',
-  label_es: 'Robar carta',
-  label_en: 'Draw card',
+  label: 'Draw card',
   definition: 'Draws one or more cards.',
   family: 'effect',
   visibility: 'public',
@@ -86,8 +84,7 @@ const TAG2 = {
   ...TAG,
   id: 'tag-2',
   tag_key: 'ramp',
-  label_es: 'Acelerar maná',
-  label_en: 'Ramp',
+  label: 'Ramp',
   definition: 'Adds mana.',
   aliases: [],
   version: 1,
@@ -96,8 +93,7 @@ const TAG2 = {
 const PROPOSAL: CanonicalTagProposal = {
   id: 'prop-1',
   proposed_key: 'treasure',
-  label_es: 'Tesoro',
-  label_en: 'Treasure',
+  label: 'Treasure',
   definition: 'Creates Treasure tokens.',
   family: 'effect' as const,
   visibility: 'public' as const,
@@ -273,8 +269,7 @@ describe('CardTagsPage vocabulary', () => {
         detailTag = {
           ...detailTag,
           tag_key: body.tag_key as string,
-          label_es: body.label_es as string,
-          label_en: body.label_en as string,
+          label: body.label as string,
           definition: body.definition as string,
           family: body.family as typeof TAG.family,
           visibility: body.visibility as typeof TAG.visibility,
@@ -356,27 +351,26 @@ describe('CardTagsPage vocabulary', () => {
     await click(item);
     await waitFor(() => {
       expect(host.textContent).toContain('Draws one or more cards.');
-      expect(host.textContent).toContain('Robar carta');
-      expect(host.textContent).toContain('Spanish label');
-      expect(host.textContent).toContain('English label');
+      expect(host.textContent).toContain('Draw card');
+      expect(host.textContent).toContain('Label');
       expect(host.querySelector('[aria-label="Tag details"]')).not.toBeNull();
     });
 
     await click(getButton(host, 'Edit tag'));
-    const labelEs = getField<HTMLInputElement>(host, 'Spanish label');
-    const editForm = labelEs.closest('form');
-    await typeInto(labelEs, 'Robar cartas');
+    const label = getField<HTMLInputElement>(host, 'Label');
+    const editForm = label.closest('form');
+    await typeInto(label, 'Draw cards');
     await choose(getField<HTMLSelectElement>(editForm!, 'Visibility'), 'internal');
     await submitForm(editForm);
     await waitFor(() => {
       expect(patches).toHaveLength(1);
       expect(patches[0]).toMatchObject({
         tag_key: 'draw-card',
-        label_es: 'Robar cartas',
+        label: 'Draw cards',
         visibility: 'internal',
         aliases: ['draw'],
       });
-      expect(host.textContent).toContain('Robar cartas');
+      expect(host.textContent).toContain('Draw cards');
       expect(host.textContent).toContain('Internal');
     });
 
@@ -410,7 +404,7 @@ describe('CardTagsPage vocabulary', () => {
     await waitFor(() => {
       const mergeRequest = requestBodies(requests, '/admin/card-tags/tags/tag-1/merge', 'POST')[0];
       expect(mergeRequest).toBeDefined();
-      expect(host.textContent).toContain('Acelerar maná');
+      expect(host.textContent).toContain('Ramp');
     });
     const mergeBody = await requestBodies(requests, '/admin/card-tags/tags/tag-1/merge', 'POST')[0].json();
     expect(mergeBody).toEqual({ target_tag_id: 'tag-2' });
@@ -427,8 +421,7 @@ describe('CardTagsPage vocabulary', () => {
           ...TAG,
           id: 'tag-new',
           tag_key: body.tag_key as string,
-          label_es: body.label_es as string,
-          label_en: body.label_en as string,
+          label: body.label as string,
           definition: body.definition as string,
           aliases: body.aliases as string[],
           version: 1,
@@ -463,8 +456,7 @@ describe('CardTagsPage vocabulary', () => {
 
     await click(getButton(host, 'New tag'));
     await typeInto(getField<HTMLInputElement>(host, 'Tag key'), 'draw-extra');
-    await typeInto(getField<HTMLInputElement>(host, 'Spanish label'), 'Robar extra');
-    await typeInto(getField<HTMLInputElement>(host, 'English label'), 'Draw extra');
+    await typeInto(getField<HTMLInputElement>(host, 'Label'), 'Draw extra');
     await typeInto(getField<HTMLTextAreaElement>(host, 'Definition'), 'Draws extra cards.');
     await typeInto(getField<HTMLInputElement>(host, 'Aliases'), 'draw, draw-more');
     const form = getField<HTMLInputElement>(host, 'Tag key').closest('form');
@@ -543,8 +535,7 @@ describe('CardTagsPage proposals', () => {
 
     await click(getButton(host, 'New proposal'));
     await typeInto(getField<HTMLInputElement>(host, 'Proposed key'), 'treasure');
-    await typeInto(getField<HTMLInputElement>(host, 'Spanish label'), 'Tesoro');
-    await typeInto(getField<HTMLInputElement>(host, 'English label'), 'Treasure');
+    await typeInto(getField<HTMLInputElement>(host, 'Label'), 'Treasure');
     await typeInto(getField<HTMLTextAreaElement>(host, 'Definition'), 'Creates Treasure.');
     await submitForm(getField<HTMLInputElement>(host, 'Proposed key').closest('form'));
     await waitFor(() => {

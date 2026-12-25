@@ -931,8 +931,7 @@
     },
     "fields": {
       "tagKey": "Clave de la etiqueta",
-      "labelEs": "Etiqueta en español",
-      "labelEn": "Etiqueta en inglés",
+      "label": "Etiqueta",
       "definition": "Definición",
       "aliases": "Aliases",
       "family": "Familia",
