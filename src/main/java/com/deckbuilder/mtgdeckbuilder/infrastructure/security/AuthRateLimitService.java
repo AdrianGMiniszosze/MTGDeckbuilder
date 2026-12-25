@@ -46,13 +46,23 @@ public class AuthRateLimitService {
 
 	public AuthRateLimitDecision consume(AuthRateLimitEndpoint endpoint, String clientAddress,
 			AuthRateLimitProperties.Rule rule) {
+		return consume(endpoint, "peer", clientAddress, rule);
+	}
+
+	public AuthRateLimitDecision consumeIdentity(AuthRateLimitEndpoint endpoint, String identity,
+			AuthRateLimitProperties.Rule rule) {
+		return consume(endpoint, "identity", identity, rule);
+	}
+
+	private AuthRateLimitDecision consume(AuthRateLimitEndpoint endpoint, String scope, String identifier,
+			AuthRateLimitProperties.Rule rule) {
 		final long now = Instant.now(this.clock).getEpochSecond();
 		final long windowSeconds = rule.window().toSeconds();
 		final long windowStart = now / windowSeconds * windowSeconds;
 		final long count;
 		try {
 			count = this.jdbcTemplate.queryForObject(CONSUME_SQL, Long.class,
-					bucketKey(endpoint, clientAddress), windowStart);
+					bucketKey(endpoint, scope, identifier), windowStart);
 		} catch (DataAccessException exception) {
 			this.metrics.storeUnavailable(endpoint);
 			throw new RateLimitStoreUnavailableException();
@@ -64,13 +74,13 @@ public class AuthRateLimitService {
 		return new AuthRateLimitDecision(allowed, retryAfter, count);
 	}
 
-	private String bucketKey(AuthRateLimitEndpoint endpoint, String clientAddress) {
+	private String bucketKey(AuthRateLimitEndpoint endpoint, String scope, String identifier) {
 		try {
 			final Mac mac = Mac.getInstance("HmacSHA256");
 			final byte[] secret = this.jwtProperties.getSecret().getBytes(StandardCharsets.UTF_8);
 			mac.init(new SecretKeySpec(secret, "HmacSHA256"));
 			final String identity = "mtgdeckbuilder:auth-rate-limit:" + endpoint.metricName() + ":"
-					+ (clientAddress == null || clientAddress.isBlank() ? "unknown" : clientAddress);
+					+ scope + ":" + (identifier == null || identifier.isBlank() ? "unknown" : identifier);
 			return HexFormat.of().formatHex(mac.doFinal(identity.getBytes(StandardCharsets.UTF_8)));
 		} catch (GeneralSecurityException exception) {
 			throw new IllegalStateException("HmacSHA256 is unavailable", exception);

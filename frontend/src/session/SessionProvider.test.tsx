@@ -130,6 +130,70 @@ describe('SessionProvider restore flow', () => {
     host.remove();
   });
 
+  it('exposes logout failure after clearing the local session so the UI can warn and retry', async () => {
+    localStorage.setItem('mtg.session', '1');
+    const { React, act, createRoot, SessionProvider, useSession } = await load();
+    let logoutAttempts = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = toRequest(input, init);
+        const url = new URL(request.url);
+        if (url.pathname.endsWith('/auth/refresh')) {
+          return json({ access_token: 'fresh', token_type: 'Bearer', expires_in: 900 });
+        }
+        if (url.pathname.endsWith('/auth/me')) {
+          return json({ id: 1, username: 'demo', name: 'Demo', email: 'demo@example.com' });
+        }
+        if (url.pathname.endsWith('/auth/logout')) {
+          logoutAttempts += 1;
+          return logoutAttempts === 1 ? json({ error: 'RATE_LIMIT_EXCEEDED' }, 429) : new Response(null, { status: 204 });
+        }
+        return json({}, 404);
+      }),
+    );
+
+    function Probe() {
+      const session = useSession();
+      const logoutStatus = (session as unknown as { logoutStatus?: string }).logoutStatus;
+      return React.createElement(
+        'div',
+        null,
+        React.createElement('span', { role: 'status' }, `${session.status}:${logoutStatus ?? 'idle'}`),
+        React.createElement('button', { onClick: () => void session.signOut() }, 'Sign out'),
+      );
+    }
+
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(React.createElement(SessionProvider, null, React.createElement(Probe)));
+    });
+    await waitForSession(act, () => {
+      expect(host.querySelector('[role="status"]')?.textContent).toContain('authenticated:');
+    });
+
+    await act(async () => {
+      host.querySelector('button')?.click();
+    });
+    await waitForSession(act, () => {
+      expect(host.querySelector('[role="status"]')?.textContent).toBe('anonymous:failed');
+    });
+    expect(localStorage.getItem('mtg.session')).toBeNull();
+
+    await act(async () => {
+      host.querySelector('button')?.click();
+    });
+    await waitForSession(act, () => {
+      expect(host.querySelector('[role="status"]')?.textContent).toBe('anonymous:idle');
+    });
+    expect(logoutAttempts).toBe(2);
+
+    act(() => root.unmount());
+    host.remove();
+  });
+
   it('bootstraps only once under StrictMode double effects', async () => {
     localStorage.setItem('mtg.session', '1');
     const { React, act, createRoot, SessionProvider, useSession } = await load();

@@ -18,10 +18,12 @@ import {
 import { clearSession, hasSessionHint, subscribeSession } from '../api/tokenStore';
 
 export type SessionStatus = 'loading' | 'anonymous' | 'authenticated';
+export type LogoutStatus = 'idle' | 'pending' | 'failed';
 
 interface SessionState {
   status: SessionStatus;
   user: User | null;
+  logoutStatus: LogoutStatus;
 }
 
 interface SessionContextValue extends SessionState {
@@ -39,7 +41,11 @@ interface SessionContextValue extends SessionState {
 const SessionContext = createContext<SessionContextValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<SessionState>({ status: 'loading', user: null });
+  const [state, setState] = useState<SessionState>({
+    status: 'loading',
+    user: null,
+    logoutStatus: 'idle',
+  });
 
   useEffect(() => {
     let active = true;
@@ -49,21 +55,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // A logout may have happened while the bootstrap was in flight.
       setState(
         user && hasSessionHint()
-          ? { status: 'authenticated', user }
-          : { status: 'anonymous', user: null },
+          ? { status: 'authenticated', user, logoutStatus: 'idle' }
+          : { status: 'anonymous', user: null, logoutStatus: 'idle' },
       );
     });
 
     const unsubscribe = subscribeSession((change) => {
       if (!change.hasSessionHint) {
-        setState({ status: 'anonymous', user: null });
+        setState({ status: 'anonymous', user: null, logoutStatus: 'idle' });
         return;
       }
       // Login in another tab: this tab has no access token, so restore it.
       if (change.source === 'storage') {
         void restoreSession().then((user) => {
           if (active && user && hasSessionHint()) {
-            setState({ status: 'authenticated', user });
+            setState({ status: 'authenticated', user, logoutStatus: 'idle' });
           }
         });
       }
@@ -77,28 +83,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (credentials: LoginRequest) => {
     const user = await signInRequest(credentials);
-    setState({ status: 'authenticated', user });
+    setState({ status: 'authenticated', user, logoutStatus: 'idle' });
     return user;
   }, []);
 
   const signOut = useCallback(async () => {
+    setState((current) => ({ ...current, logoutStatus: 'pending' }));
+    let logoutStatus: LogoutStatus = 'idle';
     try {
       // The API clears the HttpOnly cookie; JavaScript cannot remove it.
       await logoutRequest();
     } catch {
-      // Offline or rate-limited: the cookie may survive, but the local UI logs out.
+      // Local logout still proceeds; warn and offer a retry because the cookie may survive.
+      logoutStatus = 'failed';
     }
     clearSession();
-    setState({ status: 'anonymous', user: null });
+    setState({ status: 'anonymous', user: null, logoutStatus });
   }, []);
 
   const endLocalSession = useCallback(() => {
     clearSession();
-    setState({ status: 'anonymous', user: null });
+    setState({ status: 'anonymous', user: null, logoutStatus: 'idle' });
   }, []);
 
   const setUser = useCallback((user: User) => {
-    setState({ status: 'authenticated', user });
+    setState((current) => ({ ...current, status: 'authenticated', user }));
   }, []);
 
   const value = useMemo<SessionContextValue>(

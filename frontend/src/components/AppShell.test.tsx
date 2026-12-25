@@ -17,6 +17,7 @@ import {
 
 const session = vi.hoisted(() => ({
   status: 'anonymous' as 'loading' | 'anonymous' | 'authenticated',
+  logoutStatus: 'idle' as 'idle' | 'pending' | 'failed',
   signOut: vi.fn(),
   user: null as
     | {
@@ -42,6 +43,7 @@ let root: Root;
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   session.status = 'anonymous';
+  session.logoutStatus = 'idle';
   session.signOut.mockReset().mockResolvedValue(undefined);
   session.user = null;
   vi.stubEnv('VITE_API_BASE_URL', 'http://localhost/api');
@@ -216,6 +218,19 @@ describe('AppShell', () => {
     await waitFor(() => {
       expect(host.querySelector('[data-testid="route"]')?.textContent).toBe('/');
     });
+  });
+
+  it('warns when server logout fails and offers a retry', async () => {
+    session.status = 'anonymous';
+    session.logoutStatus = 'failed';
+    session.signOut.mockResolvedValue(undefined);
+    await renderShell('/');
+
+    expect(getByRole(host, 'alert').textContent).toContain(
+      'Could not confirm sign out with the server',
+    );
+    await click(getButton(host, 'Retry sign out'));
+    expect(session.signOut).toHaveBeenCalledTimes(1);
   });
 
   it('localizes account dropdown labels in Spanish', async () => {

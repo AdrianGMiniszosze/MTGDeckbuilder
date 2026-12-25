@@ -48,7 +48,10 @@
     "signedInAs": "Signed in as {{name}}",
     "accountMenu": "Account options for {{name}}",
     "profile": "Profile",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "logoutFailed": "Could not confirm sign out with the server. Your refresh session may still be active.",
+    "retryLogout": "Retry sign out",
+    "retryingLogout": "Retrying…"
   },
   "status": {
     "legal": "Legal",

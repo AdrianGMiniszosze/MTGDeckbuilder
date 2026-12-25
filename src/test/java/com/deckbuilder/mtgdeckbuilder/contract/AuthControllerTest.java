@@ -18,6 +18,7 @@ import com.deckbuilder.mtgdeckbuilder.contract.mapper.UserMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidRefreshTokenException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UserNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthIdentityRateLimiter;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.RefreshCookieService;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.AuthSession;
@@ -68,6 +69,9 @@ class AuthControllerTest {
 
 	@Mock
 	private RefreshCookieService refreshCookieService;
+
+	@Mock
+	private AuthIdentityRateLimiter identityRateLimiter;
 
 	@InjectMocks
 	private AuthController authController;

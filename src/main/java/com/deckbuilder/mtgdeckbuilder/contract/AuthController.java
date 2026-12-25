@@ -19,6 +19,8 @@ import com.deckbuilder.mtgdeckbuilder.contract.mapper.UserMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidRefreshTokenException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UserNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthIdentityRateLimiter;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthRateLimitEndpoint;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.RefreshCookieService;
 import com.deckbuilder.mtgdeckbuilder.model.AuthSession;
 import com.deckbuilder.mtgdeckbuilder.model.User;
@@ -43,6 +45,7 @@ public class AuthController implements AuthApi {
 	private final UserMapper userMapper;
 	private final CurrentActorProvider currentActorProvider;
 	private final RefreshCookieService refreshCookieService;
+	private final AuthIdentityRateLimiter identityRateLimiter;
 
 	@Override
 	public ResponseEntity<UserDTO> registerUser(@Valid RegisterRequestDTO registerRequestDTO) {
@@ -55,6 +58,7 @@ public class AuthController implements AuthApi {
 
 	@Override
 	public ResponseEntity<TokenResponseDTO> loginUser(@Valid LoginRequestDTO loginRequestDTO) {
+		this.identityRateLimiter.checkLogin(loginRequestDTO.getUsername());
 		final AuthSession session = this.authService.login(loginRequestDTO.getUsername(),
 				loginRequestDTO.getPassword());
 		return ResponseEntity.ok()
@@ -88,13 +92,19 @@ public class AuthController implements AuthApi {
 
 	@Override
 	public ResponseEntity<Void> resendVerificationEmail(@Valid EmailRequestDTO emailRequestDTO) {
-		this.accountLifecycleService.resendVerification(emailRequestDTO.getEmail());
+		if (this.identityRateLimiter.allowEmailAction(AuthRateLimitEndpoint.EMAIL_RESEND,
+				emailRequestDTO.getEmail())) {
+			this.accountLifecycleService.resendVerification(emailRequestDTO.getEmail());
+		}
 		return ResponseEntity.accepted().build();
 	}
 
 	@Override
 	public ResponseEntity<Void> requestPasswordReset(@Valid EmailRequestDTO emailRequestDTO) {
-		this.accountLifecycleService.requestPasswordReset(emailRequestDTO.getEmail());
+		if (this.identityRateLimiter.allowEmailAction(AuthRateLimitEndpoint.PASSWORD_RESET_REQUEST,
+				emailRequestDTO.getEmail())) {
+			this.accountLifecycleService.requestPasswordReset(emailRequestDTO.getEmail());
+		}
 		return ResponseEntity.accepted().build();
 	}
 

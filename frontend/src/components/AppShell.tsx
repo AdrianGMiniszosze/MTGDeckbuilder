@@ -18,7 +18,7 @@ const NAV_ITEMS = [
 
 export function AppShell() {
   const { t } = useTranslation();
-  const { status, user, signOut } = useSession();
+  const { status, user, signOut, logoutStatus } = useSession();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -150,6 +150,15 @@ export function AppShell() {
           </nav>
         </div>
       </header>
+
+      {logoutStatus !== 'idle' ? (
+        <div className="alert-box warning" role={logoutStatus === 'failed' ? 'alert' : 'status'}>
+          <span>{logoutStatus === 'failed' ? t('session.logoutFailed') : t('session.retryingLogout')}</span>
+          <button type="button" onClick={() => void signOut()} disabled={logoutStatus === 'pending'}>
+            {logoutStatus === 'pending' ? t('session.retryingLogout') : t('session.retryLogout')}
+          </button>
+        </div>
+      ) : null}
 
       <main id="main-content" tabIndex={-1}>
         <Suspense

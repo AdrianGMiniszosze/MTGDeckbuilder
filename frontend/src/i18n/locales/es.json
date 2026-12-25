@@ -48,7 +48,10 @@
     "signedInAs": "Sesión iniciada como {{name}}",
     "accountMenu": "Opciones de cuenta de {{name}}",
     "profile": "Perfil",
-    "signOut": "Cerrar sesión"
+    "signOut": "Cerrar sesión",
+    "logoutFailed": "No se pudo confirmar el cierre en el servidor. La sesión de renovación podría seguir activa.",
+    "retryLogout": "Reintentar cierre",
+    "retryingLogout": "Reintentando…"
   },
   "status": {
     "legal": "Legal",

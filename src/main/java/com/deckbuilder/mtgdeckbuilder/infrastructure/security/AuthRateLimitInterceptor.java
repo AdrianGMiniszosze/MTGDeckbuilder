@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.stereotype.Component;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 @Component
@@ -21,9 +22,10 @@ public class AuthRateLimitInterceptor implements HandlerInterceptor {
 		if (!this.properties.isEnabled()) {
 			return true;
 		}
-		final String path = request.getServletPath() == null || request.getServletPath().isBlank()
-				? request.getRequestURI()
-				: request.getServletPath();
+		final Object bestMatchingPattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+		if (!(bestMatchingPattern instanceof String path)) {
+			return true;
+		}
 		final AuthRateLimitEndpoint endpoint = AuthRateLimitEndpoint.resolve(request.getMethod(), path).orElse(null);
 		if (endpoint == null) {
 			return true;
