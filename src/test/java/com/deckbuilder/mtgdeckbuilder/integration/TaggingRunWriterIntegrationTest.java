@@ -42,7 +42,7 @@ class TaggingRunWriterIntegrationTest extends PostgresIntegrationTest {
 		final var entry = new TaggingVocabularyEntry(tagId, "treasure", "effect", "Treasure",
 				"Creates Treasure.", true);
 		final var snapshotEntity = new TaggingVocabularySnapshotEntity();
-		snapshotEntity.setFingerprint("a".repeat(64));
+		snapshotEntity.setFingerprint(UUID.randomUUID().toString().replace("-", "").repeat(2));
 		snapshotEntity.setSnapshot(this.objectMapper.readTree("[]"));
 		snapshotEntity.setCreatedAt(OffsetDateTime.now());
 		final var savedSnapshot = this.snapshotRepository.saveAndFlush(snapshotEntity);
