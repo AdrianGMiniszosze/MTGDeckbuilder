@@ -34,7 +34,7 @@
 
 - **Referencia:** [Scryfall, GVL #33](https://scryfall.com/card/gvl/33/deathgreeter)
 - **Oracle:** “Whenever another creature dies, you may gain 1 life.”
-- **Aprobado:** `gain_life` (`effect`), `strong/high`; `another_creature_dies` (`condition`), `strong/high`.
+- **Aprobado:** `gain_life` (`effect`), `strong/high`; `any_creature_dies` (`condition`), `strong/high`.
 - **Razón:** ambos describen la única habilidad definitoria aunque el efecto gane solo 1 vida; intensidad mide centralidad, no tamaño.
 
 ### GS-04 — Fable of the Mirror-Breaker // Reflection of Kiki-Jiki (caras, Treasure, rummage y copia)
@@ -97,8 +97,22 @@
 - **Aprobado:** abstenerse; cero tags.
 - **Razón:** `lifelink` aislado es una keyword excluida y no equivale a texto explícito de ganar vida; no asignar `gain_life`.
 
+### GS-12 — Death's Presence (muere una criatura que controlas)
+
+- **Referencia:** [Scryfall, MIC #137](https://scryfall.com/card/mic/137/deaths-presence)
+- **Oracle:** “Whenever a creature you control dies, put X +1/+1 counters on target creature you control, where X is the power of the creature that died.”
+- **Aprobado:** `creature_you_control_dies` (`condition`), `strong/high`; ningún otro tag del vocabulario.
+- **Razón:** el disparador se limita explícitamente a una criatura que controlas. La condición no es general ni se activa por la muerte de una criatura de un oponente.
+
+### GS-13 — Altac Bloodseeker (muere una criatura de un oponente)
+
+- **Referencia:** [Scryfall, M15 #128](https://scryfall.com/card/m15/128/altac-bloodseeker)
+- **Oracle:** “Whenever a creature an opponent controls dies, this creature gets +2/+0 and gains first strike and haste until end of turn. (It deals combat damage before creatures without first strike, and it can attack and {T} as soon as it comes under your control.)”
+- **Aprobado:** `opponent_creature_dies` (`condition`), `strong/high`; ningún otro tag del vocabulario.
+- **Razón:** el disparador se limita explícitamente a criaturas controladas por oponentes; los cambios temporales de fuerza y habilidades no coinciden con otro tag del vocabulario.
+
 ## Cobertura y gates
 
-Los 11 casos cubren las 13 claves del playbook, pero no constituyen una muestra estadística. Producto aprobó estos casos como golden set v0.2; ampliar a unos 25–30 casos de borde antes de comparar modelos o iniciar el piloto, incluyendo medium/low, eliminación por daño, ritual/rendimiento y Treasure directo.
+Los 13 casos cubren las 15 claves del playbook, pero no constituyen una muestra estadística ni fixture de CI y no autorizan ejecutar un agente. Producto aprobó estos casos como golden set documental v0.2; ampliar a unos 25–30 casos de borde antes de comparar modelos o iniciar el piloto, incluyendo confianza medium/low, ambigüedad parcial, eliminación por daño, rituales/tierras adicionales y Treasure directo.
 
-Siguen pendientes los textos canónicos exactos en inglés de etiqueta única/definición y el cambio posterior del contrato actual `label_es` + `label_en`. También están abiertos proveedor/modelo, privacidad/residencia y presupuesto. No se ha sembrado vocabulario ni ejecutado agente/LLM.
+Los textos canónicos exactos en inglés de etiqueta única/definición están aprobados en el playbook. Antes de sembrar falta el cambio posterior del contrato actual `label_es` + `label_en`. También están abiertos proveedor/modelo, privacidad/residencia, credenciales y presupuesto. No se ha sembrado vocabulario ni ejecutado agente/LLM.

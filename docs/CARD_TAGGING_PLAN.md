@@ -45,9 +45,9 @@
 
 **Gates abiertos (no los decide una sesión):**
 
-1. Aprobar los textos canónicos exactos en inglés (clave, etiqueta única y definición) antes de sembrar vocabulario; después cambiar el contrato actual de dos etiquetas a una.
-2. Elegir **proveedor/modelo**, y aprobar privacidad/residencia y presupuesto antes de comparar modelos o iniciar el piloto.
-3. Ampliar el golden set aprobado v0.2 a unos 25–30 casos de borde antes de comparar modelos/piloto.
+1. Antes de sembrar vocabulario, cambiar el contrato actual de dos etiquetas a una etiqueta canónica en inglés.
+2. Elegir **proveedor/modelo**, y aprobar privacidad/residencia, credenciales y presupuesto antes de comparar modelos o iniciar el piloto.
+3. Ampliar el golden set aprobado v0.2 de 13 casos/15 claves a unos 25–30 casos de borde antes de comparar modelos/piloto.
 
 **Orden de sesiones y dependencias:**
 
@@ -138,16 +138,16 @@ a respuestas públicas. Uso, límites, resumen, tratamiento de pesos y atribuci�
 
 ### 3.1 Playbook versionado y golden set
 
-**Hecho — revisión de producto cerrada:** playbook y golden set v0.2 están aprobados (`docs/card-tags-playbook-v0.2.md`, `docs/card-tags-golden-set-v0.2.md`). Los 11 casos cubren las 13 claves; son referencia documental, no fixture de CI ni benchmark. Antes de comparar modelos o piloto se ampliarán a unos 25–30 casos de borde.
+**Hecho — revisión de producto cerrada:** playbook y golden set v0.2 están aprobados (`docs/card-tags-playbook-v0.2.md`, `docs/card-tags-golden-set-v0.2.md`), incluidos los textos canónicos exactos en inglés de las 15 claves. Los 13 casos cubren las 15 claves; son referencia documental, no fixture de CI ni benchmark, y no autorizan ejecutar un agente. Antes de comparar modelos o piloto se ampliarán a unos 25–30 casos de borde.
 
-**Aún bloqueado antes de sembrar vocabulario:** faltan los textos canónicos exactos en inglés (clave, etiqueta única y definición) y el cambio posterior del contrato/datos/UI. Hoy V26/API/admin/ficha exigen `label_es` y `label_en` NOT NULL. También siguen abiertos proveedor/modelo, privacidad/residencia y presupuesto. No se ha sembrado vocabulario ni ejecutado agente/LLM.
+**Aún bloqueado antes de sembrar vocabulario:** falta el cambio posterior del contrato/datos/UI a etiqueta única en inglés. Hoy V26/API/admin/ficha exigen `label_es` y `label_en` NOT NULL. Siguen abiertos proveedor/modelo, privacidad/residencia, credenciales y presupuesto. No se ha sembrado vocabulario ni ejecutado agente/LLM.
 
 **Tareas:**
 
-- **Hecho:** playbook v0.2 aprobado, con 13 claves, rúbrica de intensidad/confianza, abstención, formato de entrada/salida documental, gaps de vocabulario, datos hostiles y límites candidatos.
-- **Hecho:** golden set v0.2 aprobado con 11 casos y cobertura de las 13 claves. No es ground truth de modelo ni fixture CI.
-- **Pendiente antes de sembrar:** aprobar textos canónicos exactos en inglés (clave, etiqueta única y definición) y planificar el cambio de `label_es`/`label_en` al contrato/datos/UI de etiqueta única.
-- **Pendiente antes de comparar modelos/piloto:** ampliar el golden set a 25–30 casos de borde y decidir proveedor/modelo, privacidad/residencia y presupuesto.
+- **Hecho:** playbook v0.2 aprobado, con 15 claves y sus etiquetas únicas y definiciones canónicas exactas en inglés, rúbrica de intensidad/confianza, abstención, formato de entrada/salida documental, gaps de vocabulario, datos hostiles y límites candidatos.
+- **Hecho:** golden set v0.2 aprobado con 13 casos y cobertura de las 15 claves. No es ground truth de modelo, benchmark estadístico ni fixture CI; tampoco autoriza ejecutar un agente.
+- **Pendiente antes de sembrar:** planificar el cambio de `label_es`/`label_en` al contrato/datos/UI de etiqueta única.
+- **Pendiente antes de comparar modelos/piloto:** ampliar el golden set a 25–30 casos de borde y decidir proveedor/modelo, privacidad/residencia, credenciales y presupuesto.
 
 **Criterios de aceptación:**
 
@@ -286,7 +286,7 @@ La ficha actual consume `label_es`/`label_en`. Requerirá el ajuste correspondie
 ## Documentación
 
 - Registrar `B-CARD-TAGS ↔ F-CARD-TAGS` en `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`; marcar filtros por tag como tareas posteriores independientes.
-- La revisión de producto de Fase 3.1 está cerrada en `docs/card-tags-playbook-v0.2.md` y `docs/card-tags-golden-set-v0.2.md`; los textos canónicos exactos en inglés siguen pendientes antes de sembrar.
+- La revisión de producto de Fase 3.1 está cerrada en `docs/card-tags-playbook-v0.2.md` y `docs/card-tags-golden-set-v0.2.md`, incluidos los textos canónicos exactos en inglés aprobados para las 15 claves; antes de sembrar sigue pendiente el cambio de contrato/datos/UI a etiqueta única.
 - El cambio de contrato/datos/UI de dos etiquetas a etiqueta única requiere una tarea posterior coordinada.
 - Actualizar `docs/DATA_IMPORT.md` (o documento de importación equivalente) con el bulk `oracle_tags` y su atribución; actualizar `AGENTS.md` al implementar (migración, reglas de tags, endpoints, fuentes internas).
 - Actualizar `frontend/PLAN.md` y `frontend/README.md` si cambian rutas admin/ficha y pruebas.

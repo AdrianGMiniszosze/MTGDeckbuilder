@@ -58,7 +58,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 | `F-EDITOR-OPS` | Mover carta atómico, cantidad absoluta y conflicto entre pestañas | Hecho | `B-EDITOR-OPS` (Hecho; D-091) | Consume `POST /decks/{id}/cards/move`, `PUT /decks/{id}/cards/{card_id}` con cantidad absoluta, `version` + `If-Match` en escrituras y `409 STALE_DECK_VERSION` traducido con «Recargar mazo» en la ficha |
 | `F-COLLECTION-EDGES` | Escape de comodines, filtros validados y zona horaria | Hecho | `B-COLLECTION-EDGES` (Hecho) | Búsqueda literal enviada sin alterar `%`/`_`/`\`; `400 INVALID_COLLECTION_DATA` se muestra traducido y separado del vacío, con «Limpiar filtros»; `updated_at` UTC con `Z` se muestra en hora local |
 | `F-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` | Opcional | `B-SEARCH-RELEVANCE` (Opcional) | No bloquea MVP |
-| `F-CARD-TAGS` | Etiquetado canónico: panel admin + tags visibles en ficha | Hecho; ajuste futuro por contrato | `B-CARD-TAGS` (Fases 1–2 y revisión documental 3.1 hechas; fases 3.2, 3.3 y 6 pendientes) | #25 completa panel `/card-tags` y ficha `/cards/:id` según el contrato actual ES/EN. Playbook y golden set v0.2 aprobados; siguen abiertos los textos canónicos exactos en inglés de etiqueta única/definición, el cambio de contrato/datos y proveedor/modelo, privacidad/residencia y presupuesto. Se ajustará la UI al implementar el contrato; no ahora. Filtros por tag fuera de esta pareja |
+| `F-CARD-TAGS` | Etiquetado canónico: panel admin + tags visibles en ficha | Hecho; ajuste futuro por contrato | `B-CARD-TAGS` (Fases 1–2 y revisión documental 3.1 hechas; fases 3.2, 3.3 y 6 pendientes) | #25 completa panel `/card-tags` y ficha `/cards/:id` según el contrato actual ES/EN. Playbook v0.2 aprueba 15 claves y textos canónicos exactos en inglés; golden set v0.2 tiene 13 casos que las cubren. Sigue pendiente el cambio de contrato/datos a etiqueta única, además de proveedor/modelo, privacidad/residencia, credenciales y presupuesto. Se ajustará la UI al implementar el contrato; no ahora. Filtros por tag fuera de esta pareja |
 
 ### Post-MVP, operación y solo frontend
 
@@ -472,12 +472,15 @@ correo. No se toca salvo que cambie el contrato.
 ## 8. Etiquetado canónico de cartas — `F-CARD-TAGS` — Hecho
 
 Pareja `B-CARD-TAGS` ↔ `F-CARD-TAGS`: fases 1–2 backend (#24/#30), revisión documental 3.1
-(playbook y golden set v0.2) y UI actual (#25) están hechos. La UI cumple el contrato vigente
-de etiquetas ES/EN; requerirá ajuste cuando el contrato pase a etiqueta única. No implementarlo
-ahora. Antes de sembrar vocabulario faltan los textos canónicos exactos en inglés y el cambio
-de contrato/datos/UI. Gate 3 (proveedor/modelo, privacidad/residencia y presupuesto) sigue
-abierto. Pipeline 3.2, piloto 3.3 y Fase 6 no hechos. No se ha sembrado vocabulario ni
-ejecutado agente/LLM. Sin filtros públicos por tag, recomendador ni embeddings en esta pareja.
+(playbook y golden set v0.2) y UI actual (#25) están hechos. Producto aprobó 15 claves con
+etiqueta única y definición canónica exacta en inglés; los 13 casos aprobados cubren las 15
+claves, sin ser benchmark estadístico ni fixture de CI ni autorizar ejecutar agente. La UI cumple
+el contrato vigente de etiquetas ES/EN; requerirá ajuste cuando el contrato pase a etiqueta única.
+No implementarlo ahora. Antes de sembrar vocabulario falta el cambio de contrato/datos/UI. Gate 3
+(proveedor/modelo, privacidad/residencia, credenciales y presupuesto) sigue abierto. Antes de
+comparar modelos o piloto, ampliar el golden set a 25–30 casos. Pipeline 3.2, piloto 3.3 y Fase 6
+no hechos. No se ha sembrado vocabulario ni ejecutado agente/LLM. Sin filtros públicos por tag,
+recomendador ni embeddings en esta pareja.
 
 **Panel admin (`/card-tags`, solo `ADMIN`)**
 - Entrada propia en la navegación solo para `ADMIN`; un usuario normal no ve el enlace,

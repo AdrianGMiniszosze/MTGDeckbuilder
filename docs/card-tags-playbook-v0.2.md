@@ -4,7 +4,7 @@
 
 - **Pareja:** `B-CARD-TAGS ↔ F-CARD-TAGS`
 - **Versión:** 0.2
-- **Estado:** revisión de producto de Fase 3.1 cerrada; permanecen abiertos los textos canónicos exactos en inglés y los gates de implementación/proveedor.
+- **Estado:** revisión de producto de Fase 3.1 cerrada; textos canónicos en inglés aprobados. Siguen abiertos el cambio de contrato/datos/UI y los gates de proveedor/implementación.
 - **Golden set asociado:** [`card-tags-golden-set-v0.2.md`](card-tags-golden-set-v0.2.md)
 - **Decisiones relacionadas:** D-095 define el modelo canónico y la lectura pública; V26/API/admin/ficha requieren hoy `label_es` y `label_en` no nulos. Este documento no modifica ese contrato ni siembra tags.
 
@@ -41,36 +41,36 @@ Si las fuentes discrepan, son incompletas o no permiten una interpretación esta
 
 ## 3. Vocabulario aprobado para la revisión documental
 
-Las 13 claves siguientes y sus límites semánticos están aprobados para este playbook. Son vocabulario candidato de evaluación, no registros canónicos sembrados ni UUIDs. Antes de sembrar, producto debe aprobar los textos exactos en inglés de la etiqueta única y la definición de cada clave, y debe cambiarse el contrato actual de dos etiquetas.
+La tabla siguiente es la referencia autoritativa del vocabulario v0.2: 15 claves, con familia, etiqueta única y definición canónica exacta en inglés aprobadas por producto. Es vocabulario documental, no registros canónicos sembrados ni UUIDs; el contrato actual de dos etiquetas todavía no cambia.
 
-### `effect`
+| Key | Family | Single label | Canonical definition (English) |
+|---|---|---|---|
+| `mana_ramp` | `effect` | Mana ramp | Applies when the card lets its controller or a player on their team access more mana, or access it earlier than playing only one land per turn. This includes repeatable mana sources, one-shot rituals, extra land drops, and resources obtained through tokens the card itself creates, such as Treasures. Do not apply merely for producing mana at the normal rate without acceleration, for being an artifact or land by type, or when the extra mana benefits only an opponent. |
+| `draw_cards` | `effect` | Draw cards | Applies when the card causes a player to draw one or more cards without an attached discard in the same ability or effect. Do not apply for looking at cards without drawing, discarding without drawing, or the draw that is part of `loot_cards` or `rummage_cards`. |
+| `loot_cards` | `effect` | Loot cards | Applies when the card causes a player to draw one or more cards and then discard as card selection or filtering within the same ability or effect. Do not apply when the discard comes before the draw (`rummage_cards`), or when the card only draws or only discards. |
+| `rummage_cards` | `effect` | Rummage cards | Applies when the card causes a player to discard and then draw as card selection or filtering within the same ability or effect, including when discarding is a cost of the ability that then draws. Do not apply when the draw comes before the discard (`loot_cards`), or when the card only draws or only discards. |
+| `create_creature_tokens` | `effect` | Create creature tokens | Applies when the card creates one or more creature tokens with fixed characteristics defined by its text. Do not apply merely for having a creature subtype, for creating only noncreature tokens, or for tokens that copy a creature (use `copy_creature`). If a card creates fixed tokens and also a token copy of a creature, it can receive both tags. |
+| `create_treasure_tokens` | `effect` | Create Treasure tokens | Applies when the card creates one or more Treasure tokens, either directly or through an ability granted to a token it creates. Do not apply merely for producing mana without creating Treasures, or for creating other noncreature tokens. |
+| `copy_creature` | `effect` | Copy creature | Applies when the card creates a token copy of a creature, a creature card, or a creature spell, or causes a permanent to become a copy of a creature, even if temporary. Do not apply to creature tokens with fixed characteristics (`create_creature_tokens`), or when the card copies an instant, sorcery, or other noncreature spell, or copies a noncreature permanent. |
+| `remove_creature` | `effect` | Remove creature | Applies when the card can remove a creature from the battlefield through destruction, exile, sacrifice, damage, -X/-X, or fight that can kill it. Do not apply for returning a creature to its owner's hand, tapping it, preventing it from attacking or blocking, or reducing power or toughness without the possibility of removing it. |
+| `gain_life` | `effect` | Gain life | Applies when the card's text causes its controller or a player on their team to gain life, even as a secondary or conditional effect; this includes Swords to Plowshares because it can benefit you if you exile your own creature. Do not apply when only an opponent gains life, or for lifelink or other keywords, increasing toughness, preventing damage, or preventing life loss without gaining life. If a card has lifelink and explicit life-gain text, assign gain_life once; the double life-gain event under the rules does not duplicate the tag. |
+| `tap_opponent_lands` | `effect` | Tap opponent lands | Applies when the card taps one or more lands controlled by an opponent, even as a conditional effect. Do not apply to your own lands, to producing mana, or to destroying lands, preventing them from untapping, or restricting their mana production unless the text also taps them. |
+| `any_creature_dies` | `condition` | Any creature dies | Applies when the effect triggers on or depends on one or more creatures dying without restricting the dying creature to those controlled by you or an opponent. This includes "a creature dies", "another creature dies", and "this creature or another creature dies". Do not apply to effects that trigger only when the card itself dies or to effects limited to creatures controlled by you or an opponent. |
+| `creature_you_control_dies` | `condition` | Creature you control dies | Applies when the effect triggers on or depends on a creature controlled by you or a player on your team dying. This includes "a creature you control dies" and "this creature or another creature you control dies". Do not apply to effects that trigger only when the card itself dies, to effects that care about creatures regardless of controller, or to effects limited to creatures controlled by an opponent. |
+| `opponent_creature_dies` | `condition` | Opponent creature dies | Applies when the effect triggers on or depends on a creature controlled by an opponent dying. Do not apply to effects that care about creatures regardless of controller or to creatures controlled by you or your team. |
+| `opponent_land_taps_for_mana` | `condition` | Opponent land taps for mana | Applies when the effect triggers when a land an opponent controls is tapped to produce mana; it includes wording about "a player" if it can trigger for an opponent. Do not apply to any tap that is not for mana, or to entering-the-battlefield or casting events. |
+| `artifact_affinity` | `affinity` | Artifact affinity | Applies when the card's cost or effect explicitly depends on controlling, counting, or using artifacts: Metalcraft, affinity, costs that tap or sacrifice artifacts, and triggers for casting or artifacts entering. Do not apply merely for being an artifact or for an unrelated ability. |
 
-- **`mana_ramp`:** Aplica si la carta permite al controlador o a un jugador de su equipo acceder a más maná o antes de lo que daría jugar solo una tierra por turno. Incluye fuentes repetibles, rituales de un solo uso, tierras adicionales y recursos obtenidos mediante fichas creadas por la propia carta (por ejemplo, Treasure). No aplicar por producir maná a ritmo normal sin aceleración, por ser artefacto/tierra por tipo ni si solo beneficia a un oponente.
-- **`draw_cards`:** Hace que una persona robe una o más cartas sin descarte acoplado en la misma habilidad/efecto. No aplicar por mirar cartas sin robar, descartar sin robar ni al robo que forma parte de `loot_cards` o `rummage_cards`.
-- **`loot_cards`:** Hace robar y luego descartar como selección/filtrado dentro de una misma habilidad/efecto. No aplicar si primero descarta y luego roba (`rummage_cards`), si solo roba o si solo descarta.
-- **`rummage_cards`:** Hace descartar y luego robar como selección/filtrado dentro de una misma habilidad/efecto; incluye cuando descartar es el coste de la habilidad que después roba (por ejemplo, Rummaging Goblin). No aplicar si primero roba y luego descarta (`loot_cards`), si solo roba o si solo descarta.
-- **`create_creature_tokens`:** Crea una o más fichas de criatura con características fijas definidas por el texto. No aplicar por tener un subtipo de criatura, crear solo fichas no criatura ni por fichas que copian una criatura (usar `copy_creature`). Si una carta crea fichas fijas y además una ficha copia de criatura, puede recibir ambas claves.
-- **`create_treasure_tokens`:** Crea una o más fichas de Tesoro (`Treasure`), directamente o mediante una habilidad de una ficha que ella misma crea. No aplicar solo por producir maná sin crear Treasure ni por crear otras fichas no criatura.
-- **`copy_creature`:** Crea una ficha que copia una criatura existente o hace que un permanente sea copia de una criatura, aunque sea temporal. No aplicar a fichas de criatura con características fijas (`create_creature_tokens`) ni a copiar hechizos o permanentes que no sean criatura.
-- **`remove_creature`:** Puede eliminar una criatura del campo de batalla mediante destrucción, exilio, sacrificio, daño, -X/-X o una habilidad `fight` que pueda matarla. No aplicar por devolverla a la mano, girarla, impedirle atacar/bloquear ni por reducir fuerza/resistencia sin posibilidad de eliminarla.
-- **`gain_life`:** El texto hace ganar vida al controlador de la carta o a un jugador de su equipo, aunque sea secundario o condicionado. Incluye Swords to Plowshares, que puede beneficiar al controlador/aliado si exilia su propia criatura. No aplicar si solo hace ganar vida a un oponente, ni por `lifelink` u otra keyword, aumentar resistencia, prevenir daño o evitar perder vida sin ganar vida. Si hay `lifelink` y además texto explícito de ganar vida, asignar `gain_life` una sola vez: el doble evento de reglas no duplica el tag.
-- **`tap_opponent_lands`:** La carta gira una o más tierras controladas por un oponente, aunque sea como efecto condicionado. No aplicar a tierras propias, producir maná, destruir tierras, impedir que se enderecen o restringir su producción, salvo que el texto también las gire.
+`any_creature_dies` es general: cualquier criatura, sin distinguir bando. `creature_you_control_dies` se limita a criaturas que controlas tú o tu equipo; `opponent_creature_dies`, a criaturas rivales. Estas tres claves son mutuamente excluyentes entre sí.
 
-### `condition`
-
-- **`another_creature_dies`:** El efecto se dispara o depende de que muera una criatura distinta de la propia carta; incluye textos como «otra criatura» o «una criatura» que puedan cumplirse con otra criatura. No aplicar a disparos que solo reaccionan a la muerte de la propia carta ni a menciones a cementerios sin evento de muerte.
-- **`opponent_land_taps_for_mana`:** El efecto se dispara cuando una tierra de un oponente se gira para producir maná; incluye textos sobre «un jugador» si pueden dispararse con un oponente. No aplicar a cualquier giro que no sea para maná ni a eventos de entrada o lanzamiento.
-
-### `affinity`
-
-- **`artifact_affinity`:** El coste o efecto depende explícitamente de controlar, contar o usar artefactos: `Metalcraft`, `Affinity`, costes que giran o sacrifican artefactos y disparos por lanzar o entrar artefactos. No aplicar por ser artefacto por sí solo ni por una habilidad no relacionada con artefactos.
+Las keywords como `lifelink` no asignan `gain_life`; si además hay texto explícito de ganar vida, se asigna `gain_life` una sola vez. `copy_creature` incluye copias de una criatura, carta de criatura o hechizo de criatura (por ejemplo, Double Major), y excluye Fork/instantáneos, sorceries y permanentes que no sean criatura.
 
 ### Reglas para asignar
 
 - Si un efecto no encaja, registrar discrepancia para producto; no crear una clave libre.
 - Separar `condition` y `effect`: la condición indica **cuándo** y el efecto **qué ocurre**.
 - `affinity` significa dependencia explícita, no sinergia de mazo.
-- No ampliar las 13 claves durante una evaluación. Toda clave nueva o alias requiere aprobación editorial/admin. Los textos exactos en inglés de etiqueta única y definición siguen pendientes de revisión de producto antes de sembrar.
+- No ampliar las 15 claves durante una evaluación. Toda clave nueva o alias requiere aprobación editorial/admin.
 
 ## 4. Rúbrica aprobada
 
@@ -159,9 +159,9 @@ Invariantes propuestas:
 
 ## 7. Gates y estado
 
-1. **Abierto antes de sembrar:** aprobar los textos canónicos exactos en inglés para clave, etiqueta única y definición. Cambiar el contrato/datos/UI de `label_es` + `label_en` a una sola etiqueta; no mantener vocabulario bilingüe. La UI general sigue ES/EN. V26/API/admin/ficha actuales exigen ambos campos no nulos. Este cambio es tarea futura; no forma parte de esta actualización documental.
-2. **Cerrado:** producto aprobó la rúbrica, abstención y golden set v0.2. Antes de comparar modelos o iniciar el piloto, ampliar el golden set a unos 25–30 casos de borde (incluidos medium/low, eliminación por daño, ritual/rendimiento y Treasure directo).
-3. **Abierto:** decidir proveedor/modelo, privacidad/residencia y presupuesto.
+1. **Aprobado por producto:** textos canónicos exactos en inglés para las 15 claves, etiquetas únicas y definiciones de la tabla anterior. **Abierto antes de sembrar:** cambiar el contrato/datos/UI de `label_es` + `label_en` a una sola etiqueta; no mantener vocabulario bilingüe. La UI general sigue ES/EN. V26/API/admin/ficha actuales exigen ambos campos no nulos. Este cambio es tarea futura; no forma parte de esta actualización documental.
+2. **Cerrado:** producto aprobó la rúbrica, abstención y golden set v0.2. Antes de comparar modelos o iniciar el piloto, ampliar el golden set a unos 25–30 casos de borde (incluidos medium/low, ambigüedad parcial, eliminación por daño, rituales/tierras adicionales y Treasure directo).
+3. **Abierto:** decidir proveedor/modelo y aprobar privacidad/residencia, credenciales y presupuesto.
 4. **Pendiente:** diseñar y aprobar pipeline 3.2 después de resolver gates; después, piloto 3.3. Fase 6 (operación incremental/cierre) tampoco está hecha.
 
 **Estado:** Fases 1–2 backend hechas (#24/#30); revisión documental de Fase 3.1 cerrada y v0.2 aprobados. No se ha sembrado vocabulario, ejecutado agente/LLM ni hecho pipeline 3.2, piloto 3.3 o Fase 6. `F-CARD-TAGS` está hecho; requerirá ajuste de UI cuando se implemente el contrato de etiqueta única. Ningún ajuste de UI forma parte de este trabajo.
