@@ -18,6 +18,8 @@ import java.util.List;
 @AllArgsConstructor
 public class ErrorResponse {
 
+	private static final String SHARED_DECK_PATH = "(/shared/decks/)[^/]+";
+
 	private boolean success;
 	private String message;
 	private String error;
@@ -26,6 +28,10 @@ public class ErrorResponse {
 	private LocalDateTime timestamp;
 	private List<ValidationError> validationErrors;
 	private List<DeckIssue> issues;
+
+	public static String safePath(String path) {
+		return path == null ? null : path.replaceAll(SHARED_DECK_PATH, "$1{token}");
+	}
 
 	/**
 	 * Validation error details for field-level errors
@@ -37,6 +43,5 @@ public class ErrorResponse {
 	public static class ValidationError {
 		private String field;
 		private String message;
-		private Object rejectedValue;
 	}
 }

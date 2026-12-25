@@ -19,7 +19,8 @@ class RestSecurityHandlersTest {
 	@DisplayName("Should render a JSON 401")
 	void shouldRenderUnauthorized() throws Exception {
 		final MockHttpServletResponse response = new MockHttpServletResponse();
-		final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/decks/1");
+		final String token = "shared-token-sentinel";
+		final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/shared/decks/" + token);
 
 		new RestAuthenticationEntryPoint(this.objectMapper).commence(request, response,
 				new BadCredentialsException("missing token"));
@@ -27,14 +28,16 @@ class RestSecurityHandlersTest {
 		assertThat(response.getStatus()).isEqualTo(401);
 		assertThat(response.getContentType()).contains("application/json");
 		assertThat(response.getContentAsString()).contains("\"error\":\"UNAUTHORIZED\"")
-			.contains("\"path\":\"/decks/1\"");
+			.contains("\"path\":\"/shared/decks/{token}\"")
+			.doesNotContain(token);
 	}
 
 	@Test
 	@DisplayName("Should render a JSON 403")
 	void shouldRenderForbidden() throws Exception {
 		final MockHttpServletResponse response = new MockHttpServletResponse();
-		final MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/decks/1");
+		final String token = "shared-token-sentinel";
+		final MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/shared/decks/" + token + "/copy");
 
 		new RestAccessDeniedHandler(this.objectMapper).handle(request, response,
 				new AccessDeniedException("not allowed"));
@@ -42,6 +45,7 @@ class RestSecurityHandlersTest {
 		assertThat(response.getStatus()).isEqualTo(403);
 		assertThat(response.getContentType()).contains("application/json");
 		assertThat(response.getContentAsString()).contains("\"error\":\"FORBIDDEN\"")
-			.contains("\"path\":\"/decks/1\"");
+			.contains("\"path\":\"/shared/decks/{token}/copy\"")
+			.doesNotContain(token);
 	}
 }

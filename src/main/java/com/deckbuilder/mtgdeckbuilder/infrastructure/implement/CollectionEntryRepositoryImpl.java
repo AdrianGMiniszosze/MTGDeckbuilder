@@ -59,8 +59,7 @@ public class CollectionEntryRepositoryImpl implements CollectionEntryRepositoryC
 
 		final int totalEntries = ((Number) totals[0]).intValue();
 		final int totalCards = ((Number) totals[1]).intValue();
-		log.debug("Collection search for user {} returned {} of {} entries", criteria.getUserId(), entries.size(),
-				totalEntries);
+		log.debug("Collection search returned {} of {} entries", entries.size(), totalEntries);
 		return new CollectionQueryResult(entries, totalEntries, totalCards);
 	}
 

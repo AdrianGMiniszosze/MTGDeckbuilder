@@ -3,6 +3,10 @@ package com.deckbuilder.mtgdeckbuilder.infrastructure.security;
 import com.deckbuilder.mtgdeckbuilder.application.implement.PasswordHasher;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -11,6 +15,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.DefaultApplicationArguments;
+import org.slf4j.LoggerFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -99,21 +104,34 @@ class AdminBootstrapRunnerTest {
 	@DisplayName("Should create the first administrator")
 	void shouldCreateAdmin() {
 		this.properties.setEnabled(true);
-		this.properties.setUsername("root");
-		this.properties.setEmail("root@example.com");
-		this.properties.setPassword("secret");
+		this.properties.setUsername("admin-pii-sentinel");
+		this.properties.setEmail("admin-email-sentinel@example.test");
+		this.properties.setPassword("admin-password-sentinel");
 		this.properties.setName("Root");
 		this.properties.setCountry("ES");
 		when(this.userRepository.existsByRole("ADMIN")).thenReturn(false);
-		when(this.passwordHasher.hash("secret")).thenReturn("$2a$10$hash");
+		when(this.passwordHasher.hash("admin-password-sentinel")).thenReturn("$2a$10$hash");
 
-		this.runner.run(new DefaultApplicationArguments());
+		final Logger logger = (Logger) LoggerFactory.getLogger(AdminBootstrapRunner.class);
+		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+		appender.setContext((LoggerContext) LoggerFactory.getILoggerFactory());
+		appender.start();
+		logger.addAppender(appender);
+		try {
+			this.runner.run(new DefaultApplicationArguments());
+			assertThat(appender.list).allSatisfy(event -> assertThat(event.getFormattedMessage())
+					.doesNotContain("admin-pii-sentinel", "admin-email-sentinel@example.test",
+							"admin-password-sentinel"));
+		} finally {
+			logger.detachAppender(appender);
+			appender.stop();
+		}
 
 		final ArgumentCaptor<UserEntity> captor = ArgumentCaptor.forClass(UserEntity.class);
 		verify(this.userRepository).save(captor.capture());
 		final UserEntity admin = captor.getValue();
-		assertThat(admin.getUsername()).isEqualTo("root");
-		assertThat(admin.getEmail()).isEqualTo("root@example.com");
+		assertThat(admin.getUsername()).isEqualTo("admin-pii-sentinel");
+		assertThat(admin.getEmail()).isEqualTo("admin-email-sentinel@example.test");
 		assertThat(admin.getName()).isEqualTo("Root");
 		assertThat(admin.getCountry()).isEqualTo("ES");
 		assertThat(admin.getRole()).isEqualTo("ADMIN");

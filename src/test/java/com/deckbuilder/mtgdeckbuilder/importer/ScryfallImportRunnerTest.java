@@ -4,10 +4,15 @@ import com.deckbuilder.mtgdeckbuilder.application.importing.CardImportService;
 import com.deckbuilder.mtgdeckbuilder.application.importing.ImportSummary;
 import com.deckbuilder.mtgdeckbuilder.application.importing.TaggerImportService;
 import com.deckbuilder.mtgdeckbuilder.application.importing.TaggerImportSummary;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -62,12 +67,23 @@ class ScryfallImportRunnerTest {
 	@Test
 	@DisplayName("Should exit 2 when the import cannot start or finish")
 	void shouldExitTwoOnException() throws Exception {
-		when(service.importAll(options)).thenThrow(new IOException("boom"));
+		when(service.importAll(options)).thenThrow(new IOException("runner-secret-sentinel"));
 		final AtomicInteger code = new AtomicInteger(-1);
+		final Logger logger = (Logger) LoggerFactory.getLogger(ScryfallImportRunner.class);
+		final ListAppender<ILoggingEvent> appender = appender(logger);
 
-		new ScryfallImportRunner(options, service, taggerService, code::set).run(null);
+		try {
+			new ScryfallImportRunner(options, service, taggerService, code::set).run(null);
 
-		assertThat(code).hasValue(2);
+			assertThat(code).hasValue(2);
+			assertThat(appender.list).allSatisfy(event -> {
+				assertThat(event.getFormattedMessage()).doesNotContain("runner-secret-sentinel");
+				assertThat(event.getThrowableProxy()).isNull();
+			});
+		} finally {
+			logger.detachAppender(appender);
+			appender.stop();
+		}
 	}
 
 	@Test
@@ -105,14 +121,23 @@ class ScryfallImportRunnerTest {
 		when(this.taggerService.importFile(tags, 500, ImportOptions.DEFAULT_ORACLE_TAGS_MAX_BYTES,
 				ImportOptions.DEFAULT_ORACLE_TAGS_MAX_ERRORS))
 				.thenReturn(new TaggerImportSummary("a".repeat(64), 1L, 0, 0,
-						0, 0, 1, false, List.of("invalid row")));
+						0, 0, 1, false, List.of("request-body-secret-sentinel")));
 		final AtomicInteger code = new AtomicInteger(-1);
+		final Logger logger = (Logger) LoggerFactory.getLogger(ScryfallImportRunner.class);
+		final ListAppender<ILoggingEvent> appender = appender(logger);
 
-		new ScryfallImportRunner(this.options, this.service, this.taggerService, code::set).run(null);
+		try {
+			new ScryfallImportRunner(this.options, this.service, this.taggerService, code::set).run(null);
 
-		assertThat(code).hasValue(1);
-		verify(this.taggerService).importFile(tags, 500, ImportOptions.DEFAULT_ORACLE_TAGS_MAX_BYTES,
-				ImportOptions.DEFAULT_ORACLE_TAGS_MAX_ERRORS);
+			assertThat(code).hasValue(1);
+			assertThat(appender.list).allSatisfy(event ->
+					assertThat(event.getFormattedMessage()).doesNotContain("request-body-secret-sentinel"));
+			verify(this.taggerService).importFile(tags, 500, ImportOptions.DEFAULT_ORACLE_TAGS_MAX_BYTES,
+					ImportOptions.DEFAULT_ORACLE_TAGS_MAX_ERRORS);
+		} finally {
+			logger.detachAppender(appender);
+			appender.stop();
+		}
 	}
 
 	@Test
@@ -132,5 +157,13 @@ class ScryfallImportRunnerTest {
 	private static ImportSummary summary(int cardsFailed, int rulingsFailed) {
 		return new ImportSummary(1, 2, 3, cardsFailed, 4, 3, 5, 6, 7, rulingsFailed,
 				false, false, false, Duration.ofMillis(12));
+	}
+
+	private static ListAppender<ILoggingEvent> appender(Logger logger) {
+		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+		appender.setContext((LoggerContext) LoggerFactory.getILoggerFactory());
+		appender.start();
+		logger.addAppender(appender);
+		return appender;
 	}
 }

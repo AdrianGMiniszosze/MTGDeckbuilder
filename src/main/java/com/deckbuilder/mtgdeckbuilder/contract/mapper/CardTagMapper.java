@@ -49,7 +49,7 @@ public interface CardTagMapper {
 				return value;
 			}
 		}
-		LOGGER.warn("Unknown card tag source '{}', falling back to heuristic", source);
+		LOGGER.warn("Unknown card tag source, falling back to heuristic");
 		return CardTagDTO.Source.HEURISTIC;
 	}
 
