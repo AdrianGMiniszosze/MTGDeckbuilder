@@ -835,6 +835,10 @@
     "CANONICAL_CARD_TAG_NOT_FOUND": "Etiqueta canónica no encontrada.",
     "CANONICAL_CARD_TAG_PROPOSAL_NOT_FOUND": "Propuesta de etiqueta no encontrada.",
     "CANONICAL_CARD_TAG_ASSIGNMENT_NOT_FOUND": "Asignación de etiqueta no encontrada.",
+    "TAG_RECOMMENDATION_NOT_FOUND": "No se ha encontrado la recomendación.",
+    "TAGGING_REVIEW_CONFLICT": "La recomendación ya no está pendiente o entra en conflicto con una asignación manual o bloqueada.",
+    "TAGGING_RUN_NOT_FOUND": "No se ha encontrado la ejecución de etiquetado.",
+    "INVALID_TAGGING_REVIEW_REQUEST": "La nota de revisión no es válida.",
     "CONSTRAINT_VIOLATION": "Los datos no cumplen una restricción.",
     "DATA_INTEGRITY_VIOLATION": "La operación entra en conflicto con datos existentes.",
     "RATE_LIMIT_EXCEEDED": "Demasiados intentos. Espera un momento e inténtalo de nuevo.",
@@ -905,6 +909,8 @@
       "vocabulary": "Vocabulario",
       "proposals": "Propuestas",
       "assignments": "Asignaciones",
+      "recommendations": "Recomendaciones",
+      "gaps": "Huecos de vocabulario",
       "audit": "Auditoría"
     },
     "search": "Buscar",
@@ -1099,6 +1105,59 @@
         "assignment_corrected": "Asignación corregida",
         "assignment_deleted": "Asignación quitada"
       }
+    },
+    "recommendations": {
+      "statusFilter": "Estado de la recomendación",
+      "confidenceFilter": "Confianza",
+      "confidenceAny": "Cualquier confianza",
+      "total_one": "{{count}} recomendación",
+      "total_other": "{{count}} recomendaciones",
+      "empty": "No hay recomendaciones con estos filtros.",
+      "statuses": {
+        "pending": "Pendiente",
+        "approved": "Aprobada",
+        "rejected": "Rechazada",
+        "superseded": "Reemplazada"
+      },
+      "identity": {
+        "oracle": "Oracle: {{id}}",
+        "fallback": "Carta #{{id}}",
+        "unknown": "Carta desconocida"
+      },
+      "tag": "Etiqueta",
+      "run": "Ejecución",
+      "createdAt": "Creada",
+      "reviewedBy": "Revisada por",
+      "reviewedAt": "Revisada",
+      "reviewNote": "Nota de revisión",
+      "evidence": "Evidencia",
+      "conflict": "La aprobación está bloqueada porque esta carta y etiqueta ya tienen una asignación manual, administrativa o bloqueada. Aún puedes rechazar esta recomendación.",
+      "checkingConflict": "Comprobando asignaciones existentes…",
+      "approve": "Aprobar",
+      "approving": "Aprobando…",
+      "approved": "Recomendación aprobada.",
+      "reject": "Rechazar",
+      "rejecting": "Rechazando…",
+      "rejectTitle": "Rechazar recomendación",
+      "rejectNote": "Nota de revisión (opcional)",
+      "rejectNotePlaceholder": "Explica por qué se rechaza esta recomendación (opcional).",
+      "confirmReject": "Confirmar rechazo",
+      "rejected": "Recomendación rechazada."
+    },
+    "gaps": {
+      "notice": "Son sugerencias de vocabulario no canónicas de ejecuciones de etiquetado. Esta vista es de solo lectura y nunca crea etiquetas canónicas ni propuestas.",
+      "total_one": "{{count}} hueco de vocabulario",
+      "total_other": "{{count}} huecos de vocabulario",
+      "empty": "No hay huecos de vocabulario registrados.",
+      "suggestedKey": "Clave sugerida",
+      "noSuggestedKey": "Sin clave sugerida",
+      "explanation": "Explicación",
+      "identity": "Identidad de la carta",
+      "run": "Ejecución",
+      "createdAt": "Creada",
+      "oracle": "Oracle: {{id}}",
+      "fallback": "Carta #{{id}}",
+      "unknown": "Carta desconocida"
     }
   },
   "cardTagsPublic": {

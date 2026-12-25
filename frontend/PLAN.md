@@ -58,7 +58,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 | `F-EDITOR-OPS` | Mover carta atómico, cantidad absoluta y conflicto entre pestañas | Hecho | `B-EDITOR-OPS` (Hecho; D-091) | Consume `POST /decks/{id}/cards/move`, `PUT /decks/{id}/cards/{card_id}` con cantidad absoluta, `version` + `If-Match` en escrituras y `409 STALE_DECK_VERSION` traducido con «Recargar mazo» en la ficha |
 | `F-COLLECTION-EDGES` | Escape de comodines, filtros validados y zona horaria | Hecho | `B-COLLECTION-EDGES` (Hecho) | Búsqueda literal enviada sin alterar `%`/`_`/`\`; `400 INVALID_COLLECTION_DATA` se muestra traducido y separado del vacío, con «Limpiar filtros»; `updated_at` UTC con `Z` se muestra en hora local |
 | `F-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` | Opcional | `B-SEARCH-RELEVANCE` (Opcional) | No bloquea MVP |
-| `F-CARD-TAGS` | Etiquetado canónico: panel admin + tags visibles en ficha | Hecho; ajuste futuro por contrato | `B-CARD-TAGS` (Fases 1–2 y revisión documental 3.1 hechas; fases 3.2, 3.3 y 6 pendientes) | #25 completa panel `/card-tags` y ficha `/cards/:id` según el contrato actual ES/EN. Playbook v0.2 aprueba 15 claves y textos canónicos exactos en inglés; golden set v0.2 tiene 13 casos que las cubren. Sigue pendiente el cambio de contrato/datos a etiqueta única, además de proveedor/modelo, privacidad/residencia, credenciales y presupuesto. Se ajustará la UI al implementar el contrato; no ahora. Filtros por tag fuera de esta pareja |
+| `F-CARD-TAGS` | Etiquetado canónico: panel admin + tags visibles en ficha | Hecho | `B-CARD-TAGS` (Fases 1–2, revisión documental 3.1, etiqueta única y pipeline/revisión API 3.2 hechas; fases 3.3 y 6 pendientes) | #25 completa panel `/card-tags` y ficha `/cards/:id`; etiqueta única en inglés aplicada. `/card-tags` añade pestañas ADMIN de revisión de recomendaciones (filtrar, aprobar/rechazar con conflicto y nota opcional) y huecos de vocabulario de solo lectura. Playbook v0.2 aprueba 15 claves y golden set v0.2 13 casos; siguen pendientes proveedor/modelo, privacidad/residencia, credenciales, presupuesto y piloto/fase 6. Filtros por tag fuera de esta pareja |
 
 ### Post-MVP, operación y solo frontend
 
@@ -85,7 +85,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 | 6 | Colección | `/collection` | Listo (pulido) | Hecho |
 | 7 | Cuenta y acceso | `/account`, `/login`… | Listo | Hecho |
 | 8 | Transversal | — | — | Continuo |
-| 9 | Etiquetado canónico (admin `/card-tags` y bloque en ficha) | `/card-tags` | Listo para UI (backend fases 1–2 hechas; fase 3 pendiente) | Hecho |
+| 9 | Etiquetado canónico (admin `/card-tags` y bloque en ficha) | `/card-tags` | Listo (vocabulario, propuestas, asignaciones, revisión 3.2 y huecos) | Hecho |
 
 La ficha de carta es una página propia, `/cards/:id` (D-060): las listas enlazan a ella,
 la carga directa y la pestaña nueva funcionan, y «atrás» vuelve a la búsqueda con filtros

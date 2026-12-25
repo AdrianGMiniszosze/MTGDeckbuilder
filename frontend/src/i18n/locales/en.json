@@ -834,6 +834,10 @@
     "CANONICAL_CARD_TAG_NOT_FOUND": "Canonical tag not found.",
     "CANONICAL_CARD_TAG_PROPOSAL_NOT_FOUND": "Tag proposal not found.",
     "CANONICAL_CARD_TAG_ASSIGNMENT_NOT_FOUND": "Card tag assignment not found.",
+    "TAG_RECOMMENDATION_NOT_FOUND": "Recommendation not found.",
+    "TAGGING_REVIEW_CONFLICT": "The recommendation is no longer pending or conflicts with a manual or locked assignment.",
+    "TAGGING_RUN_NOT_FOUND": "Tagging run not found.",
+    "INVALID_TAGGING_REVIEW_REQUEST": "The review note is not valid.",
     "CONSTRAINT_VIOLATION": "The data breaks a constraint.",
     "DATA_INTEGRITY_VIOLATION": "The operation conflicts with existing data.",
     "RATE_LIMIT_EXCEEDED": "Too many attempts. Wait a moment and try again.",
@@ -904,6 +908,8 @@
       "vocabulary": "Vocabulary",
       "proposals": "Proposals",
       "assignments": "Assignments",
+      "recommendations": "Recommendations",
+      "gaps": "Vocabulary gaps",
       "audit": "Audit"
     },
     "search": "Search",
@@ -1098,6 +1104,59 @@
         "assignment_corrected": "Assignment corrected",
         "assignment_deleted": "Assignment deleted"
       }
+    },
+    "recommendations": {
+      "statusFilter": "Recommendation status",
+      "confidenceFilter": "Confidence",
+      "confidenceAny": "Any confidence",
+      "total_one": "{{count}} recommendation",
+      "total_other": "{{count}} recommendations",
+      "empty": "No recommendations with these filters.",
+      "statuses": {
+        "pending": "Pending",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "superseded": "Superseded"
+      },
+      "identity": {
+        "oracle": "Oracle: {{id}}",
+        "fallback": "Card #{{id}}",
+        "unknown": "Unknown card"
+      },
+      "tag": "Tag",
+      "run": "Run",
+      "createdAt": "Created",
+      "reviewedBy": "Reviewed by",
+      "reviewedAt": "Reviewed",
+      "reviewNote": "Review note",
+      "evidence": "Evidence",
+      "conflict": "Approval is blocked because this card and tag already have a manual, admin, or locked assignment. You can still reject this recommendation.",
+      "checkingConflict": "Checking existing assignments…",
+      "approve": "Approve",
+      "approving": "Approving…",
+      "approved": "Recommendation approved.",
+      "reject": "Reject",
+      "rejecting": "Rejecting…",
+      "rejectTitle": "Reject recommendation",
+      "rejectNote": "Review note (optional)",
+      "rejectNotePlaceholder": "Explain why this recommendation is rejected (optional).",
+      "confirmReject": "Confirm rejection",
+      "rejected": "Recommendation rejected."
+    },
+    "gaps": {
+      "notice": "These are non-canonical vocabulary suggestions from tagging runs. They are read-only and never create canonical tags or proposals from this screen.",
+      "total_one": "{{count}} vocabulary gap",
+      "total_other": "{{count}} vocabulary gaps",
+      "empty": "No vocabulary gaps recorded.",
+      "suggestedKey": "Suggested key",
+      "noSuggestedKey": "No suggested key",
+      "explanation": "Explanation",
+      "identity": "Card identity",
+      "run": "Run",
+      "createdAt": "Created",
+      "oracle": "Oracle: {{id}}",
+      "fallback": "Card #{{id}}",
+      "unknown": "Unknown card"
     }
   },
   "cardTagsPublic": {

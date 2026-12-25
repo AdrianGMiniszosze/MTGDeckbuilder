@@ -535,6 +535,67 @@ describe('API contract query parameters', () => {
     expect(requests[16].method).toBe('GET');
   });
 
+  it('maps tagging recommendation review and vocabulary gap endpoints', async () => {
+    const { requests } = capture();
+    const { cardTags } = await loadApi();
+
+    await cardTags.listTaggingRecommendations({
+      status: 'pending',
+      confidence: 'low',
+      tagId: 'tag-1',
+      oracleId: 'oracle-1',
+      runId: 'run-1',
+      pageSize: 10,
+      pageNumber: 2,
+    });
+    await cardTags.getTaggingRecommendation('rec-1');
+    await cardTags.approveTaggingRecommendation('rec-1');
+    await cardTags.rejectTaggingRecommendation('rec-1', 'Needs evidence');
+    await cardTags.rejectTaggingRecommendation('rec-1');
+    await cardTags.listTaggingVocabularyGaps({
+      runId: 'run-1',
+      oracleId: 'oracle-1',
+      pageSize: 5,
+      pageNumber: 1,
+    });
+
+    const list = new URL(requests[0].url);
+    expect(list.pathname).toBe('/api/admin/card-tags/recommendations');
+    expect(list.searchParams.get('status')).toBe('pending');
+    expect(list.searchParams.get('confidence')).toBe('low');
+    expect(list.searchParams.get('tag_id')).toBe('tag-1');
+    expect(list.searchParams.get('oracle_id')).toBe('oracle-1');
+    expect(list.searchParams.get('run_id')).toBe('run-1');
+    expect(list.searchParams.get('pagesize')).toBe('10');
+    expect(list.searchParams.get('pagenumber')).toBe('2');
+
+    expect(new URL(requests[1].url).pathname).toBe(
+      '/api/admin/card-tags/recommendations/rec-1',
+    );
+    expect(requests[1].method).toBe('GET');
+    expect(new URL(requests[2].url).pathname).toBe(
+      '/api/admin/card-tags/recommendations/rec-1/approve',
+    );
+    expect(requests[2].method).toBe('POST');
+    expect(new URL(requests[3].url).pathname).toBe(
+      '/api/admin/card-tags/recommendations/rec-1/reject',
+    );
+    expect(requests[3].method).toBe('POST');
+    expect(await requests[3].json()).toEqual({ review_note: 'Needs evidence' });
+    expect(new URL(requests[4].url).pathname).toBe(
+      '/api/admin/card-tags/recommendations/rec-1/reject',
+    );
+    expect(requests[4].method).toBe('POST');
+    expect(await requests[4].text()).toBe('');
+
+    const gaps = new URL(requests[5].url);
+    expect(gaps.pathname).toBe('/api/admin/card-tags/vocabulary-gaps');
+    expect(gaps.searchParams.get('run_id')).toBe('run-1');
+    expect(gaps.searchParams.get('oracle_id')).toBe('oracle-1');
+    expect(gaps.searchParams.get('pagesize')).toBe('5');
+    expect(gaps.searchParams.get('pagenumber')).toBe('1');
+  });
+
   it('maps the auth endpoints and bodies', async () => {
     const { requests } = capture();
     const { auth } = await loadApi();

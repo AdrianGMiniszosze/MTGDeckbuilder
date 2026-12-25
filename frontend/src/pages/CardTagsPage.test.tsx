@@ -8,6 +8,7 @@ import i18n from '../i18n';
 import {
   choose,
   click,
+  deferred,
   getButton,
   getByRole,
   getField,
@@ -146,6 +147,53 @@ const AUDIT = {
   target_id: 'tag-1',
   details: { tag_key: 'draw-card' },
   created_at: '2026-12-18T10:00:00',
+};
+
+const RECOMMENDATION = {
+  id: 'rec-1',
+  run_id: 'run-1',
+  oracle_id: 'oracle-1' as string | null,
+  fallback_card_id: null as number | null,
+  tag_id: 'tag-1',
+  intensity: 'strong' as 'strong' | 'medium' | 'weak',
+  confidence: 'low' as 'high' | 'medium' | 'low',
+  evidence: 'Creates a Treasure token.',
+  status: 'pending' as 'pending' | 'approved' | 'rejected' | 'superseded',
+  created_at: '2026-12-21T12:00:00Z',
+  reviewed_by: null as string | null,
+  reviewed_at: null as string | null,
+  review_note: null as string | null,
+  assignment_conflict: false,
+};
+
+const RECOMMENDATION2 = {
+  ...RECOMMENDATION,
+  id: 'rec-2',
+  oracle_id: null,
+  fallback_card_id: 42,
+  tag_id: 'tag-2',
+  intensity: 'weak' as const,
+  confidence: 'high' as const,
+  evidence: 'Fallback ramp evidence.',
+};
+
+const GAP = {
+  id: 'gap-1',
+  run_id: 'run-gap-1',
+  oracle_id: 'oracle-gap-1' as string | null,
+  fallback_card_id: null as number | null,
+  suggested_key: 'extra-turns' as string | null,
+  explanation: 'Takes extra turns repeatedly.',
+  created_at: '2026-12-21T13:00:00Z',
+};
+
+const GAP2 = {
+  ...GAP,
+  id: 'gap-2',
+  oracle_id: null,
+  fallback_card_id: 99,
+  suggested_key: null,
+  explanation: 'Unnamed vocabulary suggestion.',
 };
 
 let host: HTMLDivElement;
@@ -837,6 +885,537 @@ describe('CardTagsPage audit and keyboard tabs', () => {
     await waitFor(() => {
       const last = requestBodies(requests, '/admin/card-tags/audit', 'GET').at(-1);
       expect(new URL(last!.url).searchParams.get('target_id')).toBeNull();
+    });
+  });
+});
+
+describe('CardTagsPage recommendations', () => {
+  it('reviews recommendations with resolved tags, detail conflicts and feedback', async () => {
+    let recommendations = [{ ...RECOMMENDATION }, { ...RECOMMENDATION2 }];
+    const conflicts: Record<string, boolean> = { 'rec-1': false, 'rec-2': true };
+    const { requests } = stubFetch(async (request, url) => {
+      const pathname = url.pathname;
+      if (
+        pathname.endsWith('/admin/card-tags/recommendations/rec-1/approve') &&
+        request.method === 'POST'
+      ) {
+        recommendations = recommendations.map((item) =>
+          item.id === 'rec-1'
+            ? {
+                ...item,
+                status: 'approved' as const,
+                reviewed_by: 'admin',
+                reviewed_at: '2026-12-21T14:00:00Z',
+              }
+            : item,
+        );
+        return json({
+          ...recommendations.find((item) => item.id === 'rec-1')!,
+          assignment_conflict: conflicts['rec-1'],
+        });
+      }
+      if (
+        pathname.endsWith('/admin/card-tags/recommendations/rec-2/reject') &&
+        request.method === 'POST'
+      ) {
+        const body = (await request.json()) as { review_note?: string | null };
+        recommendations = recommendations.map((item) =>
+          item.id === 'rec-2'
+            ? {
+                ...item,
+                status: 'rejected' as const,
+                review_note: body.review_note ?? null,
+                reviewed_by: 'admin',
+                reviewed_at: '2026-12-21T14:05:00Z',
+              }
+            : item,
+        );
+        return json({
+          ...recommendations.find((item) => item.id === 'rec-2')!,
+          assignment_conflict: conflicts['rec-2'],
+        });
+      }
+      if (pathname.endsWith('/admin/card-tags/recommendations/rec-1') && request.method === 'GET') {
+        return json({
+          ...recommendations.find((item) => item.id === 'rec-1')!,
+          assignment_conflict: conflicts['rec-1'],
+        });
+      }
+      if (pathname.endsWith('/admin/card-tags/recommendations/rec-2') && request.method === 'GET') {
+        return json({
+          ...recommendations.find((item) => item.id === 'rec-2')!,
+          assignment_conflict: conflicts['rec-2'],
+        });
+      }
+      if (pathname.endsWith('/admin/card-tags/recommendations') && request.method === 'GET') {
+        const status = url.searchParams.get('status') ?? 'pending';
+        const items = recommendations.filter((item) => item.status === status);
+        return json({ items, total_count: items.length, page_info: PAGE_INFO });
+      }
+      if (pathname.endsWith('/admin/card-tags/tags')) {
+        return json({ items: [TAG, TAG2], total_count: 2, page_info: PAGE_INFO });
+      }
+      return json({});
+    });
+
+    await renderPage();
+    await click(getByRole(host, 'tab', 'Recommendations'));
+    const items = () =>
+      Array.from(host.querySelectorAll<HTMLElement>('[data-testid="recommendation-item"]'));
+
+    await waitFor(() => {
+      expect(items()).toHaveLength(2);
+      expect(host.textContent).toContain('Draw card');
+      expect(host.textContent).toContain('draw-card');
+      expect(host.textContent).toContain('Effect');
+      expect(host.textContent).toContain('Oracle: oracle-1');
+      expect(host.textContent).toContain('Creates a Treasure token.');
+      expect(host.textContent).toContain('Strong');
+      expect(host.textContent).toContain('Low');
+      expect(host.textContent).toContain('Pending');
+      expect(host.textContent).toContain('Card #42');
+      expect(host.textContent).toContain('Fallback ramp evidence.');
+      expect(host.textContent).toContain('Approve');
+      expect(host.textContent).toContain('Reject');
+    });
+
+    const conflictItem = items().find((item) => item.textContent?.includes('Card #42'))!;
+    await waitFor(() => {
+      expect(conflictItem.textContent).toContain(
+        'Approval is blocked because this card and tag already have a manual, admin, or locked assignment. You can still reject this recommendation.',
+      );
+      expect(getButton(conflictItem, 'Approve').disabled).toBe(true);
+      expect(getButton(conflictItem, 'Reject').disabled).toBe(false);
+    });
+
+    const first = items().find((item) => item.textContent?.includes('Oracle: oracle-1'))!;
+    await waitFor(() => {
+      expect(getButton(first, 'Approve').disabled).toBe(false);
+    });
+    await click(getButton(first, 'Approve'));
+    await waitFor(() => {
+      expect(
+        requestBodies(requests, '/admin/card-tags/recommendations/rec-1/approve', 'POST'),
+      ).toHaveLength(1);
+      expect(host.textContent).toContain('Recommendation approved.');
+      expect(items()).toHaveLength(1);
+      expect(items()[0].textContent).toContain('Card #42');
+    });
+
+    const remaining = items()[0];
+    await click(getButton(remaining, 'Reject'));
+    const note = getField<HTMLTextAreaElement>(remaining, 'Review note (optional)');
+    await typeInto(note, 'Needs a clearer explanation');
+    await click(getButton(remaining, 'Confirm rejection'));
+    await waitFor(() => {
+      expect(
+        requestBodies(requests, '/admin/card-tags/recommendations/rec-2/reject', 'POST'),
+      ).toHaveLength(1);
+      expect(host.textContent).toContain('Recommendation rejected.');
+      expect(host.textContent).toContain('No recommendations with these filters.');
+    });
+    expect(
+      await requestBodies(requests, '/admin/card-tags/recommendations/rec-2/reject', 'POST')[0].json(),
+    ).toEqual({ review_note: 'Needs a clearer explanation' });
+  });
+
+  it('shows loading, error/retry and empty recommendation states', async () => {
+    const first = deferred<Response>();
+    let calls = 0;
+    stubFetch((_request, url) => {
+      if (url.pathname.endsWith('/admin/card-tags/recommendations')) {
+        calls += 1;
+        if (calls === 1) return first.promise;
+        return json({ items: [], total_count: 0, page_info: PAGE_INFO });
+      }
+      if (url.pathname.endsWith('/admin/card-tags/tags')) {
+        return json({ items: [TAG, TAG2], total_count: 2, page_info: PAGE_INFO });
+      }
+      return json({});
+    });
+
+    await renderPage();
+    await click(getByRole(host, 'tab', 'Recommendations'));
+    await waitFor(() => {
+      expect(host.querySelector('[role="tabpanel"] p[role="status"]')?.textContent).toContain(
+        'Loading…',
+      );
+    });
+    await act(async () => {
+      first.resolve(json({ error: 'INTERNAL_SERVER_ERROR' }, 500));
+    });
+    await waitFor(() => {
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+        'The server failed. Please try again later.',
+      );
+    });
+    await click(getButton(host, 'Retry'));
+    await waitFor(() => {
+      expect(host.textContent).toContain('No recommendations with these filters.');
+      expect(host.textContent).toContain('0 recommendations');
+    });
+  });
+
+  it('filters, paginates, resets the page and shows reviewed metadata', async () => {
+    const approved = {
+      ...RECOMMENDATION,
+      id: 'rec-approved',
+      status: 'approved' as const,
+      reviewed_by: 'reviewer',
+      reviewed_at: '2026-12-22T12:00:00Z',
+      review_note: 'Looks correct',
+    };
+    const { requests } = stubFetch((_request, url) => {
+      const pathname = url.pathname;
+      if (pathname.endsWith('/admin/card-tags/recommendations')) {
+        const status = url.searchParams.get('status');
+        const page = url.searchParams.get('pagenumber') ?? '0';
+        if (status === 'approved') {
+          return json({
+            items: [approved],
+            total_count: 1,
+            page_info: { ...PAGE_INFO, current_page: 0 },
+          });
+        }
+        const items = page === '1' ? [{ ...RECOMMENDATION2 }] : [{ ...RECOMMENDATION }];
+        return json({
+          items,
+          total_count: 2,
+          page_info: {
+            ...PAGE_INFO,
+            total_pages: 2,
+            has_next_page: page === '0',
+            has_previous_page: page === '1',
+          },
+        });
+      }
+      if (pathname.endsWith('/admin/card-tags/recommendations/rec-1')) {
+        return json(RECOMMENDATION);
+      }
+      if (pathname.endsWith('/admin/card-tags/recommendations/rec-2')) {
+        return json(RECOMMENDATION2);
+      }
+      if (pathname.endsWith('/admin/card-tags/tags')) {
+        return json({ items: [TAG, TAG2], total_count: 2, page_info: PAGE_INFO });
+      }
+      return json({});
+    });
+
+    await renderPage();
+    await click(getByRole(host, 'tab', 'Recommendations'));
+    await waitFor(() => {
+      expect(host.textContent).toContain('Draw card');
+      expect(host.textContent).toContain('2 recommendations');
+    });
+    const initial = new URL(
+      requestBodies(requests, '/admin/card-tags/recommendations', 'GET')[0].url,
+    );
+    expect(initial.searchParams.get('status')).toBe('pending');
+    expect(initial.searchParams.get('confidence')).toBeNull();
+    expect(initial.searchParams.get('pagenumber')).toBe('0');
+
+    await click(getButton(host, /Next/));
+    await waitFor(() => {
+      expect(host.textContent).toContain('Card #42');
+      expect(
+        new URL(
+          requestBodies(requests, '/admin/card-tags/recommendations', 'GET').at(-1)!.url,
+        ).searchParams.get('pagenumber'),
+      ).toBe('1');
+    });
+
+    await choose(getField<HTMLSelectElement>(host, 'Recommendation status'), 'approved');
+    await waitFor(() => {
+      const last = new URL(
+        requestBodies(requests, '/admin/card-tags/recommendations', 'GET').at(-1)!.url,
+      );
+      expect(last.searchParams.get('status')).toBe('approved');
+      expect(last.searchParams.get('pagenumber')).toBe('0');
+      expect(host.textContent).toContain('Approved');
+      expect(host.textContent).toContain('reviewer');
+      expect(host.textContent).toContain('Looks correct');
+      expect(host.textContent).toContain('Dec 22, 2026');
+      expect(queryButton(host, 'Approve')).toBeUndefined();
+      expect(queryButton(host, 'Reject')).toBeUndefined();
+    });
+
+    await choose(getField<HTMLSelectElement>(host, 'Confidence'), 'high');
+    await waitFor(() => {
+      const last = new URL(
+        requestBodies(requests, '/admin/card-tags/recommendations', 'GET').at(-1)!.url,
+      );
+      expect(last.searchParams.get('status')).toBe('approved');
+      expect(last.searchParams.get('confidence')).toBe('high');
+      expect(last.searchParams.get('pagenumber')).toBe('0');
+    });
+  });
+
+  it('surfaces approval conflicts and rejects without a note', async () => {
+    const { requests } = stubFetch(async (request, url) => {
+      const pathname = url.pathname;
+      if (
+        pathname.endsWith('/admin/card-tags/recommendations/rec-1/approve') &&
+        request.method === 'POST'
+      ) {
+        return json({ error: 'TAGGING_REVIEW_CONFLICT' }, 409);
+      }
+      if (
+        pathname.endsWith('/admin/card-tags/recommendations/rec-2/reject') &&
+        request.method === 'POST'
+      ) {
+        return json({ error: 'TAGGING_REVIEW_CONFLICT' }, 409);
+      }
+      if (pathname.endsWith('/admin/card-tags/recommendations/rec-1') && request.method === 'GET') {
+        return json(RECOMMENDATION);
+      }
+      if (pathname.endsWith('/admin/card-tags/recommendations/rec-2') && request.method === 'GET') {
+        return json({ ...RECOMMENDATION2, assignment_conflict: false });
+      }
+      if (pathname.endsWith('/admin/card-tags/recommendations') && request.method === 'GET') {
+        return json({
+          items: [RECOMMENDATION, { ...RECOMMENDATION2, assignment_conflict: false }],
+          total_count: 2,
+          page_info: PAGE_INFO,
+        });
+      }
+      if (pathname.endsWith('/admin/card-tags/tags')) {
+        return json({ items: [TAG, TAG2], total_count: 2, page_info: PAGE_INFO });
+      }
+      return json({});
+    });
+
+    await renderPage();
+    await click(getByRole(host, 'tab', 'Recommendations'));
+    const items = () =>
+      Array.from(host.querySelectorAll<HTMLElement>('[data-testid="recommendation-item"]'));
+    await waitFor(() => expect(items()).toHaveLength(2));
+
+    const first = items().find((item) => item.textContent?.includes('Oracle: oracle-1'))!;
+    await waitFor(() => {
+      expect(getButton(first, 'Approve').disabled).toBe(false);
+    });
+    await click(getButton(first, 'Approve'));
+    await waitFor(() => {
+      expect(items().find((item) => item.textContent?.includes('Oracle: oracle-1'))?.textContent)
+        .toContain(
+          'The recommendation is no longer pending or conflicts with a manual or locked assignment.',
+        );
+    });
+    const firstAfter = items().find((item) => item.textContent?.includes('Oracle: oracle-1'))!;
+    expect(getButton(firstAfter, 'Reject').disabled).toBe(false);
+
+    const second = items().find((item) => item.textContent?.includes('Card #42'))!;
+    await click(getButton(second, 'Reject'));
+    await click(getButton(second, 'Confirm rejection'));
+    await waitFor(() => {
+      expect(
+        requestBodies(requests, '/admin/card-tags/recommendations/rec-2/reject', 'POST'),
+      ).toHaveLength(1);
+      expect(second.querySelector('[role="alert"]')?.textContent).toContain(
+        'The recommendation is no longer pending or conflicts with a manual or locked assignment.',
+      );
+    });
+    expect(
+      await requestBodies(requests, '/admin/card-tags/recommendations/rec-2/reject', 'POST')[0].text(),
+    ).toBe('');
+  });
+
+  it('waits for detail conflict checks, retries detail errors and resolves missing tags', async () => {
+    const firstDetail = deferred<Response>();
+    let secondDetailCalls = 0;
+    const { requests } = stubFetch((_request, url) => {
+      const pathname = url.pathname;
+      if (pathname.endsWith('/admin/card-tags/recommendations/rec-1')) {
+        return firstDetail.promise;
+      }
+      if (pathname.endsWith('/admin/card-tags/recommendations/rec-2')) {
+        secondDetailCalls += 1;
+        if (secondDetailCalls === 1) {
+          return json({ error: 'INTERNAL_SERVER_ERROR' }, 500);
+        }
+        return json({ ...RECOMMENDATION2, assignment_conflict: false });
+      }
+      if (pathname.endsWith('/admin/card-tags/recommendations')) {
+        return json({
+          items: [RECOMMENDATION, RECOMMENDATION2],
+          total_count: 2,
+          page_info: PAGE_INFO,
+        });
+      }
+      if (pathname.endsWith('/admin/card-tags/tags/tag-1')) {
+        return json(TAG);
+      }
+      if (pathname.endsWith('/admin/card-tags/tags/tag-2')) {
+        return json(TAG2);
+      }
+      if (pathname.endsWith('/admin/card-tags/tags')) {
+        return json({ items: [], total_count: 0, page_info: PAGE_INFO });
+      }
+      return json({});
+    });
+
+    await renderPage();
+    await click(getByRole(host, 'tab', 'Recommendations'));
+    const items = () =>
+      Array.from(host.querySelectorAll<HTMLElement>('[data-testid="recommendation-item"]'));
+    await waitFor(() => {
+      expect(items()).toHaveLength(2);
+      const first = items().find((item) => item.textContent?.includes('Oracle: oracle-1'))!;
+      expect(first.textContent).toContain('Draw card');
+      expect(first.textContent).toContain('draw-card');
+      expect(first.textContent).toContain('Effect');
+      expect(first.textContent).toContain('Checking existing assignments…');
+      expect(getButton(first, 'Approve').disabled).toBe(true);
+      expect(getButton(first, 'Reject').disabled).toBe(false);
+      const second = items().find((item) => item.textContent?.includes('Card #42'))!;
+      expect(second.textContent).toContain('Ramp');
+      expect(second.querySelector('[role="alert"]')?.textContent).toContain(
+        'The server failed. Please try again later.',
+      );
+      expect(getButton(second, 'Approve').disabled).toBe(true);
+    });
+
+    const second = items().find((item) => item.textContent?.includes('Card #42'))!;
+    await click(getButton(second, 'Retry'));
+    await waitFor(() => {
+      expect(secondDetailCalls).toBe(2);
+      const refreshed = items().find((item) => item.textContent?.includes('Card #42'))!;
+      expect(refreshed.querySelector('[role="alert"]')).toBeNull();
+      expect(getButton(refreshed, 'Approve').disabled).toBe(false);
+    });
+
+    await act(async () => {
+      firstDetail.resolve(json({ ...RECOMMENDATION, assignment_conflict: true }));
+    });
+    await waitFor(() => {
+      const first = items().find((item) => item.textContent?.includes('Oracle: oracle-1'))!;
+      expect(first.textContent).toContain(
+        'Approval is blocked because this card and tag already have a manual, admin, or locked assignment. You can still reject this recommendation.',
+      );
+      expect(getButton(first, 'Approve').disabled).toBe(true);
+      expect(getButton(first, 'Reject').disabled).toBe(false);
+    });
+    expect(
+      requests.some(
+        (request) =>
+          request.method === 'GET' &&
+          new URL(request.url).pathname.endsWith('/admin/card-tags/tags/tag-1'),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('CardTagsPage vocabulary gaps', () => {
+  it('lists gaps read-only with warning, pagination and keyboard-reachable tabs', async () => {
+    const { requests } = stubFetch((_request, url) => {
+      const pathname = url.pathname;
+      if (pathname.endsWith('/admin/card-tags/vocabulary-gaps')) {
+        const page = url.searchParams.get('pagenumber') ?? '0';
+        const items = page === '1' ? [GAP2] : [GAP];
+        return json({
+          items,
+          total_count: 2,
+          page_info: {
+            ...PAGE_INFO,
+            current_page: Number(page),
+            total_pages: 2,
+            has_next_page: page === '0',
+            has_previous_page: page === '1',
+          },
+        });
+      }
+      if (pathname.endsWith('/admin/card-tags/recommendations')) {
+        return json({ items: [], total_count: 0, page_info: PAGE_INFO });
+      }
+      if (pathname.endsWith('/admin/card-tags/audit')) {
+        return json({ items: [], total_count: 0, page_info: PAGE_INFO });
+      }
+      if (pathname.endsWith('/admin/card-tags/tags')) {
+        return json({ items: [TAG, TAG2], total_count: 2, page_info: PAGE_INFO });
+      }
+      return json({});
+    });
+
+    await renderPage();
+    const tablist = getByRole(host, 'tablist');
+    await act(async () => {
+      tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    });
+    await waitFor(() => {
+      expect(getByRole(host, 'tab', 'Audit').getAttribute('aria-selected')).toBe('true');
+    });
+    await act(async () => {
+      tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    });
+    await waitFor(() => {
+      expect(getByRole(host, 'tab', 'Vocabulary gaps').getAttribute('aria-selected')).toBe('true');
+      expect(host.textContent).toContain(
+        'These are non-canonical vocabulary suggestions from tagging runs. They are read-only and never create canonical tags or proposals from this screen.',
+      );
+      expect(host.textContent).toContain('extra-turns');
+      expect(host.textContent).toContain('Takes extra turns repeatedly.');
+      expect(host.textContent).toContain('Oracle: oracle-gap-1');
+      expect(host.textContent).toContain('run-gap-1');
+      expect(host.textContent).toContain('2 vocabulary gaps');
+    });
+
+    const gapItem = host.querySelector('[data-testid="vocabulary-gap-item"]')!;
+    expect(gapItem.querySelectorAll('button')).toHaveLength(0);
+    expect(queryButton(host, 'New tag')).toBeUndefined();
+
+    await click(getButton(host, /Next/));
+    await waitFor(() => {
+      const last = new URL(
+        requestBodies(requests, '/admin/card-tags/vocabulary-gaps', 'GET').at(-1)!.url,
+      );
+      expect(last.searchParams.get('pagenumber')).toBe('1');
+      expect(host.textContent).toContain('No suggested key');
+      expect(host.textContent).toContain('Card #99');
+      expect(host.textContent).toContain('Unnamed vocabulary suggestion.');
+    });
+
+    await act(async () => {
+      tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    });
+    await waitFor(() => {
+      expect(getByRole(host, 'tab', 'Recommendations').getAttribute('aria-selected')).toBe('true');
+    });
+  });
+
+  it('shows gaps loading, error/retry and empty states', async () => {
+    const first = deferred<Response>();
+    let calls = 0;
+    stubFetch((_request, url) => {
+      if (url.pathname.endsWith('/admin/card-tags/vocabulary-gaps')) {
+        calls += 1;
+        if (calls === 1) return first.promise;
+        return json({ items: [], total_count: 0, page_info: PAGE_INFO });
+      }
+      if (url.pathname.endsWith('/admin/card-tags/tags')) {
+        return json({ items: [], total_count: 0, page_info: PAGE_INFO });
+      }
+      return json({});
+    });
+
+    await renderPage();
+    await click(getByRole(host, 'tab', 'Vocabulary gaps'));
+    await waitFor(() => {
+      expect(host.querySelector('[role="tabpanel"] p[role="status"]')?.textContent).toContain(
+        'Loading…',
+      );
+    });
+    await act(async () => {
+      first.resolve(json({ error: 'INTERNAL_SERVER_ERROR' }, 500));
+    });
+    await waitFor(() => {
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+        'The server failed. Please try again later.',
+      );
+    });
+    await click(getButton(host, 'Retry'));
+    await waitFor(() => {
+      expect(host.textContent).toContain('No vocabulary gaps recorded.');
+      expect(host.textContent).toContain('0 vocabulary gaps');
     });
   });
 });
