@@ -20,6 +20,14 @@ export type CanonicalCardTagAssignmentListResponse =
   components['schemas']['CanonicalCardTagAssignmentListResponse'];
 export type CanonicalTagAuditEvent = components['schemas']['CanonicalTagAuditEvent'];
 export type CanonicalTagAuditListResponse = components['schemas']['CanonicalTagAuditListResponse'];
+export type TaggingReviewRequest = components['schemas']['TaggingReviewRequest'];
+export type TaggingRecommendation = components['schemas']['TaggingRecommendation'];
+export type TaggingRecommendationStatus = TaggingRecommendation['status'];
+export type TaggingRecommendationListResponse =
+  components['schemas']['TaggingRecommendationListResponse'];
+export type TaggingVocabularyGap = components['schemas']['TaggingVocabularyGap'];
+export type TaggingVocabularyGapListResponse =
+  components['schemas']['TaggingVocabularyGapListResponse'];
 
 export interface ListCanonicalTagsOptions {
   q?: string;
@@ -208,6 +216,94 @@ export function listCanonicalCardTagAudit(
       params: {
         query: {
           target_id: options.targetId,
+          pagesize: options.pageSize,
+          pagenumber: options.pageNumber,
+        },
+      },
+    })
+    .then(unwrap);
+}
+
+export interface ListTaggingRecommendationsOptions {
+  status?: TaggingRecommendationStatus;
+  confidence?: CanonicalTagConfidence;
+  tagId?: string;
+  oracleId?: string;
+  runId?: string;
+  pageSize?: number;
+  pageNumber?: number;
+}
+
+export function listTaggingRecommendations(
+  options: ListTaggingRecommendationsOptions = {},
+): Promise<TaggingRecommendationListResponse> {
+  return client
+    .GET('/admin/card-tags/recommendations', {
+      params: {
+        query: {
+          status: options.status,
+          confidence: options.confidence,
+          tag_id: options.tagId,
+          oracle_id: options.oracleId,
+          run_id: options.runId,
+          pagesize: options.pageSize,
+          pagenumber: options.pageNumber,
+        },
+      },
+    })
+    .then(unwrap);
+}
+
+export function getTaggingRecommendation(
+  recommendationId: string,
+): Promise<TaggingRecommendation> {
+  return client
+    .GET('/admin/card-tags/recommendations/{recommendation_id}', {
+      params: { path: { recommendation_id: recommendationId } },
+    })
+    .then(unwrap);
+}
+
+export function approveTaggingRecommendation(
+  recommendationId: string,
+): Promise<TaggingRecommendation> {
+  return client
+    .POST('/admin/card-tags/recommendations/{recommendation_id}/approve', {
+      params: { path: { recommendation_id: recommendationId } },
+    })
+    .then(unwrap);
+}
+
+export function rejectTaggingRecommendation(
+  recommendationId: string,
+  reviewNote?: string,
+): Promise<TaggingRecommendation> {
+  const note = reviewNote?.trim();
+  const body: TaggingReviewRequest | undefined = note ? { review_note: note } : undefined;
+  return client
+    .POST('/admin/card-tags/recommendations/{recommendation_id}/reject', {
+      params: { path: { recommendation_id: recommendationId } },
+      body,
+    })
+    .then(unwrap);
+}
+
+export interface ListTaggingVocabularyGapsOptions {
+  runId?: string;
+  oracleId?: string;
+  pageSize?: number;
+  pageNumber?: number;
+}
+
+export function listTaggingVocabularyGaps(
+  options: ListTaggingVocabularyGapsOptions = {},
+): Promise<TaggingVocabularyGapListResponse> {
+  return client
+    .GET('/admin/card-tags/vocabulary-gaps', {
+      params: {
+        query: {
+          run_id: options.runId,
+          oracle_id: options.oracleId,
           pagesize: options.pageSize,
           pagenumber: options.pageNumber,
         },

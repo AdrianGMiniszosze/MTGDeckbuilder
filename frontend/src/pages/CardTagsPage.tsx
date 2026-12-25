@@ -7,23 +7,34 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router';
 import {
   addCanonicalTagAlias,
   approveCanonicalProposal,
+  approveTaggingRecommendation,
   createCanonicalProposal,
   createCanonicalTag,
   deleteCanonicalCardTagAssignment,
   getCanonicalCardTagAssignments,
   getCanonicalTag,
+  getTaggingRecommendation,
   listCanonicalCardTagAudit,
   listCanonicalProposals,
   listCanonicalTags,
+  listTaggingRecommendations,
+  listTaggingVocabularyGaps,
   mergeCanonicalProposal,
   mergeCanonicalTag,
   rejectCanonicalProposal,
+  rejectTaggingRecommendation,
   removeCanonicalTagAlias,
   updateCanonicalTag,
   upsertCanonicalCardTagAssignment,
@@ -38,6 +49,9 @@ import {
   type CanonicalTagRequest,
   type CanonicalTagStatus,
   type CanonicalTagVisibility,
+  type TaggingRecommendation,
+  type TaggingRecommendationStatus,
+  type TaggingVocabularyGap,
 } from '../api/cardTags';
 import { FormAlert } from '../components/FormAlert';
 import { Pagination } from '../components/Pagination';
@@ -59,7 +73,13 @@ const PROPOSAL_STATUSES: CanonicalTagProposalStatus[] = [
 ];
 const INTENSITIES: CanonicalTagIntensity[] = ['strong', 'medium', 'weak'];
 const CONFIDENCES: CanonicalTagConfidence[] = ['high', 'medium', 'low'];
-const TABS = ['vocabulary', 'proposals', 'assignments', 'audit'] as const;
+const RECOMMENDATION_STATUSES: TaggingRecommendationStatus[] = [
+  'pending',
+  'approved',
+  'rejected',
+  'superseded',
+];
+const TABS = ['vocabulary', 'proposals', 'assignments', 'recommendations', 'gaps', 'audit'] as const;
 type TabKey = (typeof TABS)[number];
 type AssignmentFilter = 'all' | 'low' | 'automated' | 'unlocked';
 
@@ -1834,6 +1854,432 @@ function AuditTab() {
   );
 }
 
+function RecommendationItem({
+  recommendation,
+  tag,
+  onReviewed,
+}: {
+  recommendation: TaggingRecommendation;
+  tag?: CanonicalTag;
+  onReviewed: (outcome: 'approved' | 'rejected') => void;
+}) {
+  const { t } = useTranslation();
+  const messageFor = useErrorMessage();
+  const queryClient = useQueryClient();
+  const [rejecting, setRejecting] = useState(false);
+  const [note, setNote] = useState('');
+  const pending = recommendation.status === 'pending';
+
+  // The list view does not compute assignment_conflict; the detail endpoint is authoritative.
+  const approve = useMutation({
+    mutationFn: () => approveTaggingRecommendation(recommendation.id),
+    onSuccess: () => {
+      onReviewed('approved');
+      void queryClient.invalidateQueries({ queryKey: ['card-tags'] });
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: ['card-tags', 'recommendations'] });
+      void queryClient.invalidateQueries({ queryKey: ['card-tags', 'recommendation'] });
+    },
+  });
+  const reject = useMutation({
+    mutationFn: () => rejectTaggingRecommendation(recommendation.id, note),
+    onSuccess: () => {
+      setRejecting(false);
+      setNote('');
+      onReviewed('rejected');
+      void queryClient.invalidateQueries({ queryKey: ['card-tags'] });
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: ['card-tags', 'recommendations'] });
+      void queryClient.invalidateQueries({ queryKey: ['card-tags', 'recommendation'] });
+    },
+  });
+  const busy = approve.isPending || reject.isPending;
+  const identity = recommendation.oracle_id
+    ? t('cardTags.recommendations.identity.oracle', { id: recommendation.oracle_id })
+    : recommendation.fallback_card_id != null
+      ? t('cardTags.recommendations.identity.fallback', {
+          id: recommendation.fallback_card_id,
+        })
+      : t('cardTags.recommendations.identity.unknown');
+
+  return (
+    <li className={`panel panel-inner ${styles.proposal}`} data-testid="recommendation-item">
+      <div className={styles.detailHead}>
+        <div>
+          <h3>
+            {tag ? (
+              <>
+                {tag.label} <code className={styles.code}>{tag.tag_key}</code>
+              </>
+            ) : (
+              <code className={styles.code}>{recommendation.tag_id}</code>
+            )}
+          </h3>
+          <div className={styles.itemMeta}>
+            {tag ? (
+              <span className={styles.badge}>{t(`cardTags.family.${tag.family}`)}</span>
+            ) : null}
+            <span className={styles.badge}>
+              {t(`cardTags.intensity.${recommendation.intensity}`)}
+            </span>
+            <span className={styles.badge}>
+              {t(`cardTags.confidence.${recommendation.confidence}`)}
+            </span>
+            <span className={styles.badge}>
+              {t(`cardTags.recommendations.statuses.${recommendation.status}`)}
+            </span>
+          </div>
+        </div>
+      </div>
+      <p className={styles.note}>{identity}</p>
+      <dl className={styles.facts}>
+        <div>
+          <dt>{t('cardTags.recommendations.run')}</dt>
+          <dd>
+            <code className={styles.code}>{recommendation.run_id}</code>
+          </dd>
+        </div>
+        <div>
+          <dt>{t('cardTags.recommendations.createdAt')}</dt>
+          <dd>{formatDateTime(recommendation.created_at)}</dd>
+        </div>
+        {recommendation.reviewed_by ? (
+          <div>
+            <dt>{t('cardTags.recommendations.reviewedBy')}</dt>
+            <dd>{recommendation.reviewed_by}</dd>
+          </div>
+        ) : null}
+        {recommendation.reviewed_at ? (
+          <div>
+            <dt>{t('cardTags.recommendations.reviewedAt')}</dt>
+            <dd>{formatDateTime(recommendation.reviewed_at)}</dd>
+          </div>
+        ) : null}
+        {recommendation.review_note ? (
+          <div>
+            <dt>{t('cardTags.recommendations.reviewNote')}</dt>
+            <dd>{recommendation.review_note}</dd>
+          </div>
+        ) : null}
+      </dl>
+      <div className={styles.evidenceBlock}>
+        <h4>{t('cardTags.recommendations.evidence')}</h4>
+        <p className={styles.evidenceText}>{recommendation.evidence}</p>
+      </div>
+      {recommendation.assignment_conflict ? (
+        <FormAlert tone="warning">{t('cardTags.recommendations.conflict')}</FormAlert>
+      ) : null}
+      {pending ? (
+        <>
+          <div className={styles.actions}>
+            <button
+              className="button primary"
+              type="button"
+              disabled={busy || recommendation.assignment_conflict}
+              onClick={() => approve.mutate()}
+            >
+              {approve.isPending
+                ? t('cardTags.recommendations.approving')
+                : t('cardTags.recommendations.approve')}
+            </button>
+            <button
+              className="button danger"
+              type="button"
+              aria-expanded={rejecting}
+              disabled={busy}
+              onClick={() => setRejecting((current) => !current)}
+            >
+              {t('cardTags.recommendations.reject')}
+            </button>
+          </div>
+          {approve.isError ? (
+            <FormAlert tone="error">{messageFor(approve.error)}</FormAlert>
+          ) : null}
+          {rejecting ? (
+            <form
+              className={styles.subPanel}
+              onSubmit={(event) => {
+                event.preventDefault();
+                reject.mutate();
+              }}
+            >
+              <h4>{t('cardTags.recommendations.rejectTitle')}</h4>
+              <label className="filter-field">
+                <span className="filter-label">{t('cardTags.recommendations.rejectNote')}</span>
+                <span className="field">
+                  <textarea
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                    rows={3}
+                    maxLength={500}
+                    placeholder={t('cardTags.recommendations.rejectNotePlaceholder')}
+                  />
+                </span>
+              </label>
+              <div className={styles.formActions}>
+                <button
+                  className="button ghost"
+                  type="button"
+                  disabled={reject.isPending}
+                  onClick={() => setRejecting(false)}
+                >
+                  {t('common.cancel')}
+                </button>
+                <button className="button danger" type="submit" disabled={reject.isPending}>
+                  {reject.isPending
+                    ? t('cardTags.recommendations.rejecting')
+                    : t('cardTags.recommendations.confirmReject')}
+                </button>
+              </div>
+            </form>
+          ) : null}
+          {reject.isError ? (
+            <FormAlert tone="error">{messageFor(reject.error)}</FormAlert>
+          ) : null}
+        </>
+      ) : null}
+    </li>
+  );
+}
+
+function RecommendationsTab() {
+  const { t } = useTranslation();
+  const messageFor = useErrorMessage();
+  const [status, setStatus] = useState<TaggingRecommendationStatus>('pending');
+  const [confidence, setConfidence] = useState<'' | CanonicalTagConfidence>('');
+  const [page, setPage] = useState(0);
+  const [feedback, setFeedback] = useState<'approved' | 'rejected' | null>(null);
+
+  const list = useQuery({
+    queryKey: ['card-tags', 'recommendations', status, confidence, page],
+    queryFn: () =>
+      listTaggingRecommendations({
+        status,
+        confidence: confidence || undefined,
+        pageSize: PAGE_SIZE,
+        pageNumber: page,
+      }),
+    placeholderData: keepPreviousData,
+  });
+  const tagOptions = useQuery({
+    queryKey: ['card-tags', 'recommendation-tags'],
+    queryFn: () => listCanonicalTags({ status: 'active', pageSize: 100 }),
+    staleTime: 5 * 60_000,
+  });
+  const items = list.data?.items ?? [];
+  const detailQueries = useQueries({
+    queries: items.map((item) => ({
+      queryKey: ['card-tags', 'recommendation', item.id],
+      queryFn: () => getTaggingRecommendation(item.id),
+      enabled: item.status === 'pending' && !item.assignment_conflict,
+      staleTime: 15_000,
+    })),
+  });
+  const tagById = new Map((tagOptions.data?.items ?? []).map((tag) => [tag.id, tag]));
+
+  const changeStatus = (value: TaggingRecommendationStatus) => {
+    setStatus(value);
+    setPage(0);
+    setFeedback(null);
+  };
+
+  return (
+    <div className={styles.stack}>
+      <div className={styles.toolbar}>
+        <p className={styles.total}>
+          {t('cardTags.recommendations.total', { count: list.data?.total_count ?? 0 })}
+        </p>
+        <div className={styles.actions}>
+          <label className="filter-field">
+            <span className="filter-label">{t('cardTags.recommendations.statusFilter')}</span>
+            <span className="field">
+              <select
+                value={status}
+                onChange={(event) =>
+                  changeStatus(event.target.value as TaggingRecommendationStatus)
+                }
+              >
+                {RECOMMENDATION_STATUSES.map((value) => (
+                  <option key={value} value={value}>
+                    {t(`cardTags.recommendations.statuses.${value}`)}
+                  </option>
+                ))}
+              </select>
+            </span>
+          </label>
+          <label className="filter-field">
+            <span className="filter-label">{t('cardTags.recommendations.confidenceFilter')}</span>
+            <span className="field">
+              <select
+                value={confidence}
+                onChange={(event) => {
+                  setConfidence(event.target.value as '' | CanonicalTagConfidence);
+                  setPage(0);
+                  setFeedback(null);
+                }}
+              >
+                <option value="">{t('cardTags.recommendations.confidenceAny')}</option>
+                {CONFIDENCES.map((value) => (
+                  <option key={value} value={value}>
+                    {t(`cardTags.confidence.${value}`)}
+                  </option>
+                ))}
+              </select>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      {feedback ? (
+        <FormAlert tone="success">{t(`cardTags.recommendations.${feedback}`)}</FormAlert>
+      ) : null}
+
+      {list.isPending ? (
+        <p className={styles.note} role="status">
+          {t('common.loading')}
+        </p>
+      ) : list.isError ? (
+        <div className={styles.state}>
+          <FormAlert tone="error">{messageFor(list.error)}</FormAlert>
+          <button className="button" type="button" onClick={() => list.refetch()}>
+            {t('common.retry')}
+          </button>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="panel panel-inner">
+          <p className="lede">{t('cardTags.recommendations.empty')}</p>
+        </div>
+      ) : (
+        <ul className={styles.list}>
+          {items.map((item, index) => (
+            <RecommendationItem
+              key={item.id}
+              recommendation={detailQueries[index]?.data ?? item}
+              tag={tagById.get(item.tag_id)}
+              onReviewed={setFeedback}
+            />
+          ))}
+        </ul>
+      )}
+      {list.data && list.data.page_info.total_pages > 1 ? (
+        <Pagination
+          pageInfo={list.data.page_info}
+          onPageChange={(next) => {
+            setPage(next);
+            setFeedback(null);
+          }}
+          disabled={list.isFetching}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function VocabularyGapItem({ gap }: { gap: TaggingVocabularyGap }) {
+  const { t } = useTranslation();
+  const identity = gap.oracle_id
+    ? t('cardTags.gaps.oracle', { id: gap.oracle_id })
+    : gap.fallback_card_id != null
+      ? t('cardTags.gaps.fallback', { id: gap.fallback_card_id })
+      : t('cardTags.gaps.unknown');
+
+  return (
+    <li className={`panel panel-inner ${styles.auditItem}`} data-testid="vocabulary-gap-item">
+      <h3>
+        {gap.suggested_key ? (
+          <code className={styles.code}>{gap.suggested_key}</code>
+        ) : (
+          <span>{t('cardTags.gaps.noSuggestedKey')}</span>
+        )}
+      </h3>
+      <dl className={styles.facts}>
+        <div>
+          <dt>{t('cardTags.gaps.suggestedKey')}</dt>
+          <dd>
+            {gap.suggested_key ? (
+              <code className={styles.code}>{gap.suggested_key}</code>
+            ) : (
+              t('cardTags.gaps.noSuggestedKey')
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('cardTags.gaps.identity')}</dt>
+          <dd>{identity}</dd>
+        </div>
+        <div>
+          <dt>{t('cardTags.gaps.run')}</dt>
+          <dd>
+            <code className={styles.code}>{gap.run_id}</code>
+          </dd>
+        </div>
+        <div>
+          <dt>{t('cardTags.gaps.createdAt')}</dt>
+          <dd>{formatDateTime(gap.created_at)}</dd>
+        </div>
+      </dl>
+      <div className={styles.definitionBlock}>
+        <h4>{t('cardTags.gaps.explanation')}</h4>
+        <p className={styles.definitionText}>{gap.explanation}</p>
+      </div>
+    </li>
+  );
+}
+
+function VocabularyGapsTab() {
+  const { t } = useTranslation();
+  const messageFor = useErrorMessage();
+  const [page, setPage] = useState(0);
+
+  const list = useQuery({
+    queryKey: ['card-tags', 'vocabulary-gaps', page],
+    queryFn: () =>
+      listTaggingVocabularyGaps({ pageSize: PAGE_SIZE, pageNumber: page }),
+    placeholderData: keepPreviousData,
+  });
+  const items = list.data?.items ?? [];
+
+  return (
+    <div className={styles.stack}>
+      <p className={styles.total}>
+        {t('cardTags.gaps.total', { count: list.data?.total_count ?? 0 })}
+      </p>
+      <FormAlert tone="warning">{t('cardTags.gaps.notice')}</FormAlert>
+      {list.isPending ? (
+        <p className={styles.note} role="status">
+          {t('common.loading')}
+        </p>
+      ) : list.isError ? (
+        <div className={styles.state}>
+          <FormAlert tone="error">{messageFor(list.error)}</FormAlert>
+          <button className="button" type="button" onClick={() => list.refetch()}>
+            {t('common.retry')}
+          </button>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="panel panel-inner">
+          <p className="lede">{t('cardTags.gaps.empty')}</p>
+        </div>
+      ) : (
+        <ul className={styles.list}>
+          {items.map((gap) => (
+            <VocabularyGapItem key={gap.id} gap={gap} />
+          ))}
+        </ul>
+      )}
+      {list.data && list.data.page_info.total_pages > 1 ? (
+        <Pagination
+          pageInfo={list.data.page_info}
+          onPageChange={setPage}
+          disabled={list.isFetching}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function CardTagsAdmin() {
   const { t } = useTranslation();
   const tabsId = useId();
@@ -1842,6 +2288,8 @@ function CardTagsAdmin() {
     vocabulary: null,
     proposals: null,
     assignments: null,
+    recommendations: null,
+    gaps: null,
     audit: null,
   });
 
@@ -1904,6 +2352,8 @@ function CardTagsAdmin() {
         {tab === 'vocabulary' ? <VocabularyTab /> : null}
         {tab === 'proposals' ? <ProposalsTab /> : null}
         {tab === 'assignments' ? <AssignmentsTab /> : null}
+        {tab === 'recommendations' ? <RecommendationsTab /> : null}
+        {tab === 'gaps' ? <VocabularyGapsTab /> : null}
         {tab === 'audit' ? <AuditTab /> : null}
       </div>
     </section>
