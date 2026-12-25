@@ -116,4 +116,14 @@ class AuthRateLimitPropertiesTest {
 				.isInstanceOf(IllegalArgumentException.class)
 				.hasMessage("Rate-limit bucket retention must be positive");
 	}
+
+	@Test
+	@DisplayName("Should reject identity limits for unsupported endpoints")
+	void shouldRejectUnsupportedIdentityEndpoint() {
+		final AuthRateLimitProperties properties = new AuthRateLimitProperties();
+
+		assertThatThrownBy(() -> properties.identityRuleFor(AuthRateLimitEndpoint.EMAIL_VERIFY))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessage("Endpoint has no identity rate limit: EMAIL_VERIFY");
+	}
 }

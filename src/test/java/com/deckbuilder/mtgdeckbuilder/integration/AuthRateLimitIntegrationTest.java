@@ -42,7 +42,7 @@ import static org.mockito.Mockito.verify;
 		"app.security.rate-limit.email-resend-window=PT1H",
 		"app.security.rate-limit.email-resend-identity-limit=1",
 		"app.security.rate-limit.email-resend-identity-window=PT1H",
-		"app.security.rate-limit.card-search-limit=1",
+		"app.security.rate-limit.card-search-limit=2",
 		"app.security.rate-limit.card-search-window=PT1H",
 		"app.security.rate-limit.password-reset-request-limit=1",
 		"app.security.rate-limit.password-reset-request-window=PT1H",
@@ -173,7 +173,16 @@ class AuthRateLimitIntegrationTest extends PostgresIntegrationTest {
 	@DisplayName("Should throttle costly card searches")
 	void shouldThrottleCardSearch() throws Exception {
 		final String address = "198.51.100.88";
-		this.mockMvc.perform(get("/cards/search").with(remoteAddress(address)))
+		this.mockMvc.perform(get("/cards/search")
+						.param("name", " ")
+						.param("type", " ")
+						.param("rarity", " ")
+						.with(remoteAddress(address)))
+				.andExpect(status().isOk());
+		this.mockMvc.perform(get("/cards/search").with(remoteAddress(address))
+						.param("name", "Lightning")
+						.param("type", "instant")
+						.param("rarity", "common"))
 				.andExpect(status().isOk());
 		this.mockMvc.perform(get("/cards/search").with(remoteAddress(address)))
 				.andExpect(status().isTooManyRequests())
