@@ -1227,6 +1227,152 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/card-tags/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List model tag recommendations for human review */
+        get: operations["listTaggingRecommendations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/recommendations/{recommendation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recommendation_id: string;
+            };
+            cookie?: never;
+        };
+        /** Get a recommendation and current assignment conflict state */
+        get: operations["getTaggingRecommendation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/recommendations/{recommendation_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recommendation_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve and promote a recommendation to a canonical assignment */
+        post: operations["approveTaggingRecommendation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/recommendations/{recommendation_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recommendation_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject a recommendation without changing canonical assignments */
+        post: operations["rejectTaggingRecommendation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List tagging runs */
+        get: operations["listTaggingRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        /** Get tagging run metadata and counters */
+        get: operations["getTaggingRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/runs/{run_id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        /** List run items, optionally filtered by outcome */
+        get: operations["listTaggingRunItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card-tags/vocabulary-gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List review-only vocabulary gap suggestions */
+        get: operations["listTaggingVocabularyGaps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cards/{id}/tags": {
         parameters: {
             query?: never;
@@ -2019,13 +2165,122 @@ export interface components {
             readonly oracle_id?: string | null;
             assignments: components["schemas"]["CanonicalCardTagAssignment"][];
         };
+        TaggingReviewRequest: {
+            review_note?: string | null;
+        };
+        TaggingRecommendation: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly run_id: string;
+            /** Format: uuid */
+            readonly oracle_id: string | null;
+            /** Format: int64 */
+            readonly fallback_card_id: number | null;
+            /** Format: uuid */
+            readonly tag_id: string;
+            intensity: components["schemas"]["CanonicalTagIntensity"];
+            /** @enum {string} */
+            confidence: "high" | "medium" | "low";
+            readonly evidence: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected" | "superseded";
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly reviewed_by?: string | null;
+            /** Format: date-time */
+            readonly reviewed_at?: string | null;
+            readonly review_note?: string | null;
+            /** @description True only when a manual, admin, or locked canonical assignment blocks promotion. */
+            readonly assignment_conflict: boolean;
+        };
+        TaggingRecommendationListResponse: {
+            items: components["schemas"]["TaggingRecommendation"][];
+            total_count: number;
+            page_info: components["schemas"]["PageInfo"];
+        };
+        TaggingRun: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            mode: "pilot" | "full" | "incremental";
+            /** @enum {string} */
+            status: "running" | "completed" | "failed";
+            provider?: string | null;
+            model?: string | null;
+            playbook_version: string;
+            /** Format: int64 */
+            vocabulary_version: number;
+            vocabulary_fingerprint: string;
+            processed: number;
+            skipped: number;
+            proposed: number;
+            abstained: number;
+            failed: number;
+            /** Format: int64 */
+            input_tokens?: number | null;
+            /** Format: int64 */
+            output_tokens?: number | null;
+            /** Format: double */
+            estimated_cost?: number | null;
+            /** Format: int64 */
+            duration_millis?: number | null;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            completed_at?: string | null;
+        };
+        TaggingRunListResponse: {
+            items: components["schemas"]["TaggingRun"][];
+            total_count: number;
+            page_info: components["schemas"]["PageInfo"];
+        };
+        TaggingRunItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            oracle_id: string | null;
+            /** Format: int64 */
+            fallback_card_id: number | null;
+            content_fingerprint: string;
+            /** @enum {string} */
+            outcome: "proposed" | "abstained" | "skipped_unchanged" | "failed";
+            /** @enum {string|null} */
+            error_code?: "MODEL_UNAVAILABLE" | "INVALID_MODEL_OUTPUT" | "CARD_INPUT_INVALID" | "PERSISTENCE_FAILED" | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        TaggingRunItemListResponse: {
+            items: components["schemas"]["TaggingRunItem"][];
+            total_count: number;
+            page_info: components["schemas"]["PageInfo"];
+        };
+        TaggingVocabularyGap: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            run_id: string;
+            /** Format: uuid */
+            oracle_id: string | null;
+            /** Format: int64 */
+            fallback_card_id: number | null;
+            suggested_key: string | null;
+            explanation: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        TaggingVocabularyGapListResponse: {
+            items: components["schemas"]["TaggingVocabularyGap"][];
+            total_count: number;
+            page_info: components["schemas"]["PageInfo"];
+        };
         CanonicalTagAuditEvent: {
             /** Format: uuid */
             readonly id: string;
             readonly actor: string;
             readonly action: string;
             /** @enum {string} */
-            readonly target_type: "tag" | "assignment" | "proposal" | "alias";
+            readonly target_type: "tag" | "assignment" | "proposal" | "alias" | "recommendation";
             /** Format: uuid */
             readonly target_id: string;
             readonly details: {
@@ -6165,6 +6420,426 @@ export interface operations {
             };
             /** @description Administrator role required */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listTaggingRecommendations: {
+        parameters: {
+            query?: {
+                status?: "pending" | "approved" | "rejected" | "superseded";
+                confidence?: "high" | "medium" | "low";
+                tag_id?: string;
+                oracle_id?: string;
+                run_id?: string;
+                /** @description Number of items per page (1-100) */
+                pagesize?: components["parameters"]["PageSize"];
+                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                pagenumber?: components["parameters"]["PageNumber"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recommendations, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaggingRecommendationListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getTaggingRecommendation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recommendation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recommendation detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaggingRecommendation"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recommendation not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    approveTaggingRecommendation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recommendation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approved recommendation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaggingRecommendation"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recommendation, run or canonical tag not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recommendation is stale or assignment conflicts with reviewed data */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rejectTaggingRecommendation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recommendation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TaggingReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Rejected recommendation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaggingRecommendation"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recommendation not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recommendation is no longer pending */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listTaggingRuns: {
+        parameters: {
+            query?: {
+                status?: "running" | "completed" | "failed";
+                mode?: "pilot" | "full" | "incremental";
+                /** @description Number of items per page (1-100) */
+                pagesize?: components["parameters"]["PageSize"];
+                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                pagenumber?: components["parameters"]["PageNumber"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tagging runs, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaggingRunListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getTaggingRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tagging run detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaggingRun"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Run not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listTaggingRunItems: {
+        parameters: {
+            query?: {
+                outcome?: "proposed" | "abstained" | "skipped_unchanged" | "failed";
+                /** @description Number of items per page (1-100) */
+                pagesize?: components["parameters"]["PageSize"];
+                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                pagenumber?: components["parameters"]["PageNumber"];
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Run items; failures expose only sanitized error codes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaggingRunItemListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Run not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listTaggingVocabularyGaps: {
+        parameters: {
+            query?: {
+                run_id?: string;
+                oracle_id?: string;
+                /** @description Number of items per page (1-100) */
+                pagesize?: components["parameters"]["PageSize"];
+                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                pagenumber?: components["parameters"]["PageNumber"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Vocabulary gaps; suggestions never create canonical tags */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaggingVocabularyGapListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Run not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

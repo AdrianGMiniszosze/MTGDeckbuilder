@@ -14,6 +14,8 @@ import java.util.UUID;
 @Repository
 public interface CanonicalCardTagRepository extends JpaRepository<CanonicalCardTagEntity, UUID> {
 
+	List<CanonicalCardTagEntity> findAllByStatusAndMergedIntoIdIsNullOrderByTagKeyAsc(String status);
+
 	@Query("""
 			SELECT tag FROM CanonicalCardTagEntity tag
 			WHERE (:family IS NULL OR tag.family = :family)

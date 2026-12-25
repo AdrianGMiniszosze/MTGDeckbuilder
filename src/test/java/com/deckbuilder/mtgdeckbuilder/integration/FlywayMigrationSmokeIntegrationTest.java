@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Verifies that a completely empty database can be provisioned by Flyway alone
- * through V28 (baseline, format seed, validation/commander/import/rulings,
+ * through V29 (baseline, format seed, validation/commander/import/rulings,
  * auth tokens/rate limits/account actions, collection, email change, card
  * metadata, folders/covers/order, finish, manual cover, review/notifications,
  * published-public, quantity cap, pending-email normalization, deck version
@@ -58,11 +58,12 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(20);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(21);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
-                            "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28");
+                            "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28",
+                            "29");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -87,6 +88,7 @@ class FlywayMigrationSmokeIntegrationTest {
                 assertShareLinkIntegrity(connection, standardFormatId, legacyUserId);
                 assertCanonicalCardTagSchema(connection);
                 assertTaggerEvidenceSchema(connection);
+                assertTaggingPipelineSchema(connection);
             }
         }
     }
@@ -134,7 +136,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -189,7 +191,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(11);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(12);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -220,7 +222,9 @@ class FlywayMigrationSmokeIntegrationTest {
                 "import_seen", "import_ruling", "refresh_tokens", "auth_rate_limit_buckets",
                 "account_action_tokens", "collection_entries", "deck_folders", "deck_notifications",
                 "deck_share_links", "canonical_card_tags", "canonical_card_tag_keys",
-                "canonical_card_tag_assignments", "canonical_card_tag_proposals", "canonical_card_tag_audit"}) {
+                "canonical_card_tag_assignments", "canonical_card_tag_proposals", "canonical_card_tag_audit",
+                "tagging_vocabulary_snapshots", "tagging_runs", "tagging_run_items",
+                "tag_recommendations", "tagging_vocabulary_gaps"}) {
             assertThat(hasTable(connection, table)).as("table %s", table).isTrue();
         }
     }
@@ -600,6 +604,50 @@ class FlywayMigrationSmokeIntegrationTest {
                 "ck_tagger_canonical_tag_mappings_revocation"}) {
             assertThat(hasConstraint(connection, constraint)).as("constraint %s", constraint).isTrue();
         }
+    }
+
+    private static void assertTaggingPipelineSchema(Connection connection) throws Exception {
+        for (String column : new String[]{"version", "fingerprint", "snapshot", "created_at"}) {
+            assertThat(hasColumn(connection, "tagging_vocabulary_snapshots", column)).isTrue();
+        }
+        for (String column : new String[]{"mode", "status", "provider", "model", "playbook_version",
+                "vocabulary_version", "vocabulary_fingerprint", "processed_count", "skipped_count",
+                "proposed_count", "abstained_count", "failed_count", "started_at", "completed_at"}) {
+            assertThat(hasColumn(connection, "tagging_runs", column)).as("tagging_runs.%s", column).isTrue();
+        }
+        for (String column : new String[]{"run_id", "oracle_id", "fallback_card_id", "content_fingerprint",
+                "outcome", "error_code", "created_at"}) {
+            assertThat(hasColumn(connection, "tagging_run_items", column)).as("tagging_run_items.%s", column).isTrue();
+        }
+        for (String column : new String[]{"run_id", "oracle_id", "fallback_card_id", "tag_id", "intensity",
+                "confidence", "evidence", "status", "reviewed_by", "reviewed_at", "review_note"}) {
+            assertThat(hasColumn(connection, "tag_recommendations", column))
+                    .as("tag_recommendations.%s", column).isTrue();
+        }
+        for (String column : new String[]{"run_id", "oracle_id", "fallback_card_id", "suggested_key",
+                "explanation", "created_at"}) {
+            assertThat(hasColumn(connection, "tagging_vocabulary_gaps", column))
+                    .as("tagging_vocabulary_gaps.%s", column).isTrue();
+        }
+        for (String index : new String[]{"uq_tagging_run_items_oracle", "uq_tagging_run_items_fallback",
+                "uq_tag_recommendations_pending_oracle", "uq_tag_recommendations_pending_fallback",
+                "idx_tag_recommendations_queue", "idx_tagging_vocabulary_gaps_run"}) {
+            assertThat(hasIndex(connection, index)).as("index %s", index).isTrue();
+        }
+        assertThat(hasConstraint(connection, "ck_tagging_runs_completion")).isTrue();
+        assertThat(hasConstraint(connection, "ck_tagging_run_items_identity")).isTrue();
+        assertThat(hasConstraint(connection, "ck_tag_recommendations_review_state")).isTrue();
+        assertThat(hasConstraint(connection, "ck_tagging_vocabulary_gaps_identity")).isTrue();
+        assertThat(readInt(connection, """
+                SELECT count(*)::int FROM pg_constraint
+                WHERE conname IN ('ck_tagging_run_items_identity', 'ck_tag_recommendations_identity',
+                                  'ck_tagging_vocabulary_gaps_identity')
+                """)).isEqualTo(3);
+        assertThat(readInt(connection, """
+                SELECT count(*)::int FROM pg_constraint
+                WHERE conrelid = 'canonical_card_tag_audit'::regclass
+                  AND pg_get_constraintdef(oid) LIKE '%recommendation%'
+                """)).isEqualTo(1);
     }
 
     private static void assertCollectionIntegrity(Connection connection, long userId) throws Exception {

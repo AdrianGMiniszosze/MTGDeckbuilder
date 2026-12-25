@@ -1,6 +1,7 @@
 package com.deckbuilder.mtgdeckbuilder.integration;
 
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
+import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -46,12 +47,19 @@ class SchemaValidationIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
+
     @Test
     void validatesEntitiesAgainstFlywaySchema() {
         assertThat(this.cardRepository.count()).isZero();
         assertThat(canonicalTagLabelColumnCount("label")).isEqualTo(2);
         assertThat(canonicalTagLabelColumnCount("label_es")).isZero();
         assertThat(canonicalTagLabelColumnCount("label_en")).isZero();
+        assertThat(this.entityManagerFactory.getMetamodel().getEntities())
+                .extracting(entityType -> entityType.getName())
+                .contains("TaggingVocabularySnapshotEntity", "TaggingRunEntity", "TaggingRunItemEntity",
+                        "TagRecommendationEntity", "TaggingVocabularyGapEntity");
     }
 
     private int canonicalTagLabelColumnCount(String columnName) {

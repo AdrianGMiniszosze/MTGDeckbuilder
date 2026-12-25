@@ -1,7 +1,7 @@
 # Plan: etiquetado canónico de cartas — `B-CARD-TAGS ↔ F-CARD-TAGS`
 
 - **Creado:** 2026-12-18; **actualizado:** 2026-12-25
-- **Estado:** Fases 1–2 backend, revisión documental 3.1 y UI frontend actual hechas. Gates previos a sembrar y Fase 3.2, 3.3 y 6 siguen pendientes.
+- **Estado:** Fases 1–2 y pipeline/revisión API backend 3.2, revisión documental 3.1 y UI frontend actual hechas. Gates previos a sembrar, piloto 3.3 y Fase 6 siguen pendientes.
 - **Pareja:** `B-CARD-TAGS ↔ F-CARD-TAGS`, registrada en `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`.
 - **Entregas mergeadas:** #24 (modelo canónico y contratos backend), #30 (evidencia Tagger) y #25 (panel admin y visualización pública).
 - **Relacionado:** `docs/DECISION_LOG.md`, `docs/DATA_IMPORT.md`, `docs/backend-plan.md`, `frontend/PLAN.md`, `docs/PROMPT_TEMPLATE.md`.
@@ -51,7 +51,7 @@
 
 **Orden de sesiones y dependencias:**
 
-- Backend (`B-CARD-TAGS`): Fases 1–2 hechas (#24, #30); revisión documental 3.1 cerrada con v0.2 aprobado. Pipeline 3.2, piloto 3.3 y Fase 6 (operación incremental/cierre) pendientes.
+- Backend (`B-CARD-TAGS`): Fases 1–2 hechas (#24, #30); revisión documental 3.1 cerrada con v0.2 aprobado; pipeline y API admin 3.2 implementados en V29. Piloto 3.3 y Fase 6 (operación incremental/cierre) pendientes.
 - Frontend (`F-CARD-TAGS`): UI actual de Fases 4–5 hecha (#25) según el contrato vigente ES/EN. Necesitará ajuste cuando se implemente el contrato de etiqueta única; no implementarlo ahora.
 - Cada sesión trabaja en su propia rama corta y worktree desde el último `master`, con PR a `master` y la política de checks/merge del repo.
 
@@ -158,6 +158,14 @@ a respuestas públicas. Uso, límites, resumen, tratamiento de pesos y atribuci�
 **Entregables:** playbook, definiciones iniciales, golden set y criterios de evaluación.
 
 ### 3.2 Pipeline del agente
+
+**Implementación backend (2026-12-25):** V29 conserva snapshots versionados, ejecuciones,
+resultados por carta, recomendaciones y gaps separados; el cliente está desactivado por defecto.
+La CLI aislada se inicia con `java -jar app.jar --spring.profiles.active=tagging
+--tagging.mode=pilot --tagging.limit=25 --tagging.dry-run=true`. Sin un proveedor configurado,
+sale con `TAGGING_CLIENT_DISABLED`; no se ha ejecutado contra el catálogo. La API admin permite
+consultar ejecuciones/recomendaciones/gaps y aprobar o rechazar recomendaciones; solo aprobar
+promueve una asignación canónica.
 
 **Tareas:**
 

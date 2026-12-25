@@ -20,11 +20,21 @@ import com.deckbuilder.apigenerator.openapi.api.model.TaggerMappingDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.TaggerMappingListResponseDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.TaggerTagDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.TaggerTagListResponseDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.TaggingRecommendationDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.TaggingRecommendationListResponseDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.TaggingReviewRequestDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.TaggingRunDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.TaggingRunItemListResponseDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.TaggingRunListResponseDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.TaggingVocabularyGapListResponseDTO;
 import com.deckbuilder.mtgdeckbuilder.application.CanonicalCardTagService;
 import com.deckbuilder.mtgdeckbuilder.application.TaggerEvidenceService;
+import com.deckbuilder.mtgdeckbuilder.application.tagging.TaggingReviewService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.CanonicalCardTagMapper;
+import com.deckbuilder.mtgdeckbuilder.contract.mapper.TaggingReviewMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidCanonicalCardTagException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidTaggingReviewRequestException;
 import com.deckbuilder.mtgdeckbuilder.model.CanonicalCardTagAssignmentData;
 import com.deckbuilder.mtgdeckbuilder.model.CanonicalCardTagData;
 import com.deckbuilder.mtgdeckbuilder.model.CanonicalCardTagProposalData;
@@ -53,6 +63,8 @@ public class CanonicalCardTagAdminController implements AdminApi {
 	private final CanonicalCardTagService service;
 	private final TaggerEvidenceService taggerEvidenceService;
 	private final CanonicalCardTagMapper mapper;
+	private final TaggingReviewService taggingReviewService;
+	private final TaggingReviewMapper taggingReviewMapper;
 	private final PaginationConfig pagination;
 
 	@Override
@@ -199,6 +211,95 @@ public class CanonicalCardTagAdminController implements AdminApi {
 
 	@Override
 	@PreAuthorize("hasRole('ADMIN')")
+	public ResponseEntity<TaggingRecommendationListResponseDTO> listTaggingRecommendations(
+			@RequestParam(name = "status", required = false) String status,
+			@RequestParam(name = "confidence", required = false) String confidence,
+			@RequestParam(name = "tag_id", required = false) String tag_id,
+			@RequestParam(name = "oracle_id", required = false) String oracle_id,
+			@RequestParam(name = "run_id", required = false) String run_id,
+			@RequestParam(name = "pagesize", required = false) Integer pagesize,
+			@RequestParam(name = "pagenumber", required = false) Integer pagenumber) {
+		return ResponseEntity.ok(this.taggingReviewMapper.toRecommendationList(
+				this.taggingReviewService.findRecommendations(lower(status), lower(confidence),
+						parseTaggingUuid(tag_id), parseTaggingUuid(oracle_id), parseTaggingUuid(run_id),
+						PageRequest.of(this.pagination.validatePageNumber(pagenumber),
+								this.pagination.validatePageSize(pagesize)))));
+	}
+
+	@Override
+	@PreAuthorize("hasRole('ADMIN')")
+	public ResponseEntity<TaggingRecommendationDTO> getTaggingRecommendation(
+			@org.springframework.web.bind.annotation.PathVariable("recommendation_id") String recommendation_id) {
+		return ResponseEntity.ok(this.taggingReviewMapper.toDto(
+				this.taggingReviewService.findRecommendation(parseTaggingUuid(recommendation_id))));
+	}
+
+	@Override
+	@PreAuthorize("hasRole('ADMIN')")
+	public ResponseEntity<TaggingRecommendationDTO> approveTaggingRecommendation(
+			@org.springframework.web.bind.annotation.PathVariable("recommendation_id") String recommendation_id) {
+		return ResponseEntity.ok(this.taggingReviewMapper.toDto(
+				this.taggingReviewService.approve(parseTaggingUuid(recommendation_id), actor())));
+	}
+
+	@Override
+	@PreAuthorize("hasRole('ADMIN')")
+	public ResponseEntity<TaggingRecommendationDTO> rejectTaggingRecommendation(
+			@org.springframework.web.bind.annotation.PathVariable("recommendation_id") String recommendation_id,
+			@Valid @org.springframework.web.bind.annotation.RequestBody(required = false)
+					TaggingReviewRequestDTO taggingReviewRequestDTO) {
+		return ResponseEntity.ok(this.taggingReviewMapper.toDto(this.taggingReviewService.reject(
+				parseTaggingUuid(recommendation_id),
+				taggingReviewRequestDTO == null ? null : taggingReviewRequestDTO.getReview_note(), actor())));
+	}
+
+	@Override
+	@PreAuthorize("hasRole('ADMIN')")
+	public ResponseEntity<TaggingRunListResponseDTO> listTaggingRuns(
+			@RequestParam(name = "status", required = false) String status,
+			@RequestParam(name = "mode", required = false) String mode,
+			@RequestParam(name = "pagesize", required = false) Integer pagesize,
+			@RequestParam(name = "pagenumber", required = false) Integer pagenumber) {
+		return ResponseEntity.ok(this.taggingReviewMapper.toRunList(this.taggingReviewService.findRuns(
+				lower(status), lower(mode), PageRequest.of(this.pagination.validatePageNumber(pagenumber),
+						this.pagination.validatePageSize(pagesize)))));
+	}
+
+	@Override
+	@PreAuthorize("hasRole('ADMIN')")
+	public ResponseEntity<TaggingRunDTO> getTaggingRun(
+			@org.springframework.web.bind.annotation.PathVariable("run_id") String run_id) {
+		return ResponseEntity.ok(this.taggingReviewMapper.toDto(
+				this.taggingReviewService.findRun(parseTaggingUuid(run_id))));
+	}
+
+	@Override
+	@PreAuthorize("hasRole('ADMIN')")
+	public ResponseEntity<TaggingRunItemListResponseDTO> listTaggingRunItems(
+			@RequestParam(name = "outcome", required = false) String outcome,
+			@RequestParam(name = "pagesize", required = false) Integer pagesize,
+			@RequestParam(name = "pagenumber", required = false) Integer pagenumber,
+			@org.springframework.web.bind.annotation.PathVariable("run_id") String run_id) {
+		return ResponseEntity.ok(this.taggingReviewMapper.toRunItemList(this.taggingReviewService.findRunItems(
+				parseTaggingUuid(run_id), lower(outcome), PageRequest.of(this.pagination.validatePageNumber(pagenumber),
+						this.pagination.validatePageSize(pagesize)))));
+	}
+
+	@Override
+	@PreAuthorize("hasRole('ADMIN')")
+	public ResponseEntity<TaggingVocabularyGapListResponseDTO> listTaggingVocabularyGaps(
+			@RequestParam(name = "run_id", required = false) String run_id,
+			@RequestParam(name = "oracle_id", required = false) String oracle_id,
+			@RequestParam(name = "pagesize", required = false) Integer pagesize,
+			@RequestParam(name = "pagenumber", required = false) Integer pagenumber) {
+		return ResponseEntity.ok(this.taggingReviewMapper.toGapList(this.taggingReviewService.findVocabularyGaps(
+				parseTaggingUuid(run_id), parseTaggingUuid(oracle_id),
+				PageRequest.of(this.pagination.validatePageNumber(pagenumber),
+						this.pagination.validatePageSize(pagesize)))));
+	}
+
+	@Override
+	@PreAuthorize("hasRole('ADMIN')")
 	public ResponseEntity<TaggerTagListResponseDTO> listTaggerTags(
 			@RequestParam(name = "q", required = false) String q,
 			@RequestParam(name = "pagesize", required = false) Integer pagesize,
@@ -284,6 +385,17 @@ public class CanonicalCardTagAdminController implements AdminApi {
 			return UUID.fromString(value);
 		} catch (IllegalArgumentException ex) {
 			throw new InvalidCanonicalCardTagException("Identifier must be a UUID");
+		}
+	}
+
+	private static UUID parseTaggingUuid(String value) {
+		if (value == null) {
+			return null;
+		}
+		try {
+			return UUID.fromString(value);
+		} catch (IllegalArgumentException ex) {
+			throw new InvalidTaggingReviewRequestException("Identifier must be a UUID");
 		}
 	}
 
