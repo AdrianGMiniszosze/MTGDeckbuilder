@@ -64,6 +64,46 @@ class DeckMapperTest {
 	}
 
 	@Test
+	void ignoresServerManagedValuesOnDeckInput() {
+		final LocalDateTime timestamp = LocalDateTime.of(2026, 12, 25, 12, 0);
+		final DeckDTO input = DeckDTO.builder()
+				.id(91)
+				.deck_name("Renamed")
+				.description("Editable description")
+				.tournament("Editable tournament")
+				.format(3)
+				.parent_deck_id(92)
+				.share_url("https://example.test/forged")
+				.user_id(93)
+				.creation_date(timestamp)
+				.last_modification(timestamp)
+				.version(94)
+				.status(DeckDTO.Status.PUBLISHED)
+				.submitted_at(timestamp)
+				.reviewed_at(timestamp)
+				.review_note("forged review")
+				.build();
+
+		final Deck deck = this.mapper.toDeck(input);
+
+		assertThat(deck.getName()).isEqualTo("Renamed");
+		assertThat(deck.getDescription()).isEqualTo("Editable description");
+		assertThat(deck.getTournament()).isEqualTo("Editable tournament");
+		assertThat(deck.getFormatId()).isEqualTo(3L);
+		assertThat(deck.getId()).isNull();
+		assertThat(deck.getParentDeckId()).isNull();
+		assertThat(deck.getShareUrl()).isNull();
+		assertThat(deck.getUserId()).isNull();
+		assertThat(deck.getCreated()).isNull();
+		assertThat(deck.getModified()).isNull();
+		assertThat(deck.getVersion()).isNull();
+		assertThat(deck.getStatus()).isNull();
+		assertThat(deck.getSubmittedAt()).isNull();
+		assertThat(deck.getReviewedAt()).isNull();
+		assertThat(deck.getReviewNote()).isNull();
+	}
+
+	@Test
 	@DisplayName("Should map the etched finish")
 	void mapsEtchedFinish() {
 		final Deck.CardInDeck card = new Deck.CardInDeck(1L, 2L, 3L, 1, "main", "etched");

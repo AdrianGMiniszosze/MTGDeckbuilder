@@ -5013,6 +5013,7 @@ components:
         parent_deck_id:
           type: integer
           minimum: 1
+          readOnly: true
         folder_id:
           type: integer
           minimum: 1
@@ -5163,6 +5164,7 @@ components:
         parent_deck_id:
           type: integer
           minimum: 1
+          readOnly: true
         folder_id:
           type: integer
           minimum: 1

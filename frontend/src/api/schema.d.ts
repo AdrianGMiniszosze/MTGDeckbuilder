@@ -1908,7 +1908,7 @@ export interface components {
             tournament?: string;
             /** Format: uri */
             readonly share_url?: string;
-            parent_deck_id?: number;
+            readonly parent_deck_id?: number;
             /** @description Private library folder; null means the root. */
             readonly folder_id?: number | null;
             /** @description Derived cover card; see cover_art_crop_url. */
@@ -1967,7 +1967,7 @@ export interface components {
             tournament?: string;
             /** Format: uri */
             readonly share_url?: string;
-            parent_deck_id?: number;
+            readonly parent_deck_id?: number;
             /** @description Private library folder; null means the root. */
             readonly folder_id?: number | null;
             /** @description Derived cover card; see cover_art_crop_url. */
