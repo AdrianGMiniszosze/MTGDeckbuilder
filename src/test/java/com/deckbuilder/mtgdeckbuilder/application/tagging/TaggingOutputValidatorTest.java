@@ -173,6 +173,8 @@ class TaggingOutputValidatorTest {
 	void rejectsMalformedTypesMissingFieldsAndNonpositiveOrOverflowFallbackIds() {
 		assertThatThrownBy(() -> this.validator.validate(null, this.request))
 				.isInstanceOf(TaggingOutputValidationException.class);
+		assertThatThrownBy(() -> this.validator.validate(abstention() + " {}", this.request))
+				.isInstanceOf(TaggingOutputValidationException.class);
 		assertThatThrownBy(() -> this.validator.validate(abstention(), null))
 				.isInstanceOf(TaggingOutputValidationException.class);
 		assertInvalid(abstention().replace("\"review_note\":null,", ""));

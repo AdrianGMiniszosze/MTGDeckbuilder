@@ -5,6 +5,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.TaggingVocabularySnapshotRe
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CanonicalCardTagEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.TaggingVocabularySnapshotEntity;
 import org.junit.jupiter.api.Test;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
@@ -80,6 +81,18 @@ class TaggingVocabularyServiceTest {
 		assertThatThrownBy(() -> this.service.current(false))
 				.isInstanceOf(IllegalStateException.class)
 				.hasMessage("TAGGING_VOCABULARY_LIMIT_EXCEEDED");
+	}
+
+	@Test
+	void reportsSnapshotSerializationFailureClearly() throws Exception {
+		final ObjectMapper mapper = mock(ObjectMapper.class);
+		when(this.tags.findAllByStatusAndMergedIntoIdIsNullOrderByTagKeyAsc("active"))
+				.thenReturn(List.of());
+		when(mapper.writeValueAsString(any())).thenThrow(mock(JacksonException.class));
+
+		assertThatThrownBy(() -> new TaggingVocabularyService(this.tags, this.snapshots, mapper).current(false))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("TAGGING_VOCABULARY_SNAPSHOT_FAILED");
 	}
 
 	private static CanonicalCardTagEntity tag(String key) {

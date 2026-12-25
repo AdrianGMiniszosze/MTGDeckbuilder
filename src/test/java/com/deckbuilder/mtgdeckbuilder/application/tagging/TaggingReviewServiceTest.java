@@ -240,6 +240,16 @@ class TaggingReviewServiceTest {
 		assertThat(this.service.findVocabularyGaps(runId, null, page)).isEmpty();
 	}
 
+	@Test
+	void listsVocabularyGapsAcrossAllRunsWhenRunIdIsOmitted() {
+		final UUID oracleId = UUID.randomUUID();
+		final var page = org.springframework.data.domain.PageRequest.of(0, 20);
+		when(this.gaps.search(null, oracleId, page)).thenReturn(org.springframework.data.domain.Page.empty(page));
+
+		assertThat(this.service.findVocabularyGaps(null, oracleId, page)).isEmpty();
+		verify(this.runs, never()).existsById(any());
+	}
+
 	private static TagRecommendationEntity pendingRecommendation() {
 		final TagRecommendationEntity entity = new TagRecommendationEntity();
 		entity.setId(UUID.randomUUID());
