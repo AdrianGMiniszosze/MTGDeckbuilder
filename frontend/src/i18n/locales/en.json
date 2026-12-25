@@ -1131,6 +1131,7 @@
       "reviewNote": "Review note",
       "evidence": "Evidence",
       "conflict": "Approval is blocked because this card and tag already have a manual, admin, or locked assignment. You can still reject this recommendation.",
+      "checkingConflict": "Checking existing assignments…",
       "approve": "Approve",
       "approving": "Approving…",
       "approved": "Recommendation approved.",

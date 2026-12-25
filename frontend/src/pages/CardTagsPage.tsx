@@ -1857,45 +1857,58 @@ function AuditTab() {
 function RecommendationItem({
   recommendation,
   tag,
+  conflictPending,
+  detailError,
+  onRetryDetail,
   onReviewed,
 }: {
   recommendation: TaggingRecommendation;
   tag?: CanonicalTag;
+  conflictPending: boolean;
+  detailError: unknown;
+  onRetryDetail: () => void;
   onReviewed: (outcome: 'approved' | 'rejected') => void;
 }) {
   const { t } = useTranslation();
   const messageFor = useErrorMessage();
   const queryClient = useQueryClient();
   const [rejecting, setRejecting] = useState(false);
+  const [reviewed, setReviewed] = useState(false);
   const [note, setNote] = useState('');
   const pending = recommendation.status === 'pending';
+
+  const refreshReviewData = () => {
+    void queryClient.invalidateQueries({ queryKey: ['card-tags', 'recommendations'] });
+    void queryClient.invalidateQueries({
+      queryKey: ['card-tags', 'recommendation', recommendation.id],
+    });
+    void queryClient.invalidateQueries({ queryKey: ['card-tags', 'assignments'] });
+    void queryClient.invalidateQueries({ queryKey: ['card-tags', 'audit'] });
+  };
 
   // The list view does not compute assignment_conflict; the detail endpoint is authoritative.
   const approve = useMutation({
     mutationFn: () => approveTaggingRecommendation(recommendation.id),
     onSuccess: () => {
+      setReviewed(true);
       onReviewed('approved');
-      void queryClient.invalidateQueries({ queryKey: ['card-tags'] });
+      refreshReviewData();
     },
-    onError: () => {
-      void queryClient.invalidateQueries({ queryKey: ['card-tags', 'recommendations'] });
-      void queryClient.invalidateQueries({ queryKey: ['card-tags', 'recommendation'] });
-    },
+    onError: refreshReviewData,
   });
   const reject = useMutation({
     mutationFn: () => rejectTaggingRecommendation(recommendation.id, note),
     onSuccess: () => {
+      setReviewed(true);
       setRejecting(false);
       setNote('');
       onReviewed('rejected');
-      void queryClient.invalidateQueries({ queryKey: ['card-tags'] });
+      refreshReviewData();
     },
-    onError: () => {
-      void queryClient.invalidateQueries({ queryKey: ['card-tags', 'recommendations'] });
-      void queryClient.invalidateQueries({ queryKey: ['card-tags', 'recommendation'] });
-    },
+    onError: refreshReviewData,
   });
-  const busy = approve.isPending || reject.isPending;
+  const busy = approve.isPending || reject.isPending || reviewed;
+  const conflictUnresolved = conflictPending || detailError != null;
   const identity = recommendation.oracle_id
     ? t('cardTags.recommendations.identity.oracle', { id: recommendation.oracle_id })
     : recommendation.fallback_card_id != null
@@ -1971,13 +1984,26 @@ function RecommendationItem({
       {recommendation.assignment_conflict ? (
         <FormAlert tone="warning">{t('cardTags.recommendations.conflict')}</FormAlert>
       ) : null}
+      {conflictPending ? (
+        <p className={styles.note} role="status">
+          {t('cardTags.recommendations.checkingConflict')}
+        </p>
+      ) : null}
+      {detailError != null ? (
+        <div className={styles.state}>
+          <FormAlert tone="error">{messageFor(detailError)}</FormAlert>
+          <button className="button" type="button" onClick={onRetryDetail}>
+            {t('common.retry')}
+          </button>
+        </div>
+      ) : null}
       {pending ? (
         <>
           <div className={styles.actions}>
             <button
               className="button primary"
               type="button"
-              disabled={busy || recommendation.assignment_conflict}
+              disabled={busy || recommendation.assignment_conflict || conflictUnresolved}
               onClick={() => approve.mutate()}
             >
               {approve.isPending
@@ -2002,7 +2028,7 @@ function RecommendationItem({
               className={styles.subPanel}
               onSubmit={(event) => {
                 event.preventDefault();
-                reject.mutate();
+                if (!busy) reject.mutate();
               }}
             >
               <h4>{t('cardTags.recommendations.rejectTitle')}</h4>
@@ -2022,12 +2048,12 @@ function RecommendationItem({
                 <button
                   className="button ghost"
                   type="button"
-                  disabled={reject.isPending}
+                  disabled={busy}
                   onClick={() => setRejecting(false)}
                 >
                   {t('common.cancel')}
                 </button>
-                <button className="button danger" type="submit" disabled={reject.isPending}>
+                <button className="button danger" type="submit" disabled={busy}>
                   {reject.isPending
                     ? t('cardTags.recommendations.rejecting')
                     : t('cardTags.recommendations.confirmReject')}
@@ -2078,6 +2104,20 @@ function RecommendationsTab() {
     })),
   });
   const tagById = new Map((tagOptions.data?.items ?? []).map((tag) => [tag.id, tag]));
+  const missingTagIds = tagOptions.isSuccess
+    ? [...new Set(items.map((item) => item.tag_id))].filter((tagId) => !tagById.has(tagId))
+    : [];
+  const missingTagQueries = useQueries({
+    queries: missingTagIds.map((tagId) => ({
+      queryKey: ['card-tags', 'tag', tagId],
+      queryFn: () => getCanonicalTag(tagId),
+      staleTime: 5 * 60_000,
+    })),
+  });
+  missingTagIds.forEach((tagId, index) => {
+    const tag = missingTagQueries[index]?.data;
+    if (tag) tagById.set(tagId, tag);
+  });
 
   const changeStatus = (value: TaggingRecommendationStatus) => {
     setStatus(value);
@@ -2153,14 +2193,23 @@ function RecommendationsTab() {
         </div>
       ) : (
         <ul className={styles.list}>
-          {items.map((item, index) => (
-            <RecommendationItem
-              key={item.id}
-              recommendation={detailQueries[index]?.data ?? item}
-              tag={tagById.get(item.tag_id)}
-              onReviewed={setFeedback}
-            />
-          ))}
+          {items.map((item, index) => {
+            const detail = detailQueries[index];
+            const needsDetail = item.status === 'pending' && !item.assignment_conflict;
+            return (
+              <RecommendationItem
+                key={item.id}
+                recommendation={detail?.data ?? item}
+                tag={tagById.get(item.tag_id)}
+                conflictPending={needsDetail && detail?.isPending === true}
+                detailError={needsDetail && detail?.isError ? detail.error : null}
+                onRetryDetail={() => {
+                  void detail?.refetch();
+                }}
+                onReviewed={setFeedback}
+              />
+            );
+          })}
         </ul>
       )}
       {list.data && list.data.page_info.total_pages > 1 ? (
@@ -2334,7 +2383,7 @@ function CardTagsAdmin() {
             type="button"
             role="tab"
             aria-selected={tab === key}
-            aria-controls={`${tabsId}-panel-${key}`}
+            aria-controls={tab === key ? `${tabsId}-panel-${key}` : undefined}
             tabIndex={tab === key ? 0 : -1}
             onClick={() => setTab(key)}
           >

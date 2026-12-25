@@ -1132,6 +1132,7 @@
       "reviewNote": "Nota de revisión",
       "evidence": "Evidencia",
       "conflict": "La aprobación está bloqueada porque esta carta y etiqueta ya tienen una asignación manual, administrativa o bloqueada. Aún puedes rechazar esta recomendación.",
+      "checkingConflict": "Comprobando asignaciones existentes…",
       "approve": "Aprobar",
       "approving": "Aprobando…",
       "approved": "Recomendación aprobada.",

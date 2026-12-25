@@ -989,6 +989,9 @@ describe('CardTagsPage recommendations', () => {
     });
 
     const first = items().find((item) => item.textContent?.includes('Oracle: oracle-1'))!;
+    await waitFor(() => {
+      expect(getButton(first, 'Approve').disabled).toBe(false);
+    });
     await click(getButton(first, 'Approve'));
     await waitFor(() => {
       expect(
@@ -1188,6 +1191,9 @@ describe('CardTagsPage recommendations', () => {
     await waitFor(() => expect(items()).toHaveLength(2));
 
     const first = items().find((item) => item.textContent?.includes('Oracle: oracle-1'))!;
+    await waitFor(() => {
+      expect(getButton(first, 'Approve').disabled).toBe(false);
+    });
     await click(getButton(first, 'Approve'));
     await waitFor(() => {
       expect(items().find((item) => item.textContent?.includes('Oracle: oracle-1'))?.textContent)
@@ -1212,6 +1218,90 @@ describe('CardTagsPage recommendations', () => {
     expect(
       await requestBodies(requests, '/admin/card-tags/recommendations/rec-2/reject', 'POST')[0].text(),
     ).toBe('');
+  });
+
+  it('waits for detail conflict checks, retries detail errors and resolves missing tags', async () => {
+    const firstDetail = deferred<Response>();
+    let secondDetailCalls = 0;
+    const { requests } = stubFetch((_request, url) => {
+      const pathname = url.pathname;
+      if (pathname.endsWith('/admin/card-tags/recommendations/rec-1')) {
+        return firstDetail.promise;
+      }
+      if (pathname.endsWith('/admin/card-tags/recommendations/rec-2')) {
+        secondDetailCalls += 1;
+        if (secondDetailCalls === 1) {
+          return json({ error: 'INTERNAL_SERVER_ERROR' }, 500);
+        }
+        return json({ ...RECOMMENDATION2, assignment_conflict: false });
+      }
+      if (pathname.endsWith('/admin/card-tags/recommendations')) {
+        return json({
+          items: [RECOMMENDATION, RECOMMENDATION2],
+          total_count: 2,
+          page_info: PAGE_INFO,
+        });
+      }
+      if (pathname.endsWith('/admin/card-tags/tags/tag-1')) {
+        return json(TAG);
+      }
+      if (pathname.endsWith('/admin/card-tags/tags/tag-2')) {
+        return json(TAG2);
+      }
+      if (pathname.endsWith('/admin/card-tags/tags')) {
+        return json({ items: [], total_count: 0, page_info: PAGE_INFO });
+      }
+      return json({});
+    });
+
+    await renderPage();
+    await click(getByRole(host, 'tab', 'Recommendations'));
+    const items = () =>
+      Array.from(host.querySelectorAll<HTMLElement>('[data-testid="recommendation-item"]'));
+    await waitFor(() => {
+      expect(items()).toHaveLength(2);
+      const first = items().find((item) => item.textContent?.includes('Oracle: oracle-1'))!;
+      expect(first.textContent).toContain('Draw card');
+      expect(first.textContent).toContain('draw-card');
+      expect(first.textContent).toContain('Effect');
+      expect(first.textContent).toContain('Checking existing assignments…');
+      expect(getButton(first, 'Approve').disabled).toBe(true);
+      expect(getButton(first, 'Reject').disabled).toBe(false);
+      const second = items().find((item) => item.textContent?.includes('Card #42'))!;
+      expect(second.textContent).toContain('Ramp');
+      expect(second.querySelector('[role="alert"]')?.textContent).toContain(
+        'The server failed. Please try again later.',
+      );
+      expect(getButton(second, 'Approve').disabled).toBe(true);
+    });
+
+    const second = items().find((item) => item.textContent?.includes('Card #42'))!;
+    await click(getButton(second, 'Retry'));
+    await waitFor(() => {
+      expect(secondDetailCalls).toBe(2);
+      const refreshed = items().find((item) => item.textContent?.includes('Card #42'))!;
+      expect(refreshed.querySelector('[role="alert"]')).toBeNull();
+      expect(getButton(refreshed, 'Approve').disabled).toBe(false);
+    });
+
+    await act(async () => {
+      firstDetail.resolve(json({ ...RECOMMENDATION, assignment_conflict: true }));
+    });
+    await waitFor(() => {
+      const first = items().find((item) => item.textContent?.includes('Oracle: oracle-1'))!;
+      expect(first.textContent).toContain(
+        'Approval is blocked because this card and tag already have a manual, admin, or locked assignment. You can still reject this recommendation.',
+      );
+      expect(getButton(first, 'Approve').disabled).toBe(true);
+      expect(getButton(first, 'Reject').disabled).toBe(false);
+    });
+    expect(
+      requests.some(
+        (request) =>
+          request.method === 'GET' &&
+          new URL(request.url).pathname.endsWith('/admin/card-tags/tags/tag-1'),
+      ),
+    ).toBe(true);
   });
 });
 
