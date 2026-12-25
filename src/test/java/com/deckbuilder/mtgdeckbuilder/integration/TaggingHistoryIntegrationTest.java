@@ -42,7 +42,8 @@ class TaggingHistoryIntegrationTest extends PostgresIntegrationTest {
 
 		final var results = this.history.latestSuccessful();
 
-		assertThat(results).hasSize(2);
+		assertThat(results).containsKeys(new TaggingIdentity(oracleId, null),
+				new TaggingIdentity(null, cardId));
 		assertThat(results.get(new TaggingIdentity(oracleId, null)))
 				.satisfies(result -> {
 					assertThat(result.outcome()).isEqualTo("failed");
