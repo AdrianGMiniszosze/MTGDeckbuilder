@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Verifies that a completely empty database can be provisioned by Flyway alone
- * through V27 (baseline, format seed, validation/commander/import/rulings,
+ * through V28 (baseline, format seed, validation/commander/import/rulings,
  * auth tokens/rate limits/account actions, collection, email change, card
  * metadata, folders/covers/order, finish, manual cover, review/notifications,
  * published-public, quantity cap, pending-email normalization, deck version
@@ -58,11 +58,11 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(19);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(20);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
-                            "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27");
+                            "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -87,6 +87,66 @@ class FlywayMigrationSmokeIntegrationTest {
                 assertShareLinkIntegrity(connection, standardFormatId, legacyUserId);
                 assertCanonicalCardTagSchema(connection);
                 assertTaggerEvidenceSchema(connection);
+            }
+        }
+    }
+
+    @Test
+    void singleLabelMigrationPreservesEnglishLabelsForTagsAndProposals() throws Exception {
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16")
+                .withDatabaseName("mtg_test")
+                .withUsername("test")
+                .withPassword("test")) {
+            postgres.start();
+
+            Flyway throughV27 = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .target(MigrationVersion.fromVersion("27"))
+                    .load();
+            assertThat(throughV27.migrate().migrationsExecuted).isEqualTo(27);
+
+            final UUID tagId = UUID.randomUUID();
+            final UUID proposalId = UUID.randomUUID();
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                try (PreparedStatement statement = connection.prepareStatement("""
+                        INSERT INTO canonical_card_tags(id, tag_key, label_es, label_en, definition, family,
+                                                        visibility, created_by, updated_by)
+                        VALUES (?, 'preserved-tag', 'Etiqueta anterior', 'English tag', 'Tag definition.',
+                                'effect', 'public', 'test', 'test')
+                        """)) {
+                    statement.setObject(1, tagId);
+                    statement.executeUpdate();
+                }
+                try (PreparedStatement statement = connection.prepareStatement("""
+                        INSERT INTO canonical_card_tag_proposals(id, proposed_key, label_es, label_en, definition,
+                                                                 family, visibility, created_by)
+                        VALUES (?, 'preserved-proposal', 'Propuesta anterior', 'English proposal',
+                                'Proposal definition.', 'effect', 'public', 'test')
+                        """)) {
+                    statement.setObject(1, proposalId);
+                    statement.executeUpdate();
+                }
+            }
+
+            Flyway latest = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .load();
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                assertThat(readString(connection, "SELECT label FROM canonical_card_tags WHERE id = '" + tagId + "'"))
+                        .isEqualTo("English tag");
+                assertThat(readString(connection,
+                        "SELECT label FROM canonical_card_tag_proposals WHERE id = '" + proposalId + "'"))
+                        .isEqualTo("English proposal");
+                assertThat(hasColumn(connection, "canonical_card_tags", "label_es")).isFalse();
+                assertThat(hasColumn(connection, "canonical_card_tags", "label_en")).isFalse();
+                assertThat(hasColumn(connection, "canonical_card_tag_proposals", "label_es")).isFalse();
+                assertThat(hasColumn(connection, "canonical_card_tag_proposals", "label_en")).isFalse();
             }
         }
     }
@@ -129,7 +189,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(10);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(11);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -208,6 +268,9 @@ class FlywayMigrationSmokeIntegrationTest {
 
         assertThat(hasColumn(connection, "canonical_card_tags", "id")).isTrue();
         assertThat(hasColumn(connection, "canonical_card_tags", "tag_key")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tags", "label")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tags", "label_es")).isFalse();
+        assertThat(hasColumn(connection, "canonical_card_tags", "label_en")).isFalse();
         assertThat(hasColumn(connection, "canonical_card_tags", "family")).isTrue();
         assertThat(hasColumn(connection, "canonical_card_tags", "visibility")).isTrue();
         assertThat(hasColumn(connection, "canonical_card_tags", "status")).isTrue();
@@ -221,6 +284,9 @@ class FlywayMigrationSmokeIntegrationTest {
         assertThat(hasColumn(connection, "canonical_card_tag_assignments", "is_locked")).isTrue();
         assertThat(hasColumn(connection, "canonical_card_tag_assignments", "evidence")).isTrue();
         assertThat(hasColumn(connection, "canonical_card_tag_proposals", "status")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tag_proposals", "label")).isTrue();
+        assertThat(hasColumn(connection, "canonical_card_tag_proposals", "label_es")).isFalse();
+        assertThat(hasColumn(connection, "canonical_card_tag_proposals", "label_en")).isFalse();
         assertThat(hasColumn(connection, "canonical_card_tag_audit", "actor")).isTrue();
 
         assertThat(hasColumn(connection, "deck_folders", "user_id")).isTrue();

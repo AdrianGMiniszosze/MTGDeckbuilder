@@ -409,8 +409,7 @@ describe('API contract query parameters', () => {
     });
     await cardTags.createCanonicalTag({
       tag_key: 'draw-card',
-      label_es: 'Robar carta',
-      label_en: 'Draw card',
+      label: 'Draw card',
       definition: 'Draws cards.',
       family: 'effect',
       visibility: 'public',
@@ -419,8 +418,7 @@ describe('API contract query parameters', () => {
     await cardTags.getCanonicalTag('tag-1');
     await cardTags.updateCanonicalTag('tag-1', {
       tag_key: 'draw-card',
-      label_es: 'Robar cartas',
-      label_en: 'Draw cards',
+      label: 'Draw cards',
       definition: 'Draws one or more cards.',
       family: 'effect',
       visibility: 'internal',
@@ -432,8 +430,7 @@ describe('API contract query parameters', () => {
     await cardTags.listCanonicalProposals({ status: 'pending', pageSize: 10, pageNumber: 1 });
     await cardTags.createCanonicalProposal({
       proposed_key: 'ramp',
-      label_es: 'Acelerar maná',
-      label_en: 'Ramp',
+      label: 'Ramp',
       definition: 'Adds mana.',
       family: 'effect',
       visibility: 'public',
@@ -468,8 +465,7 @@ describe('API contract query parameters', () => {
     expect(requests[1].method).toBe('POST');
     expect(await requests[1].json()).toEqual({
       tag_key: 'draw-card',
-      label_es: 'Robar carta',
-      label_en: 'Draw card',
+      label: 'Draw card',
       definition: 'Draws cards.',
       family: 'effect',
       visibility: 'public',

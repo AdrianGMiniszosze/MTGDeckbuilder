@@ -105,8 +105,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 		final CanonicalCardTagEntity entity = new CanonicalCardTagEntity();
 		entity.setId(UUID.randomUUID());
 		entity.setTagKey(key);
-		entity.setLabelEs(data.labelEs().trim());
-		entity.setLabelEn(data.labelEn().trim());
+		entity.setLabel(data.label().trim());
 		entity.setDefinition(data.definition().trim());
 		entity.setFamily(data.family());
 		entity.setVisibility(data.visibility());
@@ -141,8 +140,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 		this.keyRepository.deleteAll(oldKeys);
 		this.keyRepository.flush();
 		entity.setTagKey(key);
-		entity.setLabelEs(data.labelEs().trim());
-		entity.setLabelEn(data.labelEn().trim());
+		entity.setLabel(data.label().trim());
 		entity.setDefinition(data.definition().trim());
 		entity.setFamily(data.family());
 		entity.setVisibility(data.visibility());
@@ -240,8 +238,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 		final CanonicalCardTagProposalEntity proposal = new CanonicalCardTagProposalEntity();
 		proposal.setId(UUID.randomUUID());
 		proposal.setProposedKey(normalizeKey(data.proposedKey()));
-		proposal.setLabelEs(data.labelEs().trim());
-		proposal.setLabelEn(data.labelEn().trim());
+		proposal.setLabel(data.label().trim());
 		proposal.setDefinition(data.definition().trim());
 		proposal.setFamily(data.family());
 		proposal.setVisibility(data.visibility());
@@ -259,7 +256,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	public CanonicalCardTag approveProposal(UUID proposalId, String actor) {
 		final CanonicalCardTagProposalEntity proposal = requirePendingProposal(proposalId);
 		final CanonicalCardTag tag = createTag(new CanonicalCardTagData(proposal.getProposedKey(),
-				proposal.getLabelEs(), proposal.getLabelEn(), proposal.getDefinition(), proposal.getFamily(),
+				proposal.getLabel(), proposal.getDefinition(), proposal.getFamily(),
 				proposal.getVisibility(), List.of()), actor);
 		proposal.setStatus("approved");
 		proposal.setReviewedBy(actor);
@@ -410,7 +407,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 				.filter(tag -> tag != null && "active".equals(tag.getStatus()) && "effect".equals(tag.getFamily())
 						&& "public".equals(tag.getVisibility()))
 				.map(tag -> new PublicCanonicalCardTag(tag.getId(), primaryKeys.get(tag.getId()),
-						tag.getLabelEs(), tag.getLabelEn(), assignments.stream()
+						tag.getLabel(), assignments.stream()
 								.filter(assignment -> assignment.getTagId().equals(tag.getId()))
 								.findFirst().orElseThrow().getIntensity()))
 				.sorted(PUBLIC_ORDER)
@@ -441,15 +438,15 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 		final List<CanonicalCardTagKeyEntity> keys = this.keyRepository.findAllByTagId(entity.getId());
 		final List<String> aliases = keys.stream().filter(key -> "alias".equals(key.getKeyType()))
 				.map(CanonicalCardTagKeyEntity::getAliasKey).sorted().toList();
-		return new CanonicalCardTag(entity.getId(), entity.getTagKey(), entity.getLabelEs(), entity.getLabelEn(),
+		return new CanonicalCardTag(entity.getId(), entity.getTagKey(), entity.getLabel(),
 				entity.getDefinition(), entity.getFamily(), entity.getVisibility(), entity.getStatus(),
 				entity.getMergedIntoId(), aliases, entity.getVersion(), entity.getCreatedBy(), entity.getUpdatedBy(),
 				entity.getCreatedAt(), entity.getUpdatedAt());
 	}
 
 	private CanonicalCardTagProposal toProposalModel(CanonicalCardTagProposalEntity entity) {
-		return new CanonicalCardTagProposal(entity.getId(), entity.getProposedKey(), entity.getLabelEs(),
-				entity.getLabelEn(), entity.getDefinition(), entity.getFamily(), entity.getVisibility(),
+		return new CanonicalCardTagProposal(entity.getId(), entity.getProposedKey(), entity.getLabel(),
+				entity.getDefinition(), entity.getFamily(), entity.getVisibility(),
 				entity.getStatus(), entity.getCreatedBy(), entity.getReviewedBy(), entity.getMergedIntoTagId(),
 				entity.getReviewNote(), entity.getCreatedAt(), entity.getReviewedAt());
 	}
@@ -556,8 +553,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 			throw new InvalidCanonicalCardTagException("Tag data is required");
 		}
 		normalizeKey(data.tagKey());
-		validateText(data.labelEs(), "label_es", 200);
-		validateText(data.labelEn(), "label_en", 200);
+		validateText(data.label(), "label", 200);
 		validateText(data.definition(), "definition", 4000);
 		validateValue(data.family(), FAMILIES, "family");
 		validateValue(data.visibility(), VISIBILITIES, "visibility");
@@ -568,8 +564,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 			throw new InvalidCanonicalCardTagException("Proposal data is required");
 		}
 		normalizeKey(data.proposedKey());
-		validateText(data.labelEs(), "label_es", 200);
-		validateText(data.labelEn(), "label_en", 200);
+		validateText(data.label(), "label", 200);
 		validateText(data.definition(), "definition", 4000);
 		validateValue(data.family(), FAMILIES, "family");
 		validateValue(data.visibility(), VISIBILITIES, "visibility");

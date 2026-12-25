@@ -19,11 +19,10 @@ public interface CanonicalCardTagRepository extends JpaRepository<CanonicalCardT
 			WHERE (:family IS NULL OR tag.family = :family)
 			  AND (:visibility IS NULL OR tag.visibility = :visibility)
 			  AND (:status IS NULL OR tag.status = :status)
-			  AND (:query = '' OR lower(tag.labelEs) LIKE lower(:query) ESCAPE '!'
-			       OR lower(tag.labelEn) LIKE lower(:query) ESCAPE '!'
+			  AND (:query = '' OR lower(tag.label) LIKE lower(:query) ESCAPE '!'
 			       OR EXISTS (SELECT key.aliasKey FROM CanonicalCardTagKeyEntity key
 			                  WHERE key.tagId = tag.id AND key.aliasKey LIKE :query ESCAPE '!'))
-			ORDER BY tag.labelEn, tag.id
+			ORDER BY tag.label, tag.id
 			""")
 	Page<CanonicalCardTagEntity> search(@Param("query") String query, @Param("family") String family,
 			@Param("visibility") String visibility, @Param("status") String status, Pageable pageable);

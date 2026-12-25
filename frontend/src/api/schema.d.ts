@@ -1862,8 +1862,7 @@ export interface components {
             /** Format: uuid */
             readonly id: string;
             tag_key: string;
-            label_es: string;
-            label_en: string;
+            label: string;
             definition: string;
             family: components["schemas"]["CanonicalTagFamily"];
             visibility: components["schemas"]["CanonicalTagVisibility"];
@@ -1881,8 +1880,7 @@ export interface components {
         };
         CanonicalTagRequest: {
             tag_key: string;
-            label_es: string;
-            label_en: string;
+            label: string;
             definition: string;
             family: components["schemas"]["CanonicalTagFamily"];
             visibility: components["schemas"]["CanonicalTagVisibility"];
@@ -1940,7 +1938,7 @@ export interface components {
             /** Format: uuid */
             readonly canonical_tag_id: string;
             readonly canonical_tag_key: string;
-            readonly canonical_label_en: string;
+            readonly canonical_label: string;
             readonly created_by: string;
             /** Format: date-time */
             readonly created_at: string;
@@ -1955,8 +1953,7 @@ export interface components {
         };
         CanonicalTagProposalRequest: {
             proposed_key: string;
-            label_es: string;
-            label_en: string;
+            label: string;
             definition: string;
             family: components["schemas"]["CanonicalTagFamily"];
             visibility: components["schemas"]["CanonicalTagVisibility"];
@@ -1968,8 +1965,7 @@ export interface components {
             /** Format: uuid */
             readonly id: string;
             proposed_key: string;
-            label_es: string;
-            label_en: string;
+            label: string;
             definition: string;
             family: components["schemas"]["CanonicalTagFamily"];
             visibility: components["schemas"]["CanonicalTagVisibility"];
@@ -2048,8 +2044,7 @@ export interface components {
             /** Format: uuid */
             tag_id: string;
             key: string;
-            label_es: string;
-            label_en: string;
+            label: string;
             intensity: components["schemas"]["CanonicalTagIntensity"];
         };
         Tag: {
