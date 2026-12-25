@@ -2,7 +2,9 @@ package com.deckbuilder.mtgdeckbuilder.infrastructure.external;
 
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.ExternalImportProperties;
 
+import java.net.InetAddress;
 import java.net.URI;
+import java.util.List;
 
 /**
  * Minimal one-hop HTTP transport. Redirects are returned to the fetcher so
@@ -10,5 +12,5 @@ import java.net.URI;
  */
 public interface ExternalHttpTransport {
 
-	ExternalHttpResponse get(URI uri, ExternalImportProperties properties);
+	ExternalHttpResponse get(URI uri, List<InetAddress> validatedAddresses, ExternalImportProperties properties);
 }

@@ -147,7 +147,7 @@ class DeckUrlImportHttpIntegrationTest extends PostgresIntegrationTest {
 			.andExpect(jsonPath("$.deck").doesNotExist());
 
 		final ArgumentCaptor<URI> uriCaptor = ArgumentCaptor.forClass(URI.class);
-		verify(this.transport).get(uriCaptor.capture(), any(ExternalImportProperties.class));
+		verify(this.transport).get(uriCaptor.capture(), any(List.class), any(ExternalImportProperties.class));
 		assertThat(uriCaptor.getValue()).isEqualTo(URI.create("https://archidekt.com/api/decks/123/"));
 		assertThat(this.cardInDeckRepository.findByDeckId(this.deck.getId())).isEmpty();
 		assertThat(this.deckRepository.findById(this.deck.getId()).orElseThrow().getVersion()).isEqualTo(1L);
@@ -179,7 +179,7 @@ class DeckUrlImportHttpIntegrationTest extends PostgresIntegrationTest {
 				.content("{\"url\":\"https://archidekt.com/decks/123/\",\"mode\":\"replace\"}"))
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.error").value("STALE_DECK_VERSION"));
-		verify(this.transport, org.mockito.Mockito.times(2)).get(any(URI.class),
+		verify(this.transport, org.mockito.Mockito.times(2)).get(any(URI.class), any(List.class),
 				any(ExternalImportProperties.class));
 		assertThat(this.cardInDeckRepository.findByDeckId(this.deck.getId())).hasSize(3);
 	}
@@ -252,7 +252,7 @@ class DeckUrlImportHttpIntegrationTest extends PostgresIntegrationTest {
 				.content("{\"url\":\"https://archidekt.com/decks/42/\",\"mode\":\"merge\"}"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.error").value("INVALID_DECK_COMPOSITION"));
-		verify(this.transport, org.mockito.Mockito.times(1)).get(any(URI.class),
+		verify(this.transport, org.mockito.Mockito.times(1)).get(any(URI.class), any(List.class),
 				any(ExternalImportProperties.class));
 	}
 
@@ -282,7 +282,7 @@ class DeckUrlImportHttpIntegrationTest extends PostgresIntegrationTest {
 				.contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.error").value("FORBIDDEN"));
-		verify(this.transport, never()).get(any(URI.class), any(ExternalImportProperties.class));
+		verify(this.transport, never()).get(any(URI.class), any(List.class), any(ExternalImportProperties.class));
 	}
 
 	@Test
@@ -317,7 +317,7 @@ class DeckUrlImportHttpIntegrationTest extends PostgresIntegrationTest {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.error").value(errors[index]));
 		}
-		verify(this.transport, never()).get(any(URI.class), any(ExternalImportProperties.class));
+		verify(this.transport, never()).get(any(URI.class), any(List.class), any(ExternalImportProperties.class));
 	}
 
 	@Test
@@ -325,7 +325,7 @@ class DeckUrlImportHttpIntegrationTest extends PostgresIntegrationTest {
 	void shouldRejectMalformedExternalPayload() throws Exception {
 		when(this.addressResolver.resolve("archidekt.com"))
 			.thenReturn(List.of(InetAddress.getByName("93.184.216.34")));
-		when(this.transport.get(any(URI.class), any(ExternalImportProperties.class)))
+		when(this.transport.get(any(URI.class), any(List.class), any(ExternalImportProperties.class)))
 			.thenReturn(new ExternalHttpResponse(200, null, "{not-json".getBytes(StandardCharsets.UTF_8)));
 
 		this.mockMvc.perform(post("/decks/{id}/import-url", this.deck.getId())
@@ -341,7 +341,7 @@ class DeckUrlImportHttpIntegrationTest extends PostgresIntegrationTest {
 	private void stubFixture(String payload) throws Exception {
 		when(this.addressResolver.resolve("archidekt.com"))
 			.thenReturn(List.of(InetAddress.getByName("93.184.216.34")));
-		when(this.transport.get(any(URI.class), any(ExternalImportProperties.class)))
+		when(this.transport.get(any(URI.class), any(List.class), any(ExternalImportProperties.class)))
 			.thenReturn(new ExternalHttpResponse(200, null, payload.getBytes(StandardCharsets.UTF_8)));
 	}
 
