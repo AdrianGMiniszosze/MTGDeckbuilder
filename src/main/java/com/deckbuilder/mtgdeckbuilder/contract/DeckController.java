@@ -403,6 +403,9 @@ public class DeckController implements DecksApi {
 		final var existing = this.deckService.findHeader(id.longValue())
 				.orElseThrow(() -> new DeckNotFoundException(id.longValue()));
 		this.deckAccessPolicy.requireWrite(existing, actor);
+		if (quantity == null) {
+			throw new InvalidDeckCompositionException("Card quantity is required");
+		}
 		final var updated = this.deckService.removeCardWithValidation(id.longValue(), card_id.longValue(), quantity,
 				section != null ? section : "main", finish, currentExpectedVersion());
 		return ResponseEntity.ok(this.deckMapper.toDeckDTO(updated.deck(), updated.validation()));

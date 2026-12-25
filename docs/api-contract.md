@@ -1,7 +1,7 @@
 # API contract - resumen para frontend
 
 - **Fuente de verdad:** `src/main/resources/api/openapi.yml`.
-- **Actualizado:** 2026-12-25.
+- **Actualizado:** 2026-12-26.
 - **Uso:** resumen operativo para el frontend. Si hay conflicto, manda `openapi.yml`.
 - **Generacion:** tras cambiar el contrato, `.\mvnw.cmd generate-sources` y, en
   `frontend/`, `npm run codegen`. No editar `frontend/src/api/schema.d.ts`.
@@ -15,8 +15,9 @@
 - Fechas ISO-8601. Importes decimales. UUID en `oracle_id`.
 - Autenticacion: `Authorization: Bearer <access JWT>` (15 min). El refresh va en
   la cookie HttpOnly `mtg_refresh_token`, `Path=/auth`; JavaScript no la lee.
-- Errores: cuerpo `ErrorResponse { error, message, status, path, timestamp }`.
-  El frontend debe ramificar por `error`, no por `message`.
+- Errores: cuerpo `ErrorResponse { success, error, message, status, path, timestamp }`.
+  Los errores de dominio y de Spring MVC usan el mismo sobre; el frontend debe
+  ramificar por `error`, no por `message`.
 - Lecturas publicas: cartas, sets, formatos, tags y mazos publicados no privados.
   Borradores/privados: solo dueño o admin. Escrituras de mazo: dueño o admin.
 - `/collection` y `/folders` son privados del llamante; ni el admin ve los de otro.
@@ -320,6 +321,7 @@ Todas las respuestas de `/collection` llevan `Cache-Control: no-store`.
 | `INVALID_CANONICAL_CARD_TAG` | 400 | Payload/filtro canónico inválido |
 | `CANONICAL_CARD_TAG_CONFLICT`, `CANONICAL_CARD_TAG_KEY_EXISTS` | 409 | Estado/tag key canónico incompatible o duplicado |
 | `USER_NOT_FOUND` | 404 | Usuario inexistente |
+| `LAST_ADMIN_CANNOT_BE_DELETED` | 409 | Eliminar el ultimo administrador |
 | `INVALID_CREDENTIALS` | 401 | Login incorrecto |
 | `INVALID_REFRESH_TOKEN` | 401 | Refresh invalido |
 | `INVALID_CURRENT_PASSWORD` | 400 | Cambio de credenciales |
@@ -330,6 +332,13 @@ Todas las respuestas de `/collection` llevan `Cache-Control: no-store`.
 | `FORBIDDEN` | 403 | Token valido sin permiso |
 | `INVALID_USER_DATA` | 400 | Payload de usuario |
 | `INVALID_REQUEST_BODY` | 400 | JSON invalido |
+| `MISSING_REQUEST_PARAMETER` | 400 | Falta un parametro requerido |
+| `MISSING_REQUEST_PART` | 400 | Falta una parte requerida del request |
+| `INVALID_PARAMETER_TYPE` | 400 | Tipo de parametro incorrecto |
+| `VALIDATION_ERROR` | 400 | Validacion de argumentos fallida |
+| `METHOD_NOT_ALLOWED` | 405 | Metodo HTTP no soportado para la ruta |
+| `NOT_ACCEPTABLE` | 406 | Tipo de respuesta no aceptado |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | Tipo de contenido no soportado |
 | `CONSTRAINT_VIOLATION` | 400 | FK/UNIQUE/CHECK |
 | `DATA_INTEGRITY_VIOLATION` | 409 | Conflicto de integridad |
 | `INTERNAL_SERVER_ERROR` | 500 | Error no esperado |

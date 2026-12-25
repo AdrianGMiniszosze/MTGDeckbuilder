@@ -967,6 +967,7 @@ public class DeckServiceImpl implements DeckService {
 			return;
 		}
 
+		final List<Deck.CardInDeck> normalizedCards = this.normalizeCards(deckId, cards);
 		final Map<String, LocalDateTime> previousAddedAt = new HashMap<>();
 		for (final CardInDeckEntity row : this.cardInDeckRepository.findByDeckId(deckId)) {
 			previousAddedAt.putIfAbsent(row.getCardId() + ":" + row.getSection() + ":" + row.getFinish(),
@@ -974,7 +975,7 @@ public class DeckServiceImpl implements DeckService {
 		}
 		this.cardInDeckRepository.deleteByDeckId(deckId);
 
-		for (final Deck.CardInDeck card : this.normalizeCards(deckId, cards)) {
+		for (final Deck.CardInDeck card : normalizedCards) {
 			this.cardInDeckRepository.save(CardInDeckEntity.builder()
 				.cardId(card.getCardId())
 				.deckId(deckId)
@@ -999,11 +1000,13 @@ public class DeckServiceImpl implements DeckService {
 			throw new InvalidDeckCompositionException("Commander card ids must not be null");
 		}
 
+		final LinkedHashSet<Long> uniqueCardIds = new LinkedHashSet<>(commanderCardIds);
+		this.requireCardsExist(uniqueCardIds);
 		this.deckCommanderRepository.deleteByDeckId(deckId);
 		// Commanders use an assigned key: flushing the delete first keeps the
 		// reinsertion of a kept commander from being merged into the deleted row.
 		this.deckCommanderRepository.flush();
-		for (final Long cardId : new LinkedHashSet<>(commanderCardIds)) {
+		for (final Long cardId : uniqueCardIds) {
 			this.deckCommanderRepository.save(new DeckCommanderEntity(deckId, cardId));
 		}
 	}
@@ -1037,7 +1040,24 @@ public class DeckServiceImpl implements DeckService {
 							existing.getDeckId(), mergeQuantity(existing.getQuantity(), duplicate.getQuantity()),
 							existing.getSection(), existing.getFinish()));
 		}
-		return List.copyOf(merged.values());
+		final List<Deck.CardInDeck> normalized = List.copyOf(merged.values());
+		this.requireCardsExist(normalized.stream().map(Deck.CardInDeck::getCardId).toList());
+		return normalized;
+	}
+
+	private void requireCardsExist(Iterable<Long> cardIds) {
+		final LinkedHashSet<Long> requestedIds = new LinkedHashSet<>();
+		cardIds.forEach(requestedIds::add);
+		if (requestedIds.isEmpty()) {
+			return;
+		}
+		final Set<Long> foundIds = this.cardRepository.findAllById(requestedIds).stream()
+				.map(CardEntity::getId).collect(Collectors.toSet());
+		for (final Long cardId : requestedIds) {
+			if (!foundIds.contains(cardId)) {
+				throw new CardNotFoundException(cardId);
+			}
+		}
 	}
 
 	private DeckContext loadContext(Long deckId) {

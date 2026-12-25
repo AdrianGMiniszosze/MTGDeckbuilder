@@ -728,6 +728,19 @@ class DeckControllerTest {
 	}
 
 	@Test
+	@DisplayName("Should reject a missing remove quantity before service call")
+	void shouldRejectMissingRemoveQuantity() {
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ACTOR);
+		when(this.deckService.findHeader(1L)).thenReturn(Optional.of(this.testDeck));
+
+		assertThatThrownBy(() -> this.deckController.removeCardFromDeck(1, 100, null, null, null))
+				.isInstanceOf(InvalidDeckCompositionException.class);
+
+		verify(this.deckService, never()).removeCardWithValidation(anyLong(), anyLong(), anyInt(), any(), any(),
+				any());
+	}
+
+	@Test
 	@DisplayName("Should delete deck and return 204 when successful")
 	void shouldDeleteDeck_WhenExists() {
 		// Given
