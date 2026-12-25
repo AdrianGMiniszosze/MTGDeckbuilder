@@ -98,9 +98,15 @@ class GlobalExceptionHandlerTest {
         final String sentinel = "sensitive-user@example.test";
         final ResponseEntity<ErrorResponse> response = this.handler.handleDomainException(
                 new DuplicateUserException("email", sentinel), request());
+        final ResponseEntity<ErrorResponse> cardTagResponse = this.handler.handleDomainException(
+                new InvalidCardTagException(sentinel), request());
 
         assertMapped(response, HttpStatus.CONFLICT, "USER_ALREADY_EXISTS");
         assertThat(body(response).getMessage()).doesNotContain(sentinel);
+        assertMapped(cardTagResponse, HttpStatus.BAD_REQUEST, "INVALID_CARD_TAG");
+        assertThat(body(cardTagResponse).getMessage())
+                .isEqualTo("Card tag data is invalid; check tag_id, weight or confidence")
+                .doesNotContain(sentinel);
     }
 
     @Test
