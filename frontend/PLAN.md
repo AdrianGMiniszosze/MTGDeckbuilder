@@ -58,7 +58,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 | `F-EDITOR-OPS` | Mover carta atómico, cantidad absoluta y conflicto entre pestañas | Hecho | `B-EDITOR-OPS` (Hecho; D-091) | Consume `POST /decks/{id}/cards/move`, `PUT /decks/{id}/cards/{card_id}` con cantidad absoluta, `version` + `If-Match` en escrituras y `409 STALE_DECK_VERSION` traducido con «Recargar mazo» en la ficha |
 | `F-COLLECTION-EDGES` | Escape de comodines, filtros validados y zona horaria | Hecho | `B-COLLECTION-EDGES` (Hecho) | Búsqueda literal enviada sin alterar `%`/`_`/`\`; `400 INVALID_COLLECTION_DATA` se muestra traducido y separado del vacío, con «Limpiar filtros»; `updated_at` UTC con `Z` se muestra en hora local |
 | `F-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` | Opcional | `B-SEARCH-RELEVANCE` (Opcional) | No bloquea MVP |
-| `F-CARD-TAGS` | Etiquetado canónico: panel admin + tags visibles en ficha | Hecho | `B-CARD-TAGS` (Fases 1–2 hechas; fases 3 y 6 pendientes) | #25 completa panel `/card-tags` solo `ADMIN` (vocabulario, propuestas, asignaciones con evidencia y auditoría) y bloque público en `/cards/:id` (top 5 + «Ver todos», etiquetas ES/EN, error aislado). Borradores de playbook y golden set están pendientes de aprobación; el vocabulario atómico, los esperados y proveedor/modelo/presupuesto siguen abiertos. Sin implementación frontend pendiente; filtros por tag fuera de esta pareja |
+| `F-CARD-TAGS` | Etiquetado canónico: panel admin + tags visibles en ficha | Hecho; ajuste futuro por contrato | `B-CARD-TAGS` (Fases 1–2 y revisión documental 3.1 hechas; fases 3.2, 3.3 y 6 pendientes) | #25 completa panel `/card-tags` y ficha `/cards/:id` según el contrato actual ES/EN. Playbook y golden set v0.2 aprobados; siguen abiertos los textos canónicos exactos en inglés de etiqueta única/definición, el cambio de contrato/datos y proveedor/modelo, privacidad/residencia y presupuesto. Se ajustará la UI al implementar el contrato; no ahora. Filtros por tag fuera de esta pareja |
 
 ### Post-MVP, operación y solo frontend
 
@@ -471,10 +471,13 @@ correo. No se toca salvo que cambie el contrato.
 
 ## 8. Etiquetado canónico de cartas — `F-CARD-TAGS` — Hecho
 
-Pareja `B-CARD-TAGS` ↔ `F-CARD-TAGS` (fases 1–2 del backend hechas; fases 3 y 6 pendientes).
-Los borradores de playbook y golden set v0.1 están pendientes de aprobación; no cierran
-la Fase 3 ni aprueban vocabulario. Sin filtros públicos por tag, recomendador,
-embeddings ni cambios de frontend pendientes en esta pareja.
+Pareja `B-CARD-TAGS` ↔ `F-CARD-TAGS`: fases 1–2 backend (#24/#30), revisión documental 3.1
+(playbook y golden set v0.2) y UI actual (#25) están hechos. La UI cumple el contrato vigente
+de etiquetas ES/EN; requerirá ajuste cuando el contrato pase a etiqueta única. No implementarlo
+ahora. Antes de sembrar vocabulario faltan los textos canónicos exactos en inglés y el cambio
+de contrato/datos/UI. Gate 3 (proveedor/modelo, privacidad/residencia y presupuesto) sigue
+abierto. Pipeline 3.2, piloto 3.3 y Fase 6 no hechos. No se ha sembrado vocabulario ni
+ejecutado agente/LLM. Sin filtros públicos por tag, recomendador ni embeddings en esta pareja.
 
 **Panel admin (`/card-tags`, solo `ADMIN`)**
 - Entrada propia en la navegación solo para `ADMIN`; un usuario normal no ve el enlace,
@@ -549,7 +552,7 @@ Se aplica en cada pantalla, no como fase final:
 | Mis mazos | `F-DECKS` / `F-DECKS-FILTERS` | `B-DECKS` / `B-DECK-FILTERS` | No | — |
 | Editor | `F-EDITOR` / `F-EDITOR-OPS` | `B-DECKS` / `B-EDITOR-OPS` | No (bordes cerrados en `B-EDITOR-OPS`) | - |
 | Enlaces privados | `F-PRIVATE-LINKS` | `B-PRIVATE-LINKS` | No | - |
-| Admin de tags / tags en ficha | `F-CARD-TAGS` | `B-CARD-TAGS` | No hay trabajo frontend pendiente; backend fases 1–2 hechas, fase 3 y fase 6 pendientes | Media |
+| Admin de tags / tags en ficha | `F-CARD-TAGS` | `B-CARD-TAGS` | UI actual hecha; ajustar cuando cambie el contrato a etiqueta única. Backend fases 1–2 y docs 3.1 hechos; textos en inglés/contrato y Gate 3 abiertos; 3.2, 3.3 y 6 pendientes | Media |
 | Colección | `F-COLLECTION` / `F-COLLECTION-EDGES` | `B-COLLECTION` / `B-COLLECTION-EDGES` | No | — |
 | Cuenta | `F-AUTH` | `B-AUTH` | No | — |
 

@@ -31,7 +31,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 | `B-COLLECTION-EDGES` | Escape/validacion de filtros y zona horaria en coleccion | Hecho | Baja | `F-COLLECTION-EDGES` (Hecho; D-090) |
 | `B-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` opcionales | Opcional | Baja | `F-SEARCH-RELEVANCE` |
 | `B-PRIVATE-LINKS` | Enlaces privados con token e importacion externa segura | Hecho | Media | `F-PRIVATE-LINKS` (Hecho; D-094) |
-| `B-CARD-TAGS` | Etiquetado canonico de cartas (Tagger como evidencia + agente etiquetador) | Fases 1–2 hechas; fases 3 y 6 pendientes | Media | `F-CARD-TAGS` (Hecho; panel admin y tags en ficha, #25) |
+| `B-CARD-TAGS` | Etiquetado canonico de cartas (Tagger como evidencia + agente etiquetador) | Fases 1–2 y revisión documental 3.1 hechas; fases 3.2, 3.3 y 6 pendientes | Media | `F-CARD-TAGS` (Hecho; requerirá ajuste de etiqueta única al cambiar contrato) |
 | `B-RULES-CR` | Indice/temas de reglas CR | Aparcado (puerta legal) | Baja | `F-RULES-CR` |
 | `B-WISHLIST-PLUS` | Wishlist, entitlements Plus y billing | Aparcado (legal/precio) | Baja | `F-WISHLIST-PLUS` |
 | `B-SEMANTIC-AI` | Busqueda semantica/IA sobre CR | Aparcado | Baja | `F-SEMANTIC-AI` |
@@ -62,7 +62,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 Estos son los huecos reales de contrato detectados por el frontend. No bloquean el uso
 normal, pero impiden paridad total o eficiencia a escala.
 
-### `B-CARD-TAGS` - Etiquetado canonico de cartas — Fases 1–2 hechas; fases 3 y 6 pendientes
+### `B-CARD-TAGS` - Etiquetado canonico de cartas — Fases 1–2 y revisión documental 3.1 hechas; fases 3.2, 3.3 y 6 pendientes
 
 - **Pareja:** `F-CARD-TAGS` (Hecho; panel admin y ficha pública implementados en #25).
 - **Plan completo:** `docs/CARD_TAGGING_PLAN.md` (fases, decisiones fijas, backend/frontend y criterios de aceptacion).
@@ -70,12 +70,14 @@ normal, pero impiden paridad total o eficiencia a escala.
 - **Fase 1 (backend, hecha en #24):** `V26__canonical_card_tags.sql` añade vocabulario canónico, registro único de claves/aliases, asignaciones Oracle/fallback, propuestas y auditoría, sin alterar `tags` ni `card_tag`. `/admin/card-tags/**` gestiona vocabulario, aliases/fusiones, propuestas, asignaciones y auditoría; todas las operaciones requieren `ADMIN`. `GET /cards/{id}/tags` devuelve solo tags canónicos `effect` + `public`, saneados y compartidos entre impresiones con el mismo `oracle_id`; sin Oracle usa `card_id`. Las correcciones admin quedan bloqueadas frente a futuras escrituras automáticas.
 - **Fase 2 (backend, hecha en #30):** `V27__scryfall_tagger_evidence.sql` conserva snapshots locales completos e inmutables del bulk Oracle Tags, versionados e idempotentes por SHA-256. La CLI `import` acepta `--import.oracle-tags` sin requerir el bulk de cartas; evidencia se asocia por `oracle_id`, mantiene pesos/anotaciones originales y no publica snapshots parciales. Los endpoints `ADMIN` permiten consultar tags/evidencia por versión y gestionar mapeos N:M revocables; nunca crean asignaciones canónicas ni exponen Tagger en rutas públicas. Operación y atribución: `docs/DATA_IMPORT.md`.
 - **Compatibilidad:** el shape de `GET /cards/{id}/tags` cambió de `CardTag[]` legado a `PublicCanonicalCardTag[]` (`tag_id`, `key`, `label_es`, `label_en`, `intensity`). Lecturas que dependían de `source`, `confidence` o `model_version` deben migrar; esos campos no se exponen públicamente. Se mantienen las tablas y operaciones heredadas de tags (incluidas las escrituras admin); no se migraron datos antiguos al vocabulario canónico.
-- **Fase 3 (pendiente, con gates de producto):** los borradores v0.1 de playbook/rúbrica/vocabulario candidato y golden set están preparados para revisión en `docs/card-tags-playbook-v0.1.md` y `docs/card-tags-golden-set-v0.1.md`. No se aprueban automáticamente sus contenidos: la lista atómica y cada esperado siguen pendientes; no son ground truth ni fixture. El agente/pipeline, evaluación piloto y ejecución inicial no están hechos. Antes de ejecutarlos, aprobar vocabulario y decidir proveedor/modelo LLM y presupuesto. Sin llamadas a modelo ni cambios de datos en esta preparación.
+- **Fase 3.1 (revisión documental cerrada):** producto aprobó playbook y golden set v0.2 (`docs/card-tags-playbook-v0.2.md`, `docs/card-tags-golden-set-v0.2.md`). Los 11 casos cubren las 13 claves; son referencia documental, no fixture de CI ni benchmark. Antes de comparar modelos o iniciar el piloto, ampliar a unos 25–30 casos de borde.
+- **Gates abiertos antes de sembrar vocabulario:** producto debe aprobar los textos canónicos exactos en inglés (clave, etiqueta única y definición). El contrato actual de V26/API/admin/ficha exige `label_es` y `label_en` no nulos; el cambio a una sola etiqueta requiere una tarea posterior de contrato/datos/UI, no incluida aquí. También siguen abiertos proveedor/modelo, privacidad/residencia y presupuesto.
+- **Fases pendientes:** pipeline 3.2, piloto 3.3 y Fase 6 (operación incremental/cierre) no hechos. No se ha sembrado vocabulario ni ejecutado agente/LLM.
 - **Fase 6 (pendiente):** documentar y verificar operación incremental, reprocesado selectivo, conservación de correcciones admin y runbook de cierre; depende de las fases 2–3.
-- **Frontend (hecho en #25):** panel `/card-tags` protegido por rol `ADMIN` para vocabulario, propuestas, asignaciones/evidencia y auditoría; ficha `/cards/:id` muestra tags canónicos públicos con top 5 por intensidad, expansión «Ver todos», etiquetas ES/EN y error aislado. La interfaz está completa; la población de datos depende de las fases 2–3.
+- **Frontend (hecho en #25):** panel `/card-tags` protegido por `ADMIN` y ficha `/cards/:id` para el contrato actual de etiquetas ES/EN. Cuando se implemente el contrato de etiqueta única, la UI necesitará ajuste posterior; no se implementa en esta tarea.
 - **No incluido en esta preparación documental:** no se siembra vocabulario, no se crean asignaciones/mapeos, no se ejecuta agente/LLM ni piloto, y no se añade trabajo frontend. Fase 6 también permanece pendiente.
 - **Fuera de esta pareja:** filtros por tag en explorador/coleccion/editor (tareas posteriores), recomendador de mazos, embeddings/pgvector y relaciones de sinergia.
-- **Estado frontend pareja:** `Hecho` (#25). Filtros por tag en explorador/colección/editor, recomendador, embeddings/pgvector y relaciones de sinergia siguen fuera de esta pareja.
+- **Estado frontend pareja:** `Hecho` (#25), con ajuste futuro por el contrato de etiqueta única. Filtros por tag en explorador/colección/editor, recomendador, embeddings/pgvector y relaciones de sinergia siguen fuera de esta pareja.
 
 ### `B-DECK-FILTERS` - Filtros de mazos en servidor — Hecho
 
@@ -258,7 +260,7 @@ normal, pero impiden paridad total o eficiencia a escala.
 ## Orden recomendado
 
 1. **`B-EDITOR-OPS` ↔ `F-EDITOR-OPS`**: cerrado (D-091/D-092).
-2. **`B-CARD-TAGS` ↔ `F-CARD-TAGS`**: en curso; ver `docs/CARD_TAGGING_PLAN.md`. Fases 1–2 backend (#24, #30) y UI frontend (#25) hechas. Borradores v0.1 de Fase 3.1 pendientes de revisión/aprobación; siguen pendientes agente/pipeline, piloto y fase 6. Antes de ejecutar el agente faltan aprobar la lista atómica y decidir proveedor/modelo LLM y presupuesto. No queda implementación frontend pendiente.
+2. **`B-CARD-TAGS` ↔ `F-CARD-TAGS`**: Fases 1–2 backend (#24, #30), revisión documental 3.1 (v0.2) y UI frontend actual (#25) hechas. Antes de sembrar, faltan los textos canónicos en inglés y el contrato de etiqueta única; también están abiertos proveedor/modelo, privacidad/residencia y presupuesto. Pipeline 3.2, piloto 3.3 y fase 6 siguen pendientes. La UI necesitará ajuste cuando cambie el contrato; no es trabajo de esta actualización documental.
 3. **`B-SEARCH-RELEVANCE`**: solo si datos reales muestran necesidad.
 4. **`B-PROD`**: en paralelo antes de cualquier despliegue publico.
 5. **Post-MVP** en el orden de las puertas de `docs/IMPLEMENTATION_PLAN.md` (19 -> 20/21 ->
