@@ -19,12 +19,13 @@ class CanonicalCardTagMapperTest {
 	void mapsMergedIntoIdWhenPresent() {
 		final UUID mergedIntoId = UUID.randomUUID();
 		final OffsetDateTime now = OffsetDateTime.now();
-		final CanonicalCardTag tag = new CanonicalCardTag(UUID.randomUUID(), "burn", "Quemar", "Burn",
+		final CanonicalCardTag tag = new CanonicalCardTag(UUID.randomUUID(), "burn", "Burn",
 				"Deals damage.", "effect", "public", "merged", mergedIntoId, List.of("damage"), 2L,
 				"admin", "admin", now, now);
 
 		final CanonicalTagDTO dto = this.mapper.toDto(tag);
 
+		assertThat(dto.getLabel()).isEqualTo("Burn");
 		assertThat(dto.getMerged_into_id()).isEqualTo(mergedIntoId.toString());
 	}
 }

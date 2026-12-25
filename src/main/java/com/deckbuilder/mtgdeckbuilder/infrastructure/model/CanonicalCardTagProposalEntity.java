@@ -23,11 +23,8 @@ public class CanonicalCardTagProposalEntity {
 	@Column(name = "proposed_key", nullable = false, columnDefinition = "TEXT")
 	private String proposedKey;
 
-	@Column(name = "label_es", nullable = false, columnDefinition = "TEXT")
-	private String labelEs;
-
-	@Column(name = "label_en", nullable = false, columnDefinition = "TEXT")
-	private String labelEn;
+	@Column(name = "label", nullable = false, columnDefinition = "TEXT")
+	private String label;
 
 	@Column(nullable = false, columnDefinition = "TEXT")
 	private String definition;

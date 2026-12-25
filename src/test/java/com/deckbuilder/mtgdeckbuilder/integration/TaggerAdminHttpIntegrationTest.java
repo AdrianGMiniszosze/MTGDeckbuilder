@@ -127,10 +127,12 @@ class TaggerAdminHttpIntegrationTest extends PostgresIntegrationTest {
 		putMapping(FIRST_TAG_ID, secondCanonicalId);
 		putMapping(SECOND_TAG_ID, firstCanonicalId);
 
-		this.mockMvc.perform(get("/admin/card-tags/tagger-tags/{tagger_tag_id}/mappings", FIRST_TAG_ID)
+        this.mockMvc.perform(get("/admin/card-tags/tagger-tags/{tagger_tag_id}/mappings", FIRST_TAG_ID)
 						.with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.items", hasSize(2)));
+				.andExpect(jsonPath("$.items", hasSize(2)))
+				.andExpect(jsonPath("$.items[0].canonical_label").value("Tag"))
+				.andExpect(jsonPath("$.items[0].canonical_label_en").doesNotExist());
 		this.mockMvc.perform(get("/admin/card-tags/tagger-tags/{tagger_tag_id}/mappings", SECOND_TAG_ID)
 						.with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
 				.andExpect(status().isOk())
@@ -190,7 +192,7 @@ class TaggerAdminHttpIntegrationTest extends PostgresIntegrationTest {
 						.with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
-								{"tag_key":"%s","label_es":"Etiqueta","label_en":"Tag",
+								{"tag_key":"%s","label":"Tag",
 								 "definition":"Reviewed canonical tag.","family":"effect","visibility":"internal"}
 								""".formatted(key)))
 				.andExpect(status().isCreated())

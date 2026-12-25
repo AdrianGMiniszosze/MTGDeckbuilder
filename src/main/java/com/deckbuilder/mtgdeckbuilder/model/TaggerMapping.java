@@ -8,7 +8,7 @@ public record TaggerMapping(
 		UUID taggerTagId,
 		UUID canonicalTagId,
 		String canonicalTagKey,
-		String canonicalLabelEn,
+		String canonicalLabel,
 		String createdBy,
 		OffsetDateTime createdAt,
 		String revokedBy,

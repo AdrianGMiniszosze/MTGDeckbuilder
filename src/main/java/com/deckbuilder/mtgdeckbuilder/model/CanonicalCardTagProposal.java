@@ -6,8 +6,7 @@ import java.util.UUID;
 public record CanonicalCardTagProposal(
 		UUID id,
 		String proposedKey,
-		String labelEs,
-		String labelEn,
+		String label,
 		String definition,
 		String family,
 		String visibility,

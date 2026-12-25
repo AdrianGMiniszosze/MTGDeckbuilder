@@ -38,7 +38,7 @@ public class TaggerEvidenceRepository {
 			rs.getObject("oracle_id", UUID.class), rs.getString("weight"), rs.getString("annotation"));
 	private static final RowMapper<TaggerMapping> MAPPING_ROW = (rs, rowNum) -> new TaggerMapping(
 			rs.getObject("id", UUID.class), rs.getObject("tagger_tag_id", UUID.class),
-			rs.getObject("canonical_tag_id", UUID.class), rs.getString("tag_key"), rs.getString("label_en"),
+			rs.getObject("canonical_tag_id", UUID.class), rs.getString("tag_key"), rs.getString("label"),
 			rs.getString("created_by"), rs.getObject("created_at", OffsetDateTime.class),
 			rs.getString("revoked_by"), rs.getObject("revoked_at", OffsetDateTime.class));
 
@@ -109,7 +109,7 @@ public class TaggerEvidenceRepository {
 				""", Integer.class, taggerTagId);
 		final List<TaggerMapping> items = this.jdbcTemplate.query("""
 				SELECT mapping.id, mapping.tagger_tag_id, mapping.canonical_tag_id,
-				       tag.tag_key, tag.label_en, mapping.created_by, mapping.created_at,
+				       tag.tag_key, tag.label, mapping.created_by, mapping.created_at,
 				       mapping.revoked_by, mapping.revoked_at
 				FROM tagger_canonical_tag_mappings mapping
 				JOIN canonical_card_tags tag ON tag.id = mapping.canonical_tag_id
@@ -150,7 +150,7 @@ public class TaggerEvidenceRepository {
 		}
 		return this.jdbcTemplate.queryForObject("""
 				SELECT mapping.id, mapping.tagger_tag_id, mapping.canonical_tag_id,
-				       tag.tag_key, tag.label_en, mapping.created_by, mapping.created_at,
+				       tag.tag_key, tag.label, mapping.created_by, mapping.created_at,
 				       mapping.revoked_by, mapping.revoked_at
 				FROM tagger_canonical_tag_mappings mapping
 				JOIN canonical_card_tags tag ON tag.id = mapping.canonical_tag_id

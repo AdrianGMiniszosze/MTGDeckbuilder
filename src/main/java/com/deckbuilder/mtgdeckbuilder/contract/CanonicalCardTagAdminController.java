@@ -265,12 +265,12 @@ public class CanonicalCardTagAdminController implements AdminApi {
 	}
 
 	private static CanonicalCardTagData toTagData(CanonicalTagRequestDTO dto) {
-		return new CanonicalCardTagData(dto.getTag_key(), dto.getLabel_es(), dto.getLabel_en(), dto.getDefinition(),
+		return new CanonicalCardTagData(dto.getTag_key(), dto.getLabel(), dto.getDefinition(),
 				dto.getFamily().getValue(), dto.getVisibility().getValue(), dto.getAliases());
 	}
 
 	private static CanonicalCardTagProposalData toProposalData(CanonicalTagProposalRequestDTO dto) {
-		return new CanonicalCardTagProposalData(dto.getProposed_key(), dto.getLabel_es(), dto.getLabel_en(),
+		return new CanonicalCardTagProposalData(dto.getProposed_key(), dto.getLabel(),
 				dto.getDefinition(), dto.getFamily().getValue(), dto.getVisibility().getValue());
 	}
 
@@ -318,7 +318,7 @@ public class CanonicalCardTagAdminController implements AdminApi {
 				.tagger_tag_id(mapping.taggerTagId().toString())
 				.canonical_tag_id(mapping.canonicalTagId().toString())
 				.canonical_tag_key(mapping.canonicalTagKey())
-				.canonical_label_en(mapping.canonicalLabelEn())
+				.canonical_label(mapping.canonicalLabel())
 				.created_by(mapping.createdBy())
 				.created_at(mapping.createdAt().toLocalDateTime())
 				.revoked_by(mapping.revokedBy())

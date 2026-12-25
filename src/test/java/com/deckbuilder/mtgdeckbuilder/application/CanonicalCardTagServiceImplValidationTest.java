@@ -81,25 +81,28 @@ class CanonicalCardTagServiceImplValidationTest {
     @Test
     void rejectsMissingOrOversizedTagTextAndInvalidEnums() {
         assertThrows(InvalidCanonicalCardTagException.class,
-                () -> this.service.createTag(new CanonicalCardTagData("valid", null, "Label", "Definition",
+                () -> this.service.createTag(new CanonicalCardTagData("valid", null, "Definition",
                         "effect", "public", List.of()), "admin"));
         assertThrows(InvalidCanonicalCardTagException.class,
-                () -> this.service.createTag(new CanonicalCardTagData("valid", "Label", " ", "Definition",
+                () -> this.service.createTag(new CanonicalCardTagData("valid", " ", "Definition",
                         "effect", "public", List.of()), "admin"));
         assertThrows(InvalidCanonicalCardTagException.class,
-                () -> this.service.createTag(new CanonicalCardTagData("valid", "Label", "Label", "x".repeat(4001),
+                () -> this.service.createTag(new CanonicalCardTagData("valid", "x".repeat(201), "Definition",
                         "effect", "public", List.of()), "admin"));
         assertThrows(InvalidCanonicalCardTagException.class,
-                () -> this.service.createTag(new CanonicalCardTagData("valid", "Label", "Label", "Definition",
+                () -> this.service.createTag(new CanonicalCardTagData("valid", "Label", "x".repeat(4001),
+                        "effect", "public", List.of()), "admin"));
+        assertThrows(InvalidCanonicalCardTagException.class,
+                () -> this.service.createTag(new CanonicalCardTagData("valid", "Label", "Definition",
                         "other", "public", List.of()), "admin"));
         assertThrows(InvalidCanonicalCardTagException.class,
-                () -> this.service.createTag(new CanonicalCardTagData("valid", "Label", "Label", "Definition",
+                () -> this.service.createTag(new CanonicalCardTagData("valid", "Label", "Definition",
                         null, "public", List.of()), "admin"));
         assertThrows(InvalidCanonicalCardTagException.class,
-                () -> this.service.createTag(new CanonicalCardTagData("valid", "Label", "Label", "Definition",
+                () -> this.service.createTag(new CanonicalCardTagData("valid", "Label", "Definition",
                         "effect", "private", List.of()), "admin"));
         assertThrows(InvalidCanonicalCardTagException.class,
-                () -> this.service.createTag(new CanonicalCardTagData("valid", "Label", "Label", "Definition",
+                () -> this.service.createTag(new CanonicalCardTagData("valid", "Label", "Definition",
                         "effect", null, List.of()), "admin"));
     }
 
@@ -107,13 +110,22 @@ class CanonicalCardTagServiceImplValidationTest {
     void validatesProposalAndAssignmentPayloads() {
         assertThrows(InvalidCanonicalCardTagException.class, () -> this.service.createProposal(null, "admin"));
         assertThrows(InvalidCanonicalCardTagException.class,
-                () -> this.service.createProposal(new CanonicalCardTagProposalData(null, "Label", "Label",
+                () -> this.service.createProposal(new CanonicalCardTagProposalData(null, "Label",
                         "Definition", "effect", "public"), "admin"));
         assertThrows(InvalidCanonicalCardTagException.class,
-                () -> this.service.createProposal(new CanonicalCardTagProposalData("valid", "Label", "Label",
+                () -> this.service.createProposal(new CanonicalCardTagProposalData("valid", " ",
+                        "Definition", "effect", "public"), "admin"));
+        assertThrows(InvalidCanonicalCardTagException.class,
+                () -> this.service.createProposal(new CanonicalCardTagProposalData("valid", null,
+                        "Definition", "effect", "public"), "admin"));
+        assertThrows(InvalidCanonicalCardTagException.class,
+                () -> this.service.createProposal(new CanonicalCardTagProposalData("valid", "x".repeat(201),
+                        "Definition", "effect", "public"), "admin"));
+        assertThrows(InvalidCanonicalCardTagException.class,
+                () -> this.service.createProposal(new CanonicalCardTagProposalData("valid", "Label",
                         "Definition", "unknown", "public"), "admin"));
         assertThrows(InvalidCanonicalCardTagException.class,
-                () -> this.service.createProposal(new CanonicalCardTagProposalData("valid", "Label", "Label",
+                () -> this.service.createProposal(new CanonicalCardTagProposalData("valid", "Label",
                         "Definition", "effect", "unknown"), "admin"));
 
         assertThrows(InvalidCanonicalCardTagException.class,
@@ -184,6 +196,6 @@ class CanonicalCardTagServiceImplValidationTest {
     }
 
     private static CanonicalCardTagData tag(String key, List<String> aliases) {
-        return new CanonicalCardTagData(key, "Label ES", "Label EN", "Definition", "effect", "public", aliases);
+        return new CanonicalCardTagData(key, "Label", "Definition", "effect", "public", aliases);
     }
 }

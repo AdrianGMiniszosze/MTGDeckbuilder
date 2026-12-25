@@ -4,8 +4,7 @@ import java.util.List;
 
 public record CanonicalCardTagData(
 		String tagKey,
-		String labelEs,
-		String labelEn,
+		String label,
 		String definition,
 		String family,
 		String visibility,

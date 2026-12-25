@@ -4889,7 +4889,7 @@ components:
 
     CanonicalTag:
       type: object
-      required: [id, tag_key, label_es, label_en, definition, family, visibility, status, version, aliases]
+      required: [id, tag_key, label, definition, family, visibility, status, version, aliases]
       properties:
         id:
           type: string
@@ -4898,10 +4898,7 @@ components:
         tag_key:
           type: string
           pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
-        label_es:
-          type: string
-          minLength: 1
-        label_en:
+        label:
           type: string
           minLength: 1
         definition:
@@ -4945,18 +4942,14 @@ components:
 
     CanonicalTagRequest:
       type: object
-      required: [tag_key, label_es, label_en, definition, family, visibility]
+      required: [tag_key, label, definition, family, visibility]
       properties:
         tag_key:
           type: string
           minLength: 1
           maxLength: 100
           pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
-        label_es:
-          type: string
-          minLength: 1
-          maxLength: 200
-        label_en:
+        label:
           type: string
           minLength: 1
           maxLength: 200
@@ -5091,7 +5084,7 @@ components:
 
     TaggerMapping:
       type: object
-      required: [mapping_id, tagger_tag_id, canonical_tag_id, canonical_tag_key, canonical_label_en, created_by, created_at]
+      required: [mapping_id, tagger_tag_id, canonical_tag_id, canonical_tag_key, canonical_label, created_by, created_at]
       properties:
         mapping_id:
           type: string
@@ -5108,7 +5101,7 @@ components:
         canonical_tag_key:
           type: string
           readOnly: true
-        canonical_label_en:
+        canonical_label:
           type: string
           readOnly: true
         created_by:
@@ -5144,18 +5137,14 @@ components:
 
     CanonicalTagProposalRequest:
       type: object
-      required: [proposed_key, label_es, label_en, definition, family, visibility]
+      required: [proposed_key, label, definition, family, visibility]
       properties:
         proposed_key:
           type: string
           minLength: 1
           maxLength: 100
           pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
-        label_es:
-          type: string
-          minLength: 1
-          maxLength: 200
-        label_en:
+        label:
           type: string
           minLength: 1
           maxLength: 200
@@ -5177,7 +5166,7 @@ components:
 
     CanonicalTagProposal:
       type: object
-      required: [id, proposed_key, label_es, label_en, definition, family, visibility, status, created_by, created_at]
+      required: [id, proposed_key, label, definition, family, visibility, status, created_by, created_at]
       properties:
         id:
           type: string
@@ -5186,10 +5175,7 @@ components:
         proposed_key:
           type: string
           pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
-        label_es:
-          type: string
-          minLength: 1
-        label_en:
+        label:
           type: string
           minLength: 1
         definition:
@@ -5376,16 +5362,14 @@ components:
     PublicCanonicalCardTag:
       type: object
       description: Public allowlist. Never add evidence, source, confidence, versions, non-effect families or internal tags.
-      required: [tag_id, key, label_es, label_en, intensity]
+      required: [tag_id, key, label, intensity]
       properties:
         tag_id:
           type: string
           format: uuid
         key:
           type: string
-        label_es:
-          type: string
-        label_en:
+        label:
           type: string
         intensity:
           $ref: '#/components/schemas/CanonicalTagIntensity'

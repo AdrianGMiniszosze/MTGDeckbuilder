@@ -61,7 +61,7 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
     @Test
     void publicCardReadReturnsOnlyVisibleEffectTagsSharedByOracleIdentity() throws Exception {
         String publicTagId = createTag("""
-                {"tag_key":"card-draw","label_es":"Robo","label_en":"Card draw",
+                {"tag_key":"card-draw","label":"Card draw",
                  "definition":"Draw cards.","family":"effect","visibility":"public"}
                 """);
         assign(this.firstPrinting.getId(), publicTagId, """
@@ -71,14 +71,14 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
                 """);
 
         String internalTagId = createTag("""
-                {"tag_key":"artifact-condition","label_es":"Condición","label_en":"Condition",
+                {"tag_key":"artifact-condition","label":"Condition",
                  "definition":"Internal condition.","family":"condition","visibility":"internal"}
                 """);
         assign(this.firstPrinting.getId(), internalTagId, """
                 {"intensity":"medium","confidence":"low","source":"admin","evidence":"internal"}
                 """);
         String privateTagId = createTag("""
-                {"tag_key":"private-effect","label_es":"Privado","label_en":"Private",
+                {"tag_key":"private-effect","label":"Private",
                  "definition":"Private effect.","family":"effect","visibility":"internal"}
                 """);
         assign(this.firstPrinting.getId(), privateTagId, """
@@ -90,8 +90,9 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$[*].tag_id").value(contains(publicTagId)))
                     .andExpect(jsonPath("$[0].key").value("card-draw"))
-                    .andExpect(jsonPath("$[0].label_es").value("Robo"))
-                    .andExpect(jsonPath("$[0].label_en").value("Card draw"))
+                    .andExpect(jsonPath("$[0].label").value("Card draw"))
+                    .andExpect(jsonPath("$[0].label_es").doesNotExist())
+                    .andExpect(jsonPath("$[0].label_en").doesNotExist())
                     .andExpect(jsonPath("$[0].intensity").value("strong"))
                     .andExpect(jsonPath("$[0].confidence").doesNotExist())
                     .andExpect(jsonPath("$[0].source").doesNotExist())
@@ -107,9 +108,62 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void canonicalTagUsesOneEnglishLabelForAdminSearchAndPublicRead() throws Exception {
+        MvcResult created = this.mockMvc.perform(post("/admin/card-tags/tags")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"tag_key":"single-label","label":"  Draw cards  ",
+                                 "definition":"Draw cards.","family":"effect","visibility":"public",
+                                 "aliases":["card-advantage"]}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.label").value("Draw cards"))
+                .andExpect(jsonPath("$.label_es").doesNotExist())
+                .andExpect(jsonPath("$.label_en").doesNotExist())
+                .andReturn();
+        String tagId = com.jayway.jsonpath.JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+        String alphabeticallyFirstTagId = createTag("""
+                {"tag_key":"single-label-sort","label":"A card draw","definition":"Draw cards.",
+                 "family":"effect","visibility":"public","aliases":["draw-engine"]}
+                """);
+
+        this.mockMvc.perform(get("/admin/card-tags/tags")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .param("q", "DRAW"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].id").value(contains(alphabeticallyFirstTagId, tagId)))
+                .andExpect(jsonPath("$.items[0].label").value("A card draw"))
+                .andExpect(jsonPath("$.items[1].label").value("Draw cards"))
+                .andExpect(jsonPath("$.items[1].label_es").doesNotExist())
+                .andExpect(jsonPath("$.items[1].label_en").doesNotExist());
+
+        this.mockMvc.perform(get("/admin/card-tags/tags")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .param("q", "card-advantage"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(tagId))
+                .andExpect(jsonPath("$.items[0].label").value("Draw cards"))
+                .andExpect(jsonPath("$.items[0].label_es").doesNotExist())
+                .andExpect(jsonPath("$.items[0].label_en").doesNotExist());
+
+        assign(this.firstPrinting.getId(), tagId, """
+                {"intensity":"strong","confidence":"high","evidence":"Draws cards."}
+                """);
+        this.mockMvc.perform(get("/cards/{id}/tags", this.firstPrinting.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].label").value("Draw cards"))
+                .andExpect(jsonPath("$[0].label_es").doesNotExist())
+                .andExpect(jsonPath("$[0].label_en").doesNotExist())
+                .andExpect(jsonPath("$[0].evidence").doesNotExist())
+                .andExpect(jsonPath("$[0].confidence").doesNotExist())
+                .andExpect(jsonPath("$[0].family").doesNotExist());
+    }
+
+    @Test
     void adminCanCreateVocabularyAndAssignWithCardFallback() throws Exception {
         String tagId = createTag("""
-                {"tag_key":"fallback-test","label_es":"Prueba","label_en":"Test",
+                {"tag_key":"fallback-test","label":"Test",
                  "definition":"Test-only vocabulary.","family":"effect","visibility":"public"}
                 """);
         assign(this.noOracleCard.getId(), tagId, """
@@ -130,7 +184,7 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.oracle_id").value(nullValue()))
                 .andExpect(jsonPath("$.assignments[0].tag_id").value(tagId));
         String targetId = createTag("""
-                {"tag_key":"fallback-target","label_es":"Destino","label_en":"Target",
+                {"tag_key":"fallback-target","label":"Target",
                  "definition":"Fallback target.","family":"effect","visibility":"public"}
                 """);
         this.mockMvc.perform(post("/admin/card-tags/tags/{tagId}/merge", tagId)
@@ -151,7 +205,7 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
     @Test
     void auditUsesSystemActorWhenActorIsMissingOrBlank() throws Exception {
         String nullActorTagId = createTag("""
-                {"tag_key":"null-actor","label_es":"Sin actor","label_en":"No actor",
+                {"tag_key":"null-actor","label":"No actor",
                  "definition":"Actor fallback test.","family":"effect","visibility":"public"}
                 """);
         assign(this.noOracleCard.getId(), nullActorTagId, """
@@ -161,7 +215,7 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
                 this.noOracleCard.getId(), UUID.fromString(nullActorTagId), null);
 
         String blankActorTagId = createTag("""
-                {"tag_key":"blank-actor","label_es":"Actor vacío","label_en":"Blank actor",
+                {"tag_key":"blank-actor","label":"Blank actor",
                  "definition":"Actor fallback test.","family":"effect","visibility":"public"}
                 """);
         assign(this.noOracleCard.getId(), blankActorTagId, """
@@ -186,7 +240,7 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
     @Test
     void duplicateTagKeyReturnsCanonicalConflict() throws Exception {
         createTag("""
-                {"tag_key":"duplicate-key","label_es":"Primero","label_en":"First",
+                {"tag_key":"duplicate-key","label":"First",
                  "definition":"First tag.","family":"effect","visibility":"public"}
                 """);
 
@@ -194,7 +248,7 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
                         .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"tag_key":"duplicate-key","label_es":"Segundo","label_en":"Second",
+                                {"tag_key":"duplicate-key","label":"Second",
                                  "definition":"Duplicate key.","family":"effect","visibility":"public"}
                                 """))
                 .andExpect(status().isConflict())
@@ -204,11 +258,11 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
     @Test
     void mergeKeepsTargetManualAssignmentAndOmitsMergedTagsFromDefaultList() throws Exception {
         String sourceId = createTag("""
-                {"tag_key":"source-effect","label_es":"Origen","label_en":"Source",
+                {"tag_key":"source-effect","label":"Source",
                  "definition":"Source tag.","family":"effect","visibility":"public"}
                 """);
         String targetId = createTag("""
-                {"tag_key":"target-effect","label_es":"Destino","label_en":"Target",
+                {"tag_key":"target-effect","label":"Target",
                  "definition":"Target tag.","family":"effect","visibility":"public"}
                 """);
         assign(this.firstPrinting.getId(), sourceId, """
@@ -238,15 +292,14 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
     @Test
     void mergingProposalAddsProposedKeyAsTargetAlias() throws Exception {
         String targetId = createTag("""
-                {"tag_key":"existing-effect","label_es":"Existente","label_en":"Existing",
+                {"tag_key":"existing-effect","label":"Existing",
                  "definition":"Existing tag.","family":"effect","visibility":"public"}
                 """);
         MvcResult proposalResult = this.mockMvc.perform(post("/admin/card-tags/proposals")
                         .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"proposed_key":"proposed-effect","label_es":"Propuesto",
-                                 "label_en":"Proposed","definition":"Proposed tag.",
+                                {"proposed_key":"proposed-effect","label":"Proposed","definition":"Proposed tag.",
                                  "family":"effect","visibility":"public"}
                                 """))
                 .andExpect(status().isCreated())
@@ -270,7 +323,7 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
     @Test
     void updateAliasAndTagSearchPreserveCanonicalKeys() throws Exception {
         String tagId = createTag("""
-                {"tag_key":"old-effect","label_es":"Viejo","label_en":"Old",
+                {"tag_key":"old-effect","label":"Old",
                  "definition":"Old definition.","family":"effect","visibility":"public",
                  "aliases":["old-name"]}
                 """);
@@ -279,7 +332,7 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
                         .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"tag_key":"new-effect","label_es":"Nuevo","label_en":"New",
+                                {"tag_key":"new-effect","label":"New",
                                  "definition":"New definition.","family":"effect","visibility":"public",
                                  "aliases":["new-name"]}
                                 """))
@@ -291,7 +344,7 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
                         .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"tag_key":"new-effect","label_es":"Nuevo","label_en":"New",
+                                {"tag_key":"new-effect","label":"New",
                                  "definition":"New definition.","family":"effect","visibility":"public",
                                  "aliases":["new-name"]}
                                 """))
@@ -350,7 +403,10 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
         this.mockMvc.perform(post("/admin/card-tags/proposals/{proposalId}/approve", approvedId)
                         .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.tag_key").value("approved-effect"));
+                .andExpect(jsonPath("$.tag_key").value("approved-effect"))
+                .andExpect(jsonPath("$.label").value("Proposal"))
+                .andExpect(jsonPath("$.label_es").doesNotExist())
+                .andExpect(jsonPath("$.label_en").doesNotExist());
 
         MvcResult rejection = createProposal("rejected-effect");
         String rejectedId = com.jayway.jsonpath.JsonPath.read(
@@ -411,7 +467,7 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
     @Test
     void assignmentsCanBeUpdatedReadAndDeletedWithAudit() throws Exception {
         String tagId = createTag("""
-                {"tag_key":"editable-effect","label_es":"Editable","label_en":"Editable",
+                {"tag_key":"editable-effect","label":"Editable",
                  "definition":"Editable assignment.","family":"effect","visibility":"public"}
                 """);
         assign(this.firstPrinting.getId(), tagId, """
@@ -458,19 +514,19 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
     @Test
     void mergeMovesAssignmentsAndPublicTagsAreOrderedByIntensity() throws Exception {
         String sourceId = createTag("""
-                {"tag_key":"source-effect","label_es":"Origen","label_en":"Source",
+                {"tag_key":"source-effect","label":"Source",
                  "definition":"Source tag.","family":"effect","visibility":"public"}
                 """);
         String targetId = createTag("""
-                {"tag_key":"target-effect","label_es":"Destino","label_en":"Target",
+                {"tag_key":"target-effect","label":"Target",
                  "definition":"Target tag.","family":"effect","visibility":"public"}
                 """);
         String weakId = createTag("""
-                {"tag_key":"weak-effect","label_es":"Débil","label_en":"Weak",
+                {"tag_key":"weak-effect","label":"Weak",
                  "definition":"Weak tag.","family":"effect","visibility":"public"}
                 """);
         String strongId = createTag("""
-                {"tag_key":"strong-effect","label_es":"Fuerte","label_en":"Strong",
+                {"tag_key":"strong-effect","label":"Strong",
                  "definition":"Strong tag.","family":"effect","visibility":"public"}
                 """);
         assign(this.firstPrinting.getId(), sourceId, """
@@ -501,11 +557,11 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
     @Test
     void mergeReplacesUnlockedTargetAssignmentWithLockedSourceCorrection() throws Exception {
         String sourceId = createTag("""
-                {"tag_key":"locked-source","label_es":"Origen","label_en":"Source",
+                {"tag_key":"locked-source","label":"Source",
                  "definition":"Source tag.","family":"effect","visibility":"public"}
                 """);
         String targetId = createTag("""
-                {"tag_key":"unlocked-target","label_es":"Destino","label_en":"Target",
+                {"tag_key":"unlocked-target","label":"Target",
                  "definition":"Target tag.","family":"effect","visibility":"public"}
                 """);
         assign(this.firstPrinting.getId(), sourceId, """
@@ -535,11 +591,11 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
     @Test
     void mergeKeepsLockedTargetWhenSourceAssignmentIsUnlocked() throws Exception {
         String sourceId = createTag("""
-                {"tag_key":"unlocked-source","label_es":"Origen","label_en":"Source",
+                {"tag_key":"unlocked-source","label":"Source",
                  "definition":"Source tag.","family":"effect","visibility":"public"}
                 """);
         String targetId = createTag("""
-                {"tag_key":"locked-target","label_es":"Destino","label_en":"Target",
+                {"tag_key":"locked-target","label":"Target",
                  "definition":"Target tag.","family":"effect","visibility":"public"}
                 """);
         assign(this.firstPrinting.getId(), sourceId, """
@@ -570,11 +626,11 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
     @Test
     void mergedTagIdsResolveToActiveTargetForFutureAssignments() throws Exception {
         String sourceId = createTag("""
-                {"tag_key":"merged-source","label_es":"Origen","label_en":"Source",
+                {"tag_key":"merged-source","label":"Source",
                  "definition":"Source tag.","family":"effect","visibility":"public"}
                 """);
         String targetId = createTag("""
-                {"tag_key":"merged-target","label_es":"Destino","label_en":"Target",
+                {"tag_key":"merged-target","label":"Target",
                  "definition":"Target tag.","family":"effect","visibility":"public"}
                 """);
         this.mockMvc.perform(post("/admin/card-tags/tags/{tagId}/merge", sourceId)
@@ -623,11 +679,11 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.error").value("CANONICAL_CARD_TAG_NOT_FOUND"));
 
         String conflictingTag = createTag("""
-                {"tag_key":"reserved-proposal-key","label_es":"Reservado","label_en":"Reserved",
+                {"tag_key":"reserved-proposal-key","label":"Reserved",
                  "definition":"Existing key.","family":"effect","visibility":"public"}
                 """);
         String targetId = createTag("""
-                {"tag_key":"proposal-target","label_es":"Destino","label_en":"Target",
+                {"tag_key":"proposal-target","label":"Target",
                  "definition":"Target tag.","family":"effect","visibility":"public"}
                 """);
         MvcResult proposal = createProposal("reserved-proposal-key");
@@ -668,10 +724,13 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
                         .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"proposed_key":"%s","label_es":"Propuesta","label_en":"Proposal",
+                                {"proposed_key":"%s","label":"Proposal",
                                  "definition":"Proposed tag.","family":"effect","visibility":"public"}
                                 """.formatted(key)))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.label").value("Proposal"))
+                .andExpect(jsonPath("$.label_es").doesNotExist())
+                .andExpect(jsonPath("$.label_en").doesNotExist())
                 .andReturn();
     }
 

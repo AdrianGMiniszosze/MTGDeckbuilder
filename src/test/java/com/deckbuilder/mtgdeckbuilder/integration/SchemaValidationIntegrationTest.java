@@ -4,6 +4,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -42,8 +43,24 @@ class SchemaValidationIntegrationTest {
     @Autowired
     private CardRepository cardRepository;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @Test
     void validatesEntitiesAgainstFlywaySchema() {
         assertThat(this.cardRepository.count()).isZero();
+        assertThat(canonicalTagLabelColumnCount("label")).isEqualTo(2);
+        assertThat(canonicalTagLabelColumnCount("label_es")).isZero();
+        assertThat(canonicalTagLabelColumnCount("label_en")).isZero();
+    }
+
+    private int canonicalTagLabelColumnCount(String columnName) {
+        return this.jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name IN ('canonical_card_tags', 'canonical_card_tag_proposals')
+                  AND column_name = ?
+                """, Integer.class, columnName);
     }
 }
