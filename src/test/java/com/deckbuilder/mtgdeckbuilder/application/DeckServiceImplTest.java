@@ -161,6 +161,33 @@ class DeckServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should filter decks by public, owner, admin, and anonymous visibility")
+	void shouldFilterDecksByViewerVisibility() {
+		final List<DeckEntity> decks = List.of(
+				deckEntity(11L, 1L, DeckStatus.PUBLISHED, false),
+				deckEntity(12L, 5L, DeckStatus.DRAFT, true),
+				deckEntity(13L, 8L, DeckStatus.DRAFT, true),
+				deckEntity(14L, 8L, DeckStatus.PUBLISHED, true));
+		when(this.deckRepository.findByFormatId(1L)).thenReturn(decks);
+		when(this.cardInDeckRepository.findByDeckIdIn(any())).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckIdIn(any())).thenReturn(List.of());
+		when(this.deckEntityMapper.toModel(any(DeckEntity.class))).thenAnswer(invocation -> {
+			final DeckEntity entity = invocation.getArgument(0);
+			return Deck.builder().id(entity.getId()).build();
+		});
+
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(new Actor(5L, "owner", false));
+		assertThat(this.deckService.findByFormat(1L)).extracting(Deck::getId).containsExactly(11L, 12L);
+
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(ADMIN);
+		assertThat(this.deckService.findByFormat(1L)).extracting(Deck::getId)
+				.containsExactly(11L, 12L, 13L, 14L);
+
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(null);
+		assertThat(this.deckService.findByFormat(1L)).extracting(Deck::getId).containsExactly(11L);
+	}
+
+	@Test
 	@DisplayName("Should allow capability-backed reads of a private deck")
 	void shouldAllowPrivateDeckReadThroughShareCapability() {
 		final DeckEntity privateDeck = new DeckEntity();
@@ -2251,6 +2278,16 @@ class DeckServiceImplTest {
 
 		assertThat(this.deckService.deleteById(1L, 2L)).isTrue();
 		verify(this.deckRepository).delete(this.testDeckEntity);
+	}
+
+	private static DeckEntity deckEntity(Long id, Long ownerId, DeckStatus status, boolean isPrivate) {
+		final DeckEntity entity = new DeckEntity();
+		entity.setId(id);
+		entity.setUserId(ownerId);
+		entity.setFormatId(1L);
+		entity.setStatus(status.getValue());
+		entity.setIsPrivate(isPrivate);
+		return entity;
 	}
 
 	private static DeckValidationResult validationResult(DeckIssue... issues) {
