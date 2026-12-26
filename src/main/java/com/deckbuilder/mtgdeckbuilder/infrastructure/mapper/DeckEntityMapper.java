@@ -57,6 +57,7 @@ public interface DeckEntityMapper {
 
 	// companionCardId maps by name; updates ignore it so PUT preserves the stored
 	// companion. Commanders live in deck_commander and are attached by DeckServiceImpl.
+	@Mapping(target = "cards", ignore = true)
 	@Mapping(target = "commanderCardIds", ignore = true)
 	@Mapping(target = "coverArtCropUrl", ignore = true)
 	@Mapping(target = "status", source = "status", qualifiedByName = "dbToStatus")
