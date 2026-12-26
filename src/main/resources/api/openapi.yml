@@ -3832,7 +3832,7 @@ paths:
           schema:
             type: string
             pattern: '^[0-9]+$'
-          description: Minimum power for creatures
+          description: Minimum numeric power; cards with non-numeric power are excluded
           example: "2"
         - name: power_max
           in: query
@@ -3840,7 +3840,7 @@ paths:
           schema:
             type: string
             pattern: '^[0-9]+$'
-          description: Maximum power for creatures
+          description: Maximum numeric power; cards with non-numeric power are excluded
           example: "5"
         - name: toughness_min
           in: query
@@ -3848,7 +3848,7 @@ paths:
           schema:
             type: string
             pattern: '^[0-9]+$'
-          description: Minimum toughness for creatures
+          description: Minimum numeric toughness; cards with non-numeric toughness are excluded
           example: "1"
         - name: toughness_max
           in: query
@@ -3856,7 +3856,7 @@ paths:
           schema:
             type: string
             pattern: '^[0-9]+$'
-          description: Maximum toughness for creatures
+          description: Maximum numeric toughness; cards with non-numeric toughness are excluded
           example: "4"
         - name: set_id
           in: query
