@@ -29,9 +29,10 @@ import com.deckbuilder.mtgdeckbuilder.model.DeckImportResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckImportSection;
 import com.deckbuilder.mtgdeckbuilder.model.DeckImportSummary;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
-import lombok.RequiredArgsConstructor;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -49,7 +50,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class DeckImportServiceImpl implements DeckImportService {
 
 	private static final int MAX_TEXT_LENGTH = 100_000;
@@ -65,18 +65,43 @@ public class DeckImportServiceImpl implements DeckImportService {
 	private final FormatRepository formatRepository;
 	private final DeckService deckService;
 	private final DeckValidationService deckValidationService;
+	private final TransactionTemplate readSnapshotTransaction;
+	private final TransactionTemplate writeTransaction;
+
+	public DeckImportServiceImpl(DeckRepository deckRepository, CardRepository cardRepository,
+			CardInDeckRepository cardInDeckRepository, DeckCommanderRepository deckCommanderRepository,
+			FormatRepository formatRepository, DeckService deckService, DeckValidationService deckValidationService,
+			PlatformTransactionManager transactionManager) {
+		this.deckRepository = deckRepository;
+		this.cardRepository = cardRepository;
+		this.cardInDeckRepository = cardInDeckRepository;
+		this.deckCommanderRepository = deckCommanderRepository;
+		this.formatRepository = formatRepository;
+		this.deckService = deckService;
+		this.deckValidationService = deckValidationService;
+		this.readSnapshotTransaction = new TransactionTemplate(transactionManager);
+		this.readSnapshotTransaction.setReadOnly(true);
+		this.readSnapshotTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+		this.writeTransaction = new TransactionTemplate(transactionManager);
+	}
 
 	@Override
-	@Transactional
 	public DeckImportResult importDeck(Long deckId, DeckImportMode mode, String text, boolean dryRun) {
 		return importDeck(deckId, mode, text, dryRun, null);
 	}
 
 	@Override
-	@Transactional
 	public DeckImportResult importDeck(Long deckId, DeckImportMode mode, String text, boolean dryRun,
 			Long expectedVersion) {
-		final DeckEntity deck = loadForWrite(deckId);
+		final TransactionTemplate transaction = dryRun ? this.readSnapshotTransaction : this.writeTransaction;
+		return transaction.execute(status -> importInTransaction(deckId, mode, text, dryRun, expectedVersion));
+	}
+
+	private DeckImportResult importInTransaction(Long deckId, DeckImportMode mode, String text, boolean dryRun,
+			Long expectedVersion) {
+		final DeckEntity deck = dryRun
+				? this.deckRepository.findById(deckId).orElseThrow(() -> new DeckNotFoundException(deckId))
+				: loadForWrite(deckId);
 		requireEditable(deck);
 		if (!dryRun && expectedVersion != null) {
 			final Long current = deck.getVersion() != null ? deck.getVersion() : 1L;
@@ -95,16 +120,21 @@ public class DeckImportServiceImpl implements DeckImportService {
 		final FormatEntity format = this.formatRepository.findById(deck.getFormatId())
 			.orElseThrow(() -> new FormatNotFoundException(deck.getFormatId()));
 		final boolean commanderFormat = format.isRequiresCommander();
+		final List<CardInDeckEntity> existingRows = this.cardInDeckRepository.findByDeckId(deckId);
 		final List<Long> existingCommanders = mode == DeckImportMode.MERGE && commanderFormat
 				? this.deckCommanderRepository.findByDeckId(deckId)
 					.stream()
 					.map(DeckCommanderEntity::getCardId)
 					.toList()
 				: List.of();
+		final Set<Long> existingMainCardIds = existingRows.stream()
+			.filter(row -> "main".equals(row.getSection()))
+			.map(CardInDeckEntity::getCardId)
+			.collect(Collectors.toSet());
 
 		final Resolution resolution = resolve(parsed.lines());
 		final Composition composition = applyCompositionRules(resolution.resolved(), commanderFormat,
-				existingCommanders);
+				existingCommanders, mode == DeckImportMode.MERGE ? existingMainCardIds : Set.of());
 
 		final List<DeckImportIssue> issues = new ArrayList<>(parsed.issues());
 		issues.addAll(resolution.issues());
@@ -113,7 +143,7 @@ public class DeckImportServiceImpl implements DeckImportService {
 		final Long companion = mode == DeckImportMode.MERGE
 				? (composition.companion() != null ? composition.companion() : deck.getCompanionCardId())
 				: composition.companion();
-		final PreparedRows rows = prepareRows(deckId, mode, composition.importable(), issues);
+		final PreparedRows rows = prepareRows(mode, composition.importable(), issues, existingRows);
 		final Set<Long> affectedCardIds = mode == DeckImportMode.REPLACE
 				? rows.quantities().keySet().stream()
 					.filter(key -> !"maybeboard".equals(key.section()))
@@ -177,7 +207,7 @@ public class DeckImportServiceImpl implements DeckImportService {
 		final List<Long> commanders = mode == DeckImportMode.MERGE
 				? mergeCommanders(existingCommanders, composition.commanders())
 				: composition.commanders();
-		persist(deck, rows, commanders, companion);
+		persist(deck, rows, existingRows, commanders, companion);
 
 		final DeckService.DeckWithValidation updated = this.deckService.buildWithValidation(deck);
 		return DeckImportResult.builder().dryRun(false).summary(summary).issues(issues)
@@ -243,7 +273,7 @@ public class DeckImportServiceImpl implements DeckImportService {
 	 * main board, which is how commanders are stored.
 	 */
 	private Composition applyCompositionRules(List<Resolved> resolved, boolean commanderFormat,
-			List<Long> existingCommanders) {
+			List<Long> existingCommanders, Set<Long> existingMainCardIds) {
 		final List<DeckImportIssue> issues = new ArrayList<>();
 		final List<Importable> importable = new ArrayList<>();
 		final Set<Long> commanders = new LinkedHashSet<>(existingCommanders);
@@ -289,7 +319,9 @@ public class DeckImportServiceImpl implements DeckImportService {
 				}
 				commanders.add(cardId);
 				seenCommanders.add(cardId);
-				importable.add(new Importable(line, entry.printing(), "main", 1));
+				if (!existingMainCardIds.contains(cardId)) {
+					importable.add(new Importable(line, entry.printing(), "main", 1));
+				}
 				continue;
 			}
 			if (line.section() == DeckImportSection.SIDEBOARD) {
@@ -314,13 +346,11 @@ public class DeckImportServiceImpl implements DeckImportService {
 	 * Builds the final row map. Merge starts from the stored rows; replace starts
 	 * empty. Rows are keyed by {@code (card_id, section, finish)}.
 	 */
-	private PreparedRows prepareRows(Long deckId, DeckImportMode mode, List<Importable> importable,
-			List<DeckImportIssue> issues) {
+	private PreparedRows prepareRows(DeckImportMode mode, List<Importable> importable,
+			List<DeckImportIssue> issues, List<CardInDeckEntity> existingRows) {
 		final Map<RowKey, Integer> quantities = new LinkedHashMap<>();
-		final Map<RowKey, LocalDateTime> previousAddedAt = new HashMap<>();
-		for (final CardInDeckEntity row : this.cardInDeckRepository.findByDeckId(deckId)) {
+		for (final CardInDeckEntity row : existingRows) {
 			final RowKey key = new RowKey(row.getCardId(), row.getSection(), finishOf(row.getFinish()));
-			previousAddedAt.putIfAbsent(key, row.getAddedAt());
 			if (mode == DeckImportMode.MERGE) {
 				quantities.merge(key, row.getQuantity(), Integer::sum);
 			}
@@ -337,22 +367,34 @@ public class DeckImportServiceImpl implements DeckImportService {
 			}
 			quantities.put(key, (int) merged);
 		}
-		return new PreparedRows(quantities, previousAddedAt);
+		return new PreparedRows(quantities);
 	}
 
-	private void persist(DeckEntity deck, PreparedRows rows, List<Long> commanders, Long companion) {
+	private void persist(DeckEntity deck, PreparedRows rows, List<CardInDeckEntity> existingRows,
+			List<Long> commanders, Long companion) {
 		final Long deckId = deck.getId();
-		this.cardInDeckRepository.deleteByDeckId(deckId);
-		for (final Map.Entry<RowKey, Integer> entry : rows.quantities().entrySet()) {
-			final RowKey key = entry.getKey();
-			this.cardInDeckRepository.save(CardInDeckEntity.builder()
-				.cardId(key.cardId())
-				.deckId(deckId)
-				.quantity(entry.getValue())
-				.section(key.section())
-				.finish(key.finish())
-				.addedAt(rows.previousAddedAt().get(key))
-				.build());
+		final Map<RowKey, CardInDeckEntity> storedRows = existingRows.stream()
+			.collect(Collectors.toMap(row -> new RowKey(row.getCardId(), row.getSection(), finishOf(row.getFinish())),
+					row -> row));
+		for (final Map.Entry<RowKey, CardInDeckEntity> stored : storedRows.entrySet()) {
+			final Integer quantity = rows.quantities().get(stored.getKey());
+			if (quantity == null) {
+				this.cardInDeckRepository.delete(stored.getValue());
+			} else if (quantity != stored.getValue().getQuantity()) {
+				stored.getValue().setQuantity(quantity);
+			}
+		}
+		for (final Map.Entry<RowKey, Integer> desired : rows.quantities().entrySet()) {
+			if (!storedRows.containsKey(desired.getKey())) {
+				final RowKey key = desired.getKey();
+				this.cardInDeckRepository.save(CardInDeckEntity.builder()
+					.cardId(key.cardId())
+					.deckId(deckId)
+					.quantity(desired.getValue())
+					.section(key.section())
+					.finish(key.finish())
+					.build());
+			}
 		}
 		this.cardInDeckRepository.flush();
 
@@ -524,6 +566,6 @@ public class DeckImportServiceImpl implements DeckImportService {
 	private record RowKey(Long cardId, String section, String finish) {
 	}
 
-	private record PreparedRows(Map<RowKey, Integer> quantities, Map<RowKey, LocalDateTime> previousAddedAt) {
+	private record PreparedRows(Map<RowKey, Integer> quantities) {
 	}
 }

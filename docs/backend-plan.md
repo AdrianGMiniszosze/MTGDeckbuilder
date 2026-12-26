@@ -50,7 +50,9 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
   validacion completa con diagnosticos, envio/revision/publicacion, notificaciones,
   carpetas privadas, portada derivada/manual, importacion de listas (`merge`/`replace`/
   `dry_run`), duplicado con copia de cartas/comandantes/companion, permisos de lectura/escritura
-  y bloqueo de publicados. Decisiones D-064–D-083.
+  y bloqueo de edits a publicados (el borrado definitivo sigue permitido). Las importaciones
+  actualizan filas por delta; los reemplazos limpian comandantes ausentes de `main` o rechazan
+  selecciones explícitas inconsistentes. Decisiones D-064–D-083, D-091–D-092 y D-099–D-100.
 - **`B-COLLECTION`**: `/collection` privado por `uid` del JWT, identidad
   `user_id + card_id + finish + condition + language`, merge al crear, cantidad 9999,
   filtros, orden, paginacion y `Cache-Control: no-store` (D-057).

@@ -432,6 +432,18 @@ class DeckEditorOpsHttpIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("Allows the owner to definitively delete a published deck")
+	void shouldAllowDeletingPublishedDeck() throws Exception {
+		final DeckEntity deck = saveDeck("Delete Published Deck", this.owner, "published", false);
+
+		this.mockMvc.perform(delete("/decks/{id}", deck.getId())
+				.header("Authorization", bearer(this.owner)))
+			.andExpect(status().isNoContent());
+
+		assertThat(this.deckRepository.findById(deck.getId())).isEmpty();
+	}
+
+	@Test
 	@DisplayName("Should enforce write permissions for editor operations")
 	void shouldEnforceEditorPermissions() throws Exception {
 		final DeckEntity deck = saveDeck("Permissions Editor Deck", this.owner, "draft", true);

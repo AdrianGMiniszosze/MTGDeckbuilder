@@ -100,6 +100,8 @@ ni del historial de chat.
 | D-095 | 2026-12-20 | Vocabulario canónico separado y lectura pública saneada | Aceptada e implementada (Fase 1) |
 | D-097 | 2026-12-25 | Logout inmune al rate limit y límites por identidad/ruta canónica | Aceptada e implementada |
 | D-098 | 2026-12-26 | Límite de copias uniforme al escribir contenido de mazo | Aceptada e implementada |
+| D-099 | 2026-12-26 | Borrado definitivo permitido en mazos publicados | Aceptada e implementada (`#73`) |
+| D-100 | 2026-12-26 | Comandantes coherentes al reemplazar el contenido del mazo | Aceptada e implementada (`#73`) |
 
 ## 4. Entradas
 
@@ -2357,3 +2359,25 @@ ni del historial de chat.
 - **Alternativas descartadas:** dejar todo límite permisivo en borradores (abre una vía para evadirlo); aplicar todas las reglas de formato al guardar (impide guardar borradores incompletos/ilegales); contar `maybeboard` (no representa contenido que vaya al mazo).
 - **Consecuencias:** imports `merge`/`replace` y writes completos no persisten contenido que exceda el límite; `dry_run` reporta `COPY_LIMIT`; `maybeboard` no participa. Los demás problemas del draft siguen siendo diagnóstico.
 - **Revisar si:** producto decide que el límite también debe ser meramente diagnóstico en borradores o cambia la regla de secciones contadas.
+
+### D-099 - Borrado definitivo permitido en mazos publicados
+
+- **Fecha:** 2026-12-26
+- **Estado:** Aceptada e implementada (`#73`)
+- **Decisión:** El propietario o un administrador puede borrar un mazo `published` directamente. `published` sigue siendo inmutable para cambios de contenido y metadatos; borrar es una eliminación definitiva, no una edición ni una transición de estado, por lo que no exige `unpublish`. Los enlaces de compartir asociados se eliminan por la cascada de la FK.
+- **Contexto:** La política de solo lectura no aclaraba si el borrado definitivo también debía bloquearse.
+- **Por qué:** El propietario debe poder retirar definitivamente un mazo propio y el administrador conservar la capacidad de moderación; obligar a despublicar primero añade una transición que no conserva ningún dato útil.
+- **Alternativas descartadas:** bloquear todo borrado publicado (impide retirar contenido); exigir `unpublish` primero (agrega un paso sin efecto de seguridad o auditoría).
+- **Consecuencias:** `DELETE /decks/{id}` permite borrar publicados con los permisos/versionado normales; la integración HTTP cubre la respuesta `204` y la desaparición del recurso. No hay migración.
+- **Revisar si:** se introduce retención/auditoría obligatoria o una papelera para restaurar mazos eliminados.
+
+### D-100 - Comandantes coherentes al reemplazar el contenido del mazo
+
+- **Fecha:** 2026-12-26
+- **Estado:** Aceptada e implementada (`#73`)
+- **Decisión:** Al reemplazar `deck_contents`, si se omite `commander_card_ids`, se conservan solo los comandantes que siguen presentes en `main` y se limpian automáticamente los marcadores restantes. Si se envía explícitamente la lista, cada comandante debe estar en `main`; los ausentes o ubicados en otra sección producen `400 INVALID_DECK_COMPOSITION` antes de persistir el reemplazo. La existencia de cartas/comandantes se valida y devuelve `404 CARD_NOT_FOUND`, no un error de FK.
+- **Contexto:** Un reemplazo podía dejar filas `deck_commander` huérfanas, mientras una lista explícita podía marcar como comandante una carta que no estaba en el mazo.
+- **Por qué:** El rol de comandante identifica una fila de `main` (D-021); limpiar al omitir el campo evita huérfanos sin convertir el reemplazo normal en error, y validar una selección explícita evita guardar una composición contradictoria.
+- **Alternativas descartadas:** conservar marcadores huérfanos (produce diagnósticos inválidos); borrar siempre todos los comandantes omitidos aunque sus filas sigan presentes (pierde selección válida); aceptar IDs que no estén en `main` (rompe el modelo de comandante).
+- **Consecuencias:** Los tests de servicio cubren limpieza automática, rechazo de una selección explícita ausente y atomicidad; las pruebas HTTP existentes cubren `CARD_NOT_FOUND` para carta/comandante inexistente. No hay migración.
+- **Revisar si:** el contrato incorpora una operación explícita para mover una carta fuera de `main` conservando temporalmente el rol de comandante.

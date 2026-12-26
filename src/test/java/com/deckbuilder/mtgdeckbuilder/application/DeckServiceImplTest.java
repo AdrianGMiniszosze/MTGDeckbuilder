@@ -1136,7 +1136,7 @@ class DeckServiceImplTest {
 				.cards(null)
 				.commanderCardIds(List.of(999L))
 				.build();
-		stubSuccessfulDeckUpdate();
+		when(this.deckRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(this.testDeckEntity));
 
 		assertThatThrownBy(() -> this.deckService.update(1L, update))
 				.isInstanceOf(CardNotFoundException.class);

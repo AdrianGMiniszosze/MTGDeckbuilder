@@ -121,6 +121,7 @@ class DeckShareLinkHttpIntegrationTest extends PostgresIntegrationTest {
 		final LocalDateTime base = LocalDateTime.of(2025, 1, 1, 10, 0);
 		addRow(this.deck, this.bolt, 2, "main", "nonfoil", base);
 		addRow(this.deck, this.bolt, 1, "main", "foil", base.plusMinutes(1));
+		addRow(this.deck, this.bear, 1, "main", "nonfoil", base.plusMinutes(2));
 		addRow(this.deck, this.bear, 3, "sideboard", "nonfoil", base.plusMinutes(2));
 		addRow(this.deck, this.bear, 1, "maybeboard", "etched", base.plusMinutes(3));
 		this.deckCommanderRepository.saveAndFlush(new DeckCommanderEntity(this.deck.getId(), this.bear.getId()));
@@ -273,7 +274,7 @@ class DeckShareLinkHttpIntegrationTest extends PostgresIntegrationTest {
 			.andExpect(jsonPath("$.cover_art_crop_url").value(this.bolt.getArtCropUrl()))
 			.andExpect(jsonPath("$.commander_card_ids[0]").value(this.bear.getId().intValue()))
 			.andExpect(jsonPath("$.companion_card_id").value(this.companion.getId().intValue()))
-			.andExpect(jsonPath("$.main_board.length()").value(2))
+			.andExpect(jsonPath("$.main_board.length()").value(3))
 			.andExpect(jsonPath("$.side_board.length()").value(1))
 			.andExpect(jsonPath("$.maybe_board.length()").value(1))
 			.andExpect(jsonPath("$.main_board[0].finish").value("nonfoil"))
@@ -303,7 +304,9 @@ class DeckShareLinkHttpIntegrationTest extends PostgresIntegrationTest {
 			.andExpect(status().isOk());
 		this.mockMvc.perform(get("/shared/decks/{token}", token))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.main_board[?(@.finish=='nonfoil')].quantity").value(3));
+			.andExpect(jsonPath("$.main_board[?(@.card_id==" + this.bolt.getId()
+					+ " && @.finish=='nonfoil')].quantity").value(
+							org.hamcrest.Matchers.contains(3)));
 
 		this.mockMvc.perform(put("/decks/{id}", this.deck.getId())
 				.header("Authorization", "Bearer " + token)
@@ -420,11 +423,11 @@ class DeckShareLinkHttpIntegrationTest extends PostgresIntegrationTest {
 		assertThat(copy.getCompanionCardId()).isEqualTo(this.companion.getId());
 		assertThat(copy.isCoverManual()).isTrue();
 		assertThat(copy.getCoverCardId()).isEqualTo(this.bolt.getId());
-		assertThat(this.cardInDeckRepository.findByDeckId(copyId)).hasSize(4);
+		assertThat(this.cardInDeckRepository.findByDeckId(copyId)).hasSize(5);
 		assertThat(this.deckCommanderRepository.findByDeckId(copyId)).hasSize(1);
 
 		assertThat(source.getVersion()).isEqualTo(originalVersion);
-		assertThat(this.cardInDeckRepository.findByDeckId(this.deck.getId())).hasSize(4);
+		assertThat(this.cardInDeckRepository.findByDeckId(this.deck.getId())).hasSize(5);
 
 		this.mockMvc.perform(delete("/decks/{id}/share-links/{linkId}", this.deck.getId(),
 				this.shareLinkRepository.findByDeckIdOrderByCreatedAtDescIdDesc(this.deck.getId()).getFirst().getId())
