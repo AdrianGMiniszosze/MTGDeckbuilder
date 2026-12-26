@@ -1,15 +1,19 @@
 package com.deckbuilder.mtgdeckbuilder.integration;
 
+import com.deckbuilder.mtgdeckbuilder.application.importing.ImportCard;
+import com.deckbuilder.mtgdeckbuilder.application.importing.ScryfallCardMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardLegalityRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRulingRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.FormatRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.SetRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.importer.ScryfallBulkReader;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardLegalityEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardRulingEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.SetEntity;
+import com.deckbuilder.mtgdeckbuilder.model.CardColor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,13 +21,21 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
+import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -50,6 +62,9 @@ class CardCatalogHttpIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private FormatRepository formatRepository;
+
+    @Autowired
+    private ScryfallBulkReader scryfallBulkReader;
 
     @Autowired
     private jakarta.persistence.EntityManager entityManager;
@@ -172,6 +187,38 @@ class CardCatalogHttpIntegrationTest extends PostgresIntegrationTest {
         this.mockMvc.perform(get("/cards/search").param("keywords", "flying,trample"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.total_count").value(0));
+    }
+
+    @Test
+    @DisplayName("Should search and return compact identity for a fixture-imported multicolor card")
+    void shouldSearchFixtureImportedMulticolorCardAndHonorApiContract() throws Exception {
+        importFixtureCards("importer/default-cards-sample.jsonl");
+
+        this.mockMvc.perform(get("/cards/search")
+                .param("name", "Krav, the Unredeemed").param("colors", "BR"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(2))
+            .andExpect(jsonPath("$.cards[0].color_identity").value("BR"))
+            .andExpect(jsonPath("$.cards[0].color_identity", matchesPattern("^[WUBRG]*$")));
+
+        this.mockMvc.perform(get("/cards/search")
+                .param("name", "Krav, the Unredeemed").param("colors", "BR")
+                .param("colors_match", "within"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(2));
+
+        this.mockMvc.perform(get("/cards/search")
+                .param("name", "Krav, the Unredeemed").param("colors", "B")
+                .param("colors_match", "within"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(0));
+
+        this.mockMvc.perform(get("/cards/search")
+                .param("name", "Krav, the Unredeemed").param("colors", "BR")
+                .param("unique", "true"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1))
+            .andExpect(jsonPath("$.cards[0].color_identity").value("BR"));
     }
 
     @Test
@@ -419,6 +466,30 @@ class CardCatalogHttpIntegrationTest extends PostgresIntegrationTest {
         return this.cardRepository.saveAndFlush(card);
     }
 
+    private void importFixtureCards(String resource) throws Exception {
+        final Path fixture = Path.of(Objects.requireNonNull(
+            getClass().getClassLoader().getResource(resource)).toURI());
+        try (Stream<JsonNode> stream = this.scryfallBulkReader.read(fixture)) {
+            stream.map(ScryfallCardMapper::toImportCard)
+                .flatMap(Optional::stream)
+                .filter(card -> card.name().equals("Krav, the Unredeemed"))
+                .forEach(this::persistFixtureCard);
+        }
+    }
+
+    private CardEntity persistFixtureCard(ImportCard imported) {
+        final CardEntity card = card(imported.name(), imported.oracleId(), this.set, imported.rarity(),
+            imported.cmc(), imported.cardType(), imported.power(), imported.toughness(),
+            imported.colorIdentity(), false);
+        card.setScryfallId(imported.scryfallId());
+        card.setManaCost(imported.manaCost());
+        card.setCardText(imported.cardText());
+        card.setTypeLine(imported.typeLine());
+        card.setCardSupertype(imported.cardSupertype());
+        card.setImageUrl(imported.imageUrl());
+        return this.cardRepository.saveAndFlush(card);
+    }
+
     private CardEntity card(String name, UUID oracleId, SetEntity cardSet, String rarity, int cmc, String cardType,
             String power, String toughness, String colorIdentity, boolean obsolete) {
         final CardEntity card = new CardEntity();
@@ -437,7 +508,16 @@ class CardCatalogHttpIntegrationTest extends PostgresIntegrationTest {
         card.setCollectorNumber("1");
         card.setPower(power);
         card.setToughness(toughness);
-        card.setColorIdentity(colorIdentity);
+        final String normalized = colorIdentity == null ? null : colorIdentity.toUpperCase(Locale.ROOT)
+                .chars()
+                .filter(ch -> "WUBRG".indexOf(ch) >= 0)
+                .distinct()
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
+                .toString();
+        card.setColorIdentity(normalized);
+        card.setColorIdentityColors(normalized == null ? new ArrayList<>() : normalized.chars()
+                .mapToObj(ch -> CardColor.valueOf(String.valueOf((char) ch)))
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new)));
         card.setFoil(false);
         card.setPromo(false);
         card.setGameChanger(false);

@@ -6,6 +6,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.SqlLikePattern;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.TextSearchTerms;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardLegalityEntity;
+import com.deckbuilder.mtgdeckbuilder.model.CardColor;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
 import com.deckbuilder.mtgdeckbuilder.model.ColorMatchMode;
 import jakarta.persistence.EntityManager;
@@ -156,18 +157,28 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
         if (hasText(criteria.getColors())) {
             final String normalized = normalizeColors(criteria.getColors());
             if (criteria.getColorsMatch() == ColorMatchMode.WITHIN) {
-                // Strip every allowed colour; anything left means the identity
-                // contains a colour outside the requested set.
-                conditions.add("(c.color_identity IS NULL OR LENGTH("
-                        + withinColorExpression(normalized) + ") = 0)");
-            } else if (normalized.isEmpty()) {
-                conditions.add("(c.color_identity IS NULL OR LENGTH(c.color_identity) = 0)");
+                for (char color : "WUBRG".toCharArray()) {
+                    if (normalized.indexOf(color) < 0) {
+                        conditions.add("""
+                                NOT EXISTS (
+                                    SELECT 1 FROM card_color_identity cci
+                                    WHERE cci.card_id = c.id AND cci.color = ?
+                                )
+                                """.strip());
+                        params.add(String.valueOf(color));
+                    }
+                }
             } else {
-                conditions.add("LENGTH(c.color_identity) = ?");
+                conditions.add("(SELECT COUNT(*) FROM card_color_identity cci WHERE cci.card_id = c.id) = ?");
                 params.add(normalized.length());
                 for (char color : normalized.toCharArray()) {
-                    conditions.add("c.color_identity LIKE ?");
-                    params.add("%" + color + "%");
+                    conditions.add("""
+                            EXISTS (
+                                SELECT 1 FROM card_color_identity cci
+                                WHERE cci.card_id = c.id AND cci.color = ?
+                            )
+                            """.strip());
+                    params.add(String.valueOf(color));
                 }
             }
         }
@@ -269,18 +280,6 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
             .distinct()
             .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
             .toString();
-    }
-
-    /**
-     * SQL expression that removes every requested colour from the stored
-     * identity. An empty result means the identity is a subset.
-     */
-    private static String withinColorExpression(String normalized) {
-        final StringBuilder expression = new StringBuilder("UPPER(c.color_identity)");
-        for (char color : normalized.toCharArray()) {
-            expression.insert(0, "REPLACE(").append(", '").append(color).append("', '')");
-        }
-        return expression.toString();
     }
 
     private static boolean isInteger(String value) {
@@ -516,10 +515,8 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                 criteria.getRarity().toLowerCase()));
         }
 
-        // Color identity filter: exact set equality, independent of order.
-        // A substring match would make "W" match "WU"; requiring the same
-        // length plus every requested color avoids that without trusting the
-        // stored order (SQL wildcards are not used for equality).
+        // Color identity is normalized in card_color_identity; do not filter
+        // through the denormalized display value on cards.
         if (criteria.getColors() != null && !criteria.getColors().trim().isEmpty()) {
             final String normalized = criteria.getColors().trim()
                 .toUpperCase(Locale.ROOT)
@@ -528,27 +525,20 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                 .distinct()
                 .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
                 .toString();
+            final Expression<Collection<CardColor>> identityColors =
+                    cardRoot.<Collection<CardColor>>get("colorIdentityColors");
             if (criteria.getColorsMatch() == ColorMatchMode.WITHIN) {
-                // Remove every allowed colour; an empty remainder means the
-                // stored identity is contained in the requested set.
-                Expression<String> stripped = cb.upper(cardRoot.get("colorIdentity"));
-                for (char color : normalized.toCharArray()) {
-                    stripped = cb.function("replace", String.class, stripped,
-                        cb.literal(String.valueOf(color)), cb.literal(""));
+                for (final CardColor color : CardColor.values()) {
+                    if (normalized.indexOf(color.name()) < 0) {
+                        predicates.add(cb.isNotMember(color, identityColors));
+                    }
                 }
-                predicates.add(cb.or(cb.isNull(cardRoot.get("colorIdentity")),
-                    cb.equal(cb.length(stripped), 0)));
-            } else if (normalized.isEmpty()) {
-                predicates.add(cb.or(
-                    cb.isNull(cardRoot.get("colorIdentity")),
-                    cb.equal(cb.length(cardRoot.get("colorIdentity")), 0)));
             } else {
-                predicates.add(cb.equal(
-                    cb.length(cardRoot.get("colorIdentity")), normalized.length()));
+                predicates.add(cb.equal(cb.size(identityColors), normalized.length()));
                 normalized.chars()
                     .mapToObj(ch -> String.valueOf((char) ch))
-                    .forEach(color -> predicates.add(cb.like(cardRoot.get("colorIdentity"),
-                        "%" + color + "%")));
+                    .map(CardColor::valueOf)
+                    .forEach(color -> predicates.add(cb.isMember(color, identityColors)));
             }
         }
 

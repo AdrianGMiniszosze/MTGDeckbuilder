@@ -114,7 +114,7 @@ public final class CommanderRules {
 	}
 
 	/**
-	 * Parses {@code cards.color_identity} ("W,U") into its color letters.
+	 * Parses compact {@code cards.color_identity} ("WU") into its color letters.
 	 */
 	public static Set<String> colorIdentity(CardEntity card) {
 		final String raw = card.getColorIdentity();
@@ -122,10 +122,9 @@ public final class CommanderRules {
 			return Set.of();
 		}
 		final Set<String> colors = new TreeSet<>();
-		for (final String part : raw.split(",")) {
-			final String color = part.trim().toUpperCase(Locale.ROOT);
-			if (!color.isEmpty()) {
-				colors.add(color);
+		for (final char value : raw.toUpperCase(Locale.ROOT).toCharArray()) {
+			if ("WUBRG".indexOf(value) >= 0) {
+				colors.add(String.valueOf(value));
 			}
 		}
 		return Collections.unmodifiableSet(colors);

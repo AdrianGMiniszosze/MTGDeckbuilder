@@ -27,6 +27,7 @@ La importación es una **CLI Java** dentro del JAR de la aplicación, activada c
 | Comportamiento | Detalle |
 |---|---|
 | Identidad de impresión | `scryfall_id` = campo `id` de Scryfall; `oracle_id` aparte y no único |
+| Identidad de color | `cards.color_identity` usa letras compactas WUBRG (p. ej. `BR`); `card_color_identity` conserva una fila por color para filtros y reglas |
 | Una fila por impresión | Varias impresiones del mismo `oracle_id` conviven |
 | Upsert idempotente | `ON CONFLICT (scryfall_id) DO UPDATE`; `xmax = 0` distingue insertada de actualizada |
 | Hijos reemplazados | Colores, identidad, tipos, supertipos, subtipos, keywords, legalidades y caras se borran y se reinsertan por lote (D-027, D-079) |
