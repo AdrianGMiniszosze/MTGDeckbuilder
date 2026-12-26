@@ -28,6 +28,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -197,9 +198,16 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 
 		try {
 			assertThat(lockAcquired.await(10, TimeUnit.SECONDS)).isTrue();
-			final Future<?> preview = executor.submit(
-					() -> this.deckImportService.importDeck(deck.getId(), DeckImportMode.MERGE,
-							"1 Lightning Bolt", true));
+			final var securityContext = SecurityContextHolder.getContext();
+			final Future<?> preview = executor.submit(() -> {
+				SecurityContextHolder.setContext(securityContext);
+				try {
+					return this.deckImportService.importDeck(deck.getId(), DeckImportMode.MERGE,
+							"1 Lightning Bolt", true);
+				} finally {
+					SecurityContextHolder.clearContext();
+				}
+			});
 			assertThat(preview.get(5, TimeUnit.SECONDS)).isNotNull();
 		} catch (final TimeoutException exception) {
 			throw new AssertionError("Dry-run blocked on the deck write lock", exception);

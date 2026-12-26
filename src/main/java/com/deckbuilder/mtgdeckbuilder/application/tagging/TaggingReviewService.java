@@ -8,6 +8,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.TaggingRunItemRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.TaggingRunRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.TaggingVocabularyGapRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CanonicalCardTagNotFoundException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ForbiddenOperationException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidTaggingReviewRequestException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.TaggingRecommendationNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.TaggingReviewConflictException;
@@ -17,6 +18,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CanonicalCardTagAudit
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CanonicalCardTagEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.TagRecommendationEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.TaggingRunEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.model.tagging.TagRecommendationView;
 import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingRunItemView;
 import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingRunView;
@@ -40,12 +42,13 @@ public class TaggingReviewService {
 	private final CanonicalCardTagRepository tagRepository;
 	private final CanonicalCardTagAssignmentRepository assignmentRepository;
 	private final CanonicalCardTagAuditRepository auditRepository;
+	private final CurrentActorProvider currentActorProvider;
 
 	public TaggingReviewService(TagRecommendationRepository recommendationRepository,
 			TaggingRunRepository runRepository, TaggingRunItemRepository itemRepository,
 			TaggingVocabularyGapRepository gapRepository, CanonicalCardTagRepository tagRepository,
 			CanonicalCardTagAssignmentRepository assignmentRepository,
-			CanonicalCardTagAuditRepository auditRepository) {
+			CanonicalCardTagAuditRepository auditRepository, CurrentActorProvider currentActorProvider) {
 		this.recommendationRepository = recommendationRepository;
 		this.runRepository = runRepository;
 		this.itemRepository = itemRepository;
@@ -53,16 +56,19 @@ public class TaggingReviewService {
 		this.tagRepository = tagRepository;
 		this.assignmentRepository = assignmentRepository;
 		this.auditRepository = auditRepository;
+		this.currentActorProvider = currentActorProvider;
 	}
 
 	public Page<TagRecommendationView> findRecommendations(String status, String confidence, UUID tagId,
 			UUID oracleId, UUID runId, Pageable pageable) {
+		this.requireAdmin();
 		return this.recommendationRepository.search(status, confidence, tagId, oracleId, runId, pageable)
 				.map(entity -> view(entity, false));
 	}
 
 	@Transactional(readOnly = true)
 	public TagRecommendationView findRecommendation(UUID id) {
+		this.requireAdmin();
 		final TagRecommendationEntity entity = this.recommendationRepository.findById(id)
 				.orElseThrow(() -> new TaggingRecommendationNotFoundException(id));
 		return view(entity, assignmentConflict(entity));
@@ -70,6 +76,8 @@ public class TaggingReviewService {
 
 	@Transactional
 	public TagRecommendationView approve(UUID id, String actor) {
+		this.requireAdmin();
+		final String reviewer = actor(actor);
 		final TagRecommendationEntity recommendation = this.recommendationRepository.findByIdForUpdate(id)
 				.orElseThrow(() -> new TaggingRecommendationNotFoundException(id));
 		requirePending(recommendation);
@@ -81,7 +89,6 @@ public class TaggingReviewService {
 			throw new TaggingReviewConflictException("Only active canonical tags can be promoted");
 		}
 
-		final String reviewer = actor(actor);
 		final OffsetDateTime now = OffsetDateTime.now();
 		final CanonicalCardTagAssignmentEntity assignment = findAssignment(recommendation);
 		if (assignment != null && (assignment.isLocked()
@@ -109,6 +116,7 @@ public class TaggingReviewService {
 
 	@Transactional
 	public TagRecommendationView reject(UUID id, String reviewNote, String actor) {
+		this.requireAdmin();
 		final TagRecommendationEntity recommendation = this.recommendationRepository.findByIdForUpdate(id)
 				.orElseThrow(() -> new TaggingRecommendationNotFoundException(id));
 		requirePending(recommendation);
@@ -126,14 +134,17 @@ public class TaggingReviewService {
 	}
 
 	public Page<TaggingRunView> findRuns(String status, String mode, Pageable pageable) {
+		this.requireAdmin();
 		return this.runRepository.search(status, mode, pageable).map(TaggingReviewService::view);
 	}
 
 	public TaggingRunView findRun(UUID id) {
+		this.requireAdmin();
 		return view(this.runRepository.findById(id).orElseThrow(() -> new TaggingRunNotFoundException(id)));
 	}
 
 	public Page<TaggingRunItemView> findRunItems(UUID runId, String outcome, Pageable pageable) {
+		this.requireAdmin();
 		if (!this.runRepository.existsById(runId)) {
 			throw new TaggingRunNotFoundException(runId);
 		}
@@ -141,6 +152,7 @@ public class TaggingReviewService {
 	}
 
 	public Page<TaggingVocabularyGapView> findVocabularyGaps(UUID runId, UUID oracleId, Pageable pageable) {
+		this.requireAdmin();
 		if (runId != null && !this.runRepository.existsById(runId)) {
 			throw new TaggingRunNotFoundException(runId);
 		}
@@ -204,6 +216,14 @@ public class TaggingReviewService {
 		if (!"pending".equals(recommendation.getStatus())) {
 			throw new TaggingReviewConflictException("Only pending recommendations can be reviewed");
 		}
+	}
+
+	private com.deckbuilder.mtgdeckbuilder.model.Actor requireAdmin() {
+		final var actor = this.currentActorProvider.requireActor();
+		if (!actor.admin()) {
+			throw new ForbiddenOperationException("Only administrators can review card tags");
+		}
+		return actor;
 	}
 
 	private static String actor(String actor) {

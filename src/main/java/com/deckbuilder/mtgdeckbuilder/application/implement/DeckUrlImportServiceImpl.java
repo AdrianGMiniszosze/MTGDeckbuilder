@@ -10,6 +10,8 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidImportUrlE
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.StaleDeckVersionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.external.ExternalDeckUrlFetcher;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.DeckEntityMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.ExternalImportProperties;
 import com.deckbuilder.mtgdeckbuilder.model.DeckImportMode;
 import com.deckbuilder.mtgdeckbuilder.model.DeckImportResult;
@@ -29,6 +31,9 @@ public class DeckUrlImportServiceImpl implements DeckUrlImportService {
 	private final ExternalDeckUrlFetcher urlFetcher;
 	private final ExternalImportProperties importProperties;
 	private final ArchidektDeckAdapter archidektDeckAdapter;
+	private final CurrentActorProvider currentActorProvider;
+	private final DeckEntityMapper deckEntityMapper;
+	private final DeckAccessPolicy deckAccessPolicy;
 
 	@Override
 	public DeckImportResult importFromUrl(Long deckId, String url, DeckImportMode mode, boolean dryRun,
@@ -45,6 +50,8 @@ public class DeckUrlImportServiceImpl implements DeckUrlImportService {
 		// Reject stale versions and published decks before touching the network.
 		final DeckEntity deck = this.deckRepository.findById(deckId)
 			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		this.deckAccessPolicy.requireWrite(this.deckEntityMapper.toModel(deck),
+				this.currentActorProvider.currentActorOrNull());
 		this.requireEditable(deck);
 		if (!dryRun && expectedVersion != null) {
 			final Long current = deck.getVersion() != null ? deck.getVersion() : 1L;

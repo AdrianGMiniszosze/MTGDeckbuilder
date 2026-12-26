@@ -3,14 +3,18 @@ package com.deckbuilder.mtgdeckbuilder.integration;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CanonicalCardTagAssignmentRepository;
 import com.deckbuilder.mtgdeckbuilder.application.CanonicalCardTagService;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidCanonicalCardTagException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,12 +50,23 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     private CanonicalCardTagService canonicalCardTagService;
 
+    @Autowired
+    private UserRepository userRepository;
+
     private CardEntity firstPrinting;
     private CardEntity secondPrinting;
     private CardEntity noOracleCard;
 
     @BeforeEach
     void setUp() {
+        UserEntity admin = new UserEntity();
+        admin.setName("Test Admin");
+        admin.setUsername("user");
+        admin.setEmail("tag-admin@example.test");
+        admin.setHashedPassword("not-used");
+        admin.setRole("ADMIN");
+        this.userRepository.save(admin);
+
         UUID oracleId = UUID.randomUUID();
         this.firstPrinting = this.cardRepository.save(card("First printing", oracleId));
         this.secondPrinting = this.cardRepository.save(card("Second printing", oracleId));
@@ -211,6 +226,7 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
         assign(this.noOracleCard.getId(), nullActorTagId, """
                 {"intensity":"weak","confidence":"low"}
                 """);
+        authenticateAdminForDirectServiceCall();
         this.canonicalCardTagService.deleteAssignment(
                 this.noOracleCard.getId(), UUID.fromString(nullActorTagId), null);
 
@@ -221,8 +237,10 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
         assign(this.noOracleCard.getId(), blankActorTagId, """
                 {"intensity":"weak","confidence":"low"}
                 """);
+        authenticateAdminForDirectServiceCall();
         this.canonicalCardTagService.deleteAssignment(
                 this.noOracleCard.getId(), UUID.fromString(blankActorTagId), " ");
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -456,6 +474,7 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
         UUID proposalId = UUID.fromString(com.jayway.jsonpath.JsonPath.read(
                 proposal.getResponse().getContentAsString(), "$.id"));
 
+        authenticateAdminForDirectServiceCall();
         assertThrows(InvalidCanonicalCardTagException.class,
                 () -> this.canonicalCardTagService.rejectProposal(proposalId, null, "admin"));
         assertThrows(InvalidCanonicalCardTagException.class,
@@ -740,6 +759,13 @@ class CanonicalCardTagHttpIntegrationTest extends PostgresIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isOk());
+    }
+
+    private static void authenticateAdminForDirectServiceCall() {
+        final var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new UsernamePasswordAuthenticationToken("user", "test",
+                java.util.List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+        SecurityContextHolder.setContext(context);
     }
 
     private static CardEntity card(String name, UUID oracleId) {

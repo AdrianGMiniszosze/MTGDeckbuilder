@@ -22,6 +22,8 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardInDeckEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckCommanderEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.DeckEntityMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.model.DeckImportIssue;
 import com.deckbuilder.mtgdeckbuilder.model.DeckImportIssueCode;
 import com.deckbuilder.mtgdeckbuilder.model.DeckImportMode;
@@ -65,13 +67,17 @@ public class DeckImportServiceImpl implements DeckImportService {
 	private final FormatRepository formatRepository;
 	private final DeckService deckService;
 	private final DeckValidationService deckValidationService;
+	private final CurrentActorProvider currentActorProvider;
+	private final DeckEntityMapper deckEntityMapper;
+	private final DeckAccessPolicy deckAccessPolicy;
 	private final TransactionTemplate readSnapshotTransaction;
 	private final TransactionTemplate writeTransaction;
 
 	public DeckImportServiceImpl(DeckRepository deckRepository, CardRepository cardRepository,
 			CardInDeckRepository cardInDeckRepository, DeckCommanderRepository deckCommanderRepository,
 			FormatRepository formatRepository, DeckService deckService, DeckValidationService deckValidationService,
-			PlatformTransactionManager transactionManager) {
+			PlatformTransactionManager transactionManager, CurrentActorProvider currentActorProvider,
+			DeckEntityMapper deckEntityMapper, DeckAccessPolicy deckAccessPolicy) {
 		this.deckRepository = deckRepository;
 		this.cardRepository = cardRepository;
 		this.cardInDeckRepository = cardInDeckRepository;
@@ -79,6 +85,9 @@ public class DeckImportServiceImpl implements DeckImportService {
 		this.formatRepository = formatRepository;
 		this.deckService = deckService;
 		this.deckValidationService = deckValidationService;
+		this.currentActorProvider = currentActorProvider;
+		this.deckEntityMapper = deckEntityMapper;
+		this.deckAccessPolicy = deckAccessPolicy;
 		this.readSnapshotTransaction = new TransactionTemplate(transactionManager);
 		this.readSnapshotTransaction.setReadOnly(true);
 		this.readSnapshotTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -102,6 +111,8 @@ public class DeckImportServiceImpl implements DeckImportService {
 		final DeckEntity deck = dryRun
 				? this.deckRepository.findById(deckId).orElseThrow(() -> new DeckNotFoundException(deckId))
 				: loadForWrite(deckId);
+		this.deckAccessPolicy.requireWrite(this.deckEntityMapper.toModel(deck),
+				this.currentActorProvider.currentActorOrNull());
 		requireEditable(deck);
 		if (!dryRun && expectedVersion != null) {
 			final Long current = deck.getVersion() != null ? deck.getVersion() : 1L;

@@ -15,8 +15,12 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.TaggingRecommenda
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.TaggingRunNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CanonicalCardTagNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidTaggingReviewRequestException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ForbiddenOperationException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
+import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 
 import java.time.OffsetDateTime;
 import java.util.Optional;
@@ -29,6 +33,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 class TaggingReviewServiceTest {
 	private final TagRecommendationRepository recommendations = mock(TagRecommendationRepository.class);
@@ -40,8 +45,27 @@ class TaggingReviewServiceTest {
 	private final CanonicalCardTagRepository tags = mock(CanonicalCardTagRepository.class);
 	private final CanonicalCardTagAssignmentRepository assignments = mock(CanonicalCardTagAssignmentRepository.class);
 	private final CanonicalCardTagAuditRepository audits = mock(CanonicalCardTagAuditRepository.class);
+	private final CurrentActorProvider actors = mock(CurrentActorProvider.class);
 	private final TaggingReviewService service = new TaggingReviewService(
-			this.recommendations, this.runs, this.items, this.gaps, this.tags, this.assignments, this.audits);
+			this.recommendations, this.runs, this.items, this.gaps, this.tags, this.assignments, this.audits,
+			this.actors);
+
+	@BeforeEach
+	void setUp() {
+		when(this.actors.requireActor()).thenReturn(new Actor(1L, "admin", true));
+	}
+
+	@Test
+	void nonAdminCannotReadOrApproveTaggingRecommendations() {
+		when(this.actors.requireActor()).thenReturn(new Actor(2L, "user", false));
+
+		assertThatThrownBy(() -> this.service.findRecommendations(null, null, null, null, null,
+				org.springframework.data.domain.Pageable.unpaged()))
+				.isInstanceOf(ForbiddenOperationException.class);
+		assertThatThrownBy(() -> this.service.approve(UUID.randomUUID(), "admin"))
+				.isInstanceOf(ForbiddenOperationException.class);
+		verifyNoInteractions(this.recommendations);
+	}
 
 	@Test
 	void approvalPromotesValidatedEvidenceAndWritesMinimalAudit() {

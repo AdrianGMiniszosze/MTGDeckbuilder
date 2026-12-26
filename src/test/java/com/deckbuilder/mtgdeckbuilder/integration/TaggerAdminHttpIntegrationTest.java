@@ -7,6 +7,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,8 +39,19 @@ class TaggerAdminHttpIntegrationTest extends PostgresIntegrationTest {
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
+	@Autowired
+	private UserRepository userRepository;
+
 	@BeforeEach
 	void setUp() {
+		final UserEntity admin = new UserEntity();
+		admin.setName("Test Admin");
+		admin.setUsername("user");
+		admin.setEmail("tagger-admin@example.test");
+		admin.setHashedPassword("not-used");
+		admin.setRole("ADMIN");
+		this.userRepository.save(admin);
+
 		final UUID runId = UUID.randomUUID();
 		jdbcTemplate.update("""
 				INSERT INTO tagger_import_runs(id, version, sha256, source_name, status, tags_count, evidence_count,
