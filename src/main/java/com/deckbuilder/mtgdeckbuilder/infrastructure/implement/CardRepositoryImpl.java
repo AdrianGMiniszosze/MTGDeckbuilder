@@ -192,32 +192,32 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
         }
         if (criteria.getPowerMin() != null) {
             if (isInteger(criteria.getPowerMin())) {
-                conditions.add("(c.power IS NOT NULL AND c.power >= ?)");
-                params.add(criteria.getPowerMin());
+                conditions.add(statSql("c.power") + " >= ?");
+                params.add(Integer.valueOf(criteria.getPowerMin()));
             } else {
                 log.debug("Invalid power minimum filter");
             }
         }
         if (criteria.getPowerMax() != null) {
             if (isInteger(criteria.getPowerMax())) {
-                conditions.add("(c.power IS NOT NULL AND c.power <= ?)");
-                params.add(criteria.getPowerMax());
+                conditions.add(statSql("c.power") + " <= ?");
+                params.add(Integer.valueOf(criteria.getPowerMax()));
             } else {
                 log.debug("Invalid power maximum filter");
             }
         }
         if (criteria.getToughnessMin() != null) {
             if (isInteger(criteria.getToughnessMin())) {
-                conditions.add("(c.toughness IS NOT NULL AND c.toughness >= ?)");
-                params.add(criteria.getToughnessMin());
+                conditions.add(statSql("c.toughness") + " >= ?");
+                params.add(Integer.valueOf(criteria.getToughnessMin()));
             } else {
                 log.debug("Invalid toughness minimum filter");
             }
         }
         if (criteria.getToughnessMax() != null) {
             if (isInteger(criteria.getToughnessMax())) {
-                conditions.add("(c.toughness IS NOT NULL AND c.toughness <= ?)");
-                params.add(criteria.getToughnessMax());
+                conditions.add(statSql("c.toughness") + " <= ?");
+                params.add(Integer.valueOf(criteria.getToughnessMax()));
             } else {
                 log.debug("Invalid toughness maximum filter");
             }
@@ -328,10 +328,7 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
         return expression + " " + direction + " NULLS LAST";
     }
 
-    /**
-     * Numeric stats sort by their digits; values such as {@code *} or {@code 1+*}
-     * become null so they always land last.
-     */
+    /** Numeric stats sort and filter by digits only; values such as {@code *} or {@code 1+*} become null. */
     private static String statSql(String column) {
         return "CASE WHEN regexp_replace(" + column + ", '[0-9]', '', 'g') = '' AND " + column
                 + " <> '' THEN CAST(" + column + " AS INTEGER) END";
@@ -500,19 +497,19 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
         // Name filter (maps to card_name column)
         if (criteria.getName() != null && !criteria.getName().trim().isEmpty()) {
             predicates.add(cb.like(cb.lower(cardRoot.get("name")),
-                "%" + criteria.getName().toLowerCase() + "%"));
+                "%" + criteria.getName().toLowerCase(Locale.ROOT) + "%"));
         }
 
         // Type filter (maps to card_type column)
         if (criteria.getType() != null && !criteria.getType().trim().isEmpty()) {
             predicates.add(cb.like(cb.lower(cardRoot.get("cardType")),
-                "%" + criteria.getType().toLowerCase() + "%"));
+                "%" + criteria.getType().toLowerCase(Locale.ROOT) + "%"));
         }
 
         // Rarity filter
         if (criteria.getRarity() != null && !criteria.getRarity().trim().isEmpty()) {
             predicates.add(cb.equal(cb.lower(cardRoot.get("rarity")),
-                criteria.getRarity().toLowerCase()));
+                criteria.getRarity().toLowerCase(Locale.ROOT)));
         }
 
         // Color identity is normalized in card_color_identity; do not filter
@@ -550,49 +547,37 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
             predicates.add(cb.lessThanOrEqualTo(cardRoot.get("cmc"), criteria.getCmcMax()));
         }
 
-        // Power range filters (with null checks)
+        // Power range filters; non-numeric stats become null and do not match.
         if (criteria.getPowerMin() != null) {
             try {
-                int powerMin = Integer.parseInt(criteria.getPowerMin());
-                predicates.add(cb.and(
-                    cb.isNotNull(cardRoot.get("power")),
-                    cb.greaterThanOrEqualTo(cardRoot.get("power"), criteria.getPowerMin())
-                ));
+                final int powerMin = Integer.parseInt(criteria.getPowerMin());
+                predicates.add(cb.ge(numericStat(cb, cardRoot.get("power")), powerMin));
             } catch (NumberFormatException e) {
                 log.debug("Invalid power minimum filter");
             }
         }
         if (criteria.getPowerMax() != null) {
             try {
-                int powerMax = Integer.parseInt(criteria.getPowerMax());
-                predicates.add(cb.and(
-                    cb.isNotNull(cardRoot.get("power")),
-                    cb.lessThanOrEqualTo(cardRoot.get("power"), criteria.getPowerMax())
-                ));
+                final int powerMax = Integer.parseInt(criteria.getPowerMax());
+                predicates.add(cb.le(numericStat(cb, cardRoot.get("power")), powerMax));
             } catch (NumberFormatException e) {
                 log.debug("Invalid power maximum filter");
             }
         }
 
-        // Toughness range filters (with null checks)
+        // Toughness range filters; non-numeric stats become null and do not match.
         if (criteria.getToughnessMin() != null) {
             try {
-                int toughnessMin = Integer.parseInt(criteria.getToughnessMin());
-                predicates.add(cb.and(
-                    cb.isNotNull(cardRoot.get("toughness")),
-                    cb.greaterThanOrEqualTo(cardRoot.get("toughness"), criteria.getToughnessMin())
-                ));
+                final int toughnessMin = Integer.parseInt(criteria.getToughnessMin());
+                predicates.add(cb.ge(numericStat(cb, cardRoot.get("toughness")), toughnessMin));
             } catch (NumberFormatException e) {
                 log.debug("Invalid toughness minimum filter");
             }
         }
         if (criteria.getToughnessMax() != null) {
             try {
-                int toughnessMax = Integer.parseInt(criteria.getToughnessMax());
-                predicates.add(cb.and(
-                    cb.isNotNull(cardRoot.get("toughness")),
-                    cb.lessThanOrEqualTo(cardRoot.get("toughness"), criteria.getToughnessMax())
-                ));
+                final int toughnessMax = Integer.parseInt(criteria.getToughnessMax());
+                predicates.add(cb.le(numericStat(cb, cardRoot.get("toughness")), toughnessMax));
             } catch (NumberFormatException e) {
                 log.debug("Invalid toughness maximum filter");
             }
@@ -685,15 +670,24 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
     /** Numeric stats sort by their digits; anything else is null and lands last. */
     private static Order statOrder(CriteriaBuilder cb, Expression<String> stat, boolean descending) {
         final HibernateCriteriaBuilder hibernate = (HibernateCriteriaBuilder) cb;
+        final JpaExpression<Integer> value = numericStat(cb, stat);
+        return hibernate.sort(value, descending ? SortDirection.DESCENDING : SortDirection.ASCENDING,
+                NullPrecedence.LAST);
+    }
+
+    /**
+     * Numeric stats contain digits only; non-numeric values become null for both
+     * range filters and sorting.
+     */
+    private static JpaExpression<Integer> numericStat(CriteriaBuilder cb, Expression<String> stat) {
+        final HibernateCriteriaBuilder hibernate = (HibernateCriteriaBuilder) cb;
         final JpaExpression<String> nonDigits = hibernate.function("regexp_replace", String.class, stat,
                 cb.literal("[0-9]"), cb.literal(""), cb.literal("g"));
         final Predicate numeric = cb.and(cb.equal(nonDigits, ""), cb.notEqual(stat, ""));
         final JpaExpression<String> numericText = hibernate.function("nullif", String.class,
                 cb.<String>selectCase().when(numeric, stat).otherwise(cb.nullLiteral(String.class)),
                 cb.literal(""));
-        final JpaExpression<Integer> value = hibernate.cast(numericText, Integer.class);
-        return hibernate.sort(value, descending ? SortDirection.DESCENDING : SortDirection.ASCENDING,
-                NullPrecedence.LAST);
+        return hibernate.cast(numericText, Integer.class);
     }
 
     private long getTotalCount(CardSearchCriteria criteria) {

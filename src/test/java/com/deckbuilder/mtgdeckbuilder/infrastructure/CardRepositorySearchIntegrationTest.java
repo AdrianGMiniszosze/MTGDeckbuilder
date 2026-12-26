@@ -868,6 +868,65 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
         }
 
         @Test
+        @DisplayName("Should filter power and toughness numerically in Criteria and unique searches")
+        void shouldFilterStatsNumericallyInBothSearchPaths() {
+            cardRepository.saveAllAndFlush(List.of(
+                    card("Range Two", "Creature", "common", 2, "G", "", "2", "2", 2L,
+                            false, false, "en"),
+                    card("Range Ten", "Creature", "common", 2, "G", "", "10", "10", 2L,
+                            false, false, "en"),
+                    card("Range Star", "Creature", "common", 2, "G", "", "*", "*", 2L,
+                            false, false, "en"),
+                    card("Range Plus", "Creature", "common", 2, "G", "", "1+*", "1+*", 2L,
+                            false, false, "en")));
+
+            final CardSearchCriteria powerMin = CardSearchCriteria.builder().name("Range")
+                    .powerMin("10").build();
+            final CardSearchCriteria powerMax = CardSearchCriteria.builder().name("Range")
+                    .powerMax("2").build();
+            final CardSearchCriteria toughnessMin = CardSearchCriteria.builder().name("Range")
+                    .toughnessMin("10").build();
+            final CardSearchCriteria toughnessMax = CardSearchCriteria.builder().name("Range")
+                    .toughnessMax("2").build();
+            final Page<CardEntity> uniquePowerMin = uniqueSearch(powerMin.toBuilder().unique(true).build());
+            final Page<CardEntity> uniquePowerMax = uniqueSearch(powerMax.toBuilder().unique(true).build());
+            final Page<CardEntity> uniqueToughnessMin = uniqueSearch(toughnessMin.toBuilder().unique(true).build());
+            final Page<CardEntity> uniqueToughnessMax = uniqueSearch(toughnessMax.toBuilder().unique(true).build());
+
+            assertThat(names(search(powerMin))).containsExactly("Range Ten");
+            assertThat(names(search(powerMax))).containsExactly("Range Two");
+            assertThat(names(search(toughnessMin))).containsExactly("Range Ten");
+            assertThat(names(search(toughnessMax))).containsExactly("Range Two");
+            assertThat(names(uniquePowerMin)).containsExactly("Range Ten");
+            assertThat(names(uniquePowerMax)).containsExactly("Range Two");
+            assertThat(names(uniqueToughnessMin)).containsExactly("Range Ten");
+            assertThat(names(uniqueToughnessMax)).containsExactly("Range Two");
+            assertThat(uniquePowerMin.getTotalElements()).isOne();
+            assertThat(uniquePowerMax.getTotalElements()).isOne();
+            assertThat(uniqueToughnessMin.getTotalElements()).isOne();
+            assertThat(uniqueToughnessMax.getTotalElements()).isOne();
+        }
+
+        @Test
+        @DisplayName("Should build text criteria independent of the default locale")
+        void shouldBuildTextCriteriaIndependentOfDefaultLocale() {
+            cardRepository.saveAndFlush(card("Range i Card", "Instant", "mythic", 2, "U", "",
+                    "2", "2", 2L, false, false, "en"));
+            final Locale originalLocale = Locale.getDefault();
+            try {
+                Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+                assertThat(names(search(CardSearchCriteria.builder().name("RANGE I").build())))
+                        .containsExactly("Range i Card");
+                assertThat(names(search(CardSearchCriteria.builder().name("Range i Card").type("INSTANT").build())))
+                        .containsExactly("Range i Card");
+                assertThat(names(search(CardSearchCriteria.builder().name("Range i Card").rarity("MYTHIC").build())))
+                        .containsExactly("Range i Card");
+            } finally {
+                Locale.setDefault(originalLocale);
+            }
+        }
+
+        @Test
         @DisplayName("Should ignore non numeric power and toughness bounds")
         void shouldIgnoreInvalidNumericBounds() {
             // When
