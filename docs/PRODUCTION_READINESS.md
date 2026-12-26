@@ -31,7 +31,7 @@ The `prod` profile fails startup unless these are configured:
 the production validator logs a warning; use a secret-manager value, create the
 first admin, then disable it and restart.
 `application-prod.properties` disables Flyway auto-baselining; provision a clean
-schema with `V1`–`V31`. Do not set `baseline-on-migrate=true` to make a failed
+schema with `V1`–`V32`. Do not set `baseline-on-migrate=true` to make a failed
 migration appear successful.
 
 ## Migration rollout notes
@@ -73,12 +73,30 @@ applying Flyway and again after it finishes. On a clean install there is no
    review the listed blank rows and resolve them before or after the rollout.
    There is no unique constraint on `pending_email`, so normalization does not
    fail on duplicates.
-6. **Verification.** After Flyway completes, confirm step 1 ends at `V31` with
-   `success = true`, step 4 reports `indisvalid = true`, step 8 lists both
-   `decks_published_public_check` and `card_deck_quantity_max_check`, and the
-   V22/V23 checks return zero unnormalized/over-limit rows, both V31 indexes are
-   valid, and step 9 lists all nine V26/V27 tables. Then run the
-   restore-rehearsal tests described in [Database backups and rollout](#database-backups-and-rollout).
+6. **Single label and tagging pipeline (`V28` / `V29`).** V28 renames
+   `label_en` to `label` and drops `label_es` on `canonical_card_tags` and
+   `canonical_card_tag_proposals` (preserving English values). V29 creates
+   `tagging_vocabulary_snapshots`, `tagging_runs`, `tagging_run_items`,
+   `tag_recommendations` and `tagging_vocabulary_gaps`, and replaces the audit
+   target check with `ck_canonical_card_tag_audit_target_type`. V28 preserves
+   existing English values and V29 only adds objects; verify the columns,
+   tables, checks and indexes after rollout with steps 8–10.
+7. **Color identity compaction (`V30`).** V30 rebuilds/compacts
+   `cards.color_identity` and adds `chk_cards_color_identity_compact` (null or
+   only `W`/`U`/`B`/`R`/`G`). Step 11 must report zero invalid values.
+8. **Auth email outbox (`V32`).** V32 creates `auth_email_outbox` with its
+   message type/purpose and payload checks plus due/expiry indexes. Confirm the
+   table, constraints and indexes after rollout (steps 8–12), and configure the
+   outbox worker and `AUTH_EMAIL_OUTBOX_ENCRYPTION_KEY` from the variables table.
+9. **Verification.** After Flyway completes, confirm step 1 ends at `V32` with
+   `success = true`, step 4 reports `indisvalid = true`, step 8 lists all
+   expected constraints (including the V21/V22, V29, V30 and V32 checks), and
+   the V22/V23 checks return zero unnormalized/over-limit rows, both V31 indexes
+   are valid, step 9 lists all fifteen V26/V27/V29/V32 tables and shows `label`
+   present with `label_es`/`label_en` absent, step 10 lists every V29/V31/V32
+   index as valid, step 11 returns zero invalid color identities, and step 12
+   returns zero invalid outbox payload rows. Then run the restore-rehearsal
+   tests described in [Database backups and rollout](#database-backups-and-rollout).
 
 Migration history remains forward-only. Never edit an applied `V*` file and
 never set `baseline-on-migrate=true` to hide a failed migration.

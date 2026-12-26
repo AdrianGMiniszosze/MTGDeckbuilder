@@ -18,8 +18,11 @@ info:
     SSRF, redirect, timeout and size checks; Moxfield/ManaBox return
     IMPORT_URL_UNSUPPORTED and use the text importer fallback.
 servers:
-  - url: /api/v1
-    description: Version 1 - Current stable API
+  - url: /
+    description: >-
+      Application root. Routes are served at root level (for example /cards and
+      /decks). The OpenAPI generator and runtime do not apply an /api/v1 prefix;
+      a reverse proxy may expose the API under /api separately.
 security:
   - bearerAuth: []
 paths:
@@ -4481,12 +4484,6 @@ components:
           pattern: '^[a-z]{2}$'
           default: "en"
           example: "en"
-        embedding:
-          type: array
-          items:
-            type: number
-          minItems: 999
-          maxItems: 999
         archetype:
           type: string
           maxLength: 50
@@ -5060,10 +5057,12 @@ components:
           format: uri
           maxLength: 200
           readOnly: true
+          description: Server-managed legacy share URL; ignored on input.
         parent_deck_id:
           type: integer
           minimum: 1
           readOnly: true
+          description: Server-managed source deck for copies; ignored on input.
         folder_id:
           type: integer
           minimum: 1
@@ -5211,10 +5210,12 @@ components:
           format: uri
           maxLength: 200
           readOnly: true
+          description: Server-managed legacy share URL; ignored on input.
         parent_deck_id:
           type: integer
           minimum: 1
           readOnly: true
+          description: Server-managed source deck for copies; ignored on input.
         folder_id:
           type: integer
           minimum: 1
@@ -6500,11 +6501,12 @@ components:
       properties:
         text:
           type: string
+          maxLength: 100000
           description: >
             Arena/Moxfield-style list, at most 100000 characters and 1000
             non-empty lines. Section headers are case-insensitive; lines are
             `quantity name (SET) collector *F*|*E*`. Comments start with `//`
-            or `#`. Companion/CompaÃ±ero selects the companion (quantity 1, one
+            or `#`. Companion/Compañero selects the companion (quantity 1, one
             line) instead of adding a deck row.
         mode:
           type: string

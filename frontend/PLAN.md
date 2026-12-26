@@ -472,15 +472,15 @@ correo. No se toca salvo que cambie el contrato.
 ## 8. Etiquetado canónico de cartas — `F-CARD-TAGS` — Hecho
 
 Pareja `B-CARD-TAGS` ↔ `F-CARD-TAGS`: fases 1–2 backend (#24/#30), revisión documental 3.1
-(playbook y golden set v0.2) y UI actual (#25) están hechos. Producto aprobó 15 claves con
-etiqueta única y definición canónica exacta en inglés; los 13 casos aprobados cubren las 15
-claves, sin ser benchmark estadístico ni fixture de CI ni autorizar ejecutar agente. La UI cumple
-el contrato vigente de etiquetas ES/EN; requerirá ajuste cuando el contrato pase a etiqueta única.
-No implementarlo ahora. Antes de sembrar vocabulario falta el cambio de contrato/datos/UI. Gate 3
-(proveedor/modelo, privacidad/residencia, credenciales y presupuesto) sigue abierto. Antes de
-comparar modelos o piloto, ampliar el golden set a 25–30 casos. Pipeline 3.2, piloto 3.3 y Fase 6
-no hechos. No se ha sembrado vocabulario ni ejecutado agente/LLM. Sin filtros públicos por tag,
-recomendador ni embeddings en esta pareja.
+(playbook y golden set v0.2), etiqueta única en V28/API/UI (#55), pipeline/revisión API 3.2 en
+V29 (#56) y UI de panel/ficha (#25) están hechos. Producto aprobó 15 claves con etiqueta única
+y definición canónica exacta en inglés; los 13 casos aprobados cubren las 15 claves, sin ser
+benchmark estadístico ni fixture de CI ni autorizar ejecutar agente. La UI consume `label` único
+en inglés (la interfaz general mantiene ES/EN) y el panel `/card-tags` integra la revisión de
+recomendaciones y consulta de huecos 3.2. Siguen abiertos proveedor/modelo, privacidad/residencia,
+credenciales y presupuesto. Antes de comparar modelos o piloto, ampliar el golden set a 25–30
+casos; piloto 3.3 y Fase 6 siguen pendientes. No se ha sembrado vocabulario ni ejecutado
+agente/LLM. Sin filtros públicos por tag, recomendador ni embeddings en esta pareja.
 
 **Panel admin (`/card-tags`, solo `ADMIN`)**
 - Entrada propia en la navegación solo para `ADMIN`; un usuario normal no ve el enlace,
@@ -488,7 +488,7 @@ recomendador ni embeddings en esta pareja.
 - Pestañas con teclado (`←`/`→`/`Inicio`/`Fin`): vocabulario, propuestas,
   asignaciones y auditoría.
 - Vocabulario: búsqueda por texto, filtros por familia, visibilidad y estado
-  (`active`/`merged`), paginación real, detalle con etiquetas ES/EN, definición,
+  (`active`/`merged`), paginación real, detalle con etiqueta canónica única (`label`), definición,
   aliases, familia, visibilidad, versión y metadatos; alta, edición, añadir/quitar
   aliases y fusión en otra etiqueta con confirmación explícita de consecuencias.
 - Propuestas: filtro por estado, paginación real, alta de propuesta, aprobar
@@ -511,15 +511,15 @@ recomendador ni embeddings en esta pareja.
   con `aria-expanded` y `aria-controls`; teclado y foco nativos.
 - Intensidad con texto localizado (Fuerte/Media/Débil) y medidor visual, nunca solo
   color ni número crudo.
-- Etiquetas localizadas desde `label_es`/`label_en` del vocabulario según el idioma
-  activo, sin duplicarlas en i18n de interfaz; cambiar idioma cambia la etiqueta y
-  conserva la identidad del tag.
+- Etiqueta canónica única en inglés (`label`) desde el vocabulario, sin traducirla
+  ni duplicarla en i18n de interfaz; cambiar el idioma de la interfaz conserva la
+  etiqueta y la identidad del tag.
 - Carga con forma reservada; error aislado con reintento que no rompe la ficha ni
   oculta el resto del contenido; si la API devuelve una lista vacía no aparece bloque.
 
 **Pruebas:** contrato de todas las operaciones admin y la lectura pública; permisos y
-navegación; vocabulario, propuestas, asignaciones y auditoría; top 5/resto,
-localización, estados vacío/carga/error/reintento y ausencia de campos internos.
+navegación; vocabulario, propuestas, asignaciones, recomendaciones/huecos y auditoría; top 5/resto,
+etiqueta única, estados vacío/carga/error/reintento y ausencia de campos internos.
 La Fase 1 no sembró vocabulario; la Fase 2 incorpora evidencia Tagger, pero no crea
 asignaciones canónicas. La UI parte de vocabulario vacío y permite crear tags manualmente.
 
@@ -555,7 +555,7 @@ Se aplica en cada pantalla, no como fase final:
 | Mis mazos | `F-DECKS` / `F-DECKS-FILTERS` | `B-DECKS` / `B-DECK-FILTERS` | No | — |
 | Editor | `F-EDITOR` / `F-EDITOR-OPS` | `B-DECKS` / `B-EDITOR-OPS` | No (bordes cerrados en `B-EDITOR-OPS`) | - |
 | Enlaces privados | `F-PRIVATE-LINKS` | `B-PRIVATE-LINKS` | No | - |
-| Admin de tags / tags en ficha | `F-CARD-TAGS` | `B-CARD-TAGS` | UI actual hecha; ajustar cuando cambie el contrato a etiqueta única. Backend fases 1–2 y docs 3.1 hechos; textos en inglés/contrato y Gate 3 abiertos; 3.2, 3.3 y 6 pendientes | Media |
+| Admin de tags / tags en ficha | `F-CARD-TAGS` | `B-CARD-TAGS` | UI hecha con etiqueta única y revisión 3.2. Backend fases 1–2, docs 3.1, V28 y V29 hechos; gate de proveedor/modelo abierto; piloto 3.3 y fase 6 pendientes | Media |
 | Colección | `F-COLLECTION` / `F-COLLECTION-EDGES` | `B-COLLECTION` / `B-COLLECTION-EDGES` | No | — |
 | Cuenta | `F-AUTH` | `B-AUTH` | No | — |
 

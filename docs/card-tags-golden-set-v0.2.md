@@ -115,4 +115,4 @@
 
 Los 13 casos cubren las 15 claves del playbook, pero no constituyen una muestra estadística ni fixture de CI y no autorizan ejecutar un agente. Producto aprobó estos casos como golden set documental v0.2; ampliar a unos 25–30 casos de borde antes de comparar modelos o iniciar el piloto, incluyendo confianza medium/low, ambigüedad parcial, eliminación por daño, rituales/tierras adicionales y Treasure directo.
 
-Los textos canónicos exactos en inglés de etiqueta única/definición están aprobados en el playbook. Antes de sembrar falta el cambio posterior del contrato actual `label_es` + `label_en`. También están abiertos proveedor/modelo, privacidad/residencia, credenciales y presupuesto. No se ha sembrado vocabulario ni ejecutado agente/LLM.
+Los textos canónicos exactos en inglés de etiqueta única/definición están aprobados en el playbook y el contrato/datos/UI de `label` único ya están implementados en V28/#55. Siguen abiertos proveedor/modelo, privacidad/residencia, credenciales y presupuesto; el pipeline 3.2 está implementado en V29/#56 y el piloto 3.3/Fase 6 siguen pendientes. No se ha sembrado vocabulario ni ejecutado agente/LLM.

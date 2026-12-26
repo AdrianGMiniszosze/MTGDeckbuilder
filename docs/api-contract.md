@@ -367,25 +367,29 @@ Todas las respuestas de `/collection` llevan `Cache-Control: no-store`.
   si el formato los requiere, maximo dos, cantidad 1 y deduplicados;
   `sideboard` se rechaza en Commander y `maybeboard` siempre vale. El texto de
   la lista nunca se registra en logs.
-- Pendiente de Fase 17: export de texto, enlace publico y "importar copia"
-  desde un enlace.
+- Enlaces privados, vista compartida saneada, copia autenticada e importación por URL
+  están implementados en Fase 19 (D-092/D-094); ver la sección de enlaces privados.
 
-## Fase 1 de tags canónicos implementada
+## Tags canónicos implementados
 
 - `V26` crea almacenamiento canónico separado del legado (`tags` y `card_tag`): tags,
-  claves/aliases únicos, asignaciones, propuestas y auditoría.
-- `/admin/card-tags/**` gestiona vocabulario, aliases/fusiones, propuestas, asignaciones y
-  auditoría; todas las operaciones requieren `ROLE_ADMIN`. Asignaciones se comparten por
-  `oracle_id`; cuando falta, usan `card_id`. Las correcciones de admin se guardan como
-  `source=admin` y `is_locked=true`.
-- **Cambio de compatibilidad:** `GET /cards/{id}/tags` ahora devuelve
-  `PublicCanonicalCardTag[]` con `tag_id`, `key`, etiquetas ES/EN e intensidad. Ya no
+  claves/aliases únicos, asignaciones, propuestas y auditoría. `V27` añade evidencia Tagger
+  versionada y mapeos revocables; `V28` unifica la etiqueta en inglés (`label`) y elimina
+  `label_es`/`label_en`; `V29` añade snapshots, ejecuciones, recomendaciones y huecos de
+  vocabulario con revisión admin.
+- `/admin/card-tags/**` gestiona vocabulario, aliases/fusiones, propuestas, asignaciones,
+  auditoría, evidencia Tagger, ejecuciones/recomendaciones y huecos de vocabulario; todas
+  las operaciones requieren `ROLE_ADMIN`. Asignaciones se comparten por `oracle_id`; cuando
+  falta, usan `card_id`. Las correcciones de admin se guardan como `source=admin` y
+  `is_locked=true`; aprobar una recomendación promueve una asignación canónica.
+- **Cambio de compatibilidad:** `GET /cards/{id}/tags` devuelve `PublicCanonicalCardTag[]`
+  con `tag_id`, `key`, `label` (etiqueta canónica única en inglés) e `intensity`. Ya no
   devuelve `CardTag[]` (`source`, `confidence`, `model_version`); el payload público solo
   incluye asignaciones de tags activos `effect` y `public`. Los clientes que leían campos
   internos del payload deben migrar.
 - Se conservan las tablas, operaciones de escritura y DTOs legacy; no se copian sus filas
-  al vocabulario canónico. No hay vocabulario inicial, importación Tagger ni agente LLM en
-  esta fase.
+  al vocabulario canónico. No hay vocabulario inicial ni agente/LLM ejecutado; el cliente
+  del pipeline está desactivado por defecto.
 
 ## Companion (D-083)
 
