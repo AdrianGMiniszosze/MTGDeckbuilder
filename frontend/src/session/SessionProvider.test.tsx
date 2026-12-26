@@ -130,7 +130,7 @@ describe('SessionProvider restore flow', () => {
     host.remove();
   });
 
-  it('exposes logout failure after clearing the local session so the UI can warn and retry', async () => {
+  it('keeps the authenticated session visible on logout failure and clears it on retry', async () => {
     localStorage.setItem('mtg.session', '1');
     const { React, act, createRoot, SessionProvider, useSession } = await load();
     let logoutAttempts = 0;
@@ -178,9 +178,9 @@ describe('SessionProvider restore flow', () => {
       host.querySelector('button')?.click();
     });
     await waitForSession(act, () => {
-      expect(host.querySelector('[role="status"]')?.textContent).toBe('anonymous:failed');
+      expect(host.querySelector('[role="status"]')?.textContent).toBe('authenticated:failed');
     });
-    expect(localStorage.getItem('mtg.session')).toBeNull();
+    expect(localStorage.getItem('mtg.session')).toBe('1');
 
     await act(async () => {
       host.querySelector('button')?.click();
@@ -188,6 +188,7 @@ describe('SessionProvider restore flow', () => {
     await waitForSession(act, () => {
       expect(host.querySelector('[role="status"]')?.textContent).toBe('anonymous:idle');
     });
+    expect(localStorage.getItem('mtg.session')).toBeNull();
     expect(logoutAttempts).toBe(2);
 
     act(() => root.unmount());
@@ -305,7 +306,9 @@ describe('SessionProvider restore flow', () => {
     const first = bootstrapSession();
     const second = bootstrapSession();
     expect(second).toBe(first);
-    expect(refreshCalls).toBe(1);
+    await vi.waitFor(() => {
+      expect(refreshCalls).toBe(1);
+    });
 
     releaseRefresh(json({ access_token: 'fresh', token_type: 'Bearer', expires_in: 900 }));
     const [firstUser, secondUser] = await Promise.all([first, second]);

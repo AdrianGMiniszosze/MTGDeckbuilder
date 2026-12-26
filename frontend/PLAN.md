@@ -43,7 +43,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 | `F-HOME` | Portada | Hecho | `B-CATALOG` (Hecho) | Sets recientes, carta aleatoria, sugerencias |
 | `F-EXPLORE` | Explorador | Hecho | `B-CATALOG` (Hecho); mejora opcional `B-SEARCH-RELEVANCE` | Filtros URL, color `within`, paginación; relevancia fina opcional |
 | `F-CARD` | Ficha de carta | Hecho | `B-CATALOG` (Hecho) | Legalidades, rulings, impresiones, caras/layout, añadir a mazo |
-| `F-DECKS` | Mis mazos | Hecho | `B-DECKS` (Hecho); filtros servidor en `B-DECK-FILTERS` | Biblioteca, carpetas, portada, estados, crear/renombrar/duplicar/mover/eliminar |
+| `F-DECKS` | Mis mazos | Hecho | `B-DECKS` (Hecho); filtros servidor en `B-DECK-FILTERS` | Biblioteca con carga lazy por páginas, carpetas, portada, estados, crear/renombrar/duplicar/mover/eliminar |
 | `F-DECKS-FILTERS` | Filtros de nombre/avisos en servidor y validación agregada en resúmenes | Hecho | `B-DECK-FILTERS` (Hecho) | `Mis mazos` filtra en servidor por nombre, estado y «Con avisos»; `include_validation=true` y avisos legibles en tarjetas; solo la carpeta actual se filtra en cliente |
 | `F-EDITOR` | Editor de mazo | Parcial | `B-DECKS` (Hecho); operaciones en `B-EDITOR-OPS` (Hecho) | Secciones, cantidades absolutas, acabados, comandante/companion, diagnóstico, import/export, revisión |
 | `F-REVIEWS` | Reseñas y notificaciones | Hecho | `B-DECKS` (Hecho) | Cola admin, aprobar/rechazar, notificaciones in-app |
@@ -558,6 +558,15 @@ Se aplica en cada pantalla, no como fase final:
 | Admin de tags / tags en ficha | `F-CARD-TAGS` | `B-CARD-TAGS` | UI actual hecha; ajustar cuando cambie el contrato a etiqueta única. Backend fases 1–2 y docs 3.1 hechos; textos en inglés/contrato y Gate 3 abiertos; 3.2, 3.3 y 6 pendientes | Media |
 | Colección | `F-COLLECTION` / `F-COLLECTION-EDGES` | `B-COLLECTION` / `B-COLLECTION-EDGES` | No | — |
 | Cuenta | `F-AUTH` | `B-AUTH` | No | — |
+
+## Plan de extracción de monolitos y cobertura (issue #75)
+
+Objetivo: reducir `CardTagsPage.tsx`, `DeckPage.tsx` y `DecksPage.tsx` por fases pequeñas, sin cambiar comportamiento, rutas ni permisos. Cada fase mantiene tests por rol/texto/`data-testid` y esperas por condición.
+
+1. **DecksPage (fase 1 hecha en #75):** `DeckCard`, `FolderCard` y `FolderGlyph` viven en `DeckLibraryCards.tsx`; la biblioteca usa carga lazy por páginas (`useInfiniteQuery`, botón «Cargar más») en lugar de recorrer todas las páginas. Siguientes extracciones: diálogos de creación/movimiento/carpetas a un componente propio y estado de filtros/consultas a un hook `useDeckLibrary`.
+2. **CardTagsPage:** separar las pestañas de recomendaciones y huecos de vocabulario a componentes/hooks propios, compartir el selector de etiquetas y el diálogo de rechazo; después dividir vocabulario, propuestas y asignaciones. Los wrappers ya están aislados en `api/cardTags.ts`.
+3. **DeckPage:** extraer cabecera/acciones de revisión y publicación, tablero de cartas, estadísticas/curva y diálogos de importación/exportación/compartir; mantener el estado de edición y versiones en un hook dedicado.
+4. **Cobertura Vitest:** mantener pruebas de refresh entre pestañas con y sin Web Locks, logout fallido/reintento, paginación lazy con bibliotecas grandes, ficha multicolor, revisión admin de etiquetas y configuración estática de cabeceras. No bajar los umbrales actuales (76/70/67/79) y subirlos cuando la suite lo permita.
 
 ## Deudas declaradas
 

@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
   createDeck,
   deleteDeck,
   duplicateDeck,
-  listAllDeckSummaries,
+  listDeckSummaries,
   moveDeckToFolder,
   type DeckSummary,
 } from '../api/decks';
@@ -19,11 +24,10 @@ import {
 } from '../api/folders';
 import { listFormats } from '../api/formats';
 import { FormAlert } from '../components/FormAlert';
-import { StatusBadge } from '../components/StatusBadge';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { formatDate, formatRelativeDate } from '../i18n/format';
 import { useErrorMessage } from '../i18n/useErrorMessage';
 import { useSession } from '../session/SessionProvider';
+import { DeckCard, FolderCard } from './DeckLibraryCards';
 import { DeckEditDialog } from './DeckEditDialog';
 import { DeckImportDialog } from './DeckImportDialog';
 import {
@@ -38,6 +42,8 @@ import {
   type DeckStatusFilter,
 } from '../utils/deckLibrary';
 import styles from './DecksPage.module.css';
+
+const LIBRARY_PAGE_SIZE = 100;
 
 type DialogState =
   | { kind: 'create' }
@@ -87,7 +93,7 @@ export function DecksPage() {
   const hasServerFilters =
     querySearch.length > 0 || statusFilter !== 'all' || withIssues;
 
-  const decks = useQuery({
+  const decks = useInfiniteQuery({
     queryKey: [
       'decks',
       'filtered',
@@ -96,23 +102,35 @@ export function DecksPage() {
       statusFilter,
       withIssues,
     ],
-    queryFn: () => {
+    queryFn: ({ pageParam }) => {
       if (user?.id == null) throw new Error('missing user id');
-      return listAllDeckSummaries(user.id, {
+      return listDeckSummaries({
+        userId: user.id,
         name: querySearch || undefined,
         status: statusFilter === 'all' ? undefined : statusFilter,
         hasIssues: withIssues ? true : undefined,
         includeValidation: true,
+        pageSize: LIBRARY_PAGE_SIZE,
+        pageNumber: pageParam,
       });
     },
+    initialPageParam: 0,
+    getNextPageParam: (lastPage) =>
+      lastPage.page_info.has_next_page ? lastPage.page_info.current_page + 1 : undefined,
     enabled: status === 'authenticated' && user?.id != null,
   });
 
-  const library = useQuery({
-    queryKey: ['decks', 'library', user?.id ?? null],
+  // shortcut: folder cards need unfiltered summaries while server filters are active,
+  // but the contract has no folder filter/aggregate; keep a bounded first page until it does.
+  const folderPreview = useQuery({
+    queryKey: ['decks', 'folder-preview', user?.id ?? null],
     queryFn: () => {
       if (user?.id == null) throw new Error('missing user id');
-      return listAllDeckSummaries(user.id, { includeValidation: true });
+      return listDeckSummaries({
+        userId: user.id,
+        pageSize: LIBRARY_PAGE_SIZE,
+        pageNumber: 0,
+      });
     },
     enabled:
       status === 'authenticated' && user?.id != null && hasServerFilters,
@@ -255,25 +273,18 @@ export function DecksPage() {
   });
 
   const folderOptions = buildFolderOptions(foldersData);
-  const unfilteredCache = queryClient.getQueryData<DeckSummary[]>([
-    'decks',
-    'filtered',
-    user?.id ?? null,
-    '',
-    'all',
-    false,
-  ]);
-  const allDecks = hasServerFilters
-    ? (library.data ?? unfilteredCache ?? [])
-    : (decks.data ?? []);
-  const serverDecks = decks.data ?? [];
+  const serverDecks = decks.data?.pages.flatMap((page) => page.decks) ?? [];
+  const allDecks = hasServerFilters ? (folderPreview.data?.decks ?? []) : serverDecks;
+  const totalDecks = hasServerFilters
+    ? (folderPreview.data?.total_count ?? allDecks.length)
+    : (decks.data?.pages[0]?.total_count ?? 0);
   const decksLoading =
     decks.isPending ||
-    (hasServerFilters && library.isPending && unfilteredCache == null);
+    (hasServerFilters && folderPreview.isPending && folderPreview.data == null);
   const decksError = decks.isError
     ? decks.error
-    : hasServerFilters && library.isError
-      ? library.error
+    : hasServerFilters && folderPreview.isError
+      ? folderPreview.error
       : null;
   const searching = querySearch.length > 0;
   const visibleDecks = sortDecksByRecent(
@@ -392,7 +403,7 @@ export function DecksPage() {
     renameFolderMutation.isPending ||
     deleteFolderMutation.isPending;
 
-  const hasAnyContent = allDecks.length > 0 || foldersData.length > 0;
+  const hasAnyContent = totalDecks > 0 || foldersData.length > 0;
   const isEmptyFolder = currentFolderId != null && !hasFilters;
   const nothingVisible = visibleFolders.length === 0 && visibleDecks.length === 0;
 
@@ -477,7 +488,7 @@ export function DecksPage() {
             </button>
           ) : null}
           <p className={styles.librarySummary}>
-            <span>{t('decks.libraryDeckCount', { count: allDecks.length })}</span>
+            <span>{t('decks.libraryDeckCount', { count: totalDecks })}</span>
             <span aria-hidden="true">·</span>
             <span>{t('decks.libraryFolderCount', { count: foldersData.length })}</span>
           </p>
@@ -496,7 +507,7 @@ export function DecksPage() {
             type="button"
             onClick={() => {
               void decks.refetch();
-              if (hasServerFilters) void library.refetch();
+              if (hasServerFilters) void folderPreview.refetch();
             }}
           >
             {t('common.retry')}
@@ -566,6 +577,19 @@ export function DecksPage() {
           ))}
         </ul>
       )}
+
+      {!decksError && !decksLoading && decks.hasNextPage ? (
+        <div className={styles.loadMore}>
+          <button
+            className="button"
+            type="button"
+            disabled={decks.isFetchingNextPage}
+            onClick={() => void decks.fetchNextPage()}
+          >
+            {decks.isFetchingNextPage ? t('decks.loadingMore') : t('decks.loadMore')}
+          </button>
+        </div>
+      ) : null}
 
       <dialog
         ref={dialogRef}
@@ -879,219 +903,5 @@ export function DecksPage() {
         <DeckEditDialog deckId={editDeckId} onClose={() => setEditDeckId(null)} />
       ) : null}
     </section>
-  );
-}
-
-function FolderGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4l2 2h9A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function FolderCard({
-  folder,
-  deckCount,
-  subfolderCount,
-  coverUrl,
-  href,
-  onRename,
-  onDelete,
-}: {
-  folder: Folder;
-  deckCount: number;
-  subfolderCount: number;
-  coverUrl: string | null;
-  href: string;
-  onRename: () => void;
-  onDelete: () => void;
-}) {
-  const { t } = useTranslation();
-  const closeMenuAnd = (action: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.currentTarget.closest('details')?.removeAttribute('open');
-    action();
-  };
-
-  return (
-    <li className={`panel ${styles.folder} ${styles.card}`}>
-      <Link className={styles.cardLink} to={href} aria-hidden="true" tabIndex={-1} />
-      {coverUrl ? (
-        <img className={styles.folderCover} src={coverUrl} alt="" loading="lazy" decoding="async" />
-      ) : null}
-      <div className={styles.folderBody}>
-        <div className={styles.deckHead}>
-          <span className={styles.folderBadge} aria-hidden="true">
-            <FolderGlyph />
-          </span>
-          <h2 title={folder.name}>
-            <Link to={href}>{folder.name}</Link>
-          </h2>
-          <details className={styles.actions} data-card-menu>
-            <summary aria-label={t('decks.folderActions')} title={t('decks.folderActions')}>
-              ⋯
-            </summary>
-            <div className={styles.menu}>
-              <button type="button" onClick={closeMenuAnd(onRename)}>
-                {t('decks.renameFolder')}
-              </button>
-              <button type="button" className={styles.menuDanger} onClick={closeMenuAnd(onDelete)}>
-                {t('decks.deleteFolder')}
-              </button>
-            </div>
-          </details>
-        </div>
-        <p className={styles.folderCount}>
-          <span>{t('decks.folderCount', { count: deckCount })}</span>
-          {subfolderCount > 0 ? (
-            <span>{t('decks.subfolderCount', { count: subfolderCount })}</span>
-          ) : null}
-        </p>
-      </div>
-    </li>
-  );
-}
-
-function DeckCard({
-  deck,
-  formatName,
-  folderLabel,
-  isCommander,
-  canManage,
-  onEdit,
-  onDuplicate,
-  onMove,
-  onDelete,
-}: {
-  deck: DeckSummary;
-  formatName: string;
-  folderLabel: string;
-  isCommander: boolean;
-  canManage: boolean;
-  onEdit: () => void;
-  onDuplicate: () => void;
-  onMove: () => void;
-  onDelete: () => void;
-}) {
-  const { t } = useTranslation();
-  const absolute = deck.last_modification
-    ? formatDate(deck.last_modification, { dateStyle: 'medium', timeStyle: 'short' })
-    : '';
-  const href = `/decks/${deck.id}`;
-  const errorCount = typeof deck.error_count === 'number' ? deck.error_count : null;
-  const warningCount = typeof deck.warning_count === 'number' ? deck.warning_count : null;
-  const validationStatus = deck.validation_status ?? null;
-  const validationTone =
-    validationStatus === 'legal'
-      ? styles.validationLegal
-      : validationStatus === 'illegal'
-        ? styles.validationIllegal
-        : styles.validationUnknown;
-  const hasValidation =
-    validationStatus != null ||
-    (errorCount != null && errorCount > 0) ||
-    (warningCount != null && warningCount > 0);
-
-  const closeMenuAnd = (action: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.currentTarget.closest('details')?.removeAttribute('open');
-    action();
-  };
-
-  return (
-    <li className={`panel panel-inner ${styles.deck} ${styles.card}`}>
-      <Link className={styles.cardLink} to={href} aria-hidden="true" tabIndex={-1} />
-      {deck.cover_art_crop_url ? (
-        <img className={styles.cover} src={deck.cover_art_crop_url} alt="" loading="lazy" />
-      ) : (
-        <span className={styles.coverFallback} aria-hidden="true">
-          {deck.deck_name.slice(0, 1).toUpperCase()}
-        </span>
-      )}
-      <div className={styles.deckBody}>
-        <div className={styles.deckHead}>
-          <h2 title={deck.deck_name}>
-            <Link to={href}>{deck.deck_name}</Link>
-          </h2>
-          <details className={styles.actions} data-card-menu>
-            <summary aria-label={t('decks.actions')} title={t('decks.actions')}>
-              ⋯
-            </summary>
-            <div className={styles.menu}>
-              {canManage ? (
-                <button type="button" onClick={closeMenuAnd(onEdit)}>
-                  {t('decks.edit')}
-                </button>
-              ) : null}
-              <button type="button" onClick={closeMenuAnd(onDuplicate)}>
-                {t('decks.duplicate')}
-              </button>
-              {canManage ? (
-                <>
-                  <button type="button" onClick={closeMenuAnd(onMove)}>
-                    {t('decks.move')}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.menuDanger}
-                    onClick={closeMenuAnd(onDelete)}
-                  >
-                    {t('decks.delete')}
-                  </button>
-                </>
-              ) : null}
-            </div>
-          </details>
-        </div>
-        <p className={styles.meta}>
-          <span>{formatName}</span>
-          {folderLabel ? <span>{t('decks.folderValue', { name: folderLabel })}</span> : null}
-        </p>
-        <div className={styles.deckFoot}>
-          <StatusBadge tone={deck.status === 'published' ? 'legal' : 'warning'}>
-            {t(`decks.${deck.status ?? 'draft'}`)}
-          </StatusBadge>
-          <span className={styles.counts}>
-            {t('decks.main')}: {deck.main_count}
-            {isCommander ? null : (
-              <>
-                {' · '}
-                {t('decks.sideboard')}: {deck.sideboard_count}
-              </>
-            )}
-            {deck.maybeboard_count ? ` · ${t('decks.maybeboard')}: ${deck.maybeboard_count}` : ''}
-          </span>
-        </div>
-        {hasValidation ? (
-          <p className={styles.validation}>
-            {validationStatus ? (
-              <span className={`${styles.validationItem} ${validationTone}`}>
-                {t(`decks.validationStatus.${validationStatus}`)}
-              </span>
-            ) : null}
-            {errorCount != null && errorCount > 0 ? (
-              <span className={`${styles.validationItem} ${styles.validationError}`}>
-                {t('decks.errors', { count: errorCount })}
-              </span>
-            ) : null}
-            {warningCount != null && warningCount > 0 ? (
-              <span className={`${styles.validationItem} ${styles.validationWarning}`}>
-                {t('decks.warnings', { count: warningCount })}
-              </span>
-            ) : null}
-          </p>
-        ) : null}
-        {deck.last_modification ? (
-          <p className={styles.updated} title={absolute}>
-            {t('decks.updated', { date: formatRelativeDate(deck.last_modification) })}
-          </p>
-        ) : null}
-      </div>
-    </li>
   );
 }

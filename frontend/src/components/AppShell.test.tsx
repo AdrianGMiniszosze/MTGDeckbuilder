@@ -44,7 +44,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
   session.status = 'anonymous';
   session.logoutStatus = 'idle';
-  session.signOut.mockReset().mockResolvedValue(undefined);
+  session.signOut.mockReset().mockResolvedValue(true);
   session.user = null;
   vi.stubEnv('VITE_API_BASE_URL', 'http://localhost/api');
   vi.stubGlobal(
@@ -209,6 +209,7 @@ describe('AppShell', () => {
   it('signs out and returns to the home route from the account dropdown', async () => {
     session.status = 'authenticated';
     session.user = { id: 1, username: 'demo', name: 'Demo', email: 'demo@example.com', role: 'USER' };
+    session.signOut.mockResolvedValue(true);
     await renderShell('/account');
 
     await click(getByRole(host, 'button', /demo/i));
@@ -220,15 +221,32 @@ describe('AppShell', () => {
     });
   });
 
-  it('warns when server logout fails and offers a retry', async () => {
-    session.status = 'anonymous';
+  it('stays on the current route when server logout fails', async () => {
+    session.status = 'authenticated';
+    session.user = { id: 1, username: 'demo', name: 'Demo', email: 'demo@example.com', role: 'USER' };
+    session.signOut.mockResolvedValue(false);
+    await renderShell('/account');
+
+    await click(getByRole(host, 'button', /demo/i));
+    await click(getButton(host, 'Sign out'));
+
+    expect(session.signOut).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(host.querySelector('[data-testid="route"]')?.textContent).toBe('/account');
+    });
+  });
+
+  it('warns when server logout fails and offers a retry while still signed in', async () => {
+    session.status = 'authenticated';
+    session.user = { id: 1, username: 'demo', name: 'Demo', email: 'demo@example.com', role: 'USER' };
     session.logoutStatus = 'failed';
-    session.signOut.mockResolvedValue(undefined);
+    session.signOut.mockResolvedValue(true);
     await renderShell('/');
 
     expect(getByRole(host, 'alert').textContent).toContain(
-      'Could not confirm sign out with the server',
+      'Could not sign out on the server',
     );
+    expect(getByRole(host, 'button', /demo/i)).not.toBeNull();
     await click(getButton(host, 'Retry sign out'));
     expect(session.signOut).toHaveBeenCalledTimes(1);
   });

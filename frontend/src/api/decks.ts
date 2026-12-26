@@ -76,30 +76,6 @@ export function listDraftDecks(userId: number): Promise<DeckSummaryListResponse>
   return listDeckSummaries({ userId, status: 'draft', pageSize: 100, pageNumber: 0 });
 }
 
-/** Fetches every summary page for the library. */
-export async function listAllDeckSummaries(
-  userId: number,
-  filters: DeckSummaryFilters = {},
-): Promise<DeckSummary[]> {
-  const first = await listDeckSummaries({
-    ...filters,
-    userId,
-    pageSize: 100,
-    pageNumber: 0,
-  });
-  const decks = [...first.decks];
-  for (let page = 1; page < first.page_info.total_pages; page += 1) {
-    const next = await listDeckSummaries({
-      ...filters,
-      userId,
-      pageSize: 100,
-      pageNumber: page,
-    });
-    decks.push(...next.decks);
-  }
-  return decks;
-}
-
 export type DeckValidation = components['schemas']['DeckValidation'];
 
 export function getDeckValidation(deckId: number): Promise<DeckValidation> {

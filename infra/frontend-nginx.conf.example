@@ -1,0 +1,38 @@
+# Example static + same-origin reverse-proxy layer for the frontend build.
+# Adapt listen ports, TLS certificate paths, root and the backend address to the
+# chosen deployment; this file does not select or require a hosting provider.
+server {
+    listen 80;
+    server_name _;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name _;
+    ssl_certificate /path/to/fullchain.pem;
+    ssl_certificate_key /path/to/privkey.pem;
+
+    root /path/to/frontend/dist;
+    index index.html;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+
+    # Keep API calls under /api so SPA routes such as /decks and /cards/:id keep
+    # resolving to index.html. Build with VITE_API_BASE_URL=/api (the default in
+    # production); the cookie Path is rewritten so the browser sends it back to
+    # this same-origin proxy without CORS or SameSite=None.
+    location ^~ /api/ {
+        proxy_pass http://127.0.0.1:8080/;
+        proxy_cookie_path /auth /api/auth;
+        proxy_http_version 1.1;
+    }
+
+    # React Router deep links resolve to the SPA shell; hashed assets stay static.
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

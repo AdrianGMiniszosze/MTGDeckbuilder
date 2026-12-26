@@ -28,7 +28,8 @@ interface SessionState {
 
 interface SessionContextValue extends SessionState {
   signIn: (credentials: LoginRequest) => Promise<User>;
-  signOut: () => Promise<void>;
+  /** Resolves true only after the server confirms logout and the local session clears. */
+  signOut: () => Promise<boolean>;
   /**
    * Drops the session locally without calling the API. Used when the server has
    * already revoked the refresh cookie (password change, email confirmation).
@@ -89,16 +90,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     setState((current) => ({ ...current, logoutStatus: 'pending' }));
-    let logoutStatus: LogoutStatus = 'idle';
     try {
       // The API clears the HttpOnly cookie; JavaScript cannot remove it.
       await logoutRequest();
     } catch {
-      // Local logout still proceeds; warn and offer a retry because the cookie may survive.
-      logoutStatus = 'failed';
+      // The server may still hold the cookie/session: keep the local session visible
+      // and let the user retry instead of pretending logout completed.
+      setState((current) => ({ ...current, logoutStatus: 'failed' }));
+      return false;
     }
     clearSession();
-    setState({ status: 'anonymous', user: null, logoutStatus });
+    setState({ status: 'anonymous', user: null, logoutStatus: 'idle' });
+    return true;
   }, []);
 
   const endLocalSession = useCallback(() => {

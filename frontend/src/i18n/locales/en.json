@@ -49,7 +49,7 @@
     "accountMenu": "Account options for {{name}}",
     "profile": "Profile",
     "signOut": "Sign out",
-    "logoutFailed": "Could not confirm sign out with the server. Your refresh session may still be active.",
+    "logoutFailed": "Could not sign out on the server. You are still signed in here and your refresh session may still be active.",
     "retryLogout": "Retry sign out",
     "retryingLogout": "Retrying…"
   },
@@ -307,6 +307,8 @@
     "libraryDeckCount_other": "{{count}} decks",
     "libraryFolderCount_one": "{{count}} folder",
     "libraryFolderCount_other": "{{count}} folders",
+    "loadMore": "Load more",
+    "loadingMore": "Loading more…",
     "createInFolder": "It will be created inside “{{name}}”.",
     "folderEmptyTitle": "This folder is empty",
     "folderEmptyText": "Create a deck here or move one from another folder.",
