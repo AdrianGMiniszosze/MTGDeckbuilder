@@ -17,6 +17,7 @@ class PaginationConfigTest {
         assertThat(this.config.getMaxPageSize()).isEqualTo(100);
         assertThat(this.config.getMinPageSize()).isEqualTo(1);
         assertThat(this.config.getDefaultPageNumber()).isZero();
+        assertThat(this.config.getMaxPageNumber()).isEqualTo(10_000);
     }
 
     @Test
@@ -36,12 +37,14 @@ class PaginationConfigTest {
     }
 
     @Test
-    @DisplayName("Should reject negative page numbers and keep the rest")
+    @DisplayName("Should clamp page numbers to the configured range")
     void shouldValidatePageNumber() {
         assertThat(this.config.validatePageNumber(null)).isZero();
         assertThat(this.config.validatePageNumber(-3)).isZero();
         assertThat(this.config.validatePageNumber(0)).isZero();
         assertThat(this.config.validatePageNumber(5)).isEqualTo(5);
+        assertThat(this.config.validatePageNumber(10_001)).isEqualTo(10_000);
+        assertThat(this.config.validatePageNumber(Integer.MAX_VALUE)).isEqualTo(10_000);
     }
 
     @Test
@@ -54,16 +57,29 @@ class PaginationConfigTest {
     }
 
     @Test
+    @DisplayName("Should cap long result counts at the integer API limit")
+    void shouldCapLongResultCounts() {
+        assertThat(PaginationConfig.toCount(Integer.MAX_VALUE + 1L)).isEqualTo(Integer.MAX_VALUE);
+        assertThat(PaginationConfig.pageInfo(0, 100, Integer.MAX_VALUE + 1L).getTotal_pages())
+                .isEqualTo(21_474_837);
+        assertThat(PaginationConfig.pageInfo(10_000, 100, Integer.MAX_VALUE + 1L).getHas_next_page()).isTrue();
+    }
+
+    @Test
     @DisplayName("Should honour overridden bounds")
     void shouldHonourOverriddenBounds() {
         this.config.setDefaultPageSize(5);
         this.config.setMinPageSize(2);
         this.config.setMaxPageSize(10);
         this.config.setDefaultPageNumber(3);
+        this.config.setMaxPageNumber(8);
 
         assertThat(this.config.validatePageSize(null)).isEqualTo(5);
         assertThat(this.config.validatePageSize(1)).isEqualTo(2);
         assertThat(this.config.validatePageSize(50)).isEqualTo(10);
         assertThat(this.config.validatePageNumber(null)).isEqualTo(3);
+        assertThat(this.config.validatePageNumber(9)).isEqualTo(8);
+        this.config.setDefaultPageNumber(9);
+        assertThat(this.config.validatePageNumber(null)).isEqualTo(8);
     }
 }

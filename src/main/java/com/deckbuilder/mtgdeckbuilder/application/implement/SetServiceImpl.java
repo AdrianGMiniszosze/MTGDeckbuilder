@@ -3,6 +3,7 @@ package com.deckbuilder.mtgdeckbuilder.application.implement;
 import com.deckbuilder.mtgdeckbuilder.application.SetService;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.SetRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.SqlLikePattern;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.SetEntityMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.SetEntity;
 import com.deckbuilder.mtgdeckbuilder.model.Set;
@@ -31,7 +32,7 @@ public class SetServiceImpl implements SetService {
 				? this.setRepository.findAllOrdered(pageable)
 				: this.setRepository.searchOrdered(pattern, pageable);
 		return SetListResult.of(this.setEntityMapper.toModelList(page.getContent()),
-				(int) page.getTotalElements());
+				PaginationConfig.toCount(page.getTotalElements()));
 	}
 
 	/**

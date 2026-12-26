@@ -4,6 +4,7 @@ import com.deckbuilder.apigenerator.openapi.api.model.SetDTO;
 import com.deckbuilder.apigenerator.openapi.api.model.SetListResponseDTO;
 import com.deckbuilder.mtgdeckbuilder.application.SetService;
 import com.deckbuilder.mtgdeckbuilder.contract.mapper.SetMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.SetNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.model.Set;
 import com.deckbuilder.mtgdeckbuilder.model.SetListResult;
@@ -11,7 +12,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -35,7 +35,6 @@ class SetControllerTest {
 	@Mock
 	private SetMapper setMapper;
 
-	@InjectMocks
 	private SetController setController;
 
 	private Set testSet;
@@ -43,6 +42,7 @@ class SetControllerTest {
 
 	@BeforeEach
 	void setUp() {
+		this.setController = new SetController(this.setService, this.setMapper, new PaginationConfig());
 		this.testSet = new Set();
 		this.testSet.setId(1L);
 		this.testSet.setName("Core Set 2021");

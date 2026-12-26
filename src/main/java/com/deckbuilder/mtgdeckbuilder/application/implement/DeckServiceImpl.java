@@ -10,6 +10,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckFolderRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.SetRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.SqlLikePattern;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotLegalException;
@@ -163,7 +164,7 @@ public class DeckServiceImpl implements DeckService {
 		final Map<Long, DeckValidationResult> validations = computePageValidation && !entities.isEmpty()
 				? this.deckValidationService.evaluateAll(entities)
 				: Map.of();
-		return new VisiblePage(entities, (int) page.getTotalElements(), validations);
+		return new VisiblePage(entities, PaginationConfig.toCount(page.getTotalElements()), validations);
 	}
 
 	private Page<DeckEntity> queryVisible(Long userId, Long formatId, String statusValue, String namePattern,
@@ -265,7 +266,7 @@ public class DeckServiceImpl implements DeckService {
 	public DeckListResult findByUserIdPage(Long userId, int pageSize, int pageNumber) {
 		final Pageable pageable = PageRequest.of(pageNumber, pageSize);
 		final Page<DeckEntity> page = this.deckRepository.findByUserId(userId, pageable);
-		return DeckListResult.of(this.withCards(page.getContent()), (int) page.getTotalElements());
+		return DeckListResult.of(this.withCards(page.getContent()), PaginationConfig.toCount(page.getTotalElements()));
 	}
 
 	@Override

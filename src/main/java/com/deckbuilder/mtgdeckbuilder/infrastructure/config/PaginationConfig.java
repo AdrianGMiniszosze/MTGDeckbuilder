@@ -34,6 +34,11 @@ public class PaginationConfig {
 	private int defaultPageNumber = 0;
 
 	/**
+	 * Maximum page number (0-indexed), bounding the default maximum offset to 1,000,000 rows.
+	 */
+	private int maxPageNumber = 10_000;
+
+	/**
 	 * Validates and normalizes a page size parameter
 	 *
 	 * @param pageSize
@@ -52,26 +57,33 @@ public class PaginationConfig {
 	 *
 	 * @param pageNumber
 	 *            the requested page number (can be null)
-	 * @return validated page number (non-negative)
+	 * @return validated page number between zero and the configured maximum
 	 */
 	public int validatePageNumber(Integer pageNumber) {
-		if (pageNumber == null) {
-			return this.defaultPageNumber;
-		}
-		return Math.max(pageNumber, 0);
+		final int requestedPageNumber = pageNumber == null ? this.defaultPageNumber : pageNumber;
+		return Math.min(Math.max(requestedPageNumber, 0), Math.max(this.maxPageNumber, 0));
+	}
+
+	/**
+	 * Keeps count fields within the existing integer API contract instead of wrapping or throwing.
+	 */
+	public static int toCount(long count) {
+		return (int) Math.min(Math.max(count, 0L), Integer.MAX_VALUE);
 	}
 
 	/**
 	 * Builds the contract page descriptor shared by every paginated endpoint.
 	 */
-	public static PageInfoDTO pageInfo(int pageNumber, int pageSize, int totalCount) {
-		final int totalPages = pageSize <= 0 ? 0 : (int) Math.ceil((double) totalCount / pageSize);
+	public static PageInfoDTO pageInfo(int pageNumber, int pageSize, long totalCount) {
+		final int boundedTotalCount = toCount(totalCount);
+		final int totalPages = pageSize <= 0 ? 0
+				: (int) ((boundedTotalCount + (long) pageSize - 1) / pageSize);
 		final long nextOffset = ((long) pageNumber + 1) * pageSize;
 		return PageInfoDTO.builder()
 			.current_page(pageNumber)
 			.page_size(pageSize)
 			.total_pages(totalPages)
-			.has_next_page(nextOffset < totalCount)
+			.has_next_page(nextOffset < boundedTotalCount)
 			.has_previous_page(pageNumber > 0)
 			.build();
 	}

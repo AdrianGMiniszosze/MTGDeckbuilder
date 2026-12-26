@@ -140,6 +140,23 @@ class CardCatalogHttpIntegrationTest extends PostgresIntegrationTest {
     @Test
     @DisplayName("Should paginate printings and filter them by set")
     void shouldPaginateAndFilterPrintings() throws Exception {
+        this.mockMvc.perform(get("/cards").param("pagesize", "100")
+                .param("pagenumber", String.valueOf(Integer.MAX_VALUE)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.cards", hasSize(0)))
+            .andExpect(jsonPath("$.page_info.current_page").value(10_000));
+
+        final String hugePage = String.valueOf(Integer.MAX_VALUE);
+        this.mockMvc.perform(get("/cards/search").param("pagesize", "100").param("pagenumber", hugePage))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.cards", hasSize(0)))
+            .andExpect(jsonPath("$.page_info.current_page").value(10_000));
+        this.mockMvc.perform(get("/cards/search").param("pagesize", "100").param("pagenumber", hugePage)
+                .param("unique", "true"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.cards", hasSize(0)))
+            .andExpect(jsonPath("$.page_info.current_page").value(10_000));
+
         this.mockMvc.perform(get("/cards/{id}/printings", this.bolt.getId())
                 .param("pagesize", "1").param("pagenumber", "0"))
             .andExpect(status().isOk())
@@ -152,6 +169,13 @@ class CardCatalogHttpIntegrationTest extends PostgresIntegrationTest {
             .andExpect(jsonPath("$.total_count").value(1))
             .andExpect(jsonPath("$.items[0].set_code").value("CRP"))
             .andExpect(jsonPath("$.items[0].collector_number").value("42"));
+
+        this.mockMvc.perform(get("/cards/{id}/printings", this.bolt.getId())
+                .param("pagesize", "100")
+                .param("pagenumber", String.valueOf(Integer.MAX_VALUE)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items", hasSize(0)))
+            .andExpect(jsonPath("$.page_info.current_page").value(10_000));
     }
 
     @Test

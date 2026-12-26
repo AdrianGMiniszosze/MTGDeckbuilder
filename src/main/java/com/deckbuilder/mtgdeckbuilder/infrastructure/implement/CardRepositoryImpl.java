@@ -63,7 +63,7 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
 
         // Create typed query with pagination
         TypedQuery<CardEntity> typedQuery = entityManager.createQuery(query);
-        typedQuery.setFirstResult((int) pageable.getOffset());
+        typedQuery.setFirstResult(Math.toIntExact(pageable.getOffset()));
         typedQuery.setMaxResults(pageable.getPageSize());
 
         List<CardEntity> results = typedQuery.getResultList();

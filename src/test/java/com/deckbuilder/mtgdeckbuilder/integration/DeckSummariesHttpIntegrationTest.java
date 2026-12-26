@@ -97,6 +97,21 @@ class DeckSummariesHttpIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("Should clamp huge page numbers for deck lists and summaries")
+    void shouldClampHugePageNumbersForDeckLists() throws Exception {
+        final String hugePage = String.valueOf(Integer.MAX_VALUE);
+        this.mockMvc.perform(get("/decks").param("pagesize", "100").param("pagenumber", hugePage))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.decks", hasSize(0)))
+            .andExpect(jsonPath("$.page_info.current_page").value(10_000));
+
+        this.mockMvc.perform(get("/decks/summaries").param("pagesize", "100").param("pagenumber", hugePage))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.decks", hasSize(0)))
+            .andExpect(jsonPath("$.page_info.current_page").value(10_000));
+    }
+
+    @Test
     @DisplayName("Should hide a published private deck from anonymous and other users")
     void shouldHidePublishedPrivateDeck() throws Exception {
         final DeckEntity hidden = deck("Other hidden published", this.other, "published", true);

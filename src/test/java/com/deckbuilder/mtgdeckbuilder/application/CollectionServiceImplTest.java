@@ -229,14 +229,14 @@ class CollectionServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should cap the query offset when the page overflows an int")
+	@DisplayName("Should clamp huge page numbers before calculating the query offset")
 	void shouldCapOverflowingOffset() {
-		when(this.collectionEntryRepository.search(any(), eq(Integer.MAX_VALUE), eq(100)))
+		when(this.collectionEntryRepository.search(any(), eq(1_000_000), eq(100)))
 			.thenReturn(new CollectionQueryResult(List.of(), 0, 0));
 
 		this.service.getCollection(CollectionSearchCriteria.builder().userId(1L).build(), 100, Integer.MAX_VALUE);
 
-		verify(this.collectionEntryRepository).search(any(), eq(Integer.MAX_VALUE), eq(100));
+		verify(this.collectionEntryRepository).search(any(), eq(1_000_000), eq(100));
 	}
 
 	@Test
