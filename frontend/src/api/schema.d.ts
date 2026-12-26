@@ -7075,22 +7075,22 @@ export interface operations {
                  */
                 cmc_max?: number;
                 /**
-                 * @description Minimum power for creatures
+                 * @description Minimum numeric power; cards with non-numeric power are excluded
                  * @example 2
                  */
                 power_min?: string;
                 /**
-                 * @description Maximum power for creatures
+                 * @description Maximum numeric power; cards with non-numeric power are excluded
                  * @example 5
                  */
                 power_max?: string;
                 /**
-                 * @description Minimum toughness for creatures
+                 * @description Minimum numeric toughness; cards with non-numeric toughness are excluded
                  * @example 1
                  */
                 toughness_min?: string;
                 /**
-                 * @description Maximum toughness for creatures
+                 * @description Maximum numeric toughness; cards with non-numeric toughness are excluded
                  * @example 4
                  */
                 toughness_max?: string;
