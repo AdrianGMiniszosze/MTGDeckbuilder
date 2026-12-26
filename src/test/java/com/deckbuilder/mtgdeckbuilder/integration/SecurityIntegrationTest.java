@@ -350,7 +350,8 @@ class SecurityIntegrationTest extends PostgresIntegrationTest {
 		this.mockMvc.perform(get("/cards").header("Origin", "http://localhost:3000"))
 			.andExpect(status().isOk())
 			.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"))
-			.andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+			.andExpect(header().string("Access-Control-Allow-Credentials", "true"))
+			.andExpect(header().string("Access-Control-Expose-Headers", "Retry-After"));
 
 		this.mockMvc
 			.perform(post("/auth/login").header("Origin", "http://localhost:3000")

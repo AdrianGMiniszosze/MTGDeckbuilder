@@ -6,6 +6,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CorsProperties;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.RefreshCookieProperties;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
 
@@ -23,6 +25,7 @@ import java.util.Set;
 @Component
 @Profile("prod")
 @RequiredArgsConstructor
+@Slf4j
 public class ProductionConfigurationValidator {
 
 	private static final Set<String> LOCAL_SMTP_HOSTS = Set.of("localhost", "mailpit");
@@ -36,10 +39,14 @@ public class ProductionConfigurationValidator {
 	@PostConstruct
 	void validate() {
 		requireRemoteDatabase(this.environment.getProperty("spring.datasource.url"));
+		requireDatabaseTls(this.environment.getProperty("spring.datasource.url"));
 		requireHttpsFrontend(this.emailProperties.getFrontendBaseUrl());
 		requireHttpsCorsOrigins(this.corsProperties.getAllowedOrigins());
 		requireFrontendOriginAllowed();
+		requireSameSiteCorsOrigins();
+		requireHttpsShareLinkBaseUrl(this.environment.getProperty("app.private-links.share-base-url"));
 		requireHardenedRefreshCookie();
+		warnIfBootstrapAdminEnabled();
 		requireRemoteSmtp(this.environment.getProperty("spring.mail.host"));
 		requireSecureSmtpTransport();
 		requirePositiveSmtpTimeouts();
@@ -51,6 +58,19 @@ public class ProductionConfigurationValidator {
 	private static void requireRemoteDatabase(String url) {
 		if (url == null || url.isBlank() || isLoopback(url)) {
 			throw new IllegalStateException("Production requires a configured remote PostgreSQL URL");
+		}
+	}
+
+	private static void requireDatabaseTls(String url) {
+		final String query;
+		try {
+			query = URI.create(url.substring("jdbc:".length())).getRawQuery();
+		} catch (RuntimeException exception) {
+			throw new IllegalStateException("Production PostgreSQL URL must configure sslmode", exception);
+		}
+		if (query == null || Arrays.stream(query.split("&"))
+				.noneMatch(parameter -> parameter.matches("(?i)sslmode=(require|verify-ca|verify-full)"))) {
+			throw new IllegalStateException("Production PostgreSQL URL must require TLS with sslmode");
 		}
 	}
 
@@ -79,6 +99,31 @@ public class ProductionConfigurationValidator {
 		}
 	}
 
+	private void requireSameSiteCorsOrigins() {
+		final String frontendHost = URI.create(this.emailProperties.getFrontendBaseUrl()).getHost();
+		for (String origin : this.corsProperties.getAllowedOrigins()) {
+			if (!frontendHost.equalsIgnoreCase(URI.create(origin).getHost())) {
+				throw new IllegalStateException(
+						"CORS origins must use the APP_PUBLIC_URL host with the SameSite=Strict refresh cookie");
+			}
+		}
+	}
+
+	private static void requireHttpsShareLinkBaseUrl(String shareBaseUrl) {
+		if (shareBaseUrl == null || shareBaseUrl.isBlank()) {
+			return;
+		}
+		try {
+			final URI uri = URI.create(shareBaseUrl);
+			if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+					|| uri.getRawUserInfo() != null) {
+				throw new IllegalStateException("Production share-base-url must be an HTTPS URL");
+			}
+		} catch (IllegalArgumentException exception) {
+			throw new IllegalStateException("Production share-base-url must be a valid HTTPS URL", exception);
+		}
+	}
+
 	private void requireHardenedRefreshCookie() {
 		if (!this.refreshCookieProperties.isSecure()) {
 			throw new IllegalStateException("Production refresh cookie must set Secure");
@@ -88,6 +133,12 @@ public class ProductionConfigurationValidator {
 		}
 		if (!"/auth".equals(this.refreshCookieProperties.getPath())) {
 			throw new IllegalStateException("Production refresh cookie path must be /auth");
+		}
+	}
+
+	private void warnIfBootstrapAdminEnabled() {
+		if (this.environment.getProperty("app.security.bootstrap-admin.enabled", Boolean.class, false)) {
+			log.warn("BOOTSTRAP_ADMIN_ENABLED=true in production; disable it after provisioning the initial administrator");
 		}
 	}
 
@@ -102,8 +153,11 @@ public class ProductionConfigurationValidator {
 				"spring.mail.properties.mail.smtp.starttls.enable", Boolean.class, false);
 		final boolean ssl = this.environment.getProperty(
 				"spring.mail.properties.mail.smtp.ssl.enable", Boolean.class, false);
-		if (!startTls && !ssl) {
-			throw new IllegalStateException("Production SMTP must use STARTTLS or implicit TLS");
+		final boolean startTlsRequired = this.environment.getProperty(
+				"spring.mail.properties.mail.smtp.starttls.required", Boolean.class, false);
+		if (startTls == ssl || startTlsRequired != startTls) {
+			throw new IllegalStateException(
+					"Production SMTP must use exactly one of STARTTLS or implicit TLS, with matching required mode");
 		}
 	}
 

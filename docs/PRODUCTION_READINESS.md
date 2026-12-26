@@ -17,18 +17,19 @@ The `prod` profile fails startup unless these are configured:
 
 | Variable | Requirement |
 |---|---|
-| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Remote PostgreSQL with pgvector; not loopback |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Remote PostgreSQL with pgvector; not loopback; `sslmode=require`, `verify-ca` or `verify-full` |
 | `JWT_SECRET` | Unique secret, at least 32 UTF-8 bytes |
 | `MAIL_HOST`, `MAIL_FROM` | Real SMTP host and provider-verified sender |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | Required when SMTP AUTH is enabled |
 | `AUTH_EMAIL_OUTBOX_ENCRYPTION_KEY` | Separate secret of at least 32 UTF-8 bytes for queued action tokens |
 | `MAIL_SMTP_CONNECTION_TIMEOUT_MS`, `MAIL_SMTP_READ_TIMEOUT_MS`, `MAIL_SMTP_WRITE_TIMEOUT_MS` | Positive SMTP timeouts; default 5000 ms each |
-| `MAIL_STARTTLS` or `MAIL_SSL` | At least one secure transport enabled |
+| `MAIL_STARTTLS`, `MAIL_SSL` | Exactly one secure transport enabled; implicit TLS requires `MAIL_STARTTLS=false` |
 | `APP_PUBLIC_URL` | HTTPS origin for account-action links |
-| `CORS_ALLOWED_ORIGINS` | Exact HTTPS browser origins; must include `APP_PUBLIC_URL`'s origin |
+| `CORS_ALLOWED_ORIGINS` | Exact HTTPS browser origins; must include `APP_PUBLIC_URL`'s origin and use its host with the `SameSite=Strict` refresh cookie |
 
 `BOOTSTRAP_ADMIN_ENABLED` defaults to false. If enabled for initial provisioning,
-use a secret-manager value, create the first admin, then disable it and restart.
+the production validator logs a warning; use a secret-manager value, create the
+first admin, then disable it and restart.
 `application-prod.properties` disables Flyway auto-baselining; provision a clean
 schema with `V1`–`V31`. Do not set `baseline-on-migrate=true` to make a failed
 migration appear successful.
@@ -82,9 +83,22 @@ applying Flyway and again after it finishes. On a clean install there is no
 Migration history remains forward-only. Never edit an applied `V*` file and
 never set `baseline-on-migrate=true` to hide a failed migration.
 
-The production configuration validator also rejects loopback databases, Mailpit
-or loopback SMTP, plaintext SMTP, wildcard/non-HTTPS CORS, disabled shared rate
-limits, and auto-baselining.
+The production configuration validator also rejects loopback databases, missing
+or disabled PostgreSQL `sslmode`, Mailpit or loopback SMTP, plaintext or
+conflicting SMTP transports, insecure share-link URLs, cross-site CORS origins,
+wildcard/non-HTTPS CORS, disabled shared rate limits, and auto-baselining.
+
+## Database runtime limits and timestamps
+
+- JPA Open Session in View is disabled, so controllers/services must load data
+  before response serialization; PostgreSQL `TIMESTAMPTZ` values mapped to
+  `LocalDateTime` use Hibernate's `hibernate.jdbc.time_zone=UTC`.
+- The production JVM runs in UTC (`-Duser.timezone=UTC`); the container image
+  starts with that setting. Keep application and database timestamps in UTC.
+- PostgreSQL connections start with `statement_timeout=30000` (30 seconds) and
+  `lock_timeout=5000` (5 seconds). Hikari leak detection logs connections held
+  longer than 60000 ms. Tune these limits with measured production workloads;
+  do not disable them to mask slow queries or leaked connections.
 
 ## Network and browser security
 
