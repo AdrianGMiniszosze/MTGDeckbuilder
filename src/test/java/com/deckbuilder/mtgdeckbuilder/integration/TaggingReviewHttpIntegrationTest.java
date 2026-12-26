@@ -7,13 +7,21 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import jakarta.persistence.EntityManager;
+import com.deckbuilder.mtgdeckbuilder.application.tagging.TaggingOutputValidator;
+import com.deckbuilder.mtgdeckbuilder.application.tagging.TaggingVocabularyService;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
+import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingModelFace;
+import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingModelRequest;
+import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingPlaybook;
+import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingVocabularyEntry;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
@@ -34,6 +42,15 @@ class TaggingReviewHttpIntegrationTest extends PostgresIntegrationTest {
 	private EntityManager entityManager;
 	@Autowired
 	private UserRepository userRepository;
+	@Autowired
+	private TaggingVocabularyService taggingVocabularyService;
+	private final TaggingOutputValidator taggingOutputValidator = new TaggingOutputValidator();
+
+	private static final List<String> APPROVED_PLAYBOOK_KEYS = List.of(
+			"mana_ramp", "draw_cards", "loot_cards", "rummage_cards", "create_creature_tokens",
+			"create_treasure_tokens", "copy_creature", "remove_creature", "gain_life", "tap_opponent_lands",
+			"any_creature_dies", "creature_you_control_dies", "opponent_creature_dies",
+			"opponent_land_taps_for_mana", "artifact_affinity");
 
 	private UUID oracleId;
 	private UUID tagId;
@@ -73,12 +90,12 @@ class TaggingReviewHttpIntegrationTest extends PostgresIntegrationTest {
 		this.jdbc.update("""
 				INSERT INTO canonical_card_tags(id, tag_key, label, definition, family, visibility, status,
 				                                version, created_by, updated_by, created_at, updated_at)
-				VALUES (?, 'create-treasure', 'Create Treasure', 'Creates Treasure tokens.',
+				VALUES (?, 'create_treasure_tokens', 'Create Treasure tokens', 'Creates Treasure tokens.',
 				        'effect', 'public', 'active', 1, 'fixture', 'fixture', now(), now())
 				""", this.tagId);
 		this.jdbc.update("""
 				INSERT INTO canonical_card_tag_keys(alias_key, tag_id, key_type, created_by, created_at)
-				VALUES ('create-treasure', ?, 'primary', 'fixture', now())
+				VALUES ('create_treasure_tokens', ?, 'primary', 'fixture', now())
 				""", this.tagId);
 		this.jdbc.update("""
 				INSERT INTO tagging_runs(id, mode, status, provider, model, playbook_version,
@@ -98,7 +115,7 @@ class TaggingReviewHttpIntegrationTest extends PostgresIntegrationTest {
 				""", UUID.randomUUID(), this.runId, this.oracleId, "b".repeat(64));
 		this.jdbc.update("""
 				INSERT INTO tagging_vocabulary_gaps(id, run_id, oracle_id, suggested_key, explanation, created_at)
-				VALUES (?, ?, ?, 'extra-turns', 'A useful concept is missing.', now())
+				VALUES (?, ?, ?, 'extra_turns', 'A useful concept is missing.', now())
 				""", UUID.randomUUID(), this.runId, this.oracleId);
 	}
 
@@ -139,7 +156,7 @@ class TaggingReviewHttpIntegrationTest extends PostgresIntegrationTest {
 						.param("run_id", this.runId.toString()).with(admin()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.items", hasSize(1)))
-				.andExpect(jsonPath("$.items[0].suggested_key").value("extra-turns"));
+				.andExpect(jsonPath("$.items[0].suggested_key").value("extra_turns"));
 		assertThat(this.jdbc.queryForObject("SELECT count(*) FROM canonical_card_tags", Integer.class))
 				.isEqualTo(tagsBefore);
 		this.mockMvc.perform(post("/admin/card-tags/recommendations/{id}/reject", this.recommendationId)
@@ -202,6 +219,50 @@ class TaggingReviewHttpIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void approvedPlaybookVocabularyLoadsExactlyFifteenKeysAndValidatesOutput() throws Exception {
+		for (final String key : APPROVED_PLAYBOOK_KEYS) {
+			if ("create_treasure_tokens".equals(key)) {
+				continue;
+			}
+			this.mockMvc.perform(post("/admin/card-tags/tags")
+							.with(admin())
+							.contentType(MediaType.APPLICATION_JSON)
+							.content("""
+									{"tag_key":"%s","label":"%s","definition":"Approved playbook vocabulary.",
+									 "family":"%s","visibility":"public"}
+									""".formatted(key, key, familyFor(key))))
+					.andExpect(status().isCreated());
+		}
+
+		final var vocabulary = this.taggingVocabularyService.current(false);
+
+		assertThat(vocabulary.entries()).hasSize(15);
+		assertThat(vocabulary.entries()).extracting(TaggingVocabularyEntry::key)
+				.containsExactlyInAnyOrderElementsOf(APPROVED_PLAYBOOK_KEYS);
+		assertThat(vocabulary.entries()).allMatch(TaggingVocabularyEntry::active);
+
+		final String assignments = vocabulary.entries().stream().map(entry -> """
+				{"tag_id":"%s","intensity":"medium","confidence":"high","evidence":"Front: Gain a life."}
+				""".formatted(entry.id())).collect(Collectors.joining(","));
+		final String output = """
+				{"playbook_version":"0.2","card_identity":{"oracle_id":"%s","card_id":null},
+				 "assignments":[%s],"abstain":false,"review_note":null,"vocabulary_gaps":[]}
+				""".formatted(this.oracleId, assignments);
+		final TaggingModelRequest request = new TaggingModelRequest(
+				TaggingPlaybook.VERSION, this.oracleId, null,
+				List.of(new TaggingModelFace(0, "Front", "Gain a life.", "Sorcery")),
+				List.of(), "normal", vocabulary.entries());
+
+		final var validated = this.taggingOutputValidator.validate(output, request);
+
+		assertThat(validated.assignments()).hasSize(15);
+		assertThat(validated.assignments())
+				.extracting(item -> item.tagId())
+				.containsExactlyInAnyOrderElementsOf(vocabulary.entries().stream()
+						.map(TaggingVocabularyEntry::id).toList());
+	}
+
+	@Test
 	void reportsInvalidReviewIdentifiersOversizedNotesAndMissingResources() throws Exception {
 		this.mockMvc.perform(get("/admin/card-tags/recommendations/not-a-uuid").with(admin()))
 				.andExpect(status().isBadRequest());
@@ -213,6 +274,15 @@ class TaggingReviewHttpIntegrationTest extends PostgresIntegrationTest {
 						.with(admin()).contentType(MediaType.APPLICATION_JSON)
 						.content("{\"review_note\":\"%s\"}".formatted("x".repeat(501))))
 				.andExpect(status().isBadRequest());
+	}
+
+	private static String familyFor(String key) {
+		return switch (key) {
+			case "any_creature_dies", "creature_you_control_dies", "opponent_creature_dies",
+					"opponent_land_taps_for_mana" -> "condition";
+			case "artifact_affinity" -> "affinity";
+			default -> "effect";
+		};
 	}
 
 	private static org.springframework.test.web.servlet.request.RequestPostProcessor admin() {

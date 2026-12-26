@@ -58,7 +58,7 @@ Este documento vive en `frontend/` y se actualiza al cerrar cada pantalla.
 | `F-EDITOR-OPS` | Mover carta atómico, cantidad absoluta y conflicto entre pestañas | Hecho | `B-EDITOR-OPS` (Hecho; D-091) | Consume `POST /decks/{id}/cards/move`, `PUT /decks/{id}/cards/{card_id}` con cantidad absoluta, `version` + `If-Match` en escrituras y `409 STALE_DECK_VERSION` traducido con «Recargar mazo» en la ficha |
 | `F-COLLECTION-EDGES` | Escape de comodines, filtros validados y zona horaria | Hecho | `B-COLLECTION-EDGES` (Hecho) | Búsqueda literal enviada sin alterar `%`/`_`/`\`; `400 INVALID_COLLECTION_DATA` se muestra traducido y separado del vacío, con «Limpiar filtros»; `updated_at` UTC con `Z` se muestra en hora local |
 | `F-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` | Opcional | `B-SEARCH-RELEVANCE` (Opcional) | No bloquea MVP |
-| `F-CARD-TAGS` | Etiquetado canónico: panel admin + tags visibles en ficha | Hecho | `B-CARD-TAGS` (Fases 1–2, revisión documental 3.1, etiqueta única y pipeline/revisión API 3.2 hechas; fases 3.3 y 6 pendientes) | #25 completa panel `/card-tags` y ficha `/cards/:id`; etiqueta única en inglés aplicada. `/card-tags` añade pestañas ADMIN de revisión de recomendaciones (filtrar, aprobar/rechazar con conflicto y nota opcional) y huecos de vocabulario de solo lectura. Playbook v0.2 aprueba 15 claves y golden set v0.2 13 casos; siguen pendientes proveedor/modelo, privacidad/residencia, credenciales, presupuesto y piloto/fase 6. Filtros por tag fuera de esta pareja |
+| `F-CARD-TAGS` | Etiquetado canónico: panel admin + tags visibles en ficha | Hecho | `B-CARD-TAGS` (Fases 1–2, revisión documental 3.1, etiqueta única, pipeline/revisión API 3.2 y convención de claves V33 hechas; fases 3.3 y 6 pendientes) | #25 completa panel `/card-tags` y ficha `/cards/:id`; etiqueta única en inglés aplicada. `/card-tags` añade pestañas ADMIN de revisión de recomendaciones (filtrar, aprobar/rechazar con conflicto y nota opcional) y huecos de vocabulario de solo lectura; formularios y ayudas usan claves con guiones bajos (V33/#63). Playbook v0.2 aprueba 15 claves y golden set v0.2 13 casos; siguen pendientes proveedor/modelo, privacidad/residencia, credenciales, presupuesto y piloto/fase 6. Filtros por tag fuera de esta pareja |
 
 ### Post-MVP, operación y solo frontend
 
@@ -473,12 +473,16 @@ correo. No se toca salvo que cambie el contrato.
 
 Pareja `B-CARD-TAGS` ↔ `F-CARD-TAGS`: fases 1–2 backend (#24/#30), revisión documental 3.1
 (playbook y golden set v0.2), etiqueta única en V28/API/UI (#55), pipeline/revisión API 3.2 en
-V29 (#56) y UI de panel/ficha (#25) están hechos. Producto aprobó 15 claves con etiqueta única
+V29 (#56), convención única de claves con guiones bajos en V33/#63 y UI de panel/ficha (#25)
+están hechos. Producto aprobó 15 claves con etiqueta única
 y definición canónica exacta en inglés; los 13 casos aprobados cubren las 15 claves, sin ser
 benchmark estadístico ni fixture de CI ni autorizar ejecutar agente. La UI consume `label` único
 en inglés (la interfaz general mantiene ES/EN) y el panel `/card-tags` integra la revisión de
-recomendaciones y consulta de huecos 3.2. Siguen abiertos proveedor/modelo, privacidad/residencia,
-credenciales y presupuesto. Antes de comparar modelos o piloto, ampliar el golden set a 25–30
+recomendaciones y consulta de huecos 3.2. Los patrones de validación y ayudas de clave usan la
+convención única `^[a-z0-9]+(_[a-z0-9]+)*$` con guiones bajos, alineada con SQL/backend/OpenAPI
+(V33/#63). Siguen abiertos proveedor/modelo, privacidad/residencia,
+credenciales y presupuesto; el plan de siembra determinista sin modelo/LLM está definido pero
+no ejecutado. Antes de comparar modelos o piloto, ampliar el golden set a 25–30
 casos; piloto 3.3 y Fase 6 siguen pendientes. No se ha sembrado vocabulario ni ejecutado
 agente/LLM. Sin filtros públicos por tag, recomendador ni embeddings en esta pareja.
 
@@ -521,7 +525,10 @@ agente/LLM. Sin filtros públicos por tag, recomendador ni embeddings en esta pa
 navegación; vocabulario, propuestas, asignaciones, recomendaciones/huecos y auditoría; top 5/resto,
 etiqueta única, estados vacío/carga/error/reintento y ausencia de campos internos.
 La Fase 1 no sembró vocabulario; la Fase 2 incorpora evidencia Tagger, pero no crea
-asignaciones canónicas. La UI parte de vocabulario vacío y permite crear tags manualmente.
+asignaciones canónicas. La UI parte de vocabulario vacío y permite crear tags manualmente;
+los formularios validan claves con guiones bajos (`^[a-z0-9]+(_[a-z0-9]+)*$`) y los
+placeholders/ayudas muestran ese formato (V33/#63). La siembra de las 15 claves aprobadas
+tiene un plan determinista backend sin modelo/LLM, todavía sin ejecutar.
 
 ## 9. Transversal
 
@@ -555,7 +562,7 @@ Se aplica en cada pantalla, no como fase final:
 | Mis mazos | `F-DECKS` / `F-DECKS-FILTERS` | `B-DECKS` / `B-DECK-FILTERS` | No | — |
 | Editor | `F-EDITOR` / `F-EDITOR-OPS` | `B-DECKS` / `B-EDITOR-OPS` | No (bordes cerrados en `B-EDITOR-OPS`) | - |
 | Enlaces privados | `F-PRIVATE-LINKS` | `B-PRIVATE-LINKS` | No | - |
-| Admin de tags / tags en ficha | `F-CARD-TAGS` | `B-CARD-TAGS` | UI hecha con etiqueta única y revisión 3.2. Backend fases 1–2, docs 3.1, V28 y V29 hechos; gate de proveedor/modelo abierto; piloto 3.3 y fase 6 pendientes | Media |
+| Admin de tags / tags en ficha | `F-CARD-TAGS` | `B-CARD-TAGS` | UI hecha con etiqueta única, revisión 3.2 y claves con guiones bajos. Backend fases 1–2, docs 3.1, V28, V29 y V33 hechos; plan de siembra definido sin ejecutar; gate de proveedor/modelo abierto; piloto 3.3 y fase 6 pendientes | Media |
 | Colección | `F-COLLECTION` / `F-COLLECTION-EDGES` | `B-COLLECTION` / `B-COLLECTION-EDGES` | No | — |
 | Cuenta | `F-AUTH` | `B-AUTH` | No | — |
 

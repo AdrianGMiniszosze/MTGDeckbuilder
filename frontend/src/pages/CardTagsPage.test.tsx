@@ -66,7 +66,7 @@ const TAG: {
   updated_at: string;
 } = {
   id: 'tag-1',
-  tag_key: 'draw-card',
+  tag_key: 'draw_card',
   label: 'Draw card',
   definition: 'Draws one or more cards.',
   family: 'effect',
@@ -110,7 +110,7 @@ const PROPOSAL: CanonicalTagProposal = {
 const ASSIGNMENT: CanonicalCardTagAssignment = {
   assignment_id: 'a-1',
   tag_id: 'tag-1',
-  tag_key: 'draw-card',
+  tag_key: 'draw_card',
   intensity: 'strong',
   confidence: 'low',
   source: 'ai_text',
@@ -145,7 +145,7 @@ const AUDIT = {
   action: 'tag_created',
   target_type: 'tag',
   target_id: 'tag-1',
-  details: { tag_key: 'draw-card' },
+  details: { tag_key: 'draw_card' },
   created_at: '2026-12-18T10:00:00',
 };
 
@@ -182,7 +182,7 @@ const GAP = {
   run_id: 'run-gap-1',
   oracle_id: 'oracle-gap-1' as string | null,
   fallback_card_id: null as number | null,
-  suggested_key: 'extra-turns' as string | null,
+  suggested_key: 'extra_turns' as string | null,
   explanation: 'Takes extra turns repeatedly.',
   created_at: '2026-12-21T13:00:00Z',
 };
@@ -353,7 +353,7 @@ describe('CardTagsPage vocabulary', () => {
     await renderPage();
     await waitFor(() => {
       expect(host.textContent).toContain('Draw card');
-      expect(host.textContent).toContain('draw-card');
+      expect(host.textContent).toContain('draw_card');
       expect(host.textContent).toContain('2 tags');
     });
 
@@ -413,7 +413,7 @@ describe('CardTagsPage vocabulary', () => {
     await waitFor(() => {
       expect(patches).toHaveLength(1);
       expect(patches[0]).toMatchObject({
-        tag_key: 'draw-card',
+        tag_key: 'draw_card',
         label: 'Draw cards',
         visibility: 'internal',
         aliases: ['draw'],
@@ -423,10 +423,10 @@ describe('CardTagsPage vocabulary', () => {
     });
 
     const aliasField = getField<HTMLInputElement>(host, 'New alias');
-    await typeInto(aliasField, 'card-draw');
+    await typeInto(aliasField, 'card_draw');
     await submitForm(aliasField.closest('form'));
     await waitFor(() => {
-      expect(host.textContent).toContain('card-draw');
+      expect(host.textContent).toContain('card_draw');
       expect(getButton(host, 'Remove alias draw')).toBeDefined();
     });
 
@@ -503,10 +503,10 @@ describe('CardTagsPage vocabulary', () => {
     });
 
     await click(getButton(host, 'New tag'));
-    await typeInto(getField<HTMLInputElement>(host, 'Tag key'), 'draw-extra');
+    await typeInto(getField<HTMLInputElement>(host, 'Tag key'), 'draw_extra');
     await typeInto(getField<HTMLInputElement>(host, 'Label'), 'Draw extra');
     await typeInto(getField<HTMLTextAreaElement>(host, 'Definition'), 'Draws extra cards.');
-    await typeInto(getField<HTMLInputElement>(host, 'Aliases'), 'draw, draw-more');
+    await typeInto(getField<HTMLInputElement>(host, 'Aliases'), 'draw, draw_more');
     const form = getField<HTMLInputElement>(host, 'Tag key').closest('form');
     await submitForm(form);
     await waitFor(() => {
@@ -514,12 +514,12 @@ describe('CardTagsPage vocabulary', () => {
       const createRequest = requestBodies(requests, '/admin/card-tags/tags', 'POST')[0];
       expect(createRequest).toBeDefined();
       expect(host.textContent).toContain('Draw extra');
-      expect(host.textContent).toContain('draw-more');
+      expect(host.textContent).toContain('draw_more');
     });
     const body = await requestBodies(requests, '/admin/card-tags/tags', 'POST')[0].json();
     expect(body).toMatchObject({
-      tag_key: 'draw-extra',
-      aliases: ['draw', 'draw-more'],
+      tag_key: 'draw_extra',
+      aliases: ['draw', 'draw_more'],
       family: 'effect',
       visibility: 'public',
     });
@@ -603,7 +603,7 @@ describe('CardTagsPage proposals', () => {
 
     await click(getButton(host, 'Reject'));
     const note = getField<HTMLTextAreaElement>(host, 'Rejection note');
-    await typeInto(note, 'Duplicate of draw-card');
+    await typeInto(note, 'Duplicate of draw_card');
     await click(getButton(host, 'Confirm rejection'));
     await waitFor(() => {
       expect(
@@ -612,7 +612,7 @@ describe('CardTagsPage proposals', () => {
     });
     expect(
       await requestBodies(requests, '/admin/card-tags/proposals/prop-1/reject', 'POST')[0].json(),
-    ).toEqual({ review_note: 'Duplicate of draw-card' });
+    ).toEqual({ review_note: 'Duplicate of draw_card' });
 
     await click(getButton(host, 'Merge into existing'));
     await waitFor(() => {
@@ -714,7 +714,7 @@ describe('CardTagsPage assignments', () => {
     await waitFor(() => {
       expect(host.textContent).toContain('Card #7');
       expect(host.textContent).toContain('Oracle: oracle-1');
-      expect(host.textContent).toContain('draw-card');
+      expect(host.textContent).toContain('draw_card');
       expect(host.textContent).toContain('tagger-evidence: oracle text draws a card');
       expect(host.textContent).toContain('AI text');
       expect(host.textContent).toContain('v3');
@@ -726,7 +726,7 @@ describe('CardTagsPage assignments', () => {
     await choose(getField<HTMLSelectElement>(host, 'Filter assignments'), 'low');
     await waitFor(() => {
       expect(host.querySelectorAll('[data-testid="assignment-item"]')).toHaveLength(1);
-      expect(host.textContent).toContain('draw-card');
+      expect(host.textContent).toContain('draw_card');
       expect(host.textContent).not.toContain('ramp');
     });
     await choose(getField<HTMLSelectElement>(host, 'Filter assignments'), 'automated');
@@ -780,10 +780,10 @@ describe('CardTagsPage assignments', () => {
 
     const itemToRemove = Array.from(
       host.querySelectorAll('[data-testid="assignment-item"]'),
-    ).find((item) => item.textContent?.includes('draw-card'))!;
+    ).find((item) => item.textContent?.includes('draw_card'))!;
     await click(getButton(itemToRemove, 'Remove'));
     await waitFor(() => {
-      expect(host.textContent).toContain('Remove “draw-card” from this card?');
+      expect(host.textContent).toContain('Remove “draw_card” from this card?');
     });
     await click(getButton(itemToRemove, 'Confirm removal'));
     await waitFor(() => {
@@ -966,7 +966,7 @@ describe('CardTagsPage recommendations', () => {
     await waitFor(() => {
       expect(items()).toHaveLength(2);
       expect(host.textContent).toContain('Draw card');
-      expect(host.textContent).toContain('draw-card');
+      expect(host.textContent).toContain('draw_card');
       expect(host.textContent).toContain('Effect');
       expect(host.textContent).toContain('Oracle: oracle-1');
       expect(host.textContent).toContain('Creates a Treasure token.');
@@ -1262,7 +1262,7 @@ describe('CardTagsPage recommendations', () => {
       expect(items()).toHaveLength(2);
       const first = items().find((item) => item.textContent?.includes('Oracle: oracle-1'))!;
       expect(first.textContent).toContain('Draw card');
-      expect(first.textContent).toContain('draw-card');
+      expect(first.textContent).toContain('draw_card');
       expect(first.textContent).toContain('Effect');
       expect(first.textContent).toContain('Checking existing assignments…');
       expect(getButton(first, 'Approve').disabled).toBe(true);
@@ -1352,7 +1352,7 @@ describe('CardTagsPage vocabulary gaps', () => {
       expect(host.textContent).toContain(
         'These are non-canonical vocabulary suggestions from tagging runs. They are read-only and never create canonical tags or proposals from this screen.',
       );
-      expect(host.textContent).toContain('extra-turns');
+      expect(host.textContent).toContain('extra_turns');
       expect(host.textContent).toContain('Takes extra turns repeatedly.');
       expect(host.textContent).toContain('Oracle: oracle-gap-1');
       expect(host.textContent).toContain('run-gap-1');
@@ -1426,6 +1426,6 @@ async function batchDetails(container: HTMLElement) {
     details?.querySelector<HTMLElement>('summary')?.click();
   });
   await waitFor(() => {
-    expect(container.textContent).toContain('"tag_key": "draw-card"');
+    expect(container.textContent).toContain('"tag_key": "draw_card"');
   });
 }

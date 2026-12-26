@@ -300,7 +300,7 @@ class TaggingReviewServiceTest {
 	private static CanonicalCardTagEntity activeTag(UUID id) {
 		final CanonicalCardTagEntity entity = new CanonicalCardTagEntity();
 		entity.setId(id);
-		entity.setTagKey("create-treasure");
+		entity.setTagKey("create_treasure");
 		entity.setLabel("Create Treasure");
 		entity.setStatus("active");
 		return entity;

@@ -65,7 +65,7 @@ class TaggingRunWriterTest {
 		final UUID tagId = UUID.randomUUID();
 		final var assignment = new ValidatedTaggingOutput.TaggingAssignment(
 				tagId, "weak", "medium", "Front: Rules text.");
-		final var gap = new ValidatedTaggingOutput.TaggingVocabularyGap("new-key", "Missing concept.");
+		final var gap = new ValidatedTaggingOutput.TaggingVocabularyGap("new_key", "Missing concept.");
 
 		this.writer.writeOutput(run, card, new ValidatedTaggingOutput(
 				null, 42L, List.of(assignment), false, null, List.of(gap)));
@@ -82,7 +82,7 @@ class TaggingRunWriterTest {
 		final ArgumentCaptor<TaggingVocabularyGapEntity> storedGap =
 				ArgumentCaptor.forClass(TaggingVocabularyGapEntity.class);
 		verify(this.gaps).save(storedGap.capture());
-		assertThat(storedGap.getValue().getSuggestedKey()).isEqualTo("new-key");
+		assertThat(storedGap.getValue().getSuggestedKey()).isEqualTo("new_key");
 		assertThat(storedGap.getValue().getFallbackCardId()).isEqualTo(42L);
 
 		final ArgumentCaptor<TaggingRunItemEntity> items = ArgumentCaptor.forClass(TaggingRunItemEntity.class);

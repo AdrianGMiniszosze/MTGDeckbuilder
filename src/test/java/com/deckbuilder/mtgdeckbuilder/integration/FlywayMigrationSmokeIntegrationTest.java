@@ -19,12 +19,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Verifies that a completely empty database can be provisioned by Flyway alone
- * through V32 (baseline, format seed, validation/commander/import/rulings,
+ * through V33 (baseline, format seed, validation/commander/import/rulings,
  * auth tokens/rate limits/account actions, collection, email change, card
  * metadata, folders/covers/order, finish, manual cover, review/notifications,
- * published-public, quantity cap, pending-email normalization, deck version
- * private share links, canonical card tags, versioned Tagger evidence and compact card color identity) and that the
- * resulting schema keeps data shape while format policy lives in Java.
+ * published-public, quantity cap, pending-email normalization, deck version,
+ * private share links, canonical card tags, versioned Tagger evidence, card
+ * tagging pipeline, compact card color identity, search trigram indexes,
+ * auth email outbox and underscore card tag keys) and that the resulting
+ * schema keeps data shape while format policy lives in Java.
  */
 class FlywayMigrationSmokeIntegrationTest {
 
@@ -59,12 +61,12 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(24);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(25);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
                             "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28",
-                            "29", "30", "31", "32");
+                            "29", "30", "31", "32", "33");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -178,7 +180,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(5);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(6);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -192,6 +194,135 @@ class FlywayMigrationSmokeIntegrationTest {
                 assertThat(hasColumn(connection, "canonical_card_tag_proposals", "label_es")).isFalse();
                 assertThat(hasColumn(connection, "canonical_card_tag_proposals", "label_en")).isFalse();
             }
+        }
+    }
+
+    @Test
+    void normalizesLegacyHyphenatedCardTagKeysAndRejectsHyphensAfterV33() throws Exception {
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16")
+                .withDatabaseName("mtg_test")
+                .withUsername("test")
+                .withPassword("test")) {
+            postgres.start();
+
+            Flyway throughV32 = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .target(MigrationVersion.fromVersion("32"))
+                    .load();
+            assertThat(throughV32.migrate().migrationsExecuted).isEqualTo(32);
+
+            final UUID tagId = UUID.randomUUID();
+            final UUID proposalId = UUID.randomUUID();
+            final UUID runId = UUID.randomUUID();
+            final UUID gapId = UUID.randomUUID();
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                execute(connection, """
+                        INSERT INTO canonical_card_tags(id, tag_key, label, definition, family, visibility,
+                                                       created_by, updated_by)
+                        VALUES ('%s', 'draw-cards', 'Card draw', 'Draws cards.', 'effect', 'public',
+                                'test', 'test')
+                        """.formatted(tagId));
+                execute(connection, """
+                        INSERT INTO canonical_card_tag_keys(alias_key, tag_id, key_type, created_by)
+                        VALUES ('draw-cards', '%s', 'primary', 'test')
+                        """.formatted(tagId));
+                execute(connection, """
+                        INSERT INTO canonical_card_tag_proposals(id, proposed_key, label, definition, family,
+                                                                 visibility, created_by)
+                        VALUES ('%s', 'extra-turns', 'Extra turns', 'Takes extra turns.', 'effect', 'public',
+                                'test')
+                        """.formatted(proposalId));
+                execute(connection, """
+                        INSERT INTO tagging_vocabulary_snapshots(version, fingerprint, snapshot)
+                        VALUES (1, '%s', '[]'::jsonb)
+                        """.formatted("c".repeat(64)));
+                execute(connection, """
+                        INSERT INTO tagging_runs(id, mode, status, playbook_version, vocabulary_version,
+                                                 vocabulary_fingerprint, started_at, completed_at)
+                        VALUES ('%s', 'full', 'completed', '0.2', 1, '%s', now(), now())
+                        """.formatted(runId, "d".repeat(64)));
+                execute(connection, """
+                        INSERT INTO tagging_vocabulary_gaps(id, run_id, oracle_id, suggested_key, explanation)
+                        VALUES ('%s', '%s', '%s', 'draw-extra', 'Missing concept.')
+                        """.formatted(gapId, runId, UUID.randomUUID()));
+            }
+
+            Flyway latest = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .load();
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                assertThat(readString(connection,
+                        "SELECT tag_key FROM canonical_card_tags WHERE id = '" + tagId + "'"))
+                        .isEqualTo("draw_cards");
+                assertThat(readString(connection,
+                        "SELECT alias_key FROM canonical_card_tag_keys WHERE tag_id = '" + tagId + "'"))
+                        .isEqualTo("draw_cards");
+                assertThat(readString(connection,
+                        "SELECT proposed_key FROM canonical_card_tag_proposals WHERE id = '" + proposalId + "'"))
+                        .isEqualTo("extra_turns");
+                assertThat(readString(connection,
+                        "SELECT suggested_key FROM tagging_vocabulary_gaps WHERE id = '" + gapId + "'"))
+                        .isEqualTo("draw_extra");
+
+                assertThatThrownBy(() -> execute(connection,
+                        "UPDATE canonical_card_tags SET tag_key = 'draw-cards' WHERE id = '" + tagId + "'"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "UPDATE canonical_card_tag_keys SET alias_key = 'draw-cards' WHERE tag_id = '"
+                                + tagId + "'"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "UPDATE canonical_card_tag_proposals SET proposed_key = 'extra-turns' WHERE id = '"
+                                + proposalId + "'"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "UPDATE tagging_vocabulary_gaps SET suggested_key = 'draw-extra' WHERE id = '"
+                                + gapId + "'"))
+                        .isInstanceOf(SQLException.class);
+            }
+        }
+    }
+
+    @Test
+    void abortsV33WhenNormalizedTagKeysCollide() throws Exception {
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16")
+                .withDatabaseName("mtg_test")
+                .withUsername("test")
+                .withPassword("test")) {
+            postgres.start();
+
+            Flyway throughV32 = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .target(MigrationVersion.fromVersion("32"))
+                    .load();
+            assertThat(throughV32.migrate().migrationsExecuted).isEqualTo(32);
+
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                execute(connection, """
+                        INSERT INTO canonical_card_tags(id, tag_key, label, definition, family, visibility,
+                                                       created_by, updated_by)
+                        VALUES ('%s', 'draw-cards', 'Card draw', 'Draws cards.', 'effect', 'public',
+                                'test', 'test'),
+                               ('%s', 'draw_cards', 'Card draw', 'Draws cards.', 'effect', 'public',
+                                'test', 'test')
+                        """.formatted(UUID.randomUUID(), UUID.randomUUID()));
+            }
+
+            Flyway latest = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .load();
+            assertThatThrownBy(latest::migrate)
+                    .hasMessageContaining("V33 canonical card tag key collision after hyphen normalization")
+                    .hasMessageContaining("draw_cards");
         }
     }
 
@@ -233,7 +364,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(15);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(16);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -288,7 +419,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(3);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -665,6 +796,9 @@ class FlywayMigrationSmokeIntegrationTest {
         assertThat(hasIndex(connection, "uq_canonical_card_tag_keys_alias_key")).isTrue();
         assertThat(hasIndex(connection, "uq_canonical_card_tag_assignments_oracle")).isTrue();
         assertThat(hasIndex(connection, "uq_canonical_card_tag_assignments_fallback")).isTrue();
+        assertThat(hasConstraint(connection, "ck_canonical_card_tags_tag_key_normalized")).isTrue();
+        assertThat(hasConstraint(connection, "ck_canonical_card_tag_keys_normalized")).isTrue();
+        assertThat(hasConstraint(connection, "ck_canonical_card_tag_proposals_key")).isTrue();
     }
 
     private static void assertTaggerEvidenceSchema(Connection connection) throws Exception {
@@ -741,6 +875,7 @@ class FlywayMigrationSmokeIntegrationTest {
         assertThat(hasConstraint(connection, "ck_tagging_run_items_identity")).isTrue();
         assertThat(hasConstraint(connection, "ck_tag_recommendations_review_state")).isTrue();
         assertThat(hasConstraint(connection, "ck_tagging_vocabulary_gaps_identity")).isTrue();
+        assertThat(hasConstraint(connection, "ck_tagging_vocabulary_gaps_suggested_key")).isTrue();
         assertThat(readInt(connection, """
                 SELECT count(*)::int FROM pg_constraint
                 WHERE conname IN ('ck_tagging_run_items_identity', 'ck_tag_recommendations_identity',

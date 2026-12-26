@@ -1,9 +1,9 @@
 # Plan: etiquetado canónico de cartas — `B-CARD-TAGS ↔ F-CARD-TAGS`
 
-- **Creado:** 2026-12-18; **actualizado:** 2026-12-26
-- **Estado:** Fases 1–2, revisión documental 3.1, etiqueta única (V28), pipeline/revisión API backend 3.2 (V29) y UI frontend de panel/ficha hechas. Gate de proveedor/modelo, piloto 3.3 y Fase 6 siguen pendientes.
+- **Creado:** 2026-12-18; **actualizado:** 2026-12-27
+- **Estado:** Fases 1–2, revisión documental 3.1, etiqueta única (V28), pipeline/revisión API backend 3.2 (V29), convención única de claves (V33/#63) y UI frontend de panel/ficha hechas; plan de siembra determinista definido sin ejecutarlo. Gate de proveedor/modelo, piloto 3.3 y Fase 6 siguen pendientes.
 - **Pareja:** `B-CARD-TAGS ↔ F-CARD-TAGS`, registrada en `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`.
-- **Entregas mergeadas:** #24 (modelo canónico y contratos backend), #30 (evidencia Tagger), #25 (panel admin y visualización pública), #55 (etiqueta única en inglés en V28/API/UI) y #56 (pipeline aislado V29 y API admin de revisión).
+- **Entregas mergeadas:** #24 (modelo canónico y contratos backend), #30 (evidencia Tagger), #25 (panel admin y visualización pública), #55 (etiqueta única en inglés en V28/API/UI), #56 (pipeline aislado V29 y API admin de revisión) y #63 (convención única de claves con guiones bajos en V33 y plan de siembra).
 - **Relacionado:** `docs/DECISION_LOG.md`, `docs/DATA_IMPORT.md`, `docs/backend-plan.md`, `frontend/PLAN.md`, `docs/PROMPT_TEMPLATE.md`.
 - **Documentos aprobados por producto:** [`docs/card-tags-playbook-v0.2.md`](card-tags-playbook-v0.2.md) y [`docs/card-tags-golden-set-v0.2.md`](card-tags-golden-set-v0.2.md). No son ground truth de modelo/CI ni autorización para ejecutar agente o sembrar vocabulario.
 - **Fuera de esta pareja:** `B-SEMANTIC-AI ↔ F-SEMANTIC-AI` (CR/RAG, aparcado), filtros públicos por tag, recomendador de mazos, embeddings/pgvector.
@@ -37,11 +37,11 @@
 
 **Estado de la pareja (actualizado tras #55/#56 y revisión documental v0.2):**
 
-- `V26__canonical_card_tags.sql` define el vocabulario canónico y sus asignaciones; `V27__scryfall_tagger_evidence.sql` conserva snapshots locales de Tagger; `V28__canonical_card_tag_single_label.sql` renombra `label_en` a `label` y elimina `label_es` en tags y propuestas; `V29__card_tagging_pipeline.sql` añade snapshots, ejecuciones, items, recomendaciones y gaps. Las tablas heredadas `tags` y `card_tag` se mantienen, sin migración automática.
+- `V26__canonical_card_tags.sql` define el vocabulario canónico y sus asignaciones; `V27__scryfall_tagger_evidence.sql` conserva snapshots locales de Tagger; `V28__canonical_card_tag_single_label.sql` renombra `label_en` a `label` y elimina `label_es` en tags y propuestas; `V29__card_tagging_pipeline.sql` añade snapshots, ejecuciones, items, recomendaciones y gaps; `V33__canonical_card_tag_key_convention.sql` normaliza claves/aliases/propuestas/`suggested_key` con guiones heredados a guiones bajos (abortando si hay colisiones) y fija los checks SQL a `^[a-z0-9]+(_[a-z0-9]+)*$`. Las tablas heredadas `tags` y `card_tag` se mantienen, sin migración automática.
 - `/admin/card-tags/**` gestiona vocabulario, aliases/fusiones, propuestas, asignaciones y auditoría; la Fase 2 añade lectura de evidencia/mapeos Tagger y la Fase 3.2 añade ejecuciones, recomendaciones y huecos de vocabulario, todo protegido para `ADMIN`.
 - `GET /cards/{id}/tags` devuelve `PublicCanonicalCardTag[]` (`tag_id`, `key`, `label`, `intensity`) solo para tags `effect` + `public`; no expone campos internos. `label` es la etiqueta canónica única en inglés y no se localiza por idioma.
 - La CLI `import` carga el bulk local de Oracle Tags y asocia evidencia por `oracle_id`; conserva versiones y pesos/anotaciones originales sin crear asignaciones canónicas ni alterar la respuesta pública.
-- Stack: Java 21 + Spring Boot 4.2.1 / Spring Framework 7.1, Jackson 3, PostgreSQL/Flyway (última migración V32), React 19/Vite 8, Vitest, i18n ES/EN. Suelo JaCoCo 99 % líneas / 97 % ramas.
+- Stack: Java 21 + Spring Boot 4.2.1 / Spring Framework 7.1, Jackson 3, PostgreSQL/Flyway (última migración V33), React 19/Vite 8, Vitest, i18n ES/EN. Suelo JaCoCo 99 % líneas / 97 % ramas.
 
 **Gates abiertos (no los decide una sesión):**
 
@@ -50,7 +50,7 @@
 
 **Orden de sesiones y dependencias:**
 
-- Backend (`B-CARD-TAGS`): Fases 1–2 hechas (#24, #30); revisión documental 3.1 cerrada con v0.2 aprobado; etiqueta única en V28 (#55); pipeline y API admin 3.2 implementados en V29 (#56). Piloto 3.3 y Fase 6 (operación incremental/cierre) pendientes.
+- Backend (`B-CARD-TAGS`): Fases 1–2 hechas (#24, #30); revisión documental 3.1 cerrada con v0.2 aprobado; etiqueta única en V28 (#55); pipeline y API admin 3.2 implementados en V29 (#56); convención única de claves con guiones bajos en V33 (#63). Piloto 3.3 y Fase 6 (operación incremental/cierre) pendientes.
 - Frontend (`F-CARD-TAGS`): UI de Fases 4–5 hecha (#25) y actualizada a la etiqueta única en inglés (#55), con revisión de recomendaciones y huecos 3.2 integrada. La UI general mantiene ES/EN.
 - Cada sesión trabaja en su propia rama corta y worktree desde el último `master`, con PR a `master` y la política de checks/merge del repo.
 
@@ -62,7 +62,7 @@
 
 **Tareas:**
 
-- Diseñar y migrar el vocabulario: tags canónicos con clave estable, etiquetas ES/EN, definición, aliases, familia (`effect`, `condition`, `affinity`), visibilidad (`public`, `internal`), estado activo/merged y auditoría básica. Los tags fusionados resuelven por alias al canónico.
+- Diseñar y migrar el vocabulario: tags canónicos con clave estable (`^[a-z0-9]+(_[a-z0-9]+)*$`, guiones bajos), etiqueta única en inglés (`label`), definición, aliases, familia (`effect`, `condition`, `affinity`), visibilidad (`public`, `internal`), estado activo/merged y auditoría básica. Los tags fusionados resuelven por alias al canónico.
 - Modelar asignaciones por `oracle_id` (fallback a `card_id` si falta `oracle_id`): intensidad, confianza, fuente, evidencia, versiones de vocabulario/modelo/playbook y protección de correcciones manuales/admin.
 - Separar claramente la evidencia de Tagger de las asignaciones canónicas; puede estar en una estructura distinta o claramente etiquetada, nunca mezclada como tag público.
 - Mantener compatibilidad con los endpoints existentes que no sean de tags; si se cambia el contrato de tags, actualizar `openapi.yml`, regenerar y ajustar tests de conformidad.
@@ -139,13 +139,15 @@ a respuestas públicas. Uso, límites, resumen, tratamiento de pesos y atribuci�
 
 **Hecho — revisión de producto cerrada:** playbook y golden set v0.2 están aprobados (`docs/card-tags-playbook-v0.2.md`, `docs/card-tags-golden-set-v0.2.md`), incluidos los textos canónicos exactos en inglés de las 15 claves. Los 13 casos cubren las 15 claves; son referencia documental, no fixture de CI ni benchmark, y no autorizan ejecutar un agente. Antes de comparar modelos o piloto se ampliarán a unos 25–30 casos de borde.
 
-**Aún bloqueado antes de sembrar vocabulario:** la etiqueta única ya está implementada en V28/API/admin/ficha (#55); siguen abiertos proveedor/modelo, privacidad/residencia, credenciales y presupuesto. No se ha sembrado vocabulario ni ejecutado agente/LLM.
+**Aún bloqueado antes de sembrar vocabulario:** la etiqueta única ya está implementada en V28/API/admin/ficha (#55) y la convención de claves en V33/#63; siguen abiertos proveedor/modelo, privacidad/residencia, credenciales y presupuesto. No se ha sembrado vocabulario ni ejecutado agente/LLM.
 
 **Tareas:**
 
 - **Hecho:** playbook v0.2 aprobado, con 15 claves y sus etiquetas únicas y definiciones canónicas exactas en inglés, rúbrica de intensidad/confianza, abstención, formato de entrada/salida documental, gaps de vocabulario, datos hostiles y límites candidatos.
 - **Hecho:** golden set v0.2 aprobado con 13 casos y cobertura de las 15 claves. No es ground truth de modelo, benchmark estadístico ni fixture CI; tampoco autoriza ejecutar un agente.
 - **Hecho:** contrato/datos/UI de etiqueta única en inglés (`label`) aplicado en V28 y #55, eliminando `label_es`/`label_en`.
+- **Hecho (#63/V33):** convención única de claves con guiones bajos (`^[a-z0-9]+(_[a-z0-9]+)*$`) alineada con las 15 claves aprobadas del playbook en SQL (checks de `canonical_card_tags.tag_key`, `canonical_card_tag_keys.alias_key`, `canonical_card_tag_proposals.proposed_key`, `tagging_vocabulary_gaps.suggested_key`), `KEY_PATTERN`, `TaggingOutputValidator`, OpenAPI, UI e i18n; V33 normaliza guiones heredados y aborta ante colisiones. Un test de integración carga exactamente las 15 claves aprobadas y valida una salida con todas ellas.
+- **Plan de siembra definido, sin ejecutar:** cargar las 15 claves aprobadas como vocabulario canónico (`status = active`, `visibility = public`, `family`, `label` y definición en inglés del playbook) mediante una migración de datos determinista e idempotente o una tarea admin reproducible; no usa datos de modelo/LLM ni Tagger y no crea asignaciones, aliases extra ni propuestas. Detalle en «Plan de siembra del vocabulario» más abajo.
 - **Pendiente antes de comparar modelos/piloto:** ampliar el golden set a 25–30 casos de borde y decidir proveedor/modelo, privacidad/residencia, credenciales y presupuesto.
 
 **Criterios de aceptación:**
@@ -155,6 +157,14 @@ a respuestas públicas. Uso, límites, resumen, tratamiento de pesos y atribuci�
 - Las definiciones dejan claro qué casos quedan fuera de cada tag y no incluyen arquetipos/sinergias.
 
 **Entregables:** playbook, definiciones iniciales, golden set y criterios de evaluación.
+
+**Plan de siembra del vocabulario (determinista, sin modelo/LLM):**
+
+- **Fuente única de verdad:** la tabla de 15 claves de `docs/card-tags-playbook-v0.2.md` §3, con `tag_key` en guiones bajos, `label` y definición canónica exactas en inglés, y familia (`effect`/`condition`/`affinity`).
+- **Método recomendado:** una migración de datos Flyway dedicada (posterior a V33) o, si producto prefiere operación sin despliegue, una tarea admin idempotente que lea el mismo conjunto fijo embebido en código; ambos caminos insertan exactamente las 15 filas en `canonical_card_tags` con `status = active` y `visibility = public`, y registran auditoría de sistema si aplica. No se ejecuta todavía: los gates de proveedor/modelo y autorización de producto siguen abiertos.
+- **Idempotencia y colisiones:** usar `INSERT ... ON CONFLICT (tag_key) DO NOTHING` (misma clave natural que V26/V33); si una clave ya existe con otro `family`/`label`/definición, la tarea debe abortar o reportar conflicto en lugar de sobrescribir vocabulario editado por admin.
+- **Sin dependencias externas:** no consulta Tagger, snapshots, LLM, proveedor ni datos de modelo; no crea asignaciones `canonical_card_tag_assignments`, propuestas, aliases adicionales ni gaps. Los tests pueden usar el mismo fixture de 15 claves.
+- **Verificación:** contar `canonical_card_tags` activas = 15 y comprobar clave, etiqueta, familia y definición exactas, además de que no se crearon asignaciones ni propuestas.
 
 ### 3.2 Pipeline del agente
 
@@ -294,7 +304,7 @@ La ficha consume la etiqueta canónica única `label` en inglés; no usa ni nece
 
 - Registrar `B-CARD-TAGS ↔ F-CARD-TAGS` en `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`; marcar filtros por tag como tareas posteriores independientes.
 - La revisión de producto de Fase 3.1 está cerrada en `docs/card-tags-playbook-v0.2.md` y `docs/card-tags-golden-set-v0.2.md`, incluidos los textos canónicos exactos en inglés aprobados para las 15 claves.
-- La etiqueta única en inglés está aplicada en contrato, datos y UI (V28, #55); el pipeline aislado y su API de revisión están implementados en V29 (#56). Quedan abiertos el gate de proveedor/modelo, el piloto 3.3 y la Fase 6.
+- La etiqueta única en inglés está aplicada en contrato, datos y UI (V28, #55); el pipeline aislado y su API de revisión están implementados en V29 (#56); la convención única de claves con guiones bajos está aplicada en SQL/validadores/OpenAPI/UI (V33, #63) con un plan de siembra determinista sin modelo/LLM documentado arriba. Quedan abiertos el gate de proveedor/modelo, el piloto 3.3 y la Fase 6.
 - Actualizar `docs/DATA_IMPORT.md` (o documento de importación equivalente) con el bulk `oracle_tags` y su atribución; actualizar `AGENTS.md` al implementar (migración, reglas de tags, endpoints, fuentes internas).
 - Actualizar `frontend/PLAN.md` y `frontend/README.md` si cambian rutas admin/ficha y pruebas.
 
