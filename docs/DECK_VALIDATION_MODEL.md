@@ -277,6 +277,12 @@ identidad es `(deck_id, card_id, section, finish)`. El límite de copias suma
 sideboard; `maybeboard` queda fuera. Un comandante se identifica por `card_id`,
 no por acabado.
 
+El límite se aplica a toda escritura de contenido en main/sideboard (add, set,
+move, create/update e importación merge/replace), aunque el mazo siga en draft.
+Maybeboard puede editarse aunque las secciones contadas ya excedan el límite.
+Las demás reglas de formato y completitud siguen siendo diagnóstico permisivo
+para borradores y solo bloquean al someter/publicar (ADR-008).
+
 ### 6.4 Retirada del trigger de reglas
 
 ```sql

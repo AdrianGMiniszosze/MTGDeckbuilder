@@ -1122,6 +1122,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Deck'
+        '400':
+          description: A counted card identity exceeds its copy limit
   /decks/summaries:
     get:
       summary: List deck summaries
@@ -1263,6 +1265,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Deck'
+        '400':
+          description: A counted card identity exceeds its copy limit
     delete:
       summary: Delete a deck
       operationId: deleteDeck
@@ -1320,6 +1324,10 @@ paths:
         catalogue. dry_run=true reports the result without writing. merge keeps
         existing rows and applies what resolves; replace is all-or-nothing and
         rejects any blocking parser, resolution, composition or quantity issue.
+        Both modes enforce copy limits by oracle identity across main and
+        sideboard; maybeboard is exempt. Other format and completeness issues
+        remain diagnostic for drafts. dry_run reports copy-limit violations
+        without writing.
         A Companion section selects the deck companion without adding a card_deck
         row. Published decks are read-only.
       operationId: importDeck
@@ -1346,7 +1354,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/DeckImportResponse'
         '400':
-          description: Invalid text, blocked replace, published deck or limits
+          description: Invalid text, copy limit, blocked replace, published deck or limits
         '401':
           description: Authentication required
         '403':
@@ -1491,8 +1499,10 @@ paths:
       summary: Add copies of a card to a deck section
       description: >
         Adds to the existing quantity in that section; editing a published
-        deck returns it to draft. Format rules are not applied, so the deck may
-        become illegal and stays saved.
+        deck returns it to draft. Copy limits are enforced by oracle identity
+        across main and sideboard; maybeboard is exempt. Other format and
+        completeness rules are not applied, so an incomplete or otherwise
+        illegal draft stays saved.
       operationId: addCardToDeck
       tags:
         - Decks
@@ -1517,7 +1527,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Deck'
         '400':
-          description: Invalid quantity or section
+          description: Invalid quantity, section or copy limit
         '404':
           description: Deck or card not found
 
@@ -1531,7 +1541,8 @@ paths:
         The destination row is capped at 9999 and copy limits are enforced by
         oracle identity over main + sideboard (maybeboard ignored). Moving to
         the same identity returns 400. Published decks are read-only;
-        pending_review returns to draft and clears review fields.
+        pending_review returns to draft and clears review fields. Other format
+        and completeness issues remain diagnostic for drafts.
       operationId: moveCardInDeck
       tags:
         - Decks
@@ -1568,8 +1579,9 @@ paths:
         Replaces the quantity of the row identified by card_id, section and
         finish with the absolute value. Quantity must be 1..9999, copy limits
         are enforced by oracle identity over main + sideboard (maybeboard
-        ignored), and DELETE remains the only removal operation. Published
-        decks are read-only; pending_review returns to draft.
+        ignored), and DELETE remains the only removal operation. Other format
+        and completeness issues remain diagnostic for drafts. Published decks
+        are read-only; pending_review returns to draft.
       operationId: setCardQuantity
       tags:
         - Decks
@@ -6561,6 +6573,7 @@ components:
             - INVALID_LINE
             - INVALID_QUANTITY
             - QUANTITY_LIMIT
+            - COPY_LIMIT
             - CARD_NOT_FOUND
             - PRINTING_NOT_FOUND
             - TOO_MANY_COMMANDERS

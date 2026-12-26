@@ -217,48 +217,68 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 	// ---------------------------------------------------------------------
 
 	@Override
-	public Optional<CopyLimitViolation> checkCopyLimit(DeckEntity deck, List<CardInDeckEntity> entries, Long cardId) {
-		if (deck.getFormatId() == null) {
-			throw new InvalidDeckCompositionException("Deck format is not specified");
+	public Optional<CopyLimitViolation> checkCopyLimit(DeckEntity deck, List<CardInDeckEntity> entries, Long cardId,
+			String section) {
+		if (cardId == null || !COUNTED_SECTIONS.contains(section)) {
+			return Optional.empty();
 		}
-		if (cardId == null) {
+		return this.checkCopyLimits(deck, entries, Set.of(cardId));
+	}
+
+	@Override
+	public Optional<CopyLimitViolation> checkCopyLimits(DeckEntity deck, List<CardInDeckEntity> entries,
+			Set<Long> affectedCardIds) {
+		if (deck.getFormatId() == null || entries.isEmpty() || affectedCardIds.isEmpty()) {
 			return Optional.empty();
 		}
 		final FormatEntity format = this.formatRepository.findById(deck.getFormatId())
 			.orElseThrow(() -> new FormatNotFoundException(deck.getFormatId()));
 		final Set<Long> cardIds = entries.stream()
+			.filter(entry -> COUNTED_SECTIONS.contains(entry.getSection()))
 			.map(CardInDeckEntity::getCardId)
-			.collect(Collectors.toCollection(HashSet::new));
-		cardIds.add(cardId);
+			.collect(Collectors.toCollection(LinkedHashSet::new));
+		cardIds.addAll(affectedCardIds);
 		final Map<Long, CardEntity> cardsById = this.cardRepository.findAllById(cardIds)
 			.stream()
 			.collect(Collectors.toMap(CardEntity::getId, card -> card, (first, second) -> first));
-		final CardEntity affected = cardsById.get(cardId);
-		if (affected == null) {
-			return Optional.empty();
+		final Map<String, List<CardInDeckEntity>> groups = new LinkedHashMap<>();
+		for (final CardInDeckEntity entry : entries) {
+			if (!COUNTED_SECTIONS.contains(entry.getSection())) {
+				continue;
+			}
+			final CardEntity card = cardsById.get(entry.getCardId());
+			if (card != null) {
+				groups.computeIfAbsent(this.cardIdentity(card), key -> new ArrayList<>()).add(entry);
+			}
 		}
-		final String identity = this.cardIdentity(affected);
-		final List<CardInDeckEntity> group = entries.stream()
-			.filter(entry -> COUNTED_SECTIONS.contains(entry.getSection()))
-			.filter(entry -> {
-				final CardEntity card = cardsById.get(entry.getCardId());
-				return card != null && identity.equals(this.cardIdentity(card));
-			})
+		final List<List<CardInDeckEntity>> affectedGroups = groups.values().stream()
+			.filter(group -> group.stream().anyMatch(entry -> affectedCardIds.contains(entry.getCardId())))
 			.toList();
-		if (group.isEmpty()) {
-			return Optional.empty();
-		}
+		final Set<Long> affectedGroupCardIds = affectedGroups.stream()
+			.flatMap(List::stream)
+			.map(CardInDeckEntity::getCardId)
+			.collect(Collectors.toSet());
 		final Map<Long, String> legality = format.isTracksLegality()
-				? this.legalityByCardId(format.getId(),
-						group.stream().map(CardInDeckEntity::getCardId).collect(Collectors.toSet()))
+				? this.legalityByCardId(format.getId(), affectedGroupCardIds)
 				: Map.of();
-		final long total = group.stream().mapToLong(CardInDeckEntity::getQuantity).sum();
-		final CopyLimit limit = this.resolveCopyLimit(group, cardsById, format, legality);
-		if (limit.unlimited() || total <= limit.max()) {
-			return Optional.empty();
+		for (final List<CardInDeckEntity> group : affectedGroups) {
+			final CardInDeckEntity affected = group.stream()
+				.filter(entry -> affectedCardIds.contains(entry.getCardId()))
+				.findFirst()
+				.orElseThrow();
+			final long total = group.stream().mapToLong(CardInDeckEntity::getQuantity).sum();
+			final CopyLimit limit = this.resolveCopyLimit(group, cardsById, format, legality);
+			if (limit.unlimited() || total <= limit.max()) {
+				continue;
+			}
+			final CardEntity affectedCard = cardsById.get(affected.getCardId());
+			final String name = affectedCard.getName() != null
+					? affectedCard.getName()
+					: "card " + affectedCard.getId();
+			return Optional.of(new CopyLimitViolation(name, (int) Math.min(total, Integer.MAX_VALUE),
+					limit.max(), affectedCard.getId()));
 		}
-		final String name = affected.getName() != null ? affected.getName() : "card " + affected.getId();
-		return Optional.of(new CopyLimitViolation(name, (int) Math.min(total, Integer.MAX_VALUE), limit.max()));
+		return Optional.empty();
 	}
 
 	private void checkCopyLimits(List<CardInDeckEntity> entries, Map<Long, CardEntity> cardsById,

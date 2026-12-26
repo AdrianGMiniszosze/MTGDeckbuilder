@@ -1121,7 +1121,7 @@ class DeckServiceImplTest {
 				.cards(List.of(new Deck.CardInDeck(null, 999L, null, 1, "main")))
 				.commanderCardIds(null)
 				.build();
-		stubSuccessfulDeckUpdate();
+		when(this.deckRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(this.testDeckEntity));
 
 		assertThatThrownBy(() -> this.deckService.update(1L, update))
 				.isInstanceOf(CardNotFoundException.class);
@@ -1915,7 +1915,7 @@ class DeckServiceImplTest {
 		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of());
 		when(this.deckValidationService.evaluate(eq(this.testDeckEntity), anyList(), anyMap(), anyList()))
 				.thenReturn(validationResult());
-		when(this.deckValidationService.checkCopyLimit(eq(this.testDeckEntity), anyList(), eq(100L)))
+		when(this.deckValidationService.checkCopyLimit(eq(this.testDeckEntity), anyList(), eq(100L), eq("sideboard")))
 				.thenReturn(Optional.empty());
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -1949,7 +1949,7 @@ class DeckServiceImplTest {
 		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of());
 		when(this.deckValidationService.evaluate(eq(this.testDeckEntity), anyList(), anyMap(), anyList()))
 				.thenReturn(validationResult());
-		when(this.deckValidationService.checkCopyLimit(eq(this.testDeckEntity), anyList(), eq(100L)))
+		when(this.deckValidationService.checkCopyLimit(eq(this.testDeckEntity), anyList(), eq(100L), eq("sideboard")))
 				.thenReturn(Optional.empty());
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 
@@ -2008,7 +2008,7 @@ class DeckServiceImplTest {
 		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "sideboard", "nonfoil"))
 				.thenReturn(Optional.empty());
 		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of(source));
-		when(this.deckValidationService.checkCopyLimit(eq(this.testDeckEntity), anyList(), eq(100L)))
+		when(this.deckValidationService.checkCopyLimit(eq(this.testDeckEntity), anyList(), eq(100L), eq("sideboard")))
 				.thenReturn(Optional.of(new DeckValidationService.CopyLimitViolation("Bolt", 5, 4)));
 
 		assertThatThrownBy(() -> this.deckService.moveCard(1L, 100L, "main", "nonfoil", "sideboard", "nonfoil", 1))
@@ -2034,7 +2034,7 @@ class DeckServiceImplTest {
 		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of());
 		when(this.deckValidationService.evaluate(eq(this.testDeckEntity), anyList(), anyMap(), anyList()))
 				.thenReturn(validationResult());
-		when(this.deckValidationService.checkCopyLimit(eq(this.testDeckEntity), anyList(), eq(100L)))
+		when(this.deckValidationService.checkCopyLimit(eq(this.testDeckEntity), anyList(), eq(100L), eq("main")))
 				.thenReturn(Optional.empty());
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
 		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -2075,7 +2075,7 @@ class DeckServiceImplTest {
 				.isInstanceOf(InvalidDeckCompositionException.class).hasMessageContaining("not found");
 
 		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of(row));
-		when(this.deckValidationService.checkCopyLimit(eq(this.testDeckEntity), anyList(), eq(100L)))
+		when(this.deckValidationService.checkCopyLimit(eq(this.testDeckEntity), anyList(), eq(100L), eq("main")))
 				.thenReturn(Optional.of(new DeckValidationService.CopyLimitViolation("Bolt", 5, 4)));
 		assertThatThrownBy(() -> this.deckService.setCardQuantity(1L, 100L, 5, "main", "nonfoil"))
 				.isInstanceOf(DuplicateCardException.class).hasMessageContaining("Maximum allowed: 4");

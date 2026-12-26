@@ -293,7 +293,13 @@ public class DeckServiceImpl implements DeckService {
 		entity.setPublishedAt(null);
 		entity = this.deckRepository.save(entity);
 
-		this.replaceDeckCards(entity.getId(), deck.getCards());
+		final List<Deck.CardInDeck> normalizedCards = deck.getCards() == null
+				? null
+				: normalizeCards(entity.getId(), deck.getCards());
+		if (normalizedCards != null) {
+			this.checkCopyLimits(entity, copyRows(entity.getId(), normalizedCards));
+		}
+		this.replaceDeckCards(entity.getId(), normalizedCards);
 		this.replaceDeckCommanders(entity.getId(), deck.getCommanderCardIds());
 		this.applyCoverPolicy(entity);
 
@@ -390,6 +396,12 @@ public class DeckServiceImpl implements DeckService {
 		if (deck.getIsPrivate() == null) {
 			deck = deck.toBuilder().isPrivate(existing.getIsPrivate()).build();
 		}
+		final List<Deck.CardInDeck> normalizedCards = deck.getCards() == null
+				? null
+				: normalizeCards(id, deck.getCards());
+		if (normalizedCards != null) {
+			this.checkCopyLimits(existing, copyRows(id, normalizedCards));
+		}
 
 		final boolean wasDraft = DeckStatus.DRAFT.getValue().equals(existing.getStatus());
 		DeckEntity entity = existing;
@@ -400,7 +412,7 @@ public class DeckServiceImpl implements DeckService {
 		incrementVersion(entity);
 		entity = this.deckRepository.save(entity);
 
-		this.replaceDeckCards(id, deck.getCards());
+		this.replaceDeckCards(id, normalizedCards);
 		this.replaceDeckCommanders(id, deck.getCommanderCardIds());
 		this.applyCoverPolicy(entity);
 
@@ -693,6 +705,24 @@ public class DeckServiceImpl implements DeckService {
 		final int mergedQuantity = present != null ? mergeQuantity(present.getQuantity(), quantity) : quantity;
 		final boolean wasDraft = DeckStatus.DRAFT.getValue().equals(deck.getStatus());
 
+		final List<CardInDeckEntity> currentRows = this.cardInDeckRepository.findByDeckId(deckId);
+		final List<CardInDeckEntity> proposedRows = new ArrayList<>(currentRows.size() + 1);
+		boolean replaced = false;
+		for (final CardInDeckEntity row : currentRows) {
+			if (row.getCardId().equals(cardId) && row.getSection().equals(section)
+					&& normalizeFinish(row.getFinish()).equals(normalizedFinish)) {
+				proposedRows.add(copyRow(row, mergedQuantity, section, normalizedFinish));
+				replaced = true;
+			} else {
+				proposedRows.add(row);
+			}
+		}
+		if (!replaced) {
+			proposedRows.add(CardInDeckEntity.builder().cardId(cardId).deckId(deckId).quantity(quantity)
+					.section(section).finish(normalizedFinish).build());
+		}
+		this.checkCopyLimit(deck, proposedRows, cardId, section);
+
 		if (present != null) {
 			present.setQuantity(mergedQuantity);
 			this.cardInDeckRepository.save(present);
@@ -853,7 +883,7 @@ public class DeckServiceImpl implements DeckService {
 				.addedAt(source.getAddedAt())
 				.build());
 		}
-		this.checkCopyLimit(deck, proposedRows, cardId);
+		this.checkCopyLimit(deck, proposedRows, cardId, toSection);
 
 		if (remainingSource > 0) {
 			source.setQuantity(remainingSource);
@@ -924,7 +954,7 @@ public class DeckServiceImpl implements DeckService {
 				proposedRows.add(current);
 			}
 		}
-		this.checkCopyLimit(deck, proposedRows, cardId);
+		this.checkCopyLimit(deck, proposedRows, cardId, section);
 
 		row.setQuantity(quantity);
 		this.cardInDeckRepository.save(row);
@@ -938,9 +968,22 @@ public class DeckServiceImpl implements DeckService {
 		return this.buildDeckWithValidation(deck);
 	}
 
-	private void checkCopyLimit(DeckEntity deck, List<CardInDeckEntity> proposedRows, Long cardId) {
+	private void checkCopyLimit(DeckEntity deck, List<CardInDeckEntity> proposedRows, Long cardId, String section) {
 		final Optional<DeckValidationService.CopyLimitViolation> violation = this.deckValidationService
-			.checkCopyLimit(deck, proposedRows, cardId);
+			.checkCopyLimit(deck, proposedRows, cardId, section);
+		if (violation != null && violation.isPresent()) {
+			final DeckValidationService.CopyLimitViolation limit = violation.get();
+			throw new DuplicateCardException(limit.cardName(), limit.currentQuantity(), limit.maxAllowed());
+		}
+	}
+
+	private void checkCopyLimits(DeckEntity deck, List<CardInDeckEntity> proposedRows) {
+		final Set<Long> affectedCardIds = proposedRows.stream()
+			.filter(row -> "main".equals(row.getSection()) || "sideboard".equals(row.getSection()))
+			.map(CardInDeckEntity::getCardId)
+			.collect(Collectors.toSet());
+		final Optional<DeckValidationService.CopyLimitViolation> violation = this.deckValidationService
+			.checkCopyLimits(deck, proposedRows, affectedCardIds);
 		if (violation != null && violation.isPresent()) {
 			final DeckValidationService.CopyLimitViolation limit = violation.get();
 			throw new DuplicateCardException(limit.cardName(), limit.currentQuantity(), limit.maxAllowed());
@@ -959,6 +1002,18 @@ public class DeckServiceImpl implements DeckService {
 			.build();
 	}
 
+	private static List<CardInDeckEntity> copyRows(Long deckId, List<Deck.CardInDeck> cards) {
+		return cards.stream()
+			.map(card -> CardInDeckEntity.builder()
+				.cardId(card.getCardId())
+				.deckId(deckId)
+				.quantity(card.getQuantity())
+				.section(card.getSection())
+				.finish(card.getFinish())
+				.build())
+			.toList();
+	}
+
 	/**
 	 * Replaces the deck contents when the payload includes them. A null list means
 	 * the caller did not send deck_contents, so existing rows are preserved.
@@ -968,7 +1023,6 @@ public class DeckServiceImpl implements DeckService {
 			return;
 		}
 
-		final List<Deck.CardInDeck> normalizedCards = this.normalizeCards(deckId, cards);
 		final Map<String, LocalDateTime> previousAddedAt = new HashMap<>();
 		for (final CardInDeckEntity row : this.cardInDeckRepository.findByDeckId(deckId)) {
 			previousAddedAt.putIfAbsent(row.getCardId() + ":" + row.getSection() + ":" + row.getFinish(),
@@ -976,7 +1030,7 @@ public class DeckServiceImpl implements DeckService {
 		}
 		this.cardInDeckRepository.deleteByDeckId(deckId);
 
-		for (final Deck.CardInDeck card : normalizedCards) {
+		for (final Deck.CardInDeck card : cards) {
 			this.cardInDeckRepository.save(CardInDeckEntity.builder()
 				.cardId(card.getCardId())
 				.deckId(deckId)

@@ -125,6 +125,12 @@ normal, pero impiden paridad total o eficiencia a escala.
     borrado. El limite de copias se valida por `oracle_id` reutilizando
     `DeckValidationService.checkCopyLimit` (suma acabados y main+sideboard, ignora
     maybeboard; `DUPLICATE_CARD_LIMIT_EXCEEDED`, 400).
+  - `POST /decks/{id}/cards`, `PUT /decks/{id}`, `POST /decks` y los imports
+    `merge`/`replace` aplican la misma regla al contenido propuesto. `maybeboard`
+    no bloquea la edición aunque main/sideboard ya excedan el límite (D-098).
+  - Los borradores mantienen permisividad para las demás reglas de formato y
+    completitud: los imports continúan guardando drafts incompletos/ilegales si
+    no exceden el límite de copias; `dry_run` devuelve `COPY_LIMIT` sin escribir.
   - `V24__deck_version.sql` anade `decks.version BIGINT NOT NULL DEFAULT 1` con
     `CHECK (version > 0)`. `Deck` y `CompleteDeck` exponen `version` (entero positivo).
     Cada escritura exitosa del mazo incrementa `version` exactamente una vez; `create` y

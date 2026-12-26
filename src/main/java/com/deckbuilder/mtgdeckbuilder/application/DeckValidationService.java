@@ -8,14 +8,16 @@ import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Evaluates deck composition against the rules of its format.
  *
  * <p>
- * Nothing here rejects a save: saving is always allowed and the result is a
- * diagnosis. Publishing is what turns {@code errors} into a rejection
- * (ADR-007). Format policy lives only in Java; the database enforces data shape.
+ * General format and completeness issues remain diagnostic for drafts.
+ * Content writes separately enforce the copy limit for counted sections (ADR-008).
+ * Publishing turns the remaining {@code errors} into a rejection (ADR-007).
+ * Format policy lives only in Java; the database enforces data shape.
  */
 public interface DeckValidationService {
 
@@ -50,12 +52,22 @@ public interface DeckValidationService {
 
 	/**
 	 * Checks the copy limit for the oracle identity of one card against a
-	 * proposed set of rows, reusing the same rules as the deck diagnosis. Used
-	 * by atomic editor operations before writing. Returns empty when the card is
-	 * unlimited or the identity stays within its limit.
+	 * proposed set of rows. The affected section controls whether the write is
+	 * counted; maybeboard edits always return empty.
 	 */
-	Optional<CopyLimitViolation> checkCopyLimit(DeckEntity deck, List<CardInDeckEntity> entries, Long cardId);
+	Optional<CopyLimitViolation> checkCopyLimit(DeckEntity deck, List<CardInDeckEntity> entries, Long cardId,
+			String section);
 
-	record CopyLimitViolation(String cardName, int currentQuantity, int maxAllowed) {
+	/**
+	 * Checks only identities named by {@code affectedCardIds}; used by full
+	 * content replacements and imports to avoid rejecting unrelated legacy rows.
+	 */
+	Optional<CopyLimitViolation> checkCopyLimits(DeckEntity deck, List<CardInDeckEntity> entries,
+			Set<Long> affectedCardIds);
+
+	record CopyLimitViolation(String cardName, int currentQuantity, int maxAllowed, Long cardId) {
+		public CopyLimitViolation(String cardName, int currentQuantity, int maxAllowed) {
+			this(cardName, currentQuantity, maxAllowed, null);
+		}
 	}
 }
