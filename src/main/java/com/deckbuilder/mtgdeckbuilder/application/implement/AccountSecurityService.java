@@ -1,6 +1,6 @@
 package com.deckbuilder.mtgdeckbuilder.application.implement;
 
-import com.deckbuilder.mtgdeckbuilder.application.AuthEmailSender;
+import com.deckbuilder.mtgdeckbuilder.application.AuthEmailOutbox;
 import com.deckbuilder.mtgdeckbuilder.application.UserService;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.AccountDisabledException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DuplicateUserException;
@@ -9,18 +9,14 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidCurrentPas
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidUserDataException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UnauthenticatedException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UserNotFoundException;
-import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthEmailDeliveryMetrics;
 import com.deckbuilder.mtgdeckbuilder.model.AccountActionPurpose;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
+import com.deckbuilder.mtgdeckbuilder.model.AuthEmailMessageType;
 import com.deckbuilder.mtgdeckbuilder.model.User;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.mail.MailException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.regex.Pattern;
 
@@ -31,7 +27,6 @@ import java.util.regex.Pattern;
  */
 @Service
 @RequiredArgsConstructor
-@Slf4j
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class AccountSecurityService {
 
@@ -41,8 +36,7 @@ public class AccountSecurityService {
 	private final UserService userService;
 	private final PasswordHasher passwordHasher;
 	private final AccountActionTokenService actionTokenService;
-	private final AuthEmailSender emailSender;
-	private final AuthEmailDeliveryMetrics emailDeliveryMetrics;
+	private final AuthEmailOutbox emailOutbox;
 
 	@Transactional
 	public void changePassword(Actor actor, String currentPassword, String newPassword) {
@@ -64,11 +58,8 @@ public class AccountSecurityService {
 		this.userService.stageEmailChange(user.getId(), email);
 		final String token = this.actionTokenService.issue(user.getId(), AccountActionPurpose.EMAIL_CHANGE,
 				email);
-		final String previousEmail = user.getEmail();
-		afterCommit(() -> {
-			sendSafely(() -> this.emailSender.sendEmailChange(email, token));
-			sendSafely(() -> this.emailSender.sendEmailChangeNotice(previousEmail));
-		});
+		this.emailOutbox.enqueue(AuthEmailMessageType.EMAIL_CHANGE_CONFIRMATION, email, token);
+		this.emailOutbox.enqueue(AuthEmailMessageType.EMAIL_CHANGE_NOTICE, user.getEmail(), null);
 	}
 
 	@Transactional
@@ -117,27 +108,4 @@ public class AccountSecurityService {
 		return email == null ? null : email.trim().toLowerCase(java.util.Locale.ROOT);
 	}
 
-	private void sendSafely(Runnable delivery) {
-		try {
-			delivery.run();
-		} catch (MailException exception) {
-			// Do not log addresses or bearer-like action tokens. The pending
-			// change stays stored and the user can request it again.
-			log.warn("Email-change delivery failed");
-			this.emailDeliveryMetrics.deliveryFailed(AccountActionPurpose.EMAIL_CHANGE);
-		}
-	}
-
-	private static void afterCommit(Runnable action) {
-		if (TransactionSynchronizationManager.isSynchronizationActive()) {
-			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-				@Override
-				public void afterCommit() {
-					action.run();
-				}
-			});
-		} else {
-			action.run();
-		}
-	}
 }

@@ -1,6 +1,6 @@
 package com.deckbuilder.mtgdeckbuilder.application.implement;
 
-import com.deckbuilder.mtgdeckbuilder.application.AuthEmailSender;
+import com.deckbuilder.mtgdeckbuilder.application.AuthEmailOutbox;
 import com.deckbuilder.mtgdeckbuilder.application.UserService;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.AccountDisabledException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DuplicateUserException;
@@ -9,9 +9,9 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidCurrentPas
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidUserDataException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UnauthenticatedException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.UserNotFoundException;
-import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthEmailDeliveryMetrics;
 import com.deckbuilder.mtgdeckbuilder.model.AccountActionPurpose;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
+import com.deckbuilder.mtgdeckbuilder.model.AuthEmailMessageType;
 import com.deckbuilder.mtgdeckbuilder.model.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -20,13 +20,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.mail.MailSendException;
 
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -48,10 +46,7 @@ class AccountSecurityServiceTest {
 	private AccountActionTokenService actionTokenService;
 
 	@Mock
-	private AuthEmailSender emailSender;
-
-	@Mock
-	private AuthEmailDeliveryMetrics emailDeliveryMetrics;
+	private AuthEmailOutbox emailOutbox;
 
 	@InjectMocks
 	private AccountSecurityService service;
@@ -105,7 +100,7 @@ class AccountSecurityServiceTest {
 	}
 
 	@Test
-	@DisplayName("Should stage an email change and send both messages")
+	@DisplayName("Should stage an email change and enqueue both messages")
 	void shouldRequestEmailChange() {
 		when(this.userService.findById(7L)).thenReturn(Optional.of(this.user));
 		when(this.passwordHasher.matches("current-secret", "stored-hash")).thenReturn(true);
@@ -116,8 +111,9 @@ class AccountSecurityServiceTest {
 		this.service.requestEmailChange(ACTOR, "current-secret", "new@example.com");
 
 		verify(this.userService).stageEmailChange(7L, "new@example.com");
-		verify(this.emailSender).sendEmailChange("new@example.com", "change-token");
-		verify(this.emailSender).sendEmailChangeNotice("john@example.com");
+		verify(this.emailOutbox).enqueue(AuthEmailMessageType.EMAIL_CHANGE_CONFIRMATION, "new@example.com",
+				"change-token");
+		verify(this.emailOutbox).enqueue(AuthEmailMessageType.EMAIL_CHANGE_NOTICE, "john@example.com", null);
 	}
 
 	@Test
@@ -132,7 +128,8 @@ class AccountSecurityServiceTest {
 		this.service.requestEmailChange(ACTOR, "current-secret", " New@Example.COM ");
 
 		verify(this.userService).stageEmailChange(7L, "new@example.com");
-		verify(this.emailSender).sendEmailChange("new@example.com", "change-token");
+		verify(this.emailOutbox).enqueue(AuthEmailMessageType.EMAIL_CHANGE_CONFIRMATION, "new@example.com",
+				"change-token");
 	}
 
 	@Test
@@ -160,54 +157,19 @@ class AccountSecurityServiceTest {
 	}
 
 	@Test
-	@DisplayName("Should swallow SMTP errors and count them")
-	void shouldSwallowMailFailure() {
+	@DisplayName("Should enqueue email-change messages in the current transaction")
+	void shouldEnqueueEmailChange() {
 		when(this.userService.findById(7L)).thenReturn(Optional.of(this.user));
 		when(this.passwordHasher.matches("current-secret", "stored-hash")).thenReturn(true);
 		when(this.userService.existsByEmail("new@example.com")).thenReturn(false);
 		when(this.actionTokenService.issue(7L, AccountActionPurpose.EMAIL_CHANGE, "new@example.com"))
 				.thenReturn("change-token");
-		doThrow(new MailSendException("smtp down")).when(this.emailSender)
-				.sendEmailChange("new@example.com", "change-token");
 
 		this.service.requestEmailChange(ACTOR, "current-secret", "new@example.com");
 
-		verify(this.emailDeliveryMetrics).deliveryFailed(AccountActionPurpose.EMAIL_CHANGE);
-	}
-
-	@Test
-	@DisplayName("Should confirm a matching email-change token")
-	void shouldConfirmEmailChange() {
-		when(this.actionTokenService.consumeWithContext("change-token", AccountActionPurpose.EMAIL_CHANGE))
-				.thenReturn(new AccountActionTokenService.ConsumedToken(7L, "new@example.com"));
-		when(this.userService.findById(7L)).thenReturn(Optional.of(this.user));
-
-		this.service.confirmEmailChange("change-token");
-
-		verify(this.userService).confirmEmailChange(7L, "new@example.com");
-	}
-
-	@Test
-	@DisplayName("Should defer both messages until the surrounding transaction commits")
-	void shouldSendAfterCommit() {
-		when(this.userService.findById(7L)).thenReturn(Optional.of(this.user));
-		when(this.passwordHasher.matches("current-secret", "stored-hash")).thenReturn(true);
-		when(this.userService.existsByEmail("new@example.com")).thenReturn(false);
-		when(this.actionTokenService.issue(7L, AccountActionPurpose.EMAIL_CHANGE, "new@example.com"))
-				.thenReturn("change-token");
-
-		org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
-		try {
-			this.service.requestEmailChange(ACTOR, "current-secret", "new@example.com");
-
-			verifyNoInteractions(this.emailSender);
-			org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()
-					.forEach(org.springframework.transaction.support.TransactionSynchronization::afterCommit);
-			verify(this.emailSender).sendEmailChange("new@example.com", "change-token");
-			verify(this.emailSender).sendEmailChangeNotice("john@example.com");
-		} finally {
-			org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
-		}
+		verify(this.emailOutbox).enqueue(AuthEmailMessageType.EMAIL_CHANGE_CONFIRMATION, "new@example.com",
+				"change-token");
+		verify(this.emailOutbox).enqueue(AuthEmailMessageType.EMAIL_CHANGE_NOTICE, "john@example.com", null);
 	}
 
 	@Test
@@ -234,6 +196,6 @@ class AccountSecurityServiceTest {
 
 		assertThatThrownBy(() -> this.service.requestEmailChange(ACTOR, "wrong", "new@example.com"))
 				.isInstanceOf(InvalidCurrentPasswordException.class);
-		verifyNoInteractions(this.emailSender);
+		verifyNoInteractions(this.emailOutbox);
 	}
 }

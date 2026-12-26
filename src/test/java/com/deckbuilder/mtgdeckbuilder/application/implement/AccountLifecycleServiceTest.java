@@ -1,10 +1,10 @@
 package com.deckbuilder.mtgdeckbuilder.application.implement;
 
-import com.deckbuilder.mtgdeckbuilder.application.AuthEmailSender;
+import com.deckbuilder.mtgdeckbuilder.application.AuthEmailOutbox;
 import com.deckbuilder.mtgdeckbuilder.application.UserService;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidAccountActionTokenException;
-import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthEmailDeliveryMetrics;
 import com.deckbuilder.mtgdeckbuilder.model.AccountActionPurpose;
+import com.deckbuilder.mtgdeckbuilder.model.AuthEmailMessageType;
 import com.deckbuilder.mtgdeckbuilder.model.User;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,7 +12,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.mail.MailSendException;
 
 import java.util.Optional;
 
@@ -35,10 +34,7 @@ class AccountLifecycleServiceTest {
 	private AccountActionTokenService actionTokenService;
 
 	@Mock
-	private AuthEmailSender emailSender;
-
-	@Mock
-	private AuthEmailDeliveryMetrics emailDeliveryMetrics;
+	private AuthEmailOutbox emailOutbox;
 
 	@Mock
 	private RefreshTokenService refreshTokenService;
@@ -47,7 +43,7 @@ class AccountLifecycleServiceTest {
 	private AccountLifecycleService service;
 
 	@Test
-	@DisplayName("Should create an unverified user and send verification")
+	@DisplayName("Should create an unverified user and enqueue verification")
 	void shouldRegisterUnverifiedUser() {
 		final User submitted = User.builder().name("Jane").email("jane@example.com").build();
 		final User created = user(4L, "jane@example.com", false, true);
@@ -56,7 +52,7 @@ class AccountLifecycleServiceTest {
 
 		assertThat(this.service.register(submitted)).isSameAs(created);
 
-		verify(this.emailSender).sendVerification("jane@example.com", "verify-token");
+		verify(this.emailOutbox).enqueue(AuthEmailMessageType.VERIFICATION, "jane@example.com", "verify-token");
 	}
 
 	@Test
@@ -83,9 +79,9 @@ class AccountLifecycleServiceTest {
 		this.service.resendVerification("verified@example.com");
 		this.service.resendVerification("unverified@example.com");
 
-		verify(this.emailSender).sendVerification("unverified@example.com", "resend-token");
-		verify(this.emailSender, never()).sendVerification(eq("verified@example.com"), any());
-		verify(this.emailSender, never()).sendVerification(eq("unknown@example.com"), any());
+		verify(this.emailOutbox).enqueue(AuthEmailMessageType.VERIFICATION, "unverified@example.com", "resend-token");
+		verify(this.emailOutbox, never()).enqueue(eq(AuthEmailMessageType.VERIFICATION), eq("verified@example.com"), any());
+		verify(this.emailOutbox, never()).enqueue(eq(AuthEmailMessageType.VERIFICATION), eq("unknown@example.com"), any());
 	}
 
 	@Test
@@ -97,7 +93,7 @@ class AccountLifecycleServiceTest {
 		this.service.resendVerification("disabled@example.com");
 
 		verify(this.actionTokenService, never()).issue(any(), any());
-		verify(this.emailSender, never()).sendVerification(any(), any());
+		verify(this.emailOutbox, never()).enqueue(any(), any(), any());
 	}
 
 	@Test
@@ -108,7 +104,7 @@ class AccountLifecycleServiceTest {
 		this.service.requestPasswordReset("unknown@example.com");
 
 		verify(this.actionTokenService, never()).issue(any(), any());
-		verify(this.emailSender, never()).sendPasswordReset(any(), any());
+		verify(this.emailOutbox, never()).enqueue(any(), any(), any());
 	}
 
 	@Test
@@ -120,7 +116,7 @@ class AccountLifecycleServiceTest {
 
 		this.service.requestPasswordReset("jane@example.com");
 
-		verify(this.emailSender).sendPasswordReset("jane@example.com", "reset-token");
+		verify(this.emailOutbox).enqueue(AuthEmailMessageType.PASSWORD_RESET, "jane@example.com", "reset-token");
 	}
 
 	@Test
@@ -132,7 +128,7 @@ class AccountLifecycleServiceTest {
 		this.service.requestPasswordReset("disabled@example.com");
 
 		verify(this.actionTokenService, never()).issue(any(), any());
-		verify(this.emailSender, never()).sendPasswordReset(any(), any());
+		verify(this.emailOutbox, never()).enqueue(any(), any(), any());
 	}
 
 	@Test
@@ -159,34 +155,6 @@ class AccountLifecycleServiceTest {
 	}
 
 	@Test
-	@DisplayName("Should swallow verification SMTP errors and count them")
-	void shouldHandleVerificationMailFailure() {
-		final User submitted = User.builder().name("Jane").email("jane@example.com").build();
-		final User created = user(11L, "jane@example.com", false, true);
-		when(this.userService.createUnverified(submitted)).thenReturn(created);
-		when(this.actionTokenService.issue(11L, AccountActionPurpose.EMAIL_VERIFICATION)).thenReturn("verify-token");
-		org.mockito.Mockito.doThrow(new MailSendException("smtp down"))
-				.when(this.emailSender).sendVerification("jane@example.com", "verify-token");
-
-		assertThat(this.service.register(submitted)).isSameAs(created);
-
-		verify(this.emailDeliveryMetrics).deliveryFailed(AccountActionPurpose.EMAIL_VERIFICATION);
-	}
-
-	@Test
-	@DisplayName("Should swallow password reset SMTP errors and count them")
-	void shouldHandleResetMailFailure() {
-		when(this.userService.findByEmail("jane@example.com"))
-				.thenReturn(Optional.of(user(12L, "jane@example.com", true, true)));
-		when(this.actionTokenService.issue(12L, AccountActionPurpose.PASSWORD_RESET)).thenReturn("reset-token");
-		org.mockito.Mockito.doThrow(new MailSendException("smtp down"))
-				.when(this.emailSender).sendPasswordReset("jane@example.com", "reset-token");
-
-		this.service.requestPasswordReset("jane@example.com");
-
-		verify(this.emailDeliveryMetrics).deliveryFailed(AccountActionPurpose.PASSWORD_RESET);
-	}
-
 	private static User user(Long id, String email, boolean verified, boolean active) {
 		return User.builder().id(id).name("Test").username("testuser").email(email).role("USER").isActive(active)
 				.emailVerifiedAt(verified ? java.time.LocalDateTime.now() : null).build();

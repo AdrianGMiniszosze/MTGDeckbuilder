@@ -1,0 +1,41 @@
+package com.deckbuilder.mtgdeckbuilder.infrastructure;
+
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.AuthEmailOutboxEntity;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Repository
+public interface AuthEmailOutboxRepository extends JpaRepository<AuthEmailOutboxEntity, Long> {
+
+	@Query(value = """
+			SELECT *
+			FROM auth_email_outbox
+			WHERE status IN ('PENDING', 'PROCESSING')
+			  AND next_attempt_at <= :now
+			  AND (token_expires_at IS NULL OR token_expires_at > :now)
+			  AND (locked_until IS NULL OR locked_until <= :now)
+			ORDER BY next_attempt_at, id
+			LIMIT :batchSize
+			FOR UPDATE SKIP LOCKED
+			""", nativeQuery = true)
+	List<AuthEmailOutboxEntity> lockDueBatch(@Param("now") LocalDateTime now,
+			@Param("batchSize") int batchSize);
+
+	@Query(value = """
+			SELECT *
+			FROM auth_email_outbox
+			WHERE status IN ('PENDING', 'PROCESSING')
+			  AND token_expires_at <= :now
+			  AND (locked_until IS NULL OR locked_until <= :now)
+			ORDER BY token_expires_at, id
+			LIMIT :batchSize
+			FOR UPDATE SKIP LOCKED
+			""", nativeQuery = true)
+	List<AuthEmailOutboxEntity> lockExpiredTokenMessages(@Param("now") LocalDateTime now,
+			@Param("batchSize") int batchSize);
+}
