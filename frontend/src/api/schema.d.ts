@@ -1577,6 +1577,7 @@ export interface components {
         };
         SetListResponse: {
             sets: components["schemas"]["Set"][];
+            /** @description Count is capped at 2147483647 */
             total_count: number;
             page_info: components["schemas"]["PageInfo"];
         };
@@ -2041,6 +2042,7 @@ export interface components {
         };
         CanonicalTagListResponse: {
             items: components["schemas"]["CanonicalTag"][];
+            /** @description Count is capped at 2147483647 */
             total_count: number;
             page_info: components["schemas"]["PageInfo"];
         };
@@ -2061,6 +2063,7 @@ export interface components {
         };
         TaggerTagListResponse: {
             items: components["schemas"]["TaggerTag"][];
+            /** @description Count is capped at 2147483647 */
             total_count: number;
             page_info: components["schemas"]["PageInfo"];
         };
@@ -2073,6 +2076,7 @@ export interface components {
         };
         TaggerEvidenceListResponse: {
             items: components["schemas"]["TaggerEvidence"][];
+            /** @description Count is capped at 2147483647 */
             total_count: number;
             page_info: components["schemas"]["PageInfo"];
         };
@@ -2094,6 +2098,7 @@ export interface components {
         };
         TaggerMappingListResponse: {
             items: components["schemas"]["TaggerMapping"][];
+            /** @description Count is capped at 2147483647 */
             total_count: number;
             page_info: components["schemas"]["PageInfo"];
         };
@@ -2129,6 +2134,7 @@ export interface components {
         };
         CanonicalTagProposalListResponse: {
             items: components["schemas"]["CanonicalTagProposal"][];
+            /** @description Count is capped at 2147483647 */
             total_count: number;
             page_info: components["schemas"]["PageInfo"];
         };
@@ -2196,6 +2202,7 @@ export interface components {
         };
         TaggingRecommendationListResponse: {
             items: components["schemas"]["TaggingRecommendation"][];
+            /** @description Count is capped at 2147483647 */
             total_count: number;
             page_info: components["schemas"]["PageInfo"];
         };
@@ -2232,6 +2239,7 @@ export interface components {
         };
         TaggingRunListResponse: {
             items: components["schemas"]["TaggingRun"][];
+            /** @description Count is capped at 2147483647 */
             total_count: number;
             page_info: components["schemas"]["PageInfo"];
         };
@@ -2252,6 +2260,7 @@ export interface components {
         };
         TaggingRunItemListResponse: {
             items: components["schemas"]["TaggingRunItem"][];
+            /** @description Count is capped at 2147483647 */
             total_count: number;
             page_info: components["schemas"]["PageInfo"];
         };
@@ -2271,6 +2280,7 @@ export interface components {
         };
         TaggingVocabularyGapListResponse: {
             items: components["schemas"]["TaggingVocabularyGap"][];
+            /** @description Count is capped at 2147483647 */
             total_count: number;
             page_info: components["schemas"]["PageInfo"];
         };
@@ -2291,6 +2301,7 @@ export interface components {
         };
         CanonicalTagAuditListResponse: {
             items: components["schemas"]["CanonicalTagAuditEvent"][];
+            /** @description Count is capped at 2147483647 */
             total_count: number;
             page_info: components["schemas"]["PageInfo"];
         };
@@ -2376,6 +2387,7 @@ export interface components {
         };
         CardPrintingsResponse: {
             items: components["schemas"]["CardPrinting"][];
+            /** @description Count is capped at 2147483647 */
             total_count: number;
             page_info: components["schemas"]["PageInfo"];
         };
@@ -2422,11 +2434,13 @@ export interface components {
         };
         DeckSummaryListResponse: {
             decks: components["schemas"]["DeckSummary"][];
+            /** @description Count is capped at 2147483647 */
             total_count: number;
             page_info: components["schemas"]["PageInfo"];
         };
         DeckListResponse: {
             decks: components["schemas"]["CompleteDeck"][];
+            /** @description Count is capped at 2147483647 */
             total_count: number;
             page_info: components["schemas"]["PageInfo"];
         };
@@ -2601,7 +2615,7 @@ export interface components {
         CardSearchResponse: {
             cards: components["schemas"]["Card"][];
             /**
-             * @description Total number of cards matching the criteria
+             * @description Number of cards matching the criteria, capped at 2147483647
              * @example 150
              */
             total_count: number;
@@ -2785,9 +2799,9 @@ export interface components {
         CollectionListResponse: {
             collection: components["schemas"]["CollectionEntry"][];
             page_info: components["schemas"]["PageInfo"];
-            /** @description Number of matching collection rows, not the page size */
+            /** @description Number of matching collection rows (not page size), capped at 2147483647 */
             total_entries: number;
-            /** @description Sum of quantities across every matching row */
+            /** @description Sum of quantities across matching rows, capped at 2147483647 */
             total_cards: number;
         };
     };
@@ -2795,7 +2809,7 @@ export interface components {
     parameters: {
         /** @description Number of items per page (1-100) */
         PageSize: number;
-        /** @description Page number to retrieve (0-indexed, must be non-negative) */
+        /** @description Page number to retrieve (0-indexed; values above 10000 are clamped) */
         PageNumber: number;
     };
     requestBodies: never;
@@ -5258,7 +5272,7 @@ export interface operations {
                 status?: components["schemas"]["CanonicalTagStatus"];
                 /** @description Number of items per page (1-100) */
                 pagesize?: components["parameters"]["PageSize"];
-                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                /** @description Page number to retrieve (0-indexed; values above 10000 are clamped) */
                 pagenumber?: components["parameters"]["PageNumber"];
             };
             header?: never;
@@ -5690,7 +5704,7 @@ export interface operations {
                 status?: "pending" | "approved" | "rejected" | "merged";
                 /** @description Number of items per page (1-100) */
                 pagesize?: components["parameters"]["PageSize"];
-                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                /** @description Page number to retrieve (0-indexed; values above 10000 are clamped) */
                 pagenumber?: components["parameters"]["PageNumber"];
             };
             header?: never;
@@ -6043,7 +6057,7 @@ export interface operations {
                 q?: string;
                 /** @description Number of items per page (1-100) */
                 pagesize?: components["parameters"]["PageSize"];
-                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                /** @description Page number to retrieve (0-indexed; values above 10000 are clamped) */
                 pagenumber?: components["parameters"]["PageNumber"];
             };
             header?: never;
@@ -6088,7 +6102,7 @@ export interface operations {
                 version?: number;
                 /** @description Number of items per page (1-100) */
                 pagesize?: components["parameters"]["PageSize"];
-                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                /** @description Page number to retrieve (0-indexed; values above 10000 are clamped) */
                 pagenumber?: components["parameters"]["PageNumber"];
             };
             header?: never;
@@ -6142,7 +6156,7 @@ export interface operations {
             query?: {
                 /** @description Number of items per page (1-100) */
                 pagesize?: components["parameters"]["PageSize"];
-                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                /** @description Page number to retrieve (0-indexed; values above 10000 are clamped) */
                 pagenumber?: components["parameters"]["PageNumber"];
             };
             header?: never;
@@ -6415,7 +6429,7 @@ export interface operations {
                 target_id?: string;
                 /** @description Number of items per page (1-100) */
                 pagesize?: components["parameters"]["PageSize"];
-                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                /** @description Page number to retrieve (0-indexed; values above 10000 are clamped) */
                 pagenumber?: components["parameters"]["PageNumber"];
             };
             header?: never;
@@ -6463,7 +6477,7 @@ export interface operations {
                 run_id?: string;
                 /** @description Number of items per page (1-100) */
                 pagesize?: components["parameters"]["PageSize"];
-                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                /** @description Page number to retrieve (0-indexed; values above 10000 are clamped) */
                 pagenumber?: components["parameters"]["PageNumber"];
             };
             header?: never;
@@ -6677,7 +6691,7 @@ export interface operations {
                 mode?: "pilot" | "full" | "incremental";
                 /** @description Number of items per page (1-100) */
                 pagesize?: components["parameters"]["PageSize"];
-                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                /** @description Page number to retrieve (0-indexed; values above 10000 are clamped) */
                 pagenumber?: components["parameters"]["PageNumber"];
             };
             header?: never;
@@ -6770,7 +6784,7 @@ export interface operations {
                 outcome?: "proposed" | "abstained" | "skipped_unchanged" | "failed";
                 /** @description Number of items per page (1-100) */
                 pagesize?: components["parameters"]["PageSize"];
-                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                /** @description Page number to retrieve (0-indexed; values above 10000 are clamped) */
                 pagenumber?: components["parameters"]["PageNumber"];
             };
             header?: never;
@@ -6826,7 +6840,7 @@ export interface operations {
                 oracle_id?: string;
                 /** @description Number of items per page (1-100) */
                 pagesize?: components["parameters"]["PageSize"];
-                /** @description Page number to retrieve (0-indexed, must be non-negative) */
+                /** @description Page number to retrieve (0-indexed; values above 10000 are clamped) */
                 pagenumber?: components["parameters"]["PageNumber"];
             };
             header?: never;

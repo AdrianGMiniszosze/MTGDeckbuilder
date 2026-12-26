@@ -20,14 +20,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class SetController implements SetsApi {
 	private final SetService setService;
 	private final SetMapper setMapper;
+	private final PaginationConfig paginationConfig;
 
 	@Override
 	public ResponseEntity<SetListResponseDTO> listSets(
 			@RequestParam(name = "q", required = false) String q,
 			@RequestParam(name = "pageSize", required = false) Integer pagesize,
 			@RequestParam(name = "pageNumber", required = false) Integer pagenumber) {
-		final int size = pagesize != null ? Math.min(Math.max(pagesize, 1), 100) : 20;
-		final int page = pagenumber != null ? Math.max(pagenumber, 0) : 0;
+		final int size = this.paginationConfig.validatePageSize(pagesize);
+		final int page = this.paginationConfig.validatePageNumber(pagenumber);
 		final var result = this.setService.findAll(size, page, q);
 		return ResponseEntity.ok(SetListResponseDTO.builder()
 			.sets(this.setMapper.toSetDTOs(result.getSets()))

@@ -2,6 +2,7 @@ package com.deckbuilder.mtgdeckbuilder.infrastructure.implement;
 
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CollectionEntryRepositoryCustom;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.SqlLikePattern;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CollectionEntryEntity;
 import com.deckbuilder.mtgdeckbuilder.model.CollectionSearchCriteria;
 import jakarta.persistence.EntityManager;
@@ -57,8 +58,8 @@ public class CollectionEntryRepositoryImpl implements CollectionEntryRepositoryC
 		count.setParameter("userId", criteria.getUserId());
 		final Object[] totals = (Object[]) count.getSingleResult();
 
-		final int totalEntries = ((Number) totals[0]).intValue();
-		final int totalCards = ((Number) totals[1]).intValue();
+		final int totalEntries = PaginationConfig.toCount(((Number) totals[0]).longValue());
+		final int totalCards = PaginationConfig.toCount(((Number) totals[1]).longValue());
 		log.debug("Collection search returned {} of {} entries", entries.size(), totalEntries);
 		return new CollectionQueryResult(entries, totalEntries, totalCards);
 	}

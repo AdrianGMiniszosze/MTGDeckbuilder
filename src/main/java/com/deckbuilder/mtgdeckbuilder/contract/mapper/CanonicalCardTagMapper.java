@@ -49,7 +49,7 @@ public class CanonicalCardTagMapper {
 	public CanonicalTagListResponseDTO toTagList(Page<CanonicalCardTag> tags) {
 		return CanonicalTagListResponseDTO.builder()
 				.items(tags.getContent().stream().map(this::toDto).toList())
-				.total_count(Math.toIntExact(tags.getTotalElements()))
+				.total_count(PaginationConfig.toCount(tags.getTotalElements()))
 				.page_info(pageInfo(tags))
 				.build();
 	}
@@ -75,7 +75,7 @@ public class CanonicalCardTagMapper {
 	public CanonicalTagProposalListResponseDTO toProposalList(Page<CanonicalCardTagProposal> proposals) {
 		return CanonicalTagProposalListResponseDTO.builder()
 				.items(proposals.getContent().stream().map(this::toDto).toList())
-				.total_count(Math.toIntExact(proposals.getTotalElements()))
+				.total_count(PaginationConfig.toCount(proposals.getTotalElements()))
 				.page_info(pageInfo(proposals))
 				.build();
 	}
@@ -126,7 +126,7 @@ public class CanonicalCardTagMapper {
 	public CanonicalTagAuditListResponseDTO toAuditList(Page<CanonicalCardTagAuditEvent> events) {
 		return CanonicalTagAuditListResponseDTO.builder()
 				.items(events.getContent().stream().map(this::toDto).toList())
-				.total_count(Math.toIntExact(events.getTotalElements()))
+				.total_count(PaginationConfig.toCount(events.getTotalElements()))
 				.page_info(pageInfo(events))
 				.build();
 	}
@@ -141,7 +141,7 @@ public class CanonicalCardTagMapper {
 	}
 
 	private static PageInfoDTO pageInfo(Page<?> page) {
-		return PaginationConfig.pageInfo(page.getNumber(), page.getSize(), Math.toIntExact(page.getTotalElements()));
+		return PaginationConfig.pageInfo(page.getNumber(), page.getSize(), page.getTotalElements());
 	}
 
 	private static java.time.LocalDateTime localDateTime(OffsetDateTime value) {

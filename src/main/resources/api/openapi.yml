@@ -545,6 +545,7 @@ paths:
           schema:
             type: integer
             minimum: 0
+            maximum: 10000
             default: 0
           description: Page number to retrieve (0-indexed)
       responses:
@@ -601,6 +602,7 @@ paths:
           schema:
             type: integer
             minimum: 0
+            maximum: 10000
             default: 0
           description: Page number to retrieve (0-indexed)
         - name: include_obsolete
@@ -729,6 +731,7 @@ paths:
           schema:
             type: integer
             minimum: 0
+            maximum: 10000
             default: 0
         - name: q
           in: query
@@ -774,6 +777,7 @@ paths:
           schema:
             type: integer
             minimum: 0
+            maximum: 10000
             default: 0
       responses:
         '200':
@@ -902,6 +906,7 @@ paths:
           schema:
             type: integer
             minimum: 0
+            maximum: 10000
             default: 0
       responses:
         '200':
@@ -933,6 +938,7 @@ paths:
           schema:
             type: integer
             minimum: 0
+            maximum: 10000
             default: 0
       responses:
         '200':
@@ -1045,6 +1051,7 @@ paths:
           schema:
             type: integer
             minimum: 0
+            maximum: 10000
             default: 0
         - name: user_id
           in: query
@@ -1141,6 +1148,7 @@ paths:
           schema:
             type: integer
             minimum: 0
+            maximum: 10000
             default: 0
         - name: user_id
           in: query
@@ -2171,6 +2179,7 @@ paths:
           schema:
             type: integer
             minimum: 0
+            maximum: 10000
             default: 0
       responses:
         '200':
@@ -3743,6 +3752,7 @@ paths:
           schema:
             type: integer
             minimum: 0
+            maximum: 10000
             default: 0
       responses:
         '200':
@@ -3932,6 +3942,7 @@ paths:
           schema:
             type: integer
             minimum: 0
+            maximum: 10000
             default: 0
           description: Page number to retrieve (0-indexed)
         - name: include_obsolete
@@ -4065,6 +4076,7 @@ paths:
           schema:
             type: integer
             minimum: 0
+            maximum: 10000
             default: 0
           description: Page number (0-indexed)
         - name: search
@@ -4325,6 +4337,8 @@ components:
         total_count:
           type: integer
           minimum: 0
+          maximum: 2147483647
+          description: Count is capped at 2147483647
         page_info:
           $ref: '#/components/schemas/PageInfo'
 
@@ -5391,6 +5405,8 @@ components:
         total_count:
           type: integer
           minimum: 0
+          maximum: 2147483647
+          description: Count is capped at 2147483647
         page_info:
           $ref: '#/components/schemas/PageInfo'
 
@@ -5445,6 +5461,8 @@ components:
         total_count:
           type: integer
           minimum: 0
+          maximum: 2147483647
+          description: Count is capped at 2147483647
         page_info:
           $ref: '#/components/schemas/PageInfo'
 
@@ -5473,6 +5491,8 @@ components:
         total_count:
           type: integer
           minimum: 0
+          maximum: 2147483647
+          description: Count is capped at 2147483647
         page_info:
           $ref: '#/components/schemas/PageInfo'
 
@@ -5526,6 +5546,8 @@ components:
         total_count:
           type: integer
           minimum: 0
+          maximum: 2147483647
+          description: Count is capped at 2147483647
         page_info:
           $ref: '#/components/schemas/PageInfo'
 
@@ -5620,6 +5642,8 @@ components:
         total_count:
           type: integer
           minimum: 0
+          maximum: 2147483647
+          description: Count is capped at 2147483647
         page_info:
           $ref: '#/components/schemas/PageInfo'
 
@@ -5787,6 +5811,8 @@ components:
         total_count:
           type: integer
           minimum: 0
+          maximum: 2147483647
+          description: Count is capped at 2147483647
         page_info:
           $ref: '#/components/schemas/PageInfo'
 
@@ -5868,6 +5894,8 @@ components:
         total_count:
           type: integer
           minimum: 0
+          maximum: 2147483647
+          description: Count is capped at 2147483647
         page_info:
           $ref: '#/components/schemas/PageInfo'
 
@@ -5912,6 +5940,8 @@ components:
         total_count:
           type: integer
           minimum: 0
+          maximum: 2147483647
+          description: Count is capped at 2147483647
         page_info:
           $ref: '#/components/schemas/PageInfo'
 
@@ -5955,6 +5985,8 @@ components:
         total_count:
           type: integer
           minimum: 0
+          maximum: 2147483647
+          description: Count is capped at 2147483647
         page_info:
           $ref: '#/components/schemas/PageInfo'
 
@@ -6000,6 +6032,8 @@ components:
         total_count:
           type: integer
           minimum: 0
+          maximum: 2147483647
+          description: Count is capped at 2147483647
         page_info:
           $ref: '#/components/schemas/PageInfo'
 
@@ -6211,6 +6245,8 @@ components:
         total_count:
           type: integer
           minimum: 0
+          maximum: 2147483647
+          description: Count is capped at 2147483647
         page_info:
           $ref: '#/components/schemas/PageInfo'
 
@@ -6326,6 +6362,8 @@ components:
         total_count:
           type: integer
           minimum: 0
+          maximum: 2147483647
+          description: Count is capped at 2147483647
         page_info:
           $ref: '#/components/schemas/PageInfo'
 
@@ -6343,6 +6381,8 @@ components:
         total_count:
           type: integer
           minimum: 0
+          maximum: 2147483647
+          description: Count is capped at 2147483647
         page_info:
           $ref: '#/components/schemas/PageInfo'
 
@@ -6688,7 +6728,8 @@ components:
             $ref: '#/components/schemas/Card'
         total_count:
           type: integer
-          description: Total number of cards matching the criteria
+          maximum: 2147483647
+          description: Number of cards matching the criteria, capped at 2147483647
           example: 150
         page_info:
           $ref: '#/components/schemas/PageInfo'
@@ -6712,6 +6753,7 @@ components:
           example: 20
         total_pages:
           type: integer
+          maximum: 2147483647
           description: Total number of pages
           example: 8
         has_next_page:
@@ -7067,11 +7109,13 @@ components:
         total_entries:
           type: integer
           minimum: 0
-          description: Number of matching collection rows, not the page size
+          maximum: 2147483647
+          description: Number of matching collection rows (not page size), capped at 2147483647
         total_cards:
           type: integer
           minimum: 0
-          description: Sum of quantities across every matching row
+          maximum: 2147483647
+          description: Sum of quantities across matching rows, capped at 2147483647
 
   securitySchemes:
     bearerAuth:
@@ -7101,10 +7145,11 @@ components:
       name: pagenumber
       in: query
       required: false
-      description: Page number to retrieve (0-indexed, must be non-negative)
+      description: Page number to retrieve (0-indexed; values above 10000 are clamped)
       schema:
         type: integer
         minimum: 0
+        maximum: 10000
         default: 0
 
 tags:

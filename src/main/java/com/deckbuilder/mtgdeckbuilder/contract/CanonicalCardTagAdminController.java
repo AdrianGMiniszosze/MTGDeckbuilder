@@ -309,9 +309,8 @@ public class CanonicalCardTagAdminController implements AdminApi {
 						this.pagination.validatePageSize(pagesize)));
 		return ResponseEntity.ok(TaggerTagListResponseDTO.builder()
 				.items(results.getContent().stream().map(CanonicalCardTagAdminController::toDto).toList())
-				.total_count(Math.toIntExact(results.getTotalElements()))
-				.page_info(PaginationConfig.pageInfo(results.getNumber(), results.getSize(),
-						Math.toIntExact(results.getTotalElements())))
+				.total_count(PaginationConfig.toCount(results.getTotalElements()))
+				.page_info(PaginationConfig.pageInfo(results.getNumber(), results.getSize(), results.getTotalElements()))
 				.build());
 	}
 
@@ -328,9 +327,8 @@ public class CanonicalCardTagAdminController implements AdminApi {
 						this.pagination.validatePageSize(pagesize)));
 		return ResponseEntity.ok(TaggerEvidenceListResponseDTO.builder()
 				.items(results.getContent().stream().map(CanonicalCardTagAdminController::toDto).toList())
-				.total_count(Math.toIntExact(results.getTotalElements()))
-				.page_info(PaginationConfig.pageInfo(results.getNumber(), results.getSize(),
-						Math.toIntExact(results.getTotalElements())))
+				.total_count(PaginationConfig.toCount(results.getTotalElements()))
+				.page_info(PaginationConfig.pageInfo(results.getNumber(), results.getSize(), results.getTotalElements()))
 				.build());
 	}
 
@@ -344,9 +342,8 @@ public class CanonicalCardTagAdminController implements AdminApi {
 						this.pagination.validatePageSize(pagesize)));
 		return ResponseEntity.ok(TaggerMappingListResponseDTO.builder()
 				.items(results.getContent().stream().map(CanonicalCardTagAdminController::toDto).toList())
-				.total_count(Math.toIntExact(results.getTotalElements()))
-				.page_info(PaginationConfig.pageInfo(results.getNumber(), results.getSize(),
-						Math.toIntExact(results.getTotalElements())))
+				.total_count(PaginationConfig.toCount(results.getTotalElements()))
+				.page_info(PaginationConfig.pageInfo(results.getNumber(), results.getSize(), results.getTotalElements()))
 				.build());
 	}
 

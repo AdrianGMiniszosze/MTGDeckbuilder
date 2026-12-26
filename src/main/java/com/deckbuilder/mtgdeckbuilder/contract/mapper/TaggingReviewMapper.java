@@ -44,9 +44,8 @@ public class TaggingReviewMapper {
 	public TaggingRecommendationListResponseDTO toRecommendationList(Page<TagRecommendationView> page) {
 		return TaggingRecommendationListResponseDTO.builder()
 				.items(page.getContent().stream().map(this::toDto).toList())
-				.total_count(Math.toIntExact(page.getTotalElements()))
-				.page_info(PaginationConfig.pageInfo(page.getNumber(), page.getSize(),
-						Math.toIntExact(page.getTotalElements())))
+				.total_count(PaginationConfig.toCount(page.getTotalElements()))
+				.page_info(PaginationConfig.pageInfo(page.getNumber(), page.getSize(), page.getTotalElements()))
 				.build();
 	}
 
@@ -77,9 +76,8 @@ public class TaggingReviewMapper {
 	public TaggingRunListResponseDTO toRunList(Page<TaggingRunView> page) {
 		return TaggingRunListResponseDTO.builder()
 				.items(page.getContent().stream().map(this::toDto).toList())
-				.total_count(Math.toIntExact(page.getTotalElements()))
-				.page_info(PaginationConfig.pageInfo(page.getNumber(), page.getSize(),
-						Math.toIntExact(page.getTotalElements())))
+				.total_count(PaginationConfig.toCount(page.getTotalElements()))
+				.page_info(PaginationConfig.pageInfo(page.getNumber(), page.getSize(), page.getTotalElements()))
 				.build();
 	}
 
@@ -99,9 +97,8 @@ public class TaggingReviewMapper {
 	public TaggingRunItemListResponseDTO toRunItemList(Page<TaggingRunItemView> page) {
 		return TaggingRunItemListResponseDTO.builder()
 				.items(page.getContent().stream().map(this::toDto).toList())
-				.total_count(Math.toIntExact(page.getTotalElements()))
-				.page_info(PaginationConfig.pageInfo(page.getNumber(), page.getSize(),
-						Math.toIntExact(page.getTotalElements())))
+				.total_count(PaginationConfig.toCount(page.getTotalElements()))
+				.page_info(PaginationConfig.pageInfo(page.getNumber(), page.getSize(), page.getTotalElements()))
 				.build();
 	}
 
@@ -120,9 +117,8 @@ public class TaggingReviewMapper {
 	public TaggingVocabularyGapListResponseDTO toGapList(Page<TaggingVocabularyGapView> page) {
 		return TaggingVocabularyGapListResponseDTO.builder()
 				.items(page.getContent().stream().map(this::toDto).toList())
-				.total_count(Math.toIntExact(page.getTotalElements()))
-				.page_info(PaginationConfig.pageInfo(page.getNumber(), page.getSize(),
-						Math.toIntExact(page.getTotalElements())))
+				.total_count(PaginationConfig.toCount(page.getTotalElements()))
+				.page_info(PaginationConfig.pageInfo(page.getNumber(), page.getSize(), page.getTotalElements()))
 				.build();
 	}
 

@@ -26,6 +26,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Exercises the dynamic Criteria API search and the native random query against a
@@ -84,6 +85,14 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
         legality.setLegalityStatus("legal");
         cardLegalityRepository.save(legality);
         cardLegalityRepository.flush();
+    }
+
+    @Test
+    @DisplayName("Should reject Criteria offsets that cannot fit JPA's integer offset")
+    void shouldRejectCriteriaOffsetOverflow() {
+        assertThatThrownBy(() -> cardRepository.searchCardsWithDetailedCriteria(
+                CardSearchCriteria.builder().build(), PageRequest.of(21_474_837, 100)))
+                .isInstanceOf(ArithmeticException.class);
     }
 
     private CardEntity card(String name, String type, String rarity, int cmc, String colorIdentity, String text,

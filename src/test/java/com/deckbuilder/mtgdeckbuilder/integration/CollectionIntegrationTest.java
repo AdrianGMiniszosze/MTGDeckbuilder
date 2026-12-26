@@ -214,6 +214,14 @@ class CollectionIntegrationTest extends PostgresIntegrationTest {
 			.andExpect(jsonPath("$.page_info.has_previous_page").value(true))
 			.andExpect(jsonPath("$.page_info.has_next_page").value(false));
 
+		this.mockMvc.perform(get("/collection").param("pagesize", "100")
+				.param("pagenumber", String.valueOf(Integer.MAX_VALUE))
+				.header("Authorization", this.ownerToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.collection", hasSize(0)))
+			.andExpect(jsonPath("$.total_entries").value(2))
+			.andExpect(jsonPath("$.page_info.current_page").value(10_000));
+
 		this.mockMvc.perform(get("/collection").header("Authorization", this.otherToken))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.collection", hasSize(0)))

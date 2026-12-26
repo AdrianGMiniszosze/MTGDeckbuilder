@@ -800,6 +800,20 @@ class CardServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should safely slice printings for an Integer.MAX_VALUE page")
+	void shouldSafelySlicePrintingsForHugePageNumber() {
+		this.testCardEntity.setOracleId(null);
+		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(this.testCardEntity));
+		when(this.paginationConfig.validatePageSize(100)).thenReturn(100);
+		when(this.paginationConfig.validatePageNumber(Integer.MAX_VALUE)).thenReturn(Integer.MAX_VALUE);
+
+		final CardPrintingsResult result = this.cardService.getCardPrintings(1L, 100, Integer.MAX_VALUE, null);
+
+		assertThat(result.getTotalCount()).isEqualTo(1);
+		assertThat(result.getItems()).isEmpty();
+	}
+
+	@Test
 	@DisplayName("Should enrich cards with faces and set metadata")
 	void shouldEnrichCardWithFacesAndSet() {
 		// Given

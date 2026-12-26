@@ -129,6 +129,11 @@ class SetIntegrationTest extends PostgresIntegrationTest {
 			.andExpect(jsonPath("$.page_info.total_pages").value(1))
 			.andExpect(jsonPath("$.page_info.has_next_page").value(false))
 			.andExpect(jsonPath("$.page_info.has_previous_page").value(true));
+
+		this.mockMvc.perform(get("/sets").param("pageNumber", String.valueOf(Integer.MAX_VALUE)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.sets.length()").value(0))
+			.andExpect(jsonPath("$.page_info.current_page").value(10_000));
 	}
 
 	@Test

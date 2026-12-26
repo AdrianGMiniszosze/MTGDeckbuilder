@@ -70,7 +70,7 @@ public class CardServiceImpl implements CardService {
 		final List<Card> cards = mapEntities(page.getContent());
 
 		log.debug("Retrieved {} cards (total available: {})", cards.size(), page.getTotalElements());
-		return CardSearchResult.of(cards, (int) page.getTotalElements());
+		return CardSearchResult.of(cards, PaginationConfig.toCount(page.getTotalElements()));
 	}
 
 	@Override
@@ -94,7 +94,7 @@ public class CardServiceImpl implements CardService {
 
 		log.debug("Advanced criteria search found {} cards (total available: {})", cards.size(),
 				page.getTotalElements());
-		return CardSearchResult.of(cards, (int) page.getTotalElements());
+		return CardSearchResult.of(cards, PaginationConfig.toCount(page.getTotalElements()));
 	}
 
 	@Override
@@ -161,9 +161,9 @@ public class CardServiceImpl implements CardService {
 
 		final int validatedPageSize = this.paginationConfig.validatePageSize(pageSize);
 		final int validatedPageNumber = this.paginationConfig.validatePageNumber(pageNumber);
-		final int from = Math.min(validatedPageNumber * validatedPageSize, filtered.size());
-		final int to = Math.min(from + validatedPageSize, filtered.size());
-		final List<CardPrinting> items = filtered.subList(from, to).stream()
+		final long from = Math.min((long) validatedPageNumber * validatedPageSize, filtered.size());
+		final long to = Math.min(from + validatedPageSize, filtered.size());
+		final List<CardPrinting> items = filtered.subList(Math.toIntExact(from), Math.toIntExact(to)).stream()
 			.map(card -> toCardPrinting(card, setsById, cardId))
 			.toList();
 		return CardPrintingsResult.of(items, filtered.size());

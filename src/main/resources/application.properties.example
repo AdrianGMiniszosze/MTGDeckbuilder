@@ -10,6 +10,9 @@ spring.datasource.username=${DB_USERNAME:user}
 spring.datasource.password=${DB_PASSWORD}
 spring.datasource.driver-class-name=org.postgresql.Driver
 
+# Pagination caps oversized page numbers at 10000 (max offset 1,000,000 at page size 100).
+app.pagination.max-page-number=${MAX_PAGE_NUMBER:10000}
+
 # Authentication
 # Required in web profiles: a random value of at least 32 bytes.
 # Generate one with: openssl rand -base64 48

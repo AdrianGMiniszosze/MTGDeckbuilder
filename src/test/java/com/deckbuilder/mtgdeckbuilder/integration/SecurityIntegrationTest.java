@@ -211,6 +211,11 @@ class SecurityIntegrationTest extends PostgresIntegrationTest {
 		this.mockMvc.perform(get("/users")).andExpect(status().isUnauthorized());
 		this.mockMvc.perform(get("/users").header("Authorization", bearer("owner"))).andExpect(status().isForbidden());
 		this.mockMvc.perform(get("/users").header("Authorization", bearer("root"))).andExpect(status().isOk());
+		this.mockMvc.perform(get("/users").param("pagesize", "100")
+				.param("pagenumber", String.valueOf(Integer.MAX_VALUE))
+				.header("Authorization", bearer("root")))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$", org.hamcrest.Matchers.hasSize(0)));
 	}
 
 	@Test
