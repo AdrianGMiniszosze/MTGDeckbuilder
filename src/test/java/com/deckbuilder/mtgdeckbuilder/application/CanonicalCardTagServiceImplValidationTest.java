@@ -12,9 +12,12 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidCanonicalC
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CanonicalCardTagAssignmentEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CanonicalCardTagEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.model.CanonicalCardTagAssignmentData;
 import com.deckbuilder.mtgdeckbuilder.model.CanonicalCardTagData;
 import com.deckbuilder.mtgdeckbuilder.model.CanonicalCardTagProposalData;
+import com.deckbuilder.mtgdeckbuilder.model.Actor;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ForbiddenOperationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,13 +55,28 @@ class CanonicalCardTagServiceImplValidationTest {
     private CanonicalCardTagAuditRepository auditRepository;
     @Mock
     private CardRepository cardRepository;
+    @Mock
+    private CurrentActorProvider currentActorProvider;
 
     private CanonicalCardTagServiceImpl service;
 
     @BeforeEach
     void setUp() {
+        when(this.currentActorProvider.requireActor()).thenReturn(new Actor(1L, "admin", true));
         this.service = new CanonicalCardTagServiceImpl(this.tagRepository, this.keyRepository,
-                this.assignmentRepository, this.proposalRepository, this.auditRepository, this.cardRepository);
+                this.assignmentRepository, this.proposalRepository, this.auditRepository, this.cardRepository,
+                this.currentActorProvider);
+    }
+
+    @Test
+    void nonAdminCannotListOrCreateCanonicalTags() {
+        when(this.currentActorProvider.requireActor()).thenReturn(new Actor(2L, "user", false));
+
+        assertThrows(ForbiddenOperationException.class,
+                () -> this.service.findTags(null, null, null, null, Pageable.unpaged()));
+        assertThrows(ForbiddenOperationException.class,
+                () -> this.service.createTag(tag("valid-key", List.of()), "admin"));
+        org.mockito.Mockito.verifyNoInteractions(this.tagRepository);
     }
 
     @Test

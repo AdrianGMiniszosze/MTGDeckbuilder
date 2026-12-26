@@ -14,13 +14,18 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckShareLinkEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthEmailProperties;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.ShareLinkProperties;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ForbiddenOperationException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.DeckEntityMapper;
+import com.deckbuilder.mtgdeckbuilder.application.implement.DeckAccessPolicy;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.CreatedShareLink;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckIssue;
 import com.deckbuilder.mtgdeckbuilder.model.DeckIssueCode;
 import com.deckbuilder.mtgdeckbuilder.model.DeckShareLink;
+import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import com.deckbuilder.mtgdeckbuilder.model.DeckValidationResult;
 import com.deckbuilder.mtgdeckbuilder.model.IssueSeverity;
 import com.deckbuilder.mtgdeckbuilder.model.SharedDeck;
@@ -32,6 +37,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.nio.charset.StandardCharsets;
@@ -50,6 +56,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -75,6 +82,15 @@ class DeckShareLinkServiceImplTest {
 	@Mock
 	private DeckService deckService;
 
+	@Mock
+	private CurrentActorProvider currentActorProvider;
+
+	@Mock
+	private DeckEntityMapper deckEntityMapper;
+
+	@Spy
+	private DeckAccessPolicy deckAccessPolicy;
+
 	private ShareLinkProperties properties;
 	private AuthEmailProperties emailProperties;
 	private DeckShareLinkServiceImpl service;
@@ -84,10 +100,34 @@ class DeckShareLinkServiceImplTest {
 		this.properties = new ShareLinkProperties();
 		this.emailProperties = new AuthEmailProperties();
 		this.emailProperties.setFrontendBaseUrl("https://app.example.com");
+		lenient().when(this.currentActorProvider.requireActor()).thenReturn(OWNER);
+		lenient().when(this.currentActorProvider.currentActorOrNull()).thenReturn(OWNER);
+		lenient().when(this.deckRepository.findById(1L)).thenReturn(Optional.of(deck(1L)));
+		lenient().when(this.deckEntityMapper.toModel(any(DeckEntity.class))).thenAnswer(invocation -> {
+			final DeckEntity source = invocation.getArgument(0);
+			return Deck.builder().id(source.getId()).userId(source.getUserId())
+					.status(DeckStatus.fromValue(source.getStatus())).isPrivate(source.getIsPrivate()).build();
+		});
 		this.service = new DeckShareLinkServiceImpl(this.shareLinkRepository, this.deckRepository,
 				this.formatRepository, this.userRepository, Mappers.getMapper(DeckShareLinkEntityMapper.class),
-				this.deckService, this.properties, this.emailProperties,
+				this.deckService, this.properties, this.emailProperties, this.currentActorProvider,
+				this.deckEntityMapper, this.deckAccessPolicy,
 				Clock.fixed(NOW, ZoneOffset.UTC));
+	}
+
+	@Test
+	@DisplayName("Should deny a foreign actor creating a share link for a public deck")
+	void shouldDenyForeignShareLinkCreationAtServiceLayer() {
+		final DeckEntity publicDeck = deck(1L);
+		publicDeck.setUserId(1L);
+		publicDeck.setStatus("published");
+		publicDeck.setIsPrivate(false);
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(publicDeck));
+		when(this.currentActorProvider.requireActor()).thenReturn(new Actor(2L, "stranger", false));
+
+		assertThatThrownBy(() -> this.service.create(1L, null, OWNER))
+				.isInstanceOf(ForbiddenOperationException.class);
+		verify(this.shareLinkRepository, never()).save(any(DeckShareLinkEntity.class));
 	}
 
 	@Test
@@ -237,7 +277,7 @@ class DeckShareLinkServiceImplTest {
 			.issues(List.of(DeckIssue.builder().severity(IssueSeverity.WARNING).code(DeckIssueCode.LEGALITY_UNKNOWN)
 				.message("unknown").cardId(7L).deckContentId(99L).section("main").build()))
 			.build();
-		when(this.deckService.findWithValidation(1L))
+		when(this.deckService.findSharedWithValidation(1L))
 			.thenReturn(Optional.of(new DeckService.DeckWithValidation(deck, validation)));
 		when(this.formatRepository.findById(2L)).thenReturn(Optional.of(FormatEntity.builder().name("Casual").build()));
 		final UserEntity user = new UserEntity();
@@ -266,7 +306,7 @@ class DeckShareLinkServiceImplTest {
 		final Deck deck = Deck.builder().id(1L).name("Minimal").build();
 		final DeckValidationResult validation = DeckValidationResult.builder()
 			.validationStatus(ValidationStatus.LEGAL).issues(null).build();
-		when(this.deckService.findWithValidation(1L))
+		when(this.deckService.findSharedWithValidation(1L))
 			.thenReturn(Optional.of(new DeckService.DeckWithValidation(deck, validation)));
 
 		final SharedDeck shared = this.service.readShared("token");
@@ -278,7 +318,7 @@ class DeckShareLinkServiceImplTest {
 		assertThat(shared.getValidation().getIssues()).isEmpty();
 
 		final Deck deckWithIds = Deck.builder().id(1L).name("Missing relations").formatId(2L).userId(3L).build();
-		when(this.deckService.findWithValidation(1L))
+		when(this.deckService.findSharedWithValidation(1L))
 			.thenReturn(Optional.of(new DeckService.DeckWithValidation(deckWithIds, null)));
 		when(this.formatRepository.findById(2L)).thenReturn(Optional.empty());
 		when(this.userRepository.findById(3L)).thenReturn(Optional.empty());
@@ -287,7 +327,7 @@ class DeckShareLinkServiceImplTest {
 		assertThat(missing.getOwnerUsername()).isNull();
 		assertThat(missing.getValidation()).isNull();
 
-		when(this.deckService.findWithValidation(1L)).thenReturn(Optional.empty());
+		when(this.deckService.findSharedWithValidation(1L)).thenReturn(Optional.empty());
 		assertThatThrownBy(() -> this.service.readShared("token"))
 			.isInstanceOf(ShareLinkNotFoundException.class);
 	}
@@ -301,20 +341,23 @@ class DeckShareLinkServiceImplTest {
 		when(this.deckRepository.existsById(1L)).thenReturn(true);
 		final DeckService.DeckWithValidation copy = new DeckService.DeckWithValidation(
 			Deck.builder().id(9L).name("Copy of Shared").build(), null);
-		when(this.deckService.copySharedWithValidation(1L, "Copy", 55L)).thenReturn(copy);
+		when(this.deckService.copySharedWithValidation(1L, "Copy", 1L)).thenReturn(copy);
 
 		assertThat(this.service.copyShared("token", "Copy", 55L)).isSameAs(copy);
 
 		link.setRevokedAt(now);
 		assertThatThrownBy(() -> this.service.copyShared("token", "Copy", 55L))
 			.isInstanceOf(ShareLinkNotFoundException.class);
-		verify(this.deckService, org.mockito.Mockito.times(1)).copySharedWithValidation(1L, "Copy", 55L);
+		verify(this.deckService, org.mockito.Mockito.times(1)).copySharedWithValidation(1L, "Copy", 1L);
 	}
 
 	private static DeckEntity deck(Long id) {
 		final DeckEntity deck = new DeckEntity();
 		deck.setId(id);
+		deck.setUserId(1L);
 		deck.setName("Deck");
+		deck.setStatus("draft");
+		deck.setIsPrivate(true);
 		return deck;
 	}
 

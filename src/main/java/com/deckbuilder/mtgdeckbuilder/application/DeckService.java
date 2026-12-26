@@ -34,6 +34,9 @@ public interface DeckService {
 	 * it so the validation does not reload the deck it just mapped.
 	 */
 	Optional<DeckWithValidation> findWithValidation(Long id);
+
+	/** Use only after validating a private share-link capability. */
+	Optional<DeckWithValidation> findSharedWithValidation(Long id);
 	/**
 	 * Deck and diagnosis for a freshly mutated managed entity, built from one
 	 * set of row/card reads. Used by write services that already hold the entity.

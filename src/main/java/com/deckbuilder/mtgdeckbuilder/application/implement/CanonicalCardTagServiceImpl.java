@@ -19,6 +19,8 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CanonicalCardTagAudit
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CanonicalCardTagEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CanonicalCardTagKeyEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CanonicalCardTagProposalEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ForbiddenOperationException;
 import com.deckbuilder.mtgdeckbuilder.model.CanonicalCardTag;
 import com.deckbuilder.mtgdeckbuilder.model.CanonicalCardTagAssignment;
 import com.deckbuilder.mtgdeckbuilder.model.CanonicalCardTagAssignmentData;
@@ -70,11 +72,13 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	private final CanonicalCardTagProposalRepository proposalRepository;
 	private final CanonicalCardTagAuditRepository auditRepository;
 	private final CardRepository cardRepository;
+	private final CurrentActorProvider currentActorProvider;
 
 	@Override
 	@Transactional(readOnly = true)
 	public Page<CanonicalCardTag> findTags(String query, String family, String visibility, String status,
 			Pageable pageable) {
+		this.requireAdmin();
 		validateOptional(family, FAMILIES, "family");
 		validateOptional(visibility, VISIBILITIES, "visibility");
 		final String normalizedFamily = family == null || family.isBlank() ? null : family;
@@ -90,12 +94,14 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	@Override
 	@Transactional(readOnly = true)
 	public CanonicalCardTag findTag(UUID id) {
+		this.requireAdmin();
 		return toModel(findTagEntity(id));
 	}
 
 	@Override
 	@Transactional
 	public CanonicalCardTag createTag(CanonicalCardTagData data, String actor) {
+		this.requireAdmin();
 		validateTagData(data);
 		final String key = normalizeKey(data.tagKey());
 		final List<String> aliases = normalizeAliases(data.aliases(), key);
@@ -128,6 +134,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	@Override
 	@Transactional
 	public CanonicalCardTag updateTag(UUID id, CanonicalCardTagData data, String actor) {
+		this.requireAdmin();
 		validateTagData(data);
 		final CanonicalCardTagEntity entity = requireActiveTag(id);
 		final String key = normalizeKey(data.tagKey());
@@ -160,6 +167,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	@Override
 	@Transactional
 	public CanonicalCardTag addAlias(UUID id, String alias, String actor) {
+		this.requireAdmin();
 		final CanonicalCardTagEntity tag = requireActiveTag(id);
 		final String key = normalizeKey(alias);
 		ensureKeysAvailable(List.of(key), Set.of());
@@ -172,6 +180,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	@Override
 	@Transactional
 	public void removeAlias(UUID id, String alias, String actor) {
+		this.requireAdmin();
 		final CanonicalCardTagEntity tag = requireActiveTag(id);
 		final String key = normalizeKey(alias);
 		final CanonicalCardTagKeyEntity aliasEntity = this.keyRepository.findByAliasKey(key)
@@ -187,6 +196,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	@Override
 	@Transactional
 	public CanonicalCardTag mergeTag(UUID sourceId, UUID targetId, String actor) {
+		this.requireAdmin();
 		final CanonicalCardTagEntity source = findTagEntity(sourceId);
 		final CanonicalCardTagEntity target = findTagEntity(targetId);
 		if (source.getId().equals(target.getId()) || !"active".equals(source.getStatus())
@@ -221,6 +231,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	@Override
 	@Transactional(readOnly = true)
 	public Page<CanonicalCardTagProposal> findProposals(String status, Pageable pageable) {
+		this.requireAdmin();
 		final String normalizedStatus = status == null || status.isBlank()
 				? "pending" : status.trim().toLowerCase(Locale.ROOT);
 		if (!PROPOSAL_STATUSES.contains(normalizedStatus)) {
@@ -233,6 +244,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	@Override
 	@Transactional
 	public CanonicalCardTagProposal createProposal(CanonicalCardTagProposalData data, String actor) {
+		this.requireAdmin();
 		validateProposalData(data);
 		final OffsetDateTime now = OffsetDateTime.now();
 		final CanonicalCardTagProposalEntity proposal = new CanonicalCardTagProposalEntity();
@@ -254,6 +266,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	@Override
 	@Transactional
 	public CanonicalCardTag approveProposal(UUID proposalId, String actor) {
+		this.requireAdmin();
 		final CanonicalCardTagProposalEntity proposal = requirePendingProposal(proposalId);
 		final CanonicalCardTag tag = createTag(new CanonicalCardTagData(proposal.getProposedKey(),
 				proposal.getLabel(), proposal.getDefinition(), proposal.getFamily(),
@@ -269,6 +282,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	@Override
 	@Transactional
 	public CanonicalCardTagProposal rejectProposal(UUID proposalId, String note, String actor) {
+		this.requireAdmin();
 		if (note == null || note.isBlank() || note.length() > 1000) {
 			throw new InvalidCanonicalCardTagException("Review note is required and must be at most 1000 characters");
 		}
@@ -285,6 +299,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	@Override
 	@Transactional
 	public CanonicalCardTagProposal mergeProposal(UUID proposalId, UUID targetId, String actor) {
+		this.requireAdmin();
 		final CanonicalCardTagProposalEntity proposal = requirePendingProposal(proposalId);
 		final CanonicalCardTagEntity target = requireActiveTag(targetId);
 		final String proposedKey = normalizeKey(proposal.getProposedKey());
@@ -308,6 +323,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	@Override
 	@Transactional(readOnly = true)
 	public CanonicalCardTagAssignmentSet findAssignments(Long cardId) {
+		this.requireAdmin();
 		final var card = this.cardRepository.findById(cardId).orElseThrow(() -> new CardNotFoundException(cardId));
 		final List<CanonicalCardTagAssignmentEntity> entities = card.getOracleId() == null
 				? this.assignmentRepository.findAllByFallbackCardIdOrderByTagId(cardId)
@@ -319,6 +335,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	@Transactional
 	public CanonicalCardTagAssignment upsertAssignment(Long cardId, UUID tagId,
 			CanonicalCardTagAssignmentData data, String actor) {
+		this.requireAdmin();
 		validateAssignmentData(data);
 		final var card = this.cardRepository.findById(cardId).orElseThrow(() -> new CardNotFoundException(cardId));
 		final CanonicalCardTagEntity tag = resolveActiveTag(tagId);
@@ -367,6 +384,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	@Override
 	@Transactional
 	public void deleteAssignment(Long cardId, UUID tagId, String actor) {
+		this.requireAdmin();
 		final var card = this.cardRepository.findById(cardId).orElseThrow(() -> new CardNotFoundException(cardId));
 		final CanonicalCardTagEntity tag = resolveActiveTag(tagId);
 		final CanonicalCardTagAssignmentEntity assignment = card.getOracleId() == null
@@ -382,6 +400,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	@Override
 	@Transactional(readOnly = true)
 	public Page<CanonicalCardTagAuditEvent> findAudit(UUID targetId, Pageable pageable) {
+		this.requireAdmin();
 		return targetId == null ? this.auditRepository.findAll(pageable).map(this::toAuditModel)
 				: this.auditRepository.findAllByTargetIdOrderByCreatedAtDesc(targetId, pageable)
 						.map(this::toAuditModel);
@@ -412,6 +431,12 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 								.findFirst().orElseThrow().getIntensity()))
 				.sorted(PUBLIC_ORDER)
 				.toList();
+	}
+
+	private void requireAdmin() {
+		if (!this.currentActorProvider.requireActor().admin()) {
+			throw new ForbiddenOperationException("Only administrators can manage card tags");
+		}
 	}
 
 	private List<CanonicalCardTagAssignment> toAssignmentModels(List<CanonicalCardTagAssignmentEntity> entities) {

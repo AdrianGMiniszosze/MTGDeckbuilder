@@ -30,12 +30,17 @@ import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -93,7 +98,7 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
         testUser.setCountry("US");
         testUser.setCreatedAt(LocalDateTime.now());
         testUser = userRepository.save(testUser);
-
+        authenticateAs(new Actor(testUser.getId(), testUser.getUsername(), false));
         // Create test format
         standardFormat = FormatEntity.builder()
                 .name("Standard")
@@ -123,6 +128,11 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
         testCard.setPromo(false);
         testCard.setVariation(false);
         testCard = cardRepository.save(testCard);
+    }
+
+    @AfterEach
+    void clearAuthentication() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -194,11 +204,15 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
         addCards(otherPrivateDraft, 2, 0);
 
         // When
+        authenticateAs(null);
         final DeckSummaryListResult anonymous = this.deckService.getSummaryPage(20, 0, null, null, null, null);
+        authenticateAs(new Actor(testUser.getId(), "testuser", false));
         final DeckSummaryListResult owner = this.deckService.getSummaryPage(20, 0, null, null, null,
                 new Actor(testUser.getId(), "testuser", false));
+        authenticateAs(new Actor(999L, "admin", true));
         final DeckSummaryListResult admin = this.deckService.getSummaryPage(20, 0, null, null, null,
                 new Actor(999L, "admin", true));
+        authenticateAs(null);
         final DeckSummaryListResult otherFiltered = this.deckService.getSummaryPage(20, 0, other.getId(), null, null,
                 null);
 
@@ -241,6 +255,7 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
         statistics.clear();
 
         // When
+        authenticateAs(new Actor(testUser.getId(), "testuser", false));
         this.deckService.getSummaryPage(20, 0, null, null, null, null);
 
         // Then: page select + page count + section aggregate + owner usernames.
@@ -256,6 +271,7 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
         cardInDeckRepository.flush();
 
         // When
+        authenticateAs(new Actor(999L, "admin", true));
         final DeckSummaryListResult result = this.deckService.getSummaryPage(20, 0, null, null,
                 DeckStatus.PENDING_REVIEW, new Actor(1L, "admin", true));
 
@@ -281,6 +297,7 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
         statistics.clear();
 
         // When
+        authenticateAs(new Actor(999L, "admin", true));
         this.deckService.getSummaryPage(20, 0, null, null, DeckStatus.PENDING_REVIEW,
                 new Actor(1L, "admin", true));
 
@@ -295,6 +312,7 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
             createDeckEntity(testUser, "Filtered " + i, "published", false);
         }
         deckRepository.flush();
+        authenticateAs(new Actor(testUser.getId(), "testuser", false));
         final Statistics statistics = this.entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.setStatisticsEnabled(true);
         statistics.clear();
@@ -596,6 +614,7 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
         final Deck deck = createDeck(casualFormat());
         deckService.addCard(deck.getId(), testCard.getId(), 1, "main", null);
         deckService.submitForReview(deck.getId());
+        authenticateAs(new Actor(99L, "admin", true));
         assertThat(deckService.review(deck.getId(), DeckReviewDecision.APPROVE, null, 99L).getStatus())
                 .isEqualTo(DeckStatus.PUBLISHED);
 
@@ -929,6 +948,7 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
         assertThat(submitted.getSubmittedAt()).isNotNull();
 
         // When
+        authenticateAs(new Actor(99L, "admin", true));
         Deck published = deckService.review(deck.getId(), DeckReviewDecision.APPROVE, "Fine", 99L);
 
         // Then
@@ -991,6 +1011,7 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
     @Test
     @DisplayName("Should reject lifecycle and edit operations on missing decks")
     void shouldRejectOperationsOnMissingDecks() {
+        authenticateAs(new Actor(99L, "admin", true));
         assertThatThrownBy(() -> deckService.review(999999L, DeckReviewDecision.APPROVE, null, 1L))
             .isInstanceOf(DeckNotFoundException.class);
         assertThatThrownBy(() -> deckService.unpublish(999999L)).isInstanceOf(DeckNotFoundException.class);
@@ -1007,6 +1028,7 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
         deckService.submitForReview(deck.getId());
 
         // When
+        authenticateAs(new Actor(99L, "admin", true));
         Deck rejected = deckService.review(deck.getId(), DeckReviewDecision.REJECT, "Mana base", 99L);
 
         // Then
@@ -1236,5 +1258,22 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
                 .formatId(format.getId())
                 .isPrivate(false)
                 .build());
+    }
+
+    private static void authenticateAs(Actor actor) {
+        if (actor == null) {
+            SecurityContextHolder.clearContext();
+            return;
+        }
+        final var context = SecurityContextHolder.createEmptyContext();
+        final Jwt jwt = Jwt.withTokenValue("integration-test")
+                .header("alg", "none")
+                .subject(actor.username())
+                .claim("uid", actor.userId())
+                .claim("role", actor.admin() ? "ADMIN" : "USER")
+                .build();
+        context.setAuthentication(new JwtAuthenticationToken(jwt,
+                List.of(new SimpleGrantedAuthority(actor.admin() ? "ROLE_ADMIN" : "ROLE_USER"))));
+        SecurityContextHolder.setContext(context);
     }
 }

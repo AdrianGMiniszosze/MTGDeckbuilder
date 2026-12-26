@@ -1,6 +1,7 @@
 package com.deckbuilder.mtgdeckbuilder.application;
 
 import com.deckbuilder.mtgdeckbuilder.application.implement.DeckServiceImpl;
+import com.deckbuilder.mtgdeckbuilder.application.implement.DeckAccessPolicy;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardInDeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckCommanderRepository;
@@ -20,6 +21,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardInDeckEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckCommanderEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.SetEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckIssue;
@@ -39,6 +41,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -93,6 +96,12 @@ class DeckServiceImplTest {
 	@Mock
 	private UserRepository userRepository;
 
+	@Mock
+	private CurrentActorProvider currentActorProvider;
+
+	@Spy
+	private DeckAccessPolicy deckAccessPolicy;
+
 	@InjectMocks
 	private DeckServiceImpl deckService;
 
@@ -113,11 +122,89 @@ class DeckServiceImplTest {
 		this.testDeckEntity.setUserId(1L);
 		this.testDeckEntity.setFormatId(1L);
 		this.testDeckEntity.setIsPrivate(false);
+		this.testDeckEntity.setStatus(DeckStatus.DRAFT.getValue());
 		this.testDeckEntity.setCreated(LocalDateTime.now());
 		this.testDeckEntity.setModified(LocalDateTime.now());
+		lenient().when(this.deckRepository.findById(anyLong())).thenAnswer(invocation ->
+				invocation.<Long>getArgument(0).equals(1L) ? Optional.of(this.testDeckEntity) : Optional.empty());
+		lenient().when(this.deckRepository.findByIdForUpdate(anyLong())).thenAnswer(invocation ->
+				this.deckRepository.findById(invocation.getArgument(0)));
+		lenient().when(this.currentActorProvider.requireActor()).thenReturn(ADMIN);
+		lenient().when(this.currentActorProvider.currentActorOrNull()).thenReturn(ADMIN);
+		lenient().when(this.deckEntityMapper.toModel(any(DeckEntity.class))).thenReturn(this.testDeck);
+		lenient().doNothing().when(this.deckAccessPolicy).requireRead(any(Deck.class), any());
+		lenient().doNothing().when(this.deckAccessPolicy).requireWrite(any(Deck.class), any());
+		lenient().doNothing().when(this.deckAccessPolicy).requireSelfOrAdmin(any(), any());
+		lenient().doNothing().when(this.deckAccessPolicy).requireAdmin(any());
 
 		this.testCardInDeck = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L).quantity(2).section("main")
 				.build();
+	}
+
+	@Test
+	@DisplayName("Should hide another user's draft when read directly through the service")
+	void shouldHideForeignDraftFromServiceRead() {
+		final DeckEntity hiddenDraft = new DeckEntity();
+		hiddenDraft.setId(2L);
+		hiddenDraft.setUserId(2L);
+		hiddenDraft.setStatus("draft");
+		hiddenDraft.setIsPrivate(true);
+		when(this.deckRepository.findById(2L)).thenReturn(Optional.of(hiddenDraft));
+		when(this.deckEntityMapper.toModel(hiddenDraft)).thenReturn(Deck.builder().id(2L).userId(2L)
+				.status(DeckStatus.DRAFT).isPrivate(true).build());
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(new Actor(3L, "stranger", false));
+		doCallRealMethod().when(this.deckAccessPolicy).requireRead(any(Deck.class), any());
+
+		assertThatThrownBy(() -> this.deckService.findById(2L))
+				.isInstanceOf(DeckNotFoundException.class);
+		verify(this.cardInDeckRepository, never()).findByDeckId(2L);
+	}
+
+	@Test
+	@DisplayName("Should allow capability-backed reads of a private deck")
+	void shouldAllowPrivateDeckReadThroughShareCapability() {
+		final DeckEntity privateDeck = new DeckEntity();
+		privateDeck.setId(7L);
+		privateDeck.setUserId(2L);
+		privateDeck.setStatus("draft");
+		privateDeck.setIsPrivate(true);
+		when(this.deckRepository.findById(7L)).thenReturn(Optional.of(privateDeck));
+		when(this.cardInDeckRepository.findByDeckId(7L)).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckId(7L)).thenReturn(List.of());
+		assertThat(this.deckService.findSharedWithValidation(7L)).isPresent();
+		verify(this.deckAccessPolicy, never()).requireRead(any(Deck.class), any());
+	}
+
+	@Test
+	@DisplayName("Should forbid a foreign write to a public deck before mutating it")
+	void shouldForbidForeignPublicDeckWriteAtServiceLayer() {
+		this.testDeckEntity.setStatus("published");
+		when(this.deckRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck.toBuilder()
+				.status(DeckStatus.PUBLISHED).isPrivate(false).build());
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(new Actor(2L, "stranger", false));
+		doCallRealMethod().when(this.deckAccessPolicy).requireWrite(any(Deck.class), any());
+
+		assertThatThrownBy(() -> this.deckService.updateWithValidation(1L, Deck.builder().name("changed").build()))
+				.isInstanceOf(com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ForbiddenOperationException.class);
+		verify(this.deckRepository, never()).save(any(DeckEntity.class));
+	}
+
+	@Test
+	@DisplayName("Should forbid deleting a foreign public deck through the service")
+	void shouldForbidForeignPublicDeckDeleteAtServiceLayer() {
+		this.testDeckEntity.setStatus("published");
+		when(this.deckRepository.existsById(1L)).thenReturn(true);
+		when(this.deckRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck.toBuilder()
+				.status(DeckStatus.PUBLISHED).isPrivate(false).build());
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(new Actor(2L, "stranger", false));
+		doCallRealMethod().when(this.deckAccessPolicy).requireWrite(any(Deck.class), any());
+
+		assertThatThrownBy(() -> this.deckService.deleteById(1L))
+				.isInstanceOf(com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ForbiddenOperationException.class);
+		verify(this.deckRepository, never()).delete(any(DeckEntity.class));
+		verify(this.deckRepository, never()).deleteById(1L);
 	}
 
 	@Test
@@ -222,6 +309,7 @@ class DeckServiceImplTest {
 	@DisplayName("Should forward the viewer and filters to summary visibility")
 	void shouldForwardSummaryFilters() {
 		// Given
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(null);
 		when(this.deckRepository.searchVisible(eq(4L), isNull(), eq("draft"), isNull(), eq(false),
 				any(Pageable.class))).thenReturn(Page.empty(PageRequest.of(0, 10)));
 
@@ -908,6 +996,47 @@ class DeckServiceImplTest {
 	}
 
 	@Test
+	@DisplayName("Should duplicate a readable public deck to the current actor, not the supplied owner")
+	void shouldUseCurrentActorForDuplicateOwnership() {
+		this.testDeckEntity.setUserId(1L);
+		this.testDeckEntity.setStatus(DeckStatus.PUBLISHED.getValue());
+		this.testDeckEntity.setIsPrivate(false);
+		final Actor caller = new Actor(7L, "caller", false);
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(caller);
+		when(this.currentActorProvider.requireActor()).thenReturn(caller);
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck.toBuilder()
+				.userId(1L).status(DeckStatus.PUBLISHED).isPrivate(false).build());
+		doCallRealMethod().when(this.deckAccessPolicy).requireRead(any(Deck.class), any());
+		final DeckServiceImpl service = spy(this.deckService);
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of());
+		doReturn(new DeckService.DeckWithValidation(this.testDeck, null)).when(service)
+				.createWithValidation(any(Deck.class));
+
+		service.duplicateWithValidation(1L, "Copy", 99L);
+
+		final ArgumentCaptor<Deck> captor = ArgumentCaptor.forClass(Deck.class);
+		verify(service).createWithValidation(captor.capture());
+		assertThat(captor.getValue().getUserId()).isEqualTo(7L);
+	}
+
+	@Test
+	@DisplayName("Should hide a foreign private deck from duplicate service calls")
+	void shouldHideForeignPrivateDeckFromDuplicate() {
+		this.testDeckEntity.setUserId(1L);
+		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck.toBuilder()
+				.userId(1L).status(DeckStatus.DRAFT).isPrivate(true).build());
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(new Actor(7L, "stranger", false));
+		doCallRealMethod().when(this.deckAccessPolicy).requireRead(any(Deck.class), any());
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
+
+		assertThatThrownBy(() -> this.deckService.duplicateWithValidation(1L, "Copy", 7L))
+				.isInstanceOf(DeckNotFoundException.class);
+		verify(this.cardInDeckRepository, never()).findByDeckId(1L);
+	}
+
+	@Test
 	@DisplayName("Should preserve manual cover on shared copies and fall back when the card is absent")
 	void shouldCopySharedDeckPreservingCover() {
 		final DeckServiceImpl service = spy(this.deckService);
@@ -918,7 +1047,7 @@ class DeckServiceImplTest {
 		target.setName("Copy");
 		final Deck copyDeck = this.testDeck.toBuilder().id(9L).name("Copy").build();
 		final DeckService.DeckWithValidation copy = new DeckService.DeckWithValidation(copyDeck, null);
-		doReturn(copy).when(service).duplicateWithValidation(1L, "Copy", 7L);
+		doReturn(copy).when(service).createWithValidation(any(Deck.class));
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckRepository.findById(9L)).thenReturn(Optional.of(target));
 		when(this.cardInDeckRepository.existsByDeckIdAndCardId(9L, 100L)).thenReturn(true);
@@ -1241,7 +1370,7 @@ class DeckServiceImplTest {
 		assertThatThrownBy(() -> this.deckService.update(999L, this.testDeck)).isInstanceOf(DeckNotFoundException.class)
 				.hasMessageContaining("Deck not found with id: 999");
 
-		verify(this.deckRepository).findById(999L);
+		verify(this.deckRepository).findByIdForUpdate(999L);
 		verify(this.deckRepository, never()).save(any());
 	}
 
@@ -1282,7 +1411,6 @@ class DeckServiceImplTest {
 	@DisplayName("Should refuse to add or remove cards on a published deck")
 	void shouldRefuseCardChangesOnPublishedDeck() {
 		// Given
-		when(this.deckRepository.existsById(1L)).thenReturn(true);
 		when(this.deckRepository.findStatusById(1L)).thenReturn(Optional.of(DeckStatus.PUBLISHED.getValue()));
 
 		// When/Then
@@ -1354,6 +1482,7 @@ class DeckServiceImplTest {
 	@Test
 	@DisplayName("Should reject an illegal pending deck instead of blocking the queue")
 	void shouldRejectIllegalPendingDeck() {
+		this.useReviewerContext();
 		// Given
 		final DeckIssue error = DeckIssue.builder()
 				.severity(IssueSeverity.ERROR)
@@ -1377,6 +1506,7 @@ class DeckServiceImplTest {
 	@Test
 	@DisplayName("Should refuse to approve an illegal pending deck")
 	void shouldRefuseApprovingIllegalPendingDeck() {
+		this.useReviewerContext();
 		// Given
 		final DeckIssue error = DeckIssue.builder()
 				.severity(IssueSeverity.ERROR)
@@ -1396,6 +1526,7 @@ class DeckServiceImplTest {
 	@Test
 	@DisplayName("Should approve a pending deck without a note")
 	void shouldApproveWithoutNote() {
+		this.useReviewerContext();
 		// Given
 		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
 		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList())).thenReturn(validationResult());
@@ -1414,6 +1545,7 @@ class DeckServiceImplTest {
 	@Test
 	@DisplayName("Should store a blank approval note as null")
 	void shouldStoreBlankApprovalNoteAsNull() {
+		this.useReviewerContext();
 		// Given
 		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
 		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList())).thenReturn(validationResult());
@@ -1432,7 +1564,6 @@ class DeckServiceImplTest {
 	@DisplayName("Should treat a blank finish as nonfoil")
 	void shouldTreatBlankFinishAsNonfoil() {
 		// Given
-		when(this.deckRepository.existsById(1L)).thenReturn(true);
 		when(this.cardRepository.existsById(100L)).thenReturn(true);
 		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
 				.thenReturn(Optional.empty());
@@ -1450,6 +1581,7 @@ class DeckServiceImplTest {
 	@Test
 	@DisplayName("Should require a note when rejecting")
 	void shouldRequireNoteWhenRejecting() {
+		this.useReviewerContext();
 		// Given
 		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
@@ -1464,6 +1596,7 @@ class DeckServiceImplTest {
 	@Test
 	@DisplayName("Should refuse to review a deck that is not pending")
 	void shouldRefuseReviewingNonPendingDeck() {
+		this.useReviewerContext();
 		// Given
 		this.testDeckEntity.setStatus(DeckStatus.DRAFT.getValue());
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
@@ -1516,7 +1649,6 @@ class DeckServiceImplTest {
 		final Long deckId = 1L;
 		final Long cardId = 100L;
 
-		when(this.deckRepository.existsById(deckId)).thenReturn(true);
 		when(this.cardRepository.existsById(cardId)).thenReturn(true);
 		when(this.deckRepository.findById(deckId)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
@@ -1546,13 +1678,12 @@ class DeckServiceImplTest {
 	@DisplayName("Should throw exception when adding card to non-existent deck")
 	void shouldThrowException_WhenAddingCardToNonExistentDeck() {
 		// Given
-		when(this.deckRepository.existsById(999L)).thenReturn(false);
 
 		// When/Then
 		assertThatThrownBy(() -> this.deckService.addCard(999L, 100L, 4, "main", null))
 				.isInstanceOf(DeckNotFoundException.class).hasMessageContaining("Deck not found with id: 999");
 
-		verify(this.deckRepository).existsById(999L);
+		verify(this.deckRepository).findByIdForUpdate(999L);
 		verify(this.cardInDeckRepository, never()).save(any());
 	}
 
@@ -1560,7 +1691,6 @@ class DeckServiceImplTest {
 	@DisplayName("Should throw exception when adding card with invalid quantity")
 	void shouldThrowException_WhenAddingCardWithInvalidQuantity() {
 		// Given
-		when(this.deckRepository.existsById(1L)).thenReturn(true);
 
 		// When/Then - Zero quantity
 		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 0, "main", null))
@@ -1579,7 +1709,6 @@ class DeckServiceImplTest {
 	@DisplayName("Should reject adding more copies than the per-row limit")
 	void shouldRejectQuantityAboveLimit() {
 		// Given
-		when(this.deckRepository.existsById(1L)).thenReturn(true);
 
 		// When / Then
 		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 10_000, "main", null))
@@ -1593,7 +1722,6 @@ class DeckServiceImplTest {
 	@DisplayName("Should reject a merge that exceeds the per-row limit")
 	void shouldRejectMergedQuantityAboveLimit() {
 		// Given
-		when(this.deckRepository.existsById(1L)).thenReturn(true);
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.cardRepository.existsById(100L)).thenReturn(true);
 		final CardInDeckEntity existing = CardInDeckEntity.builder().id(5L).deckId(1L).cardId(100L)
@@ -1613,7 +1741,6 @@ class DeckServiceImplTest {
 	@DisplayName("Should throw exception when adding card with invalid section")
 	void shouldThrowException_WhenAddingCardWithInvalidSection() {
 		// Given
-		when(this.deckRepository.existsById(1L)).thenReturn(true);
 
 		// When/Then - Invalid section
 		assertThatThrownBy(() -> this.deckService.addCard(1L, 100L, 4, "invalid", null))
@@ -1633,7 +1760,6 @@ class DeckServiceImplTest {
 		final Long deckId = 1L;
 		final Long cardId = 100L;
 
-		when(this.deckRepository.existsById(deckId)).thenReturn(true);
 		when(this.cardRepository.existsById(cardId)).thenReturn(true);
 		when(this.deckRepository.findById(deckId)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);
@@ -1655,13 +1781,12 @@ class DeckServiceImplTest {
 	@DisplayName("Should throw exception when removing card from non-existent deck")
 	void shouldThrowException_WhenRemovingCardFromNonExistentDeck() {
 		// Given
-		when(this.deckRepository.existsById(999L)).thenReturn(false);
 
 		// When/Then
 		assertThatThrownBy(() -> this.deckService.removeCard(999L, 100L, 1, "main", null))
 				.isInstanceOf(DeckNotFoundException.class).hasMessageContaining("Deck not found with id: 999");
 
-		verify(this.deckRepository).existsById(999L);
+		verify(this.deckRepository).findByIdForUpdate(999L);
 		verify(this.cardInDeckRepository, never()).deleteByDeckIdAndCardIdAndSectionAndFinish(any(), any(), any(), any());
 	}
 
@@ -1673,7 +1798,6 @@ class DeckServiceImplTest {
 		final Long cardId = 999L;
 		final String section = "main";
 
-		when(this.deckRepository.existsById(deckId)).thenReturn(true);
 		when(this.deckRepository.findById(deckId)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, section, "nonfoil"))
 				.thenReturn(Optional.empty());
@@ -1690,7 +1814,6 @@ class DeckServiceImplTest {
 	@DisplayName("Should throw exception when removing card with invalid quantity")
 	void shouldThrowException_WhenRemovingCardWithInvalidQuantity() {
 		// Given
-		when(this.deckRepository.existsById(1L)).thenReturn(true);
 
 		// When/Then - Zero quantity
 		assertThatThrownBy(() -> this.deckService.removeCard(1L, 100L, 0, "main", null))
@@ -1709,7 +1832,6 @@ class DeckServiceImplTest {
 	@DisplayName("Should throw exception when removing card with invalid section")
 	void shouldThrowException_WhenRemovingCardWithInvalidSection() {
 		// Given
-		when(this.deckRepository.existsById(1L)).thenReturn(true);
 
 		// When/Then
 		assertThatThrownBy(() -> this.deckService.removeCard(1L, 100L, 1, "invalid", null))
@@ -1728,7 +1850,6 @@ class DeckServiceImplTest {
 		final CardInDeckEntity mainCard = CardInDeckEntity.builder().id(1L).deckId(deckId).cardId(cardId).quantity(4)
 				.section("main").build();
 
-		when(this.deckRepository.existsById(deckId)).thenReturn(true);
 		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, "main", "nonfoil"))
 				.thenReturn(Optional.of(mainCard));
 		doNothing().when(this.cardInDeckRepository).deleteByDeckIdAndCardIdAndSectionAndFinish(deckId, cardId, "main", "nonfoil");
@@ -1749,7 +1870,6 @@ class DeckServiceImplTest {
 		// Given
 		final CardInDeckEntity existingCard = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L)
 				.quantity(1).section("main").build();
-		when(this.deckRepository.existsById(1L)).thenReturn(true);
 		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
 				.thenReturn(Optional.of(existingCard));
 		when(this.cardInDeckRepository.existsByDeckIdAndCardId(1L, 100L)).thenReturn(false);
@@ -1770,7 +1890,6 @@ class DeckServiceImplTest {
 		// Given
 		final CardInDeckEntity existingCard = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L)
 				.quantity(1).section("main").build();
-		when(this.deckRepository.existsById(1L)).thenReturn(true);
 		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
 				.thenReturn(Optional.of(existingCard));
 		when(this.cardInDeckRepository.existsByDeckIdAndCardId(1L, 100L)).thenReturn(true);
@@ -1791,7 +1910,6 @@ class DeckServiceImplTest {
 		// Given
 		final CardInDeckEntity existingCard = CardInDeckEntity.builder().id(1L).deckId(1L).cardId(100L)
 				.quantity(4).section("main").build();
-		when(this.deckRepository.existsById(1L)).thenReturn(true);
 		when(this.cardInDeckRepository.findByDeckIdAndCardIdAndSectionAndFinish(1L, 100L, "main", "nonfoil"))
 				.thenReturn(Optional.of(existingCard));
 		when(this.cardInDeckRepository.save(any(CardInDeckEntity.class))).thenReturn(existingCard);
@@ -1851,7 +1969,6 @@ class DeckServiceImplTest {
 	@DisplayName("Should reject adding a non-existent card")
 	void shouldThrowException_WhenAddingNonExistentCard() {
 		// Given
-		when(this.deckRepository.existsById(1L)).thenReturn(true);
 		when(this.cardRepository.existsById(100L)).thenReturn(false);
 
 		// When/Then
@@ -1865,6 +1982,7 @@ class DeckServiceImplTest {
 	@Test
 	@DisplayName("Should require a note for null and blank rejections")
 	void shouldRequireNoteWhenRejectingNullOrBlank() {
+		this.useReviewerContext();
 		this.testDeckEntity.setStatus(DeckStatus.PENDING_REVIEW.getValue());
 		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(this.testDeckEntity));
 
@@ -1880,6 +1998,7 @@ class DeckServiceImplTest {
 	@Test
 	@DisplayName("Should forward both anonymous and signed-in viewers to visibility")
 	void shouldForwardViewersToVisibilityFilter() {
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(null, new Actor(4L, "janedoe", false));
 		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), isNull(), eq(false),
 				any(Pageable.class))).thenReturn(Page.empty());
 		when(this.deckRepository.searchVisible(eq(4L), isNull(), eq("draft"), eq(4L), eq(false),
@@ -1891,6 +2010,10 @@ class DeckServiceImplTest {
 
 		verify(this.deckRepository).searchVisible(null, null, null, null, false, Pageable.ofSize(10));
 		verify(this.deckRepository).searchVisible(4L, null, "draft", 4L, false, Pageable.ofSize(10));
+	}
+
+	private void useReviewerContext() {
+		when(this.currentActorProvider.requireActor()).thenReturn(new Actor(7L, "reviewer", true));
 	}
 
 	// ==================== EDITOR OPS (MOVE, ABSOLUTE QUANTITY, VERSION) ====================
@@ -2110,6 +2233,7 @@ class DeckServiceImplTest {
 	@DisplayName("Should cover null versions and version checks on companion and delete")
 	void shouldHandleVersionEdgeCases() {
 		this.testDeckEntity.setVersion(null);
+		when(this.deckRepository.existsById(1L)).thenReturn(true);
 		when(this.deckRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(this.testDeckEntity));
 		when(this.cardRepository.existsById(100L)).thenReturn(true);
 		when(this.deckEntityMapper.toModel(this.testDeckEntity)).thenReturn(this.testDeck);

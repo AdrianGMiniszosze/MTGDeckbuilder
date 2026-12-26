@@ -16,6 +16,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundExcep
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotLegalException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DuplicateCardException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ForbiddenOperationException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.FolderNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.StaleDeckVersionException;
@@ -25,6 +26,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardInDeckEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckCommanderEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.SetEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
@@ -72,6 +74,8 @@ public class DeckServiceImpl implements DeckService {
 	private final DeckFolderRepository deckFolderRepository;
 	private final NotificationService notificationService;
 	private final UserRepository userRepository;
+	private final CurrentActorProvider currentActorProvider;
+	private final DeckAccessPolicy deckAccessPolicy;
 
 	@Override
 	public List<Deck> getAll(int pageSize, int pageNumber, Long userId, Long formatId, DeckStatus status,
@@ -139,8 +143,9 @@ public class DeckServiceImpl implements DeckService {
 	private VisiblePage resolveVisiblePage(int pageSize, int pageNumber, Long userId, Long formatId,
 			DeckStatus status, String name, Boolean hasIssues, ValidationStatus validationStatus, Actor viewer,
 			boolean computePageValidation) {
-		final Long viewerId = viewer != null ? viewer.userId() : null;
-		final boolean admin = viewer != null && viewer.admin();
+		final Actor actor = this.currentActorProvider.currentActorOrNull();
+		final Long viewerId = actor != null ? actor.userId() : null;
+		final boolean admin = actor != null && actor.admin();
 		final String statusValue = status != null ? status.getValue() : null;
 		final String namePattern = SqlLikePattern.contains(name);
 		final boolean validationFilter = hasIssues != null || validationStatus != null;
@@ -228,32 +233,39 @@ public class DeckServiceImpl implements DeckService {
 
 	@Override
 	public Optional<Deck> findById(Long id) {
-		return this.deckRepository.findById(id).map(this::buildDeckWithCards);
+		return this.deckRepository.findById(id).map(entity -> {
+			this.requireRead(entity);
+			return this.buildDeckWithCards(entity);
+		});
 	}
 
 	@Override
 	public Optional<Deck> findHeader(Long id) {
-		return this.deckRepository.findById(id).map(this.deckEntityMapper::toModel);
+		return this.deckRepository.findById(id).map(entity -> {
+			this.requireRead(entity);
+			return this.deckEntityMapper.toModel(entity);
+		});
 	}
 
 	@Override
 	@Transactional(readOnly = true)
 	public Optional<DeckWithValidation> findWithValidation(Long id) {
 		return this.deckRepository.findById(id).map(entity -> {
-			final List<CardInDeckEntity> rows = this.cardInDeckRepository.findByDeckId(id);
-			final Map<Long, CardEntity> cardsById = loadCards(rows);
-			final Map<Long, SetEntity> setsById = loadSets(cardsById.values());
-			final List<Long> commanderCardIds = commanderCardIds(id);
-			final Deck deck = toDeckModel(entity, rows, cardsById, setsById, commanderCardIds);
-			final DeckValidationResult validation = this.deckValidationService.evaluate(entity, rows, cardsById,
-					commanderCardIds);
-			return new DeckWithValidation(deck, validation);
+			this.requireRead(entity);
+			return this.buildDeckWithValidation(entity);
 		});
 	}
 
 	@Override
 	@Transactional(readOnly = true)
+	public Optional<DeckWithValidation> findSharedWithValidation(Long id) {
+		return this.deckRepository.findById(id).map(this::buildDeckWithValidation);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
 	public DeckWithValidation buildWithValidation(DeckEntity deck) {
+		this.requireRead(deck);
 		return this.buildDeckWithValidation(deck);
 	}
 
@@ -264,6 +276,7 @@ public class DeckServiceImpl implements DeckService {
 
 	@Override
 	public DeckListResult findByUserIdPage(Long userId, int pageSize, int pageNumber) {
+		this.deckAccessPolicy.requireSelfOrAdmin(userId, this.currentActorProvider.currentActorOrNull());
 		final Pageable pageable = PageRequest.of(pageNumber, pageSize);
 		final Page<DeckEntity> page = this.deckRepository.findByUserId(userId, pageable);
 		return DeckListResult.of(this.withCards(page.getContent()), PaginationConfig.toCount(page.getTotalElements()));
@@ -271,7 +284,10 @@ public class DeckServiceImpl implements DeckService {
 
 	@Override
 	public List<Deck> findByFormat(Long formatId) {
-		return this.withCards(this.deckRepository.findByFormatId(formatId));
+		final Actor actor = this.currentActorProvider.currentActorOrNull();
+		final List<DeckEntity> visible = this.deckRepository.findByFormatId(formatId).stream()
+				.filter(deck -> isReadable(deck, actor)).toList();
+		return this.withCards(visible);
 	}
 
 	@Override
@@ -283,8 +299,9 @@ public class DeckServiceImpl implements DeckService {
 	@Override
 	@Transactional
 	public DeckWithValidation createWithValidation(Deck deck) {
+		final Actor actor = this.currentActorProvider.requireActor();
 		final LocalDateTime now = LocalDateTime.now();
-		deck = deck.toBuilder().created(now).modified(now).build();
+		deck = deck.toBuilder().userId(actor.userId()).created(now).modified(now).build();
 
 		DeckEntity entity = this.deckEntityMapper.toEntity(deck);
 		// New decks are always drafts: format rules are not applied when saving.
@@ -319,6 +336,12 @@ public class DeckServiceImpl implements DeckService {
 	public DeckWithValidation duplicateWithValidation(Long sourceDeckId, String deckName, Long ownerUserId) {
 		final DeckEntity source = this.deckRepository.findById(sourceDeckId)
 			.orElseThrow(() -> new DeckNotFoundException(sourceDeckId));
+		this.requireRead(source);
+		final Actor actor = this.currentActorProvider.requireActor();
+		return this.copyDeck(source, sourceDeckId, deckName, actor);
+	}
+
+	private DeckWithValidation copyDeck(DeckEntity source, Long sourceDeckId, String deckName, Actor actor) {
 		final List<Deck.CardInDeck> cards = this.cardInDeckRepository.findByDeckId(sourceDeckId)
 			.stream()
 			.map(row -> new Deck.CardInDeck(null, row.getCardId(), null, row.getQuantity(), row.getSection(),
@@ -328,7 +351,7 @@ public class DeckServiceImpl implements DeckService {
 			.name(copyName(deckName, source.getName()))
 			.description(source.getDescription())
 			.formatId(source.getFormatId())
-			.userId(ownerUserId)
+			.userId(actor.userId())
 			.isPrivate(true)
 			.tournament(source.getTournament())
 			.parentDeckId(source.getId())
@@ -342,9 +365,10 @@ public class DeckServiceImpl implements DeckService {
 	@Override
 	@Transactional
 	public DeckWithValidation copySharedWithValidation(Long sourceDeckId, String deckName, Long ownerUserId) {
-		final DeckWithValidation copy = this.duplicateWithValidation(sourceDeckId, deckName, ownerUserId);
+		final Actor actor = this.currentActorProvider.requireActor();
 		final DeckEntity source = this.deckRepository.findById(sourceDeckId)
 			.orElseThrow(() -> new DeckNotFoundException(sourceDeckId));
+		final DeckWithValidation copy = this.copyDeck(source, sourceDeckId, deckName, actor);
 		final DeckEntity target = this.deckRepository.findById(copy.deck().getId())
 			.orElseThrow(() -> new DeckNotFoundException(copy.deck().getId()));
 		if (source.getCoverCardId() != null
@@ -431,22 +455,25 @@ public class DeckServiceImpl implements DeckService {
 	@Override
 	@Transactional
 	public boolean deleteById(Long id, Long expectedVersion) {
-		if (expectedVersion == null) {
-			if (!this.deckRepository.existsById(id)) {
-				return false;
-			}
-			this.deckRepository.deleteById(id);
-			return true;
+		if (!this.deckRepository.existsById(id)) {
+			return false;
 		}
 		final DeckEntity deck = this.loadForWrite(id);
 		requireExpectedVersion(deck, expectedVersion);
-		this.deckRepository.delete(deck);
+		if (expectedVersion == null) {
+			this.deckRepository.deleteById(id);
+		} else {
+			this.deckRepository.delete(deck);
+		}
 		return true;
 	}
 
 	@Override
 	@Transactional(readOnly = true)
 	public DeckValidationResult validate(Long deckId) {
+		final DeckEntity deck = this.deckRepository.findById(deckId)
+				.orElseThrow(() -> new DeckNotFoundException(deckId));
+		this.requireRead(deck);
 		return this.deckValidationService.evaluate(deckId);
 	}
 
@@ -505,7 +532,12 @@ public class DeckServiceImpl implements DeckService {
 	@Transactional
 	public DeckWithValidation reviewWithValidation(Long deckId, DeckReviewDecision decision, String note,
 			Long reviewerId, Long expectedVersion) {
+		final Actor reviewer = this.currentActorProvider.requireActor();
+		this.deckAccessPolicy.requireAdmin(reviewer);
 		final DeckEntity entity = this.loadForWrite(deckId);
+		if (reviewer.userId().equals(entity.getUserId())) {
+			throw new ForbiddenOperationException("You cannot review your own deck");
+		}
 		requireExpectedVersion(entity, expectedVersion);
 		if (!DeckStatus.PENDING_REVIEW.getValue().equals(entity.getStatus())) {
 			throw new InvalidDeckCompositionException("Deck is not pending review");
@@ -532,7 +564,7 @@ public class DeckServiceImpl implements DeckService {
 		}
 		entity.setSubmittedAt(null);
 		entity.setReviewedAt(LocalDateTime.now());
-		entity.setReviewedBy(reviewerId);
+		entity.setReviewedBy(reviewer.userId());
 		entity.setReviewNote(note == null || note.isBlank() ? null : note.trim());
 		incrementVersion(entity);
 		final DeckEntity savedEntity = this.deckRepository.save(entity);
@@ -675,10 +707,8 @@ public class DeckServiceImpl implements DeckService {
 	@Transactional
 	public DeckWithValidation addCardWithValidation(Long deckId, Long cardId, int quantity, String section,
 			String finish, Long expectedVersion) {
-		if (!this.deckRepository.existsById(deckId)) {
-			throw new DeckNotFoundException(deckId);
-		}
-		requireEditableStatus(this.deckRepository.findStatusById(deckId).orElse(null));
+		final DeckEntity deck = this.loadForWrite(deckId);
+		requireEditableStatus(this.deckRepository.findStatusById(deckId).orElse(deck.getStatus()));
 
 		if (quantity <= 0) {
 			throw new InvalidDeckCompositionException("Quantity must be greater than 0");
@@ -697,8 +727,6 @@ public class DeckServiceImpl implements DeckService {
 			throw new CardNotFoundException(cardId);
 		}
 
-		final DeckEntity deck = this.loadForWrite(deckId);
-		requireEditable(deck);
 		requireExpectedVersion(deck, expectedVersion);
 
 		// Check if card already exists in this section with this finish
@@ -759,10 +787,8 @@ public class DeckServiceImpl implements DeckService {
 	@Transactional
 	public DeckWithValidation removeCardWithValidation(Long deckId, Long cardId, int quantity, String section,
 			String finish, Long expectedVersion) {
-		if (!this.deckRepository.existsById(deckId)) {
-			throw new DeckNotFoundException(deckId);
-		}
-		requireEditableStatus(this.deckRepository.findStatusById(deckId).orElse(null));
+		final DeckEntity deck = this.loadForWrite(deckId);
+		requireEditableStatus(this.deckRepository.findStatusById(deckId).orElse(deck.getStatus()));
 
 		if (quantity <= 0) {
 			throw new InvalidDeckCompositionException("Quantity must be greater than 0");
@@ -774,8 +800,6 @@ public class DeckServiceImpl implements DeckService {
 		}
 		final String normalizedFinish = normalizeFinish(finish);
 
-		final DeckEntity deck = this.loadForWrite(deckId);
-		requireEditable(deck);
 		requireExpectedVersion(deck, expectedVersion);
 
 		// Check if card exists in this section with this finish
@@ -1339,7 +1363,24 @@ public class DeckServiceImpl implements DeckService {
 		if (locked.isEmpty()) {
 			locked = this.deckRepository.findById(deckId);
 		}
-		return locked.orElseThrow(() -> new DeckNotFoundException(deckId));
+		final DeckEntity deck = locked.orElseThrow(() -> new DeckNotFoundException(deckId));
+		this.requireWrite(deck);
+		return deck;
+	}
+
+	private void requireRead(DeckEntity deck) {
+		this.deckAccessPolicy.requireRead(this.deckEntityMapper.toModel(deck),
+				this.currentActorProvider.currentActorOrNull());
+	}
+
+	private void requireWrite(DeckEntity deck) {
+		this.deckAccessPolicy.requireWrite(this.deckEntityMapper.toModel(deck),
+				this.currentActorProvider.currentActorOrNull());
+	}
+
+	private boolean isReadable(DeckEntity deck, Actor actor) {
+		return (DeckStatus.PUBLISHED.getValue().equals(deck.getStatus()) && Boolean.FALSE.equals(deck.getIsPrivate()))
+				|| (actor != null && (actor.admin() || actor.userId().equals(deck.getUserId())));
 	}
 
 	private static void requireExpectedVersion(DeckEntity deck, Long expectedVersion) {

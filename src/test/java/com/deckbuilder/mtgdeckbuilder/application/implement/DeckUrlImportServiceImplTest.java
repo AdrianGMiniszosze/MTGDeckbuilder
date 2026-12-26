@@ -3,13 +3,19 @@ package com.deckbuilder.mtgdeckbuilder.application.implement;
 import com.deckbuilder.mtgdeckbuilder.application.DeckImportService;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.DeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ForbiddenOperationException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ImportUrlUnsupportedException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidImportUrlException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.StaleDeckVersionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.external.ExternalDeckUrlFetcher;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.DeckEntityMapper;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.ExternalImportProperties;
+import com.deckbuilder.mtgdeckbuilder.application.implement.DeckAccessPolicy;
+import com.deckbuilder.mtgdeckbuilder.model.Actor;
+import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckImportMode;
 import com.deckbuilder.mtgdeckbuilder.model.DeckImportResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckImportSummary;
@@ -18,6 +24,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.net.URI;
@@ -27,6 +34,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -46,14 +54,53 @@ class DeckUrlImportServiceImplTest {
 	@Mock
 	private ArchidektDeckAdapter adapter;
 
+	@Mock
+	private CurrentActorProvider currentActorProvider;
+
+	@Mock
+	private DeckEntityMapper deckEntityMapper;
+
+	@Spy
+	private DeckAccessPolicy deckAccessPolicy;
+
 	private ExternalImportProperties properties;
 	private DeckUrlImportServiceImpl service;
 
 	@BeforeEach
 	void setUp() {
 		this.properties = new ExternalImportProperties();
+		lenient().when(this.currentActorProvider.requireActor()).thenReturn(new Actor(1L, "owner", false));
+		lenient().when(this.currentActorProvider.currentActorOrNull()).thenReturn(new Actor(1L, "owner", false));
+		lenient().when(this.deckEntityMapper.toModel(org.mockito.ArgumentMatchers.any(DeckEntity.class)))
+				.thenAnswer(invocation -> {
+					final DeckEntity source = invocation.getArgument(0);
+					return Deck.builder().id(source.getId()).userId(source.getUserId())
+							.status(com.deckbuilder.mtgdeckbuilder.model.DeckStatus.fromValue(source.getStatus()))
+							.isPrivate(source.getIsPrivate()).build();
+				});
+		lenient().doNothing().when(this.deckAccessPolicy).requireWrite(org.mockito.ArgumentMatchers.any(Deck.class),
+				org.mockito.ArgumentMatchers.any());
 		this.service = new DeckUrlImportServiceImpl(this.deckRepository, this.deckImportService, this.urlFetcher,
-				this.properties, this.adapter);
+				this.properties, this.adapter, this.currentActorProvider, this.deckEntityMapper,
+				this.deckAccessPolicy);
+	}
+
+	@Test
+	@DisplayName("Should deny URL import by a foreign actor before fetching a public deck")
+	void shouldDenyForeignUrlImportAtServiceLayer() {
+		final URI uri = URI.create("https://archidekt.com/decks/1/");
+		final DeckEntity publicDeck = deck(1L, "published", 1L);
+		publicDeck.setUserId(1L);
+		publicDeck.setIsPrivate(false);
+		when(this.urlFetcher.parseUrl("https://archidekt.com/decks/1/")).thenReturn(uri);
+		when(this.deckRepository.findById(1L)).thenReturn(Optional.of(publicDeck));
+		when(this.currentActorProvider.currentActorOrNull()).thenReturn(new Actor(2L, "stranger", false));
+		org.mockito.Mockito.doCallRealMethod().when(this.deckAccessPolicy)
+				.requireWrite(org.mockito.ArgumentMatchers.any(Deck.class), org.mockito.ArgumentMatchers.any());
+
+		assertThatThrownBy(() -> this.service.importFromUrl(1L, "https://archidekt.com/decks/1/",
+				DeckImportMode.MERGE, false, null)).isInstanceOf(ForbiddenOperationException.class);
+		verify(this.urlFetcher, never()).fetch(org.mockito.ArgumentMatchers.any());
 	}
 
 	@Test
@@ -87,6 +134,7 @@ class DeckUrlImportServiceImplTest {
 				DeckImportMode.MERGE, false, null)).isInstanceOf(InvalidDeckCompositionException.class);
 
 		final DeckEntity draft = deck(2L, "draft", 2L);
+		draft.setUserId(1L);
 		when(this.deckRepository.findById(2L)).thenReturn(Optional.of(draft));
 		assertThatThrownBy(() -> this.service.importFromUrl(2L, "https://archidekt.com/decks/1/",
 				DeckImportMode.MERGE, false, 1L)).isInstanceOf(StaleDeckVersionException.class);
@@ -157,6 +205,7 @@ class DeckUrlImportServiceImplTest {
 	private static DeckEntity deck(Long id, String status, Long version) {
 		final DeckEntity deck = new DeckEntity();
 		deck.setId(id);
+		deck.setUserId(id);
 		deck.setStatus(status);
 		deck.setVersion(version);
 		return deck;

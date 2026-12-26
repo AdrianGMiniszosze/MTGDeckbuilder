@@ -15,6 +15,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.DeckShareLinkEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthEmailProperties;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CurrentActorProvider;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.ShareLinkProperties;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.CreatedShareLink;
@@ -52,6 +53,9 @@ public class DeckShareLinkServiceImpl implements DeckShareLinkService {
 	private final DeckService deckService;
 	private final ShareLinkProperties shareLinkProperties;
 	private final AuthEmailProperties emailProperties;
+	private final CurrentActorProvider currentActorProvider;
+	private final com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.DeckEntityMapper deckEntityMapper;
+	private final DeckAccessPolicy deckAccessPolicy;
 	private final Clock clock;
 
 	@Override
@@ -59,13 +63,15 @@ public class DeckShareLinkServiceImpl implements DeckShareLinkService {
 	public CreatedShareLink create(Long deckId, Integer expiresInDays, Actor actor) {
 		final DeckEntity deck = this.deckRepository.findById(deckId)
 			.orElseThrow(() -> new DeckNotFoundException(deckId));
+		final Actor currentActor = this.currentActorProvider.requireActor();
+		this.requireDeckManagement(deck, currentActor);
 		final int days = this.resolveTtlDays(expiresInDays);
 		final LocalDateTime now = LocalDateTime.now(this.clock);
 		final String rawToken = generateToken();
 		final DeckShareLinkEntity entity = new DeckShareLinkEntity();
 		entity.setDeckId(deck.getId());
 		entity.setTokenHash(hash(rawToken));
-		entity.setCreatedBy(actor.userId());
+		entity.setCreatedBy(currentActor.userId());
 		entity.setCreatedAt(now);
 		entity.setExpiresAt(now.plusDays(days));
 		final DeckShareLinkEntity saved = this.shareLinkRepository.save(entity);
@@ -76,6 +82,7 @@ public class DeckShareLinkServiceImpl implements DeckShareLinkService {
 	@Override
 	@Transactional(readOnly = true)
 	public List<DeckShareLink> list(Long deckId) {
+		this.requireDeckManagement(deckId);
 		final LocalDateTime now = LocalDateTime.now(this.clock);
 		return this.shareLinkRepository.findByDeckIdOrderByCreatedAtDescIdDesc(deckId).stream()
 			.map(entity -> this.toModel(entity, now))
@@ -85,12 +92,14 @@ public class DeckShareLinkServiceImpl implements DeckShareLinkService {
 	@Override
 	@Transactional
 	public void revoke(Long deckId, Long linkId, Actor actor) {
+		final Actor currentActor = this.currentActorProvider.requireActor();
+		this.requireDeckManagement(deckId, currentActor);
 		final DeckShareLinkEntity entity = this.shareLinkRepository.findByIdAndDeckId(linkId, deckId)
 			.orElseThrow(ShareLinkNotFoundException::new);
 		if (entity.getRevokedAt() == null) {
 			final LocalDateTime now = LocalDateTime.now(this.clock);
 			entity.setRevokedAt(now);
-			entity.setRevokedBy(actor.userId());
+			entity.setRevokedBy(currentActor.userId());
 			this.shareLinkRepository.save(entity);
 		}
 	}
@@ -99,7 +108,7 @@ public class DeckShareLinkServiceImpl implements DeckShareLinkService {
 	@Transactional(readOnly = true)
 	public SharedDeck readShared(String token) {
 		final DeckShareLinkEntity link = this.requireActiveLink(token);
-		final DeckService.DeckWithValidation result = this.deckService.findWithValidation(link.getDeckId())
+		final DeckService.DeckWithValidation result = this.deckService.findSharedWithValidation(link.getDeckId())
 			.orElseThrow(ShareLinkNotFoundException::new);
 		return this.toSharedDeck(result);
 	}
@@ -108,7 +117,22 @@ public class DeckShareLinkServiceImpl implements DeckShareLinkService {
 	@Transactional
 	public DeckService.DeckWithValidation copyShared(String token, String deckName, Long ownerUserId) {
 		final DeckShareLinkEntity link = this.requireActiveLink(token);
-		return this.deckService.copySharedWithValidation(link.getDeckId(), deckName, ownerUserId);
+		final Actor actor = this.currentActorProvider.requireActor();
+		return this.deckService.copySharedWithValidation(link.getDeckId(), deckName, actor.userId());
+	}
+
+	private void requireDeckManagement(Long deckId) {
+		final Actor actor = this.currentActorProvider.requireActor();
+		this.requireDeckManagement(deckId, actor);
+	}
+
+	private void requireDeckManagement(Long deckId, Actor actor) {
+		this.requireDeckManagement(this.deckRepository.findById(deckId)
+				.orElseThrow(() -> new DeckNotFoundException(deckId)), actor);
+	}
+
+	private void requireDeckManagement(DeckEntity deck, Actor actor) {
+		this.deckAccessPolicy.requireWrite(this.deckEntityMapper.toModel(deck), actor);
 	}
 
 	private DeckShareLinkEntity requireActiveLink(String rawToken) {
