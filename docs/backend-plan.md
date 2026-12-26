@@ -275,8 +275,10 @@ normal, pero impiden paridad total o eficiencia a escala.
 ## Operacion y despliegue
 
 - **`B-PROD` ↔ `F-PROD` (ambos Pendiente):** el backend ya tiene perfil `prod`,
-  validaciones fail-fast, probes de salud, controles de Actuator y smoke automatizado
-  de instalación Flyway; el preflight SQL es una comprobación operativa manual.
+  validaciones fail-fast (incluidos TLS de PostgreSQL, coherencia CORS/cookie,
+  URLs de share HTTPS y transporte SMTP), límites de tiempo DB/Hikari, probes de salud,
+  controles de Actuator y smoke automatizado de instalación Flyway; el preflight SQL es
+  una comprobación operativa manual.
   `docs/PRODUCTION_READINESS.md` separa esas protecciones de los
   gates de entorno todavía abiertos: hosting/región/DNS/TLS, secretos/SMTP, ingress y
   estrategia de rate limit tras proxy, bootstrap admin, backup/restore, monitorización,

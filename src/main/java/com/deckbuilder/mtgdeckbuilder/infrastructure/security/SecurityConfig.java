@@ -80,6 +80,7 @@ public class SecurityConfig {
 		configuration.setAllowedOrigins(properties.getAllowedOrigins());
 		configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
 		configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "If-Match"));
+		configuration.setExposedHeaders(List.of("Retry-After"));
 		// Credentialed CORS is required so the browser sends and stores the
 		// HttpOnly refresh cookie; origins remain an explicit allowlist.
 		configuration.setAllowCredentials(true);

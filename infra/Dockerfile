@@ -10,5 +10,6 @@ EXPOSE 8080
 
 # A production container must explicitly override this for local development.
 ENV SPRING_PROFILES_ACTIVE=prod
+ENV TZ=UTC
 USER app
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-Duser.timezone=UTC", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]

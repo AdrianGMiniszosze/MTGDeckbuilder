@@ -6,6 +6,9 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.security.CorsProperties;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.RefreshCookieProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.core.env.MapPropertySource;
 
@@ -16,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("Production Configuration Validator Tests")
+@ExtendWith(OutputCaptureExtension.class)
 class ProductionConfigurationValidatorTest {
 
 	@Test
@@ -24,6 +28,20 @@ class ProductionConfigurationValidatorTest {
 		final Fixture fixture = fixture();
 		final ProductionConfigurationValidator validator = validator(fixture);
 		assertThatCode(validator::validate).doesNotThrowAnyException();
+	}
+
+	@Test
+	@DisplayName("Should require PostgreSQL TLS")
+	void shouldRequireDatabaseTls() {
+		assertInvalid(environment -> environment.setProperty("spring.datasource.url",
+				"jdbc:postgresql://db.example.com/mtg?sslmode=disable"));
+		assertInvalid(environment -> environment.setProperty("spring.datasource.url",
+				"jdbc:postgresql://db.example.com/mtg"));
+		assertThatCode(() -> assertValid(environment -> environment.setProperty("spring.datasource.url",
+				"jdbc:postgresql://db.example.com/mtg?sslmode=verify-full"))).doesNotThrowAnyException();
+		assertThatCode(() -> assertValid(environment -> environment.setProperty("spring.datasource.url",
+				"jdbc:postgresql://db-a.example.com,db-b.example.com/mtg?sslmode=require")))
+				.doesNotThrowAnyException();
 	}
 
 	@Test
@@ -44,9 +62,11 @@ class ProductionConfigurationValidatorTest {
 		assertInvalid(environment -> environment.setProperty("spring.datasource.url", "jdbc:postgresql://:5432/db"));
 		assertInvalid(environment -> removeProperty(environment, "spring.datasource.url"));
 		assertThatCode(() -> assertValid(environment -> environment.setProperty("spring.datasource.url",
-				"jdbc:postgresql://db-a.example.com,db-b.example.com/db"))).doesNotThrowAnyException();
+				"jdbc:postgresql://db-a.example.com,db-b.example.com/db?sslmode=require")))
+				.doesNotThrowAnyException();
 		assertThatCode(() -> assertValid(environment -> environment.setProperty("spring.datasource.url",
-				"jdbc:postgresql://user:pass@db.example.com/db"))).doesNotThrowAnyException();
+				"jdbc:postgresql://user:pass@db.example.com/db?sslmode=verify-full")))
+				.doesNotThrowAnyException();
 	}
 
 	@Test
@@ -73,6 +93,41 @@ class ProductionConfigurationValidatorTest {
 	}
 
 	@Test
+	@DisplayName("Should reject cross-site CORS origins when refresh cookies are SameSite=Strict")
+	void shouldRequireSameSiteCorsOrigins() {
+		assertInvalid((environment, email, limits, cors) ->
+				cors.setAllowedOrigins(List.of("https://app.example.com", "https://other.example.net")));
+		assertThatCode(() -> assertValid((environment, email, limits, cors) ->
+				cors.setAllowedOrigins(List.of("https://app.example.com", "https://app.example.com:8443"))))
+				.doesNotThrowAnyException();
+	}
+
+	@Test
+	@DisplayName("Should require HTTPS for a configured share-link base URL")
+	void shouldRequireHttpsShareLinkBaseUrl() {
+		assertInvalid(environment -> environment.setProperty("app.private-links.share-base-url",
+				"http://app.example.com/shared/decks"));
+		assertInvalid(environment -> environment.setProperty("app.private-links.share-base-url", "https://["));
+		assertInvalid(environment -> environment.setProperty("app.private-links.share-base-url", "https:///shared/decks"));
+		assertInvalid(environment -> environment.setProperty("app.private-links.share-base-url",
+				"https://user:pass@app.example.com/shared/decks"));
+		assertThatCode(() -> assertValid(environment -> environment.setProperty("app.private-links.share-base-url", " ")))
+				.doesNotThrowAnyException();
+		assertThatCode(() -> assertValid(environment -> environment.setProperty("app.private-links.share-base-url",
+				"https://app.example.com/shared/decks"))).doesNotThrowAnyException();
+	}
+
+	@Test
+	@DisplayName("Should warn when production bootstrap-admin mode remains enabled")
+	void shouldWarnWhenBootstrapAdminEnabled(CapturedOutput output) {
+		final Fixture fixture = fixture();
+		fixture.environment().setProperty("app.security.bootstrap-admin.enabled", "true");
+
+		assertThatCode(validator(fixture)::validate).doesNotThrowAnyException();
+		org.assertj.core.api.Assertions.assertThat(output).contains("BOOTSTRAP_ADMIN_ENABLED");
+	}
+
+	@Test
 	@DisplayName("Should reject local mail sinks in production")
 	void shouldRequireRemoteSmtp() {
 		assertInvalid(environment -> removeProperty(environment, "spring.mail.host"));
@@ -93,8 +148,17 @@ class ProductionConfigurationValidatorTest {
 			environment.setProperty("spring.mail.properties.mail.smtp.starttls.enable", "false");
 			environment.setProperty("spring.mail.properties.mail.smtp.ssl.enable", "false");
 		});
+		assertInvalid(environment -> environment.setProperty("spring.mail.properties.mail.smtp.ssl.enable", "true"));
+		assertInvalid(environment -> {
+			environment.setProperty("spring.mail.properties.mail.smtp.starttls.enable", "false");
+			environment.setProperty("spring.mail.properties.mail.smtp.starttls.required", "true");
+			environment.setProperty("spring.mail.properties.mail.smtp.ssl.enable", "false");
+		});
+		assertInvalid(environment -> environment.setProperty(
+				"spring.mail.properties.mail.smtp.starttls.required", "false"));
 		assertThatCode(() -> assertValid(environment -> {
 			environment.setProperty("spring.mail.properties.mail.smtp.starttls.enable", "false");
+			environment.setProperty("spring.mail.properties.mail.smtp.starttls.required", "false");
 			environment.setProperty("spring.mail.properties.mail.smtp.ssl.enable", "true");
 		})).doesNotThrowAnyException();
 	}
@@ -103,6 +167,8 @@ class ProductionConfigurationValidatorTest {
 	@DisplayName("Should require positive SMTP connection, read and write timeouts")
 	void shouldRequirePositiveSmtpTimeouts() {
 		assertInvalid(environment -> environment.setProperty("spring.mail.properties.mail.smtp.connectiontimeout", "0"));
+		assertInvalid(environment -> removeProperty(environment,
+				"spring.mail.properties.mail.smtp.connectiontimeout"));
 		assertInvalid(environment -> environment.setProperty("spring.mail.properties.mail.smtp.timeout", "-1"));
 		assertInvalid(environment -> environment.setProperty("spring.mail.properties.mail.smtp.writetimeout", "0"));
 		assertThatCode(() -> assertValid(environment -> {
@@ -156,6 +222,12 @@ class ProductionConfigurationValidatorTest {
 		validator(fixture).validate();
 	}
 
+	private static void assertValid(BeanChange change) {
+		final Fixture fixture = fixture();
+		change.apply(fixture.environment(), fixture.email(), fixture.limits(), fixture.cors());
+		validator(fixture).validate();
+	}
+
 	private static void assertInvalid(BeanChange change) {
 		final Fixture fixture = fixture();
 		change.apply(fixture.environment(), fixture.email(), fixture.limits(), fixture.cors());
@@ -175,13 +247,16 @@ class ProductionConfigurationValidatorTest {
 
 	private static Fixture fixture() {
 		final MockEnvironment environment = new MockEnvironment()
-				.withProperty("spring.datasource.url", "jdbc:postgresql://db.example.com/mtg")
+				.withProperty("spring.datasource.url", "jdbc:postgresql://db.example.com/mtg?sslmode=require")
 				.withProperty("spring.mail.host", "smtp.example.com")
 				.withProperty("spring.mail.properties.mail.smtp.auth", "true")
 				.withProperty("spring.mail.properties.mail.smtp.connectiontimeout", "5000")
 				.withProperty("spring.mail.properties.mail.smtp.timeout", "5000")
 				.withProperty("spring.mail.properties.mail.smtp.writetimeout", "5000")
 				.withProperty("spring.mail.properties.mail.smtp.starttls.enable", "true")
+				.withProperty("spring.mail.properties.mail.smtp.starttls.required", "true")
+				.withProperty("spring.mail.properties.mail.smtp.ssl.enable", "false")
+				.withProperty("app.security.bootstrap-admin.enabled", "false")
 				.withProperty("spring.mail.username", "smtp-user")
 				.withProperty("spring.mail.password", "smtp-password")
 				.withProperty("spring.flyway.baseline-on-migrate", "false");

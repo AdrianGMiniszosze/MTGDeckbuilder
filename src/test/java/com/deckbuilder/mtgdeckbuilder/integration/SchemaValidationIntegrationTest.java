@@ -2,6 +2,7 @@ package com.deckbuilder.mtgdeckbuilder.integration;
 
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
 import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -10,6 +11,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
+
+import java.util.TimeZone;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -60,6 +63,20 @@ class SchemaValidationIntegrationTest {
                 .extracting(entityType -> entityType.getName())
                 .contains("TaggingVocabularySnapshotEntity", "TaggingRunEntity", "TaggingRunItemEntity",
                         "TagRecommendationEntity", "TaggingVocabularyGapEntity");
+    }
+
+    @Test
+    void appliesDatabaseStatementAndLockTimeouts() {
+        assertThat(this.jdbcTemplate.queryForObject("SELECT current_setting('statement_timeout')", String.class))
+                .isEqualTo("30s");
+        assertThat(this.jdbcTemplate.queryForObject("SELECT current_setting('lock_timeout')", String.class))
+                .isEqualTo("5s");
+    }
+
+    @Test
+    void usesUtcForJdbcTimestamps() {
+        final SessionFactoryImplementor sessionFactory = this.entityManagerFactory.unwrap(SessionFactoryImplementor.class);
+        assertThat(sessionFactory.getSessionFactoryOptions().getJdbcTimeZone()).isEqualTo(TimeZone.getTimeZone("UTC"));
     }
 
     private int canonicalTagLabelColumnCount(String columnName) {

@@ -115,14 +115,18 @@ management.health.mail.enabled=false
 
 # JPA Configuration
 # Dialect is auto-detected from JDBC metadata; pinning it makes Hibernate 6 log HHH90000025.
+spring.jpa.open-in-view=false
 spring.jpa.hibernate.ddl-auto=none
 spring.jpa.show-sql=false
 spring.jpa.properties.hibernate.format_sql=true
 spring.jpa.properties.hibernate.jdbc.lob.non_contextual_creation=true
+spring.jpa.properties.hibernate.jdbc.time_zone=UTC
 
 # Connection Pool Configuration
 spring.datasource.hikari.maximum-pool-size=20
 spring.datasource.hikari.minimum-idle=5
+spring.datasource.hikari.leak-detection-threshold=60000
+spring.datasource.hikari.data-source-properties.options=-c statement_timeout=30000 -c lock_timeout=5000
 
 # Logging
 logging.level.org.springframework.web=DEBUG
