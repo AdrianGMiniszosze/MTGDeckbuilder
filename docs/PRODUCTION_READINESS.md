@@ -28,7 +28,7 @@ The `prod` profile fails startup unless these are configured:
 `BOOTSTRAP_ADMIN_ENABLED` defaults to false. If enabled for initial provisioning,
 use a secret-manager value, create the first admin, then disable it and restart.
 `application-prod.properties` disables Flyway auto-baselining; provision a clean
-schema with `V1`–`V27`. Do not set `baseline-on-migrate=true` to make a failed
+schema with `V1`–`V31`. Do not set `baseline-on-migrate=true` to make a failed
 migration appear successful.
 
 ## Migration rollout notes
@@ -47,25 +47,34 @@ applying Flyway and again after it finishes. On a clean install there is no
 2. **Trigram index (`V16`).** If `idx_cards_name_trgm` already exists, check
    `pg_index.indisvalid`; an invalid index from a failed concurrent build must
    be dropped and recreated before V16 treats it as present. On a populated
-   `cards` table with no index, either run V16 in a maintenance window or
-   pre-install `pg_trgm` and run, outside a transaction:
-   `CREATE INDEX CONCURRENTLY idx_cards_name_trgm ON cards USING gin (lower(card_name) gin_trgm_ops)`.
-   V16 then sees the valid index and skips creation.
-3. **Quantity cap (`V22`).** Step 5 must return `over_limit = 0` and
+    `cards` table with no index, either run V16 in a maintenance window or
+    pre-install `pg_trgm` and run, outside a transaction:
+    `CREATE INDEX CONCURRENTLY idx_cards_name_trgm ON cards USING gin (lower(card_name) gin_trgm_ops)`.
+    V16 then sees the valid index and skips creation.
+3. **Search indexes (`V31`).** On populated databases, check that
+   `idx_cards_text_trgm` and `idx_decks_name_trgm` do not already exist in an invalid
+   state. To avoid blocking writes during the migration, the DBA may build either index
+   ahead of time, outside a transaction:
+   `CREATE INDEX CONCURRENTLY idx_cards_text_trgm ON cards USING gin (lower(card_text) gin_trgm_ops)`
+   and
+   `CREATE INDEX CONCURRENTLY idx_decks_name_trgm ON decks USING gin (lower(deck_name) gin_trgm_ops)`.
+   V31 uses `IF NOT EXISTS`; verify `pg_index.indisvalid` before relying on a prebuilt
+   index, and drop/recreate any invalid index before applying V31.
+4. **Quantity cap (`V22`).** Step 5 must return `over_limit = 0` and
    `null_quantity = 0`. Any `card_deck` rows above `9999` or null are listed for
    manual resolution with a business decision; do not truncate them silently.
    The migration adds `CHECK (quantity <= 9999)` and fails if such rows remain.
-4. **Legacy email normalization (`V23`).** Step 7 counts `users.pending_email`
+5. **Legacy email normalization (`V23`).** Step 7 counts `users.pending_email`
    and `EMAIL_CHANGE` token contexts that differ from `lower(btrim(...))`.
    V23 normalizes them; blank values are not removed by the migration, so
    review the listed blank rows and resolve them before or after the rollout.
    There is no unique constraint on `pending_email`, so normalization does not
    fail on duplicates.
-5. **Verification.** After Flyway completes, confirm step 1 ends at `V27` with
+6. **Verification.** After Flyway completes, confirm step 1 ends at `V31` with
    `success = true`, step 4 reports `indisvalid = true`, step 8 lists both
    `decks_published_public_check` and `card_deck_quantity_max_check`, and the
-   V22/V23 checks return zero unnormalized/over-limit rows and step 9 lists all
-   nine V26/V27 tables. Then run the
+   V22/V23 checks return zero unnormalized/over-limit rows, both V31 indexes are
+   valid, and step 9 lists all nine V26/V27 tables. Then run the
    restore-rehearsal tests described in [Database backups and rollout](#database-backups-and-rollout).
 
 Migration history remains forward-only. Never edit an applied `V*` file and

@@ -41,6 +41,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,6 +64,7 @@ import java.util.stream.Collectors;
 @Slf4j
 public class DeckServiceImpl implements DeckService {
 	private static final int MAX_QUANTITY = 9999;
+	private static final int VALIDATION_BATCH_SIZE = 100;
 
 	private final DeckRepository deckRepository;
 	private final DeckEntityMapper deckEntityMapper;
@@ -150,17 +152,37 @@ public class DeckServiceImpl implements DeckService {
 		final String namePattern = SqlLikePattern.contains(name);
 		final boolean validationFilter = hasIssues != null || validationStatus != null;
 		if (validationFilter) {
-			final List<DeckEntity> all = this
-				.queryVisible(userId, formatId, statusValue, namePattern, viewerId, admin, Pageable.unpaged())
-				.getContent();
-			if (all.isEmpty()) {
-				return new VisiblePage(List.of(), 0, Map.of());
+			final long offset = (long) pageNumber * pageSize;
+			final List<DeckEntity> pageEntities = new ArrayList<>(pageSize);
+			final Map<Long, DeckValidationResult> pageValidations = new HashMap<>();
+			int totalCount = 0;
+			Pageable batchPage = PageRequest.of(0, VALIDATION_BATCH_SIZE, Sort.by("id").ascending());
+			while (true) {
+				final Page<DeckEntity> batch = this.queryVisible(userId, formatId, statusValue, namePattern, viewerId,
+						admin, batchPage);
+				if (batch.isEmpty()) {
+					break;
+				}
+				final Map<Long, DeckValidationResult> batchValidations = this.deckValidationService
+					.evaluateAll(batch.getContent());
+				for (final DeckEntity entity : batch.getContent()) {
+					final DeckValidationResult validation = batchValidations.get(entity.getId());
+					if (matchesValidation(validation, hasIssues, validationStatus)) {
+						if (totalCount >= offset && pageEntities.size() < pageSize) {
+							pageEntities.add(entity);
+							if (validation != null) {
+								pageValidations.put(entity.getId(), validation);
+							}
+						}
+						totalCount++;
+					}
+				}
+				if (!batch.hasNext()) {
+					break;
+				}
+				batchPage = batch.nextPageable();
 			}
-			final Map<Long, DeckValidationResult> allValidations = this.deckValidationService.evaluateAll(all);
-			final List<DeckEntity> filtered = all.stream()
-				.filter(entity -> matchesValidation(allValidations.get(entity.getId()), hasIssues, validationStatus))
-				.toList();
-			return new VisiblePage(slicePage(filtered, pageNumber, pageSize), filtered.size(), allValidations);
+			return new VisiblePage(pageEntities, totalCount, pageValidations);
 		}
 		final Pageable pageable = PageRequest.of(pageNumber, pageSize);
 		final Page<DeckEntity> page = this.queryVisible(userId, formatId, statusValue, namePattern, viewerId, admin,
@@ -191,15 +213,6 @@ public class DeckServiceImpl implements DeckService {
 			return false;
 		}
 		return validationStatus == null || validation.getValidationStatus() == validationStatus;
-	}
-
-	private static List<DeckEntity> slicePage(List<DeckEntity> items, int pageNumber, int pageSize) {
-		final long offset = (long) pageNumber * pageSize;
-		if (offset >= items.size()) {
-			return List.of();
-		}
-		final int start = (int) offset;
-		return items.subList(start, Math.min(start + pageSize, items.size()));
 	}
 
 	private record VisiblePage(List<DeckEntity> entities, int totalCount,

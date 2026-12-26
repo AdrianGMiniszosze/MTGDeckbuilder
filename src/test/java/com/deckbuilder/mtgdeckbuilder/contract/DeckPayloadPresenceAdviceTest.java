@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("Deck payload presence")
 class DeckPayloadPresenceAdviceTest {
@@ -45,14 +46,26 @@ class DeckPayloadPresenceAdviceTest {
 	@DisplayName("Should record the JSON fields and replay the body")
 	void shouldRecordFieldsAndReplayBody() throws Exception {
 		final MockHttpServletRequest request = this.request();
-		final byte[] body = "{\"deck_name\":\"D\",\"commander_card_ids\":[]}".getBytes(StandardCharsets.UTF_8);
+		final byte[] body = "{\"deck_name\":\"D\",\"commander_card_ids\":[],\"metadata\":{\"nested\":true}}"
+				.getBytes(StandardCharsets.UTF_8);
 
 		final HttpInputMessage cached = this.advice.beforeBodyRead(new MockHttpInputMessage(body),
 				parameter(DeckDTO.class), DeckDTO.class, JacksonJsonHttpMessageConverter.class);
 
 		assertThat(request.getAttribute(DeckPayloadFields.ATTRIBUTE))
-			.isEqualTo(Set.of("deck_name", "commander_card_ids"));
+			.isEqualTo(Set.of("deck_name", "commander_card_ids", "metadata"));
 		assertThat(cached.getBody().readAllBytes()).isEqualTo(body);
+	}
+
+	@Test
+	@DisplayName("Should reject a JSON body larger than the configured maximum")
+	void shouldRejectOversizedBodyBeforeBufferingIt() {
+		final byte[] oversizedBody = new byte[1_000_001];
+
+		assertThatThrownBy(() -> this.advice.beforeBodyRead(new MockHttpInputMessage(oversizedBody),
+				parameter(DeckDTO.class), DeckDTO.class, JacksonJsonHttpMessageConverter.class))
+			.isInstanceOf(RuntimeException.class)
+			.hasMessage("JSON request body exceeds 1000000 bytes");
 	}
 
 	@Test

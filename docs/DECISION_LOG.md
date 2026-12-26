@@ -102,6 +102,7 @@ ni del historial de chat.
 | D-098 | 2026-12-26 | Límite de copias uniforme al escribir contenido de mazo | Aceptada e implementada |
 | D-099 | 2026-12-26 | Borrado definitivo permitido en mazos publicados | Aceptada e implementada (`#73`) |
 | D-100 | 2026-12-26 | Comandantes coherentes al reemplazar el contenido del mazo | Aceptada e implementada (`#73`) |
+| D-101 | 2026-12-26 | Coste de busqueda acotado por pagina, lote y cuerpo | Aceptada e implementada (`#72`) |
 
 ## 4. Entradas
 
@@ -2381,3 +2382,14 @@ ni del historial de chat.
 - **Alternativas descartadas:** conservar marcadores huérfanos (produce diagnósticos inválidos); borrar siempre todos los comandantes omitidos aunque sus filas sigan presentes (pierde selección válida); aceptar IDs que no estén en `main` (rompe el modelo de comandante).
 - **Consecuencias:** Los tests de servicio cubren limpieza automática, rechazo de una selección explícita ausente y atomicidad; las pruebas HTTP existentes cubren `CARD_NOT_FOUND` para carta/comandante inexistente. No hay migración.
 - **Revisar si:** el contrato incorpora una operación explícita para mover una carta fuera de `main` conservando temporalmente el rol de comandante.
+
+### D-101 - Coste de búsqueda acotado por página, lote y cuerpo
+
+- **Fecha:** 2026-12-26
+- **Estado:** Aceptada e implementada (`#72`)
+- **Decisión:** Las impresiones se filtran y paginan en SQL; los filtros de validación procesan mazos en lotes de 100 y conservan solo la página pedida; la inspección de cuerpos `DeckDTO` usa lectura limitada a 1.000.000 bytes configurable; las búsquedas de subcadena en texto de carta y nombre de mazo usan índices GIN trigram (V31).
+- **Contexto:** La paginación en el contrato no impedía cargar todas las impresiones, todos los candidatos de validación o un cuerpo JSON completo en memoria; los `LIKE '%texto%'` también recorrían tablas enteras.
+- **Por qué:** Mantener respuestas y filtros existentes, pero reducir memoria retenida y permitir que PostgreSQL descarte filas antes de materializarlas.
+- **Alternativas descartadas:** alterar los filtros o limitar el número de resultados validables (cambia semántica); truncar cuerpos (acepta JSON incompleto); reemplazar las búsquedas literales por prefijos (cambia resultados).
+- **Consecuencias:** Los cuerpos mayores al límite devuelven `413 REQUEST_BODY_TOO_LARGE`; el filtro de validación aún recorre todos los candidatos visibles, aunque el procesamiento va por lotes. La prueba Flyway verifica selección de índices con 100.000 filas.
+- **Revisar si:** la latencia total de validar grandes conjuntos visibles sigue siendo alta; entonces medir y acordar un límite de producto o una estrategia de validación asíncrona.

@@ -678,8 +678,9 @@ class CardServiceImplTest {
 		newSet.setReleasedAt(LocalDate.of(2023, 5, 5));
 
 		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(this.testCardEntity));
-		when(this.cardRepository.findPrintingsByOracleId(oracleId, 1L))
-				.thenReturn(List.of(this.testCardEntity, reprint, printingWithoutSet));
+		final Pageable pageable = PageRequest.of(0, 10);
+		when(this.cardRepository.findPrintingsByOracleId(oracleId, 1L, "%", pageable))
+				.thenReturn(new PageImpl<>(List.of(reprint, this.testCardEntity, printingWithoutSet), pageable, 3));
 		when(this.setRepository.findAllById(Set.of(10L, 11L))).thenReturn(List.of(oldSet, newSet));
 		when(this.paginationConfig.validatePageSize(10)).thenReturn(10);
 		when(this.paginationConfig.validatePageNumber(0)).thenReturn(0);
@@ -735,9 +736,17 @@ class CardServiceImplTest {
 		newSet.setReleasedAt(LocalDate.of(2023, 5, 5));
 
 		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(this.testCardEntity));
-		when(this.cardRepository.findPrintingsByOracleId(oracleId, 1L))
-				.thenReturn(List.of(this.testCardEntity, reprint, printingWithoutSet));
-		when(this.setRepository.findAllById(Set.of(10L, 11L))).thenReturn(List.of(oldSet, newSet));
+		final Pageable pageable = PageRequest.of(0, 10);
+		when(this.cardRepository.findPrintingsByOracleId(oracleId, 1L, "%new%", pageable))
+				.thenReturn(new PageImpl<>(List.of(reprint), pageable, 1));
+		when(this.cardRepository.findPrintingsByOracleId(oracleId, 1L, "%old%", pageable))
+				.thenReturn(new PageImpl<>(List.of(this.testCardEntity), pageable, 1));
+		when(this.cardRepository.findPrintingsByOracleId(oracleId, 1L, "%003%", pageable))
+				.thenReturn(new PageImpl<>(List.of(printingWithoutSet), pageable, 1));
+		when(this.cardRepository.findPrintingsByOracleId(oracleId, 1L, "%zzz%", pageable))
+				.thenReturn(new PageImpl<>(List.of(), pageable, 0));
+		when(this.setRepository.findAllById(Set.of(11L))).thenReturn(List.of(newSet));
+		when(this.setRepository.findAllById(Set.of(10L))).thenReturn(List.of(oldSet));
 		when(this.paginationConfig.validatePageSize(10)).thenReturn(10);
 		when(this.paginationConfig.validatePageNumber(0)).thenReturn(0);
 
@@ -773,8 +782,38 @@ class CardServiceImplTest {
 		assertThat(result.getItems().get(0).getReleasedAt()).isNull();
 		assertThat(result.getItems().get(0).getSetName()).isNull();
 		assertThat(result.getItems().get(0).getSetCode()).isNull();
-		verify(this.cardRepository, never()).findPrintingsByOracleId(any(), any());
+		verify(this.cardRepository, never()).findPrintingsByOracleId(any(), any(), any(), any());
 		verifyNoInteractions(this.setRepository);
+	}
+
+	@Test
+	@DisplayName("Should filter a card without an oracle identity by collector number and set")
+	void shouldFilterPrintingWithoutOracleId() {
+		this.testCardEntity.setOracleId(null);
+		this.testCardEntity.setCardSetId(10L);
+		this.testCardEntity.setCollectorNumber("001");
+		final SetEntity set = new SetEntity();
+		set.setId(10L);
+		set.setName("Old Set");
+		set.setCode("OLD");
+
+		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(this.testCardEntity));
+		when(this.setRepository.findAllById(Set.of(10L))).thenReturn(List.of(set));
+		when(this.paginationConfig.validatePageSize(10)).thenReturn(10);
+		when(this.paginationConfig.validatePageNumber(0)).thenReturn(0);
+
+		assertThat(this.cardService.getCardPrintings(1L, 10, 0, "001").getItems()).hasSize(1);
+		assertThat(this.cardService.getCardPrintings(1L, 10, 0, "old set").getItems()).hasSize(1);
+		assertThat(this.cardService.getCardPrintings(1L, 10, 0, "old").getItems()).hasSize(1);
+		assertThat(this.cardService.getCardPrintings(1L, 10, 0, "missing").getItems()).isEmpty();
+
+		set.setName(null);
+		set.setCode(null);
+		this.testCardEntity.setCollectorNumber(null);
+		assertThat(this.cardService.getCardPrintings(1L, 10, 0, "missing").getItems()).isEmpty();
+
+		this.testCardEntity.setCardSetId(null);
+		assertThat(this.cardService.getCardPrintings(1L, 10, 0, "missing").getItems()).isEmpty();
 	}
 
 	@Test
@@ -786,8 +825,9 @@ class CardServiceImplTest {
 		this.testCardEntity.setCardSetId(10L);
 
 		when(this.cardRepository.findById(1L)).thenReturn(Optional.of(this.testCardEntity));
-		when(this.cardRepository.findPrintingsByOracleId(oracleId, 1L)).thenReturn(List.of(this.testCardEntity));
-		when(this.setRepository.findAllById(Set.of(10L))).thenReturn(List.of());
+		final Pageable pageable = PageRequest.of(5, 1);
+		when(this.cardRepository.findPrintingsByOracleId(oracleId, 1L, "%", pageable))
+				.thenReturn(new PageImpl<>(List.of(), pageable, 1));
 		when(this.paginationConfig.validatePageSize(1)).thenReturn(1);
 		when(this.paginationConfig.validatePageNumber(5)).thenReturn(5);
 

@@ -161,6 +161,21 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("Should map oversized request bodies to 413 with the standard error envelope")
+    void shouldMapOversizedRequestBody() {
+        final ResponseEntity<ErrorResponse> response = this.handler.handleRequestBodyTooLarge(
+                new RequestBodyTooLargeException(32), request());
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().isSuccess()).isFalse();
+        assertThat(response.getBody().getError()).isEqualTo("REQUEST_BODY_TOO_LARGE");
+        assertThat(response.getBody().getStatus()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE.value());
+        assertThat(response.getBody().getPath()).isEqualTo(PATH);
+        assertThat(response.getBody().getTimestamp()).isNotNull();
+    }
+
+    @Test
     @DisplayName("Should adapt specialized and generic type mismatch exceptions")
     void shouldMapTypeMismatchHook() {
         final WebRequest request = new ServletWebRequest(request());

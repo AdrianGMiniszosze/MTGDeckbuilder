@@ -1,5 +1,6 @@
 spring.application.name=Mtgdeckbuilder
 server.port=${PORT:8080}
+app.http.max-json-body-bytes=${MAX_JSON_BODY_BYTES:1000000}
 
 # Database Configuration
 # Copy this file to application.properties and fill in your values
