@@ -1369,23 +1369,24 @@ class DeckValidationServiceTest {
 		final List<CardInDeckEntity> legalRows = List.of(entry(10L, 1L, 2, "main"),
 				entry(11L, 1L, 1, "sideboard"), entry(12L, 2L, 1, "main"),
 				entry(13L, 1L, 100, "maybeboard"), entry(14L, 77L, 1, "main"));
-		assertThat(this.deckValidationService.checkCopyLimit(this.deck, legalRows, 1L)).isEmpty();
+		assertThat(this.deckValidationService.checkCopyLimit(this.deck, legalRows, 1L, "main")).isEmpty();
 
 		final List<CardInDeckEntity> illegalRows = List.of(entry(10L, 1L, 3, "main"),
 				entry(11L, 1L, 2, "sideboard"));
 		final DeckValidationService.CopyLimitViolation violation = this.deckValidationService
-			.checkCopyLimit(this.deck, illegalRows, 1L).orElseThrow();
+			.checkCopyLimit(this.deck, illegalRows, 1L, "main").orElseThrow();
 		assertThat(violation.cardName()).isEqualTo("Lightning Bolt");
 		assertThat(violation.currentQuantity()).isEqualTo(5);
 		assertThat(violation.maxAllowed()).isEqualTo(4);
+		assertThat(violation.cardId()).isEqualTo(1L);
 
 		bolt.setName(null);
 		final DeckValidationService.CopyLimitViolation unnamed = this.deckValidationService
-			.checkCopyLimit(this.deck, illegalRows, 1L).orElseThrow();
+			.checkCopyLimit(this.deck, illegalRows, 1L, "main").orElseThrow();
 		assertThat(unnamed.cardName()).isEqualTo("card 1");
 
 		bolt.setCopiesLimit(0);
-		assertThat(this.deckValidationService.checkCopyLimit(this.deck, illegalRows, 1L)).isEmpty();
+		assertThat(this.deckValidationService.checkCopyLimit(this.deck, illegalRows, 1L, "main")).isEmpty();
 	}
 
 	@Test
@@ -1399,7 +1400,7 @@ class DeckValidationServiceTest {
 			.thenReturn(List.of(legality(1L, FORMAT_ID, "restricted")));
 
 		final DeckValidationService.CopyLimitViolation violation = this.deckValidationService
-			.checkCopyLimit(this.deck, List.of(entry(10L, 1L, 2, "main")), 1L).orElseThrow();
+			.checkCopyLimit(this.deck, List.of(entry(10L, 1L, 2, "main")), 1L, "main").orElseThrow();
 
 		assertThat(violation.currentQuantity()).isEqualTo(2);
 		assertThat(violation.maxAllowed()).isEqualTo(1);
@@ -1413,25 +1414,27 @@ class DeckValidationServiceTest {
 				format(FORMAT_ID, 0, null, 15, 4, false, false)));
 		when(this.cardRepository.findAllById(any())).thenReturn(List.of(bolt));
 
-		assertThat(this.deckValidationService.checkCopyLimit(this.deck, List.of(entry(10L, 1L, 1, "main")), null))
+		assertThat(this.deckValidationService.checkCopyLimit(this.deck, List.of(entry(10L, 1L, 1, "main")), null,
+				"main"))
 			.isEmpty();
-		assertThat(this.deckValidationService.checkCopyLimit(this.deck, List.of(entry(10L, 1L, 1, "main")), 999L))
+		assertThat(this.deckValidationService.checkCopyLimit(this.deck, List.of(entry(10L, 1L, 1, "main")), 999L,
+				"main"))
 			.isEmpty();
 		assertThat(this.deckValidationService.checkCopyLimit(this.deck,
-				List.of(entry(10L, 1L, 100, "maybeboard")), 1L)).isEmpty();
+				List.of(entry(10L, 1L, 100, "maybeboard")), 1L, "maybeboard")).isEmpty();
 	}
 
 	@Test
-	@DisplayName("Should reject editor copy-limit checks without a format")
-	void shouldRejectCopyLimitWithoutFormat() {
+	@DisplayName("Should keep copy-limit edits permissive without a format")
+	void shouldAllowCopyLimitChecksWithoutFormat() {
 		final DeckEntity noFormat = new DeckEntity();
 		noFormat.setId(DECK_ID);
-		assertThatThrownBy(() -> this.deckValidationService.checkCopyLimit(noFormat, List.of(), 1L))
-			.isInstanceOf(InvalidDeckCompositionException.class)
-			.hasMessageContaining("format");
+		assertThat(this.deckValidationService.checkCopyLimit(noFormat, List.of(entry(10L, 1L, 1, "main")), 1L,
+				"main")).isEmpty();
 
 		when(this.formatRepository.findById(FORMAT_ID)).thenReturn(Optional.empty());
-		assertThatThrownBy(() -> this.deckValidationService.checkCopyLimit(this.deck, List.of(), 1L))
+		assertThatThrownBy(() -> this.deckValidationService.checkCopyLimit(this.deck,
+				List.of(entry(10L, 1L, 1, "main")), 1L, "main"))
 			.isInstanceOf(FormatNotFoundException.class);
 	}
 

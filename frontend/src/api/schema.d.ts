@@ -542,7 +542,7 @@ export interface paths {
         put?: never;
         /**
          * Preview or apply a deck list import
-         * @description Parses an Arena/Moxfield-style list and resolves cards against the catalogue. dry_run=true reports the result without writing. merge keeps existing rows and applies what resolves; replace is all-or-nothing and rejects any blocking parser, resolution, composition or quantity issue. A Companion section selects the deck companion without adding a card_deck row. Published decks are read-only.
+         * @description Parses an Arena/Moxfield-style list and resolves cards against the catalogue. dry_run=true reports the result without writing. merge keeps existing rows and applies what resolves; replace is all-or-nothing and rejects any blocking parser, resolution, composition or quantity issue. Both modes enforce copy limits by oracle identity across main and sideboard; maybeboard is exempt. Other format and completeness issues remain diagnostic for drafts. dry_run reports copy-limit violations without writing. A Companion section selects the deck companion without adding a card_deck row. Published decks are read-only.
          */
         post: operations["importDeck"];
         delete?: never;
@@ -642,7 +642,7 @@ export interface paths {
         put?: never;
         /**
          * Add copies of a card to a deck section
-         * @description Adds to the existing quantity in that section; editing a published deck returns it to draft. Format rules are not applied, so the deck may become illegal and stays saved.
+         * @description Adds to the existing quantity in that section; editing a published deck returns it to draft. Copy limits are enforced by oracle identity across main and sideboard; maybeboard is exempt. Other format and completeness rules are not applied, so an incomplete or otherwise illegal draft stays saved.
          */
         post: operations["addCardToDeck"];
         delete?: never;
@@ -662,7 +662,7 @@ export interface paths {
         put?: never;
         /**
          * Move copies between card rows atomically
-         * @description Moves all or part of the row identified by card_id, from_section and from_finish to to_section/to_finish in one transaction. An existing destination row merges quantities; an emptied source row is deleted. The destination row is capped at 9999 and copy limits are enforced by oracle identity over main + sideboard (maybeboard ignored). Moving to the same identity returns 400. Published decks are read-only; pending_review returns to draft and clears review fields.
+         * @description Moves all or part of the row identified by card_id, from_section and from_finish to to_section/to_finish in one transaction. An existing destination row merges quantities; an emptied source row is deleted. The destination row is capped at 9999 and copy limits are enforced by oracle identity over main + sideboard (maybeboard ignored). Moving to the same identity returns 400. Published decks are read-only; pending_review returns to draft and clears review fields. Other format and completeness issues remain diagnostic for drafts.
          */
         post: operations["moveCardInDeck"];
         delete?: never;
@@ -681,7 +681,7 @@ export interface paths {
         get?: never;
         /**
          * Set the absolute quantity of a card row
-         * @description Replaces the quantity of the row identified by card_id, section and finish with the absolute value. Quantity must be 1..9999, copy limits are enforced by oracle identity over main + sideboard (maybeboard ignored), and DELETE remains the only removal operation. Published decks are read-only; pending_review returns to draft.
+         * @description Replaces the quantity of the row identified by card_id, section and finish with the absolute value. Quantity must be 1..9999, copy limits are enforced by oracle identity over main + sideboard (maybeboard ignored), and DELETE remains the only removal operation. Other format and completeness issues remain diagnostic for drafts. Published decks are read-only; pending_review returns to draft.
          */
         put: operations["setCardQuantity"];
         post?: never;
@@ -2518,7 +2518,7 @@ export interface components {
             line: number;
             text: string;
             /** @enum {string} */
-            code: "INVALID_LINE" | "INVALID_QUANTITY" | "QUANTITY_LIMIT" | "CARD_NOT_FOUND" | "PRINTING_NOT_FOUND" | "TOO_MANY_COMMANDERS" | "COMMANDERS_NOT_ALLOWED" | "SIDEBOARD_NOT_ALLOWED" | "TOO_MANY_COMPANIONS" | "UNSUPPORTED_SECTION";
+            code: "INVALID_LINE" | "INVALID_QUANTITY" | "QUANTITY_LIMIT" | "COPY_LIMIT" | "CARD_NOT_FOUND" | "PRINTING_NOT_FOUND" | "TOO_MANY_COMMANDERS" | "COMMANDERS_NOT_ALLOWED" | "SIDEBOARD_NOT_ALLOWED" | "TOO_MANY_COMPANIONS" | "UNSUPPORTED_SECTION";
             message: string;
         };
         DeckCardMoveRequest: {
@@ -3984,6 +3984,13 @@ export interface operations {
                     "application/json": components["schemas"]["Deck"];
                 };
             };
+            /** @description A counted card identity exceeds its copy limit */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     listDeckSummaries: {
@@ -4076,6 +4083,13 @@ export interface operations {
                     "application/json": components["schemas"]["Deck"];
                 };
             };
+            /** @description A counted card identity exceeds its copy limit */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     deleteDeck: {
@@ -4155,7 +4169,7 @@ export interface operations {
                     "application/json": components["schemas"]["DeckImportResponse"];
                 };
             };
-            /** @description Invalid text, blocked replace, published deck or limits */
+            /** @description Invalid text, copy limit, blocked replace, published deck or limits */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4368,7 +4382,7 @@ export interface operations {
                     "application/json": components["schemas"]["Deck"];
                 };
             };
-            /** @description Invalid quantity or section */
+            /** @description Invalid quantity, section or copy limit */
             400: {
                 headers: {
                     [name: string]: unknown;

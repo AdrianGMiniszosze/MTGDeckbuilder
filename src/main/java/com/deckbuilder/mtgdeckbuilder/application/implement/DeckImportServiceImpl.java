@@ -2,6 +2,7 @@ package com.deckbuilder.mtgdeckbuilder.application.implement;
 
 import com.deckbuilder.mtgdeckbuilder.application.DeckImportService;
 import com.deckbuilder.mtgdeckbuilder.application.DeckService;
+import com.deckbuilder.mtgdeckbuilder.application.DeckValidationService;
 import com.deckbuilder.mtgdeckbuilder.application.importing.DeckListImportParser;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardInDeckRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardPrintingCandidate;
@@ -12,6 +13,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.FormatRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckImportHasUnresolvedException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckTooLargeException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DuplicateCardException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.FormatNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidImportTextException;
@@ -44,6 +46,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -61,6 +64,7 @@ public class DeckImportServiceImpl implements DeckImportService {
 	private final DeckCommanderRepository deckCommanderRepository;
 	private final FormatRepository formatRepository;
 	private final DeckService deckService;
+	private final DeckValidationService deckValidationService;
 
 	@Override
 	@Transactional
@@ -110,6 +114,43 @@ public class DeckImportServiceImpl implements DeckImportService {
 				? (composition.companion() != null ? composition.companion() : deck.getCompanionCardId())
 				: composition.companion();
 		final PreparedRows rows = prepareRows(deckId, mode, composition.importable(), issues);
+		final Set<Long> affectedCardIds = mode == DeckImportMode.REPLACE
+				? rows.quantities().keySet().stream()
+					.filter(key -> !"maybeboard".equals(key.section()))
+					.map(RowKey::cardId)
+					.collect(Collectors.toSet())
+				: composition.importable().stream()
+					.filter(entry -> !"maybeboard".equals(entry.section()))
+					.filter(entry -> issues.stream().noneMatch(issue ->
+							issue.getCode() == DeckImportIssueCode.QUANTITY_LIMIT
+									&& issue.getLine() == entry.line().line()))
+					.map(entry -> entry.printing().id())
+					.collect(Collectors.toSet());
+		final List<CardInDeckEntity> proposedRows = rows.quantities().entrySet().stream()
+			.map(entry -> CardInDeckEntity.builder()
+				.deckId(deckId)
+				.cardId(entry.getKey().cardId())
+				.quantity(entry.getValue())
+				.section(entry.getKey().section())
+				.finish(entry.getKey().finish())
+				.build())
+			.toList();
+		final Optional<DeckValidationService.CopyLimitViolation> copyLimit = this.deckValidationService
+			.checkCopyLimits(deck, proposedRows, affectedCardIds);
+		if (copyLimit != null && copyLimit.isPresent()) {
+			final DeckValidationService.CopyLimitViolation violation = copyLimit.get();
+			final Importable source = composition.importable().stream()
+				.filter(entry -> entry.printing().id().equals(violation.cardId()))
+				.findFirst()
+				.orElseThrow();
+			issues.add(issue(source.line(), DeckImportIssueCode.COPY_LIMIT,
+					String.format("%s: %d copies exceed the limit of %d.", violation.cardName(),
+							violation.currentQuantity(), violation.maxAllowed())));
+			if (!dryRun) {
+				throw new DuplicateCardException(violation.cardName(), violation.currentQuantity(),
+						violation.maxAllowed());
+			}
+		}
 		final int resolvedLines = resolution.resolved().size();
 		final int unresolvedLines = parsed.cardLines() - resolvedLines;
 		final DeckImportSummary summary = DeckImportSummary.builder()

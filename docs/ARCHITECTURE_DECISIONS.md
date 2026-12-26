@@ -114,9 +114,9 @@ Registro inicial de decisiones tecnicas (ADR lite) para `MTGDeckbuilder`.
 
 ## ADR-007 - Mazos en borrador permisivos y publicacion estricta
 
-- **Estado**: Aceptada
+- **Estado**: Aceptada, con la excepción de límite de copias definida en ADR-008
 - **Fecha**: 2026-11-14
-- **Decision**: Introducir `decks.status` (`draft` | `published`). Guardar un mazo nunca aplica reglas de formato; la legalidad se calcula como diagnostico (`GET /decks/{id}/validation`) y solo bloquea en `POST /decks/{id}/publish`. El trigger `check_card_quantity` aplica reglas de formato unicamente a mazos publicados y conserva siempre las comprobaciones de integridad.
+- **Decision**: Introducir `decks.status` (`draft` | `published`). Guardar un mazo no aplica reglas generales de formato ni de completitud; la legalidad se calcula como diagnostico (`GET /decks/{id}/validation`) y solo bloquea en `POST /decks/{id}/publish`. El límite de copias es la excepción documentada en ADR-008. El trigger `check_card_quantity` aplica reglas de formato unicamente a mazos publicados y conserva siempre las comprobaciones de integridad.
 - **Contexto**: El veto actual impide guardar mazos en construccion y devuelve un unico mensaje sin identificar la carta culpable, lo que no permite a la interfaz mostrar que cartas son ilegales. La validacion Java existia pero no estaba cableada.
 - **Trade-offs**:
   - Beneficio: el usuario guarda su trabajo siempre; el error se explica por carta; la BD sigue protegiendo lo que se publica.
@@ -131,6 +131,23 @@ Registro inicial de decisiones tecnicas (ADR lite) para `MTGDeckbuilder`.
   - Mantener el bloqueo al guardar (rechazada: peor experiencia y sin informacion accionable).
   - Permitir guardar y no validar nunca; validar solo en cliente (rechazada: sin garantia en servidor).
   - Tabla `deck_status` separada en lugar de columna en `decks` (rechazada: un estado por mazo no justifica tabla propia).
+
+## ADR-008 - Límite de copias uniforme al escribir contenido de mazo
+
+- **Estado**: Aceptada
+- **Fecha**: 2026-12-26
+- **Decision**: Toda escritura de contenido que cree o cambie filas en `main` o `sideboard` aplica el límite por `oracle_id`, incluida la edición individual, el reemplazo completo y la importación `merge`/`replace`. `maybeboard` no cuenta ni puede bloquear una edición por excesos existentes en las secciones contadas. Los borradores siguen permitiendo otras infracciones de formato y de completitud; estas se diagnostican y bloquean solo al someter/publicar.
+- **Contexto**: `add` omitía el límite ya aplicado por `set` y `move`, mientras que estos podían rechazar una edición de `maybeboard` por un exceso previo en `main`/`sideboard`. Las rutas de reemplazo e importación también podían dejar inconsistencias entre operaciones.
+- **Trade-offs**:
+  - Beneficio: una misma identidad no puede exceder su límite mediante una ruta alternativa; editar `maybeboard` sigue siendo independiente.
+  - Costo: una escritura nueva que mantenga o introduzca una cantidad excesiva en secciones contadas falla incluso si el mazo es un borrador.
+- **Consecuencias**:
+  - `POST /decks`, `PUT /decks/{id}`, add/set/move e importación de texto/URL verifican el contenido propuesto antes de confirmar la transacción.
+  - `dry_run` de importación reporta el exceso sin escribir; `merge` y `replace` no persisten una operación que exceda el límite.
+  - Los errores de tamaño, legalidad, restricciones de sección y completitud continúan siendo diagnósticos permisivos para borradores.
+- **Alternativas consideradas**:
+  - No aplicar límite alguno en borradores (rechazada: permite evadir el límite por `add`/import).
+  - Aplicar todas las reglas de formato al guardar (rechazada: impide guardar borradores incompletos o todavía ilegales).
 
 ---
 

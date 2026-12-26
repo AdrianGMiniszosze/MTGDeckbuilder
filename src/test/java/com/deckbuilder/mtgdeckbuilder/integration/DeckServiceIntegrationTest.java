@@ -343,7 +343,7 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
     void shouldStoreFinishesAsSeparateRows() {
         // Given
         final Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 4, "main", "nonfoil");
+        deckService.addCard(deck.getId(), testCard.getId(), 3, "main", "nonfoil");
         deckService.addCard(deck.getId(), testCard.getId(), 1, "main", "foil");
 
         // When
@@ -358,7 +358,7 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
         assertThat(updated.getCards()).extracting(Deck.CardInDeck::getFinish)
                 .containsExactlyInAnyOrder("nonfoil", "foil");
         assertThat(validation.getErrors()).extracting(issue -> issue.getCode())
-                .contains(DeckIssueCode.MAX_COPIES_EXCEEDED);
+                .doesNotContain(DeckIssueCode.MAX_COPIES_EXCEEDED);
     }
 
     @Test
@@ -442,10 +442,9 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
                 .tracksLegality(false)
                 .build());
         final Deck deck = createDeck(small);
-        deckService.addCard(deck.getId(), testCard.getId(), 2, "main", "nonfoil");
-        deckService.addCard(deck.getId(), testCard.getId(), 1, "main", "foil");
-        deckService.addCard(deck.getId(), testCard.getId(), 1, "sideboard", "nonfoil");
-        deckService.addCard(deck.getId(), testCard.getId(), 1, "sideboard", "foil");
+        final CardEntity sideboardCard = createCard("Sideboard Card", "Instant", "Instant");
+        deckService.addCard(deck.getId(), testCard.getId(), 3, "main", "nonfoil");
+        deckService.addCard(deck.getId(), sideboardCard.getId(), 2, "sideboard", "nonfoil");
 
         // When
         final DeckValidationResult validation = deckService.validate(deck.getId());
@@ -870,8 +869,8 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
         deck = deckService.create(deck);
 
         // When - Add cards to different sections
-        deckService.addCard(deck.getId(), testCard.getId(), 4, "main", null);
-        deckService.addCard(deck.getId(), testCard.getId(), 2, "sideboard", null);
+        deckService.addCard(deck.getId(), testCard.getId(), 3, "main", null);
+        deckService.addCard(deck.getId(), testCard.getId(), 1, "sideboard", null);
 
         // Then
         List<CardInDeckEntity> cardsInDeck = cardInDeckRepository.findByDeckId(deck.getId());
@@ -882,14 +881,14 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
                 .filter(c -> c.getSection().equals("main"))
                 .findFirst()
                 .orElseThrow();
-        assertThat(mainCard.getQuantity()).isEqualTo(4);
+        assertThat(mainCard.getQuantity()).isEqualTo(3);
 
         // Verify sideboard card
         CardInDeckEntity sideboardCard = cardsInDeck.stream()
                 .filter(c -> c.getSection().equals("sideboard"))
                 .findFirst()
                 .orElseThrow();
-        assertThat(sideboardCard.getQuantity()).isEqualTo(2);
+        assertThat(sideboardCard.getQuantity()).isEqualTo(1);
     }
 
     @Test
@@ -934,7 +933,12 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
     void shouldRejectPublishingIllegalDeck() {
         // Given - 5 copies exceed the format's 4-copy limit
         Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 5, "main", null);
+        cardInDeckRepository.save(CardInDeckEntity.builder()
+                .deckId(deck.getId())
+                .cardId(testCard.getId())
+                .quantity(5)
+                .section("main")
+                .build());
 
         // When/Then
         assertThatThrownBy(() -> deckService.submitForReview(deck.getId()))
@@ -995,7 +999,12 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
     void shouldReturnDiagnosis() {
         // Given - illegal deck, but validate never throws
         Deck deck = createDeck(casualFormat());
-        deckService.addCard(deck.getId(), testCard.getId(), 5, "main", null);
+        cardInDeckRepository.save(CardInDeckEntity.builder()
+                .deckId(deck.getId())
+                .cardId(testCard.getId())
+                .quantity(5)
+                .section("main")
+                .build());
 
         // When
         DeckValidationResult result = deckService.validate(deck.getId());

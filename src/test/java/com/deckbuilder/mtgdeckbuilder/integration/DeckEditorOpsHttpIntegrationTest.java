@@ -203,6 +203,110 @@ class DeckEditorOpsHttpIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("Should enforce oracle copy limits when adding cards across finishes and sections")
+	void shouldEnforceOracleLimitWhenAddingCards() throws Exception {
+		final DeckEntity deck = saveDeck("Add Limit Deck", this.owner, "draft", true);
+		addRow(deck, this.bolt, 3, "main", "nonfoil", LocalDateTime.now());
+		addRow(deck, this.boltAltArt, 1, "sideboard", "foil", LocalDateTime.now());
+
+		this.mockMvc.perform(post("/decks/{id}/cards", deck.getId())
+				.header("Authorization", bearer(this.owner))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"card_id\":" + this.bolt.getId()
+						+ ",\"quantity\":1,\"section\":\"main\",\"finish\":\"etched\"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("DUPLICATE_CARD_LIMIT_EXCEEDED"));
+
+		assertThat(row(deck, this.bolt, "main", "nonfoil").getQuantity()).isEqualTo(3);
+		assertThat(this.cardInDeckRepository.findByDeckId(deck.getId())).hasSize(2);
+		assertThat(this.deckRepository.findById(deck.getId()).orElseThrow().getVersion()).isEqualTo(1L);
+	}
+
+	@Test
+	@DisplayName("Should enforce oracle copy limits when creating a deck with contents")
+	void shouldEnforceOracleLimitWhenCreatingDeckWithContents() throws Exception {
+		this.mockMvc.perform(post("/decks")
+				.header("Authorization", bearer(this.owner))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"deck_name":"Create Limit Deck","format":%d,
+						 "deck_contents":[
+						   {"card_id":%d,"quantity":3,"section":"main","finish":"nonfoil"},
+						   {"card_id":%d,"quantity":2,"section":"sideboard","finish":"foil"}
+						 ]}
+						""".formatted(this.format.getId(), this.bolt.getId(), this.boltAltArt.getId())))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("DUPLICATE_CARD_LIMIT_EXCEEDED"));
+	}
+
+	@Test
+	@DisplayName("Should allow editing a maybeboard row when counted sections already exceed the copy limit")
+	void shouldIgnoreMaybeboardWhenCheckingCopyLimits() throws Exception {
+		final DeckEntity deck = saveDeck("Maybeboard Limit Deck", this.owner, "draft", true);
+		addRow(deck, this.bolt, 5, "main", "nonfoil", LocalDateTime.now());
+		addRow(deck, this.boltAltArt, 1, "maybeboard", "foil", LocalDateTime.now());
+
+		this.mockMvc.perform(put("/decks/{id}/cards/{cardId}", deck.getId(), this.boltAltArt.getId())
+				.param("section", "maybeboard")
+				.param("finish", "foil")
+				.header("Authorization", bearer(this.owner))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"quantity\":2}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.version").value(2));
+
+		assertThat(row(deck, this.boltAltArt, "maybeboard", "foil").getQuantity()).isEqualTo(2);
+		assertThat(row(deck, this.bolt, "main", "nonfoil").getQuantity()).isEqualTo(5);
+	}
+
+	@Test
+	@DisplayName("Should enforce oracle copy limits when moving maybeboard cards into a counted section")
+	void shouldEnforceOracleLimitWhenMovingIntoCountedSection() throws Exception {
+		final DeckEntity deck = saveDeck("Move Limit Deck", this.owner, "draft", true);
+		addRow(deck, this.bolt, 3, "main", "nonfoil", LocalDateTime.now());
+		addRow(deck, this.boltAltArt, 1, "sideboard", "foil", LocalDateTime.now());
+		addRow(deck, this.bolt, 1, "maybeboard", "etched", LocalDateTime.now());
+
+		this.mockMvc.perform(post("/decks/{id}/cards/move", deck.getId())
+				.header("Authorization", bearer(this.owner))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"card_id":%d,"from_section":"maybeboard","from_finish":"etched",
+						 "to_section":"main","to_finish":"nonfoil"}
+						""".formatted(this.bolt.getId())))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("DUPLICATE_CARD_LIMIT_EXCEEDED"));
+
+		assertThat(row(deck, this.bolt, "maybeboard", "etched").getQuantity()).isEqualTo(1);
+		assertThat(row(deck, this.bolt, "main", "nonfoil").getQuantity()).isEqualTo(3);
+		assertThat(this.deckRepository.findById(deck.getId()).orElseThrow().getVersion()).isEqualTo(1L);
+	}
+
+	@Test
+	@DisplayName("Should enforce oracle copy limits when replacing deck contents")
+	void shouldEnforceOracleLimitWhenUpdatingDeckContents() throws Exception {
+		final DeckEntity deck = saveDeck("Update Limit Deck", this.owner, "draft", true);
+		addRow(deck, this.bolt, 1, "main", "nonfoil", LocalDateTime.now());
+
+		this.mockMvc.perform(put("/decks/{id}", deck.getId())
+				.header("Authorization", bearer(this.owner))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"deck_name":"Over Limit","format":%d,
+						 "deck_contents":[
+						   {"card_id":%d,"quantity":3,"section":"main","finish":"nonfoil"},
+						   {"card_id":%d,"quantity":2,"section":"sideboard","finish":"foil"}
+						 ]}
+						""".formatted(this.format.getId(), this.bolt.getId(), this.boltAltArt.getId())))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("DUPLICATE_CARD_LIMIT_EXCEEDED"));
+
+		assertThat(row(deck, this.bolt, "main", "nonfoil").getQuantity()).isEqualTo(1);
+		assertThat(this.cardInDeckRepository.findByDeckId(deck.getId())).hasSize(1);
+		assertThat(this.deckRepository.findById(deck.getId()).orElseThrow().getVersion()).isEqualTo(1L);
+	}
+
+	@Test
 	@DisplayName("Should reject identical moves, missing rows and destination overflow without writing")
 	void shouldRejectInvalidEditorOperations() throws Exception {
 		final DeckEntity deck = saveDeck("Invalid Moves Deck", this.owner, "draft", true);

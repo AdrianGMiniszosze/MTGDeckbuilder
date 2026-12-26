@@ -99,6 +99,7 @@ ni del historial de chat.
 | D-070 | 2026-12-12 | Acabado por fila en `card_deck` | Aceptada e implementada |
 | D-095 | 2026-12-20 | Vocabulario canónico separado y lectura pública saneada | Aceptada e implementada (Fase 1) |
 | D-097 | 2026-12-25 | Logout inmune al rate limit y límites por identidad/ruta canónica | Aceptada e implementada |
+| D-098 | 2026-12-26 | Límite de copias uniforme al escribir contenido de mazo | Aceptada e implementada |
 
 ## 4. Entradas
 
@@ -2345,3 +2346,14 @@ ni del historial de chat.
 - **Alternativas descartadas:** mantener el bucket de logout y limpiar cookie en un `429` (no revoca de forma fiable el token del servidor); decidir la ruta desde el URI crudo (puede divergir del mapping MVC); responder `429` en resend/reset (filtra el estado de un email); bloquear la cuenta hasta intervención manual (lockout dirigido).
 - **Consecuencias:** se conservan límites por peer y se añaden límites configurables por identidad. Las rutas de cartas/listas y búsqueda usan 120/5 min; listas/resúmenes de mazos 60/5 min; validación 60/5 min; importación de texto 20/5 min; lectura de colección 120/5 min y escrituras 60/5 min. Importación URL y share-links conservan sus reglas existentes. El edge debe limitar auth y rutas costosas; el peer sigue siendo la conexión TCP, así que no se confía en `X-Forwarded-For` sin una allowlist de proxies confiables. Métricas mantienen tags de baja cardinalidad. Tests cubren logout repetido, rutas MVC/camino codificado, cooldowns HMAC entre IPs, supresión de email y rutas costosas; frontend mantiene la sesión visible, anuncia fallo de logout y ofrece retry.
 - **Revisar si:** se aprueba una allowlist de proxies confiables, cambia el gateway/WAF, o la telemetría muestra falsos positivos por NAT.
+
+### D-098 - Límite de copias uniforme al escribir contenido de mazo
+
+- **Fecha:** 2026-12-26
+- **Estado:** Aceptada e implementada (`#66`)
+- **Decisión:** Las escrituras de filas en `main`/`sideboard` aplican el límite por `oracle_id` en add, set, move, create/update de contenido e importación `merge`/`replace`; `maybeboard` queda exento. Los borradores siguen aceptando otras infracciones de formato y de completitud, que se diagnostican y bloquean al someter/publicar. Matiza D-001 y ADR-007; ADR-008 detalla la regla.
+- **Contexto:** `add` e import podían exceder el límite, y set/move podían bloquear una edición de `maybeboard` debido a un exceso previo en secciones contadas.
+- **Por qué:** una misma regla por identidad debe aplicar sin importar qué endpoint cambió la fila; el límite es una invariante específica del editor, no una exigencia de tamaño, legalidad o completitud del borrador.
+- **Alternativas descartadas:** dejar todo límite permisivo en borradores (abre una vía para evadirlo); aplicar todas las reglas de formato al guardar (impide guardar borradores incompletos/ilegales); contar `maybeboard` (no representa contenido que vaya al mazo).
+- **Consecuencias:** imports `merge`/`replace` y writes completos no persisten contenido que exceda el límite; `dry_run` reporta `COPY_LIMIT`; `maybeboard` no participa. Los demás problemas del draft siguen siendo diagnóstico.
+- **Revisar si:** producto decide que el límite también debe ser meramente diagnóstico en borradores o cambia la regla de secciones contadas.

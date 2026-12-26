@@ -635,6 +635,41 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("Should reject a merge that exceeds the copy limit without changing stored rows")
+	void shouldRejectMergeWhenCopyLimitWouldBeExceeded() throws Exception {
+		final DeckEntity deck = deck(this.standard, this.owner, false);
+		addRow(deck, this.boltNew, 4, "main", "nonfoil");
+
+		importRequest(deck, "1 Lightning Bolt", "merge", true)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.issues[*].code", hasItem("COPY_LIMIT")));
+
+		importRequest(deck, "1 Lightning Bolt", "merge", false)
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("DUPLICATE_CARD_LIMIT_EXCEEDED"));
+
+		assertThat(row(deck, this.boltNew, "main", "nonfoil").getQuantity()).isEqualTo(4);
+	}
+
+	@Test
+	@DisplayName("Should reject a replace over the copy limit but still allow incomplete draft imports")
+	void shouldRejectReplaceCopyLimitAndKeepDraftCompletenessPermissive() throws Exception {
+		final DeckEntity deck = deck(this.standard, this.owner, false);
+
+		importRequest(deck, "5 Lightning Bolt", "replace", false)
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("DUPLICATE_CARD_LIMIT_EXCEEDED"));
+		assertThat(this.cardInDeckRepository.findByDeckId(deck.getId())).isEmpty();
+
+		this.standard.setMinDeckSize(60);
+		this.formatRepository.saveAndFlush(this.standard);
+		importRequest(deck, "1 Negate", "replace", false)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.deck.validation_status").value("illegal"));
+		assertThat(row(deck, this.negate, "main", "nonfoil").getQuantity()).isEqualTo(1);
+	}
+
+	@Test
 	@DisplayName("Rejects a published deck")
 	void shouldRejectPublishedDeck() throws Exception {
 		final DeckEntity deck = deck(this.standard, this.owner, true);
