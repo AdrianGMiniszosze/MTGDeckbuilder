@@ -75,7 +75,7 @@ class CanonicalCardTagServiceImplValidationTest {
         assertThrows(ForbiddenOperationException.class,
                 () -> this.service.findTags(null, null, null, null, Pageable.unpaged()));
         assertThrows(ForbiddenOperationException.class,
-                () -> this.service.createTag(tag("valid-key", List.of()), "admin"));
+                () -> this.service.createTag(tag("valid_key", List.of()), "admin"));
         org.mockito.Mockito.verifyNoInteractions(this.tagRepository);
     }
 
@@ -84,15 +84,15 @@ class CanonicalCardTagServiceImplValidationTest {
         assertThrows(InvalidCanonicalCardTagException.class, () -> this.service.createTag(null, "admin"));
         assertThrows(InvalidCanonicalCardTagException.class, () -> this.service.createTag(tag(null, List.of()), "admin"));
         assertThrows(InvalidCanonicalCardTagException.class,
-                () -> this.service.createTag(tag("invalid_key", List.of()), "admin"));
+                () -> this.service.createTag(tag("invalid-key", List.of()), "admin"));
         assertThrows(InvalidCanonicalCardTagException.class,
                 () -> this.service.createTag(tag("a".repeat(101), List.of()), "admin"));
         assertThrows(InvalidCanonicalCardTagException.class,
-                () -> this.service.createTag(tag("valid-key", List.of("same", "same")), "admin"));
+                () -> this.service.createTag(tag("valid_key", List.of("same", "same")), "admin"));
         assertThrows(InvalidCanonicalCardTagException.class,
-                () -> this.service.createTag(tag("valid-key", List.of("valid-key")), "admin"));
+                () -> this.service.createTag(tag("valid_key", List.of("valid_key")), "admin"));
         assertThrows(InvalidCanonicalCardTagException.class,
-                () -> this.service.createTag(tag("valid-key", new ArrayList<>(java.util.Collections.nCopies(51, "alias"))),
+                () -> this.service.createTag(tag("valid_key", new ArrayList<>(java.util.Collections.nCopies(51, "alias"))),
                         "admin"));
     }
 

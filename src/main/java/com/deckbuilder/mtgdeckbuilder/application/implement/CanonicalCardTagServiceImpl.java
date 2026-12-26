@@ -52,7 +52,7 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 
-	private static final Pattern KEY_PATTERN = Pattern.compile("^[a-z0-9]+(-[a-z0-9]+)*$");
+	private static final Pattern KEY_PATTERN = Pattern.compile("^[a-z0-9]+(_[a-z0-9]+)*$");
 	private static final Set<String> FAMILIES = Set.of("effect", "condition", "affinity");
 	private static final Set<String> VISIBILITIES = Set.of("public", "internal");
 	private static final Set<String> TAG_STATUSES = Set.of("active", "merged");

@@ -225,7 +225,7 @@ function TagForm({
             <input
               value={tagKey}
               onChange={(event) => setTagKey(event.target.value)}
-              pattern="[a-z0-9]+(-[a-z0-9]+)*"
+              pattern="[a-z0-9]+(_[a-z0-9]+)*"
               maxLength={100}
               required
             />
@@ -505,7 +505,7 @@ function TagDetail({
                 <input
                   value={aliasDraft}
                   onChange={(event) => setAliasDraft(event.target.value)}
-                  pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                  pattern="[a-z0-9]+(_[a-z0-9]+)*"
                   maxLength={100}
                   required
                 />
@@ -860,7 +860,7 @@ function ProposalForm({
             <input
               value={proposedKey}
               onChange={(event) => setProposedKey(event.target.value)}
-              pattern="[a-z0-9]+(-[a-z0-9]+)*"
+              pattern="[a-z0-9]+(_[a-z0-9]+)*"
               maxLength={100}
               required
             />

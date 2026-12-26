@@ -5318,7 +5318,7 @@ components:
           readOnly: true
         tag_key:
           type: string
-          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          pattern: '^[a-z0-9]+(_[a-z0-9]+)*$'
         label:
           type: string
           minLength: 1
@@ -5369,7 +5369,7 @@ components:
           type: string
           minLength: 1
           maxLength: 100
-          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          pattern: '^[a-z0-9]+(_[a-z0-9]+)*$'
         label:
           type: string
           minLength: 1
@@ -5386,7 +5386,7 @@ components:
           uniqueItems: true
           items:
             type: string
-            pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+            pattern: '^[a-z0-9]+(_[a-z0-9]+)*$'
           maxItems: 50
 
     CanonicalTagAliasRequest:
@@ -5397,7 +5397,7 @@ components:
           type: string
           minLength: 1
           maxLength: 100
-          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          pattern: '^[a-z0-9]+(_[a-z0-9]+)*$'
 
     CanonicalTagMergeRequest:
       type: object
@@ -5572,7 +5572,7 @@ components:
           type: string
           minLength: 1
           maxLength: 100
-          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          pattern: '^[a-z0-9]+(_[a-z0-9]+)*$'
         label:
           type: string
           minLength: 1
@@ -5603,7 +5603,7 @@ components:
           readOnly: true
         proposed_key:
           type: string
-          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          pattern: '^[a-z0-9]+(_[a-z0-9]+)*$'
         label:
           type: string
           minLength: 1
@@ -5980,6 +5980,7 @@ components:
           type: string
           nullable: true
           maxLength: 100
+          pattern: '^[a-z0-9]+(_[a-z0-9]+)*$'
         explanation:
           type: string
           maxLength: 200

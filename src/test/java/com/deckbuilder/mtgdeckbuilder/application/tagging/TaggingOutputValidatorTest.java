@@ -128,13 +128,13 @@ class TaggingOutputValidatorTest {
 		assertThatThrownBy(() -> this.validator.validate(abstention(), oversizedVocabulary))
 				.isInstanceOf(TaggingOutputValidationException.class);
 		assertInvalid(output("[ " + assignment + " ]", false, "null", "["
-				+ gap("bad_key", "explanation") + "]"));
+				+ gap("bad-key", "explanation") + "]"));
 		assertInvalid(output("[ " + assignment + " ]", false, "null", "["
 				+ gap("a".repeat(101), "explanation") + "]"));
 		assertInvalid(output("[ " + assignment + " ]", false, "null", "["
-				+ gap("good-key", " ") + "]"));
+				+ gap("good_key", " ") + "]"));
 		assertInvalid(output("[ " + assignment + " ]", false, "null", "["
-				+ gap("good-key", "x".repeat(201)) + "]"));
+				+ gap("good_key", "x".repeat(201)) + "]"));
 		assertInvalid(output("[ " + assignment + " ]", false, "null", "["
 				+ gap("one", "reason") + "," + gap("two", "reason") + ","
 				+ gap("three", "reason") + "," + gap("four", "reason") + "]"));
@@ -151,7 +151,7 @@ class TaggingOutputValidatorTest {
 		final String assignments = entries.stream().map(entry -> """
 				{"tag_id":"%s","intensity":"weak","confidence":"low","evidence":"Front: %s"}
 				""".formatted(entry.id(), "x".repeat(90))).collect(java.util.stream.Collectors.joining(","));
-		final String gaps = "[" + gap("gap-one", "reason") + "," + gap("gap-two", "reason")
+		final String gaps = "[" + gap("gap_one", "reason") + "," + gap("gap_two", "reason")
 				+ "," + gap(null, "reason") + "]";
 		final String result = """
 				{"playbook_version":"0.2","card_identity":{"oracle_id":null,"card_id":42},

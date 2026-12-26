@@ -29,14 +29,14 @@ class TaggingVocabularyServiceTest {
 	@Test
 	void dryRunBuildsStableActiveSnapshotWithoutPersisting() {
 		when(this.tags.findAllByStatusAndMergedIntoIdIsNullOrderByTagKeyAsc("active"))
-				.thenReturn(List.of(tag("active-key")), List.of(tag("active-key")));
+				.thenReturn(List.of(tag("active_key")), List.of(tag("active_key")));
 
 		final TaggingVocabularySnapshot first = this.service.current(false);
 		final TaggingVocabularySnapshot second = this.service.current(false);
 
 		assertThat(first.version()).isNull();
 		assertThat(first.entries()).singleElement().satisfies(entry -> {
-			assertThat(entry.key()).isEqualTo("active-key");
+			assertThat(entry.key()).isEqualTo("active_key");
 			assertThat(entry.active()).isTrue();
 		});
 		assertThat(first.fingerprint()).hasSize(64).isEqualTo(second.fingerprint());

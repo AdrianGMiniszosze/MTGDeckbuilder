@@ -352,7 +352,7 @@ describe('API contract query parameters', () => {
       pageNumber: 2,
     });
     await cardTags.createCanonicalTag({
-      tag_key: 'draw-card',
+      tag_key: 'draw_card',
       label: 'Draw card',
       definition: 'Draws cards.',
       family: 'effect',
@@ -361,7 +361,7 @@ describe('API contract query parameters', () => {
     });
     await cardTags.getCanonicalTag('tag-1');
     await cardTags.updateCanonicalTag('tag-1', {
-      tag_key: 'draw-card',
+      tag_key: 'draw_card',
       label: 'Draw cards',
       definition: 'Draws one or more cards.',
       family: 'effect',
@@ -408,7 +408,7 @@ describe('API contract query parameters', () => {
     expect(new URL(requests[1].url).pathname).toBe('/api/admin/card-tags/tags');
     expect(requests[1].method).toBe('POST');
     expect(await requests[1].json()).toEqual({
-      tag_key: 'draw-card',
+      tag_key: 'draw_card',
       label: 'Draw card',
       definition: 'Draws cards.',
       family: 'effect',

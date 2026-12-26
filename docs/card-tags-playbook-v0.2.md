@@ -4,7 +4,7 @@
 
 - **Pareja:** `B-CARD-TAGS ↔ F-CARD-TAGS`
 - **Versión:** 0.2
-- **Estado:** revisión de producto de Fase 3.1 cerrada; textos canónicos en inglés aprobados, etiqueta única aplicada en V28/#55 y pipeline/revisión API 3.2 en V29/#56. Siguen abiertos el gate de proveedor/modelo y el piloto 3.3/Fase 6.
+- **Estado:** revisión de producto de Fase 3.1 cerrada; textos canónicos en inglés aprobados, etiqueta única aplicada en V28/#55, pipeline/revisión API 3.2 en V29/#56 y convención única de claves con guiones bajos en V33/#63. La siembra del vocabulario sigue pendiente, con plan determinista sin modelo/LLM. Siguen abiertos el gate de proveedor/modelo y el piloto 3.3/Fase 6.
 - **Golden set asociado:** [`card-tags-golden-set-v0.2.md`](card-tags-golden-set-v0.2.md)
 - **Decisiones relacionadas:** D-095 define el modelo canónico y la lectura pública; V28 sustituyó `label_es`/`label_en` por `label` único en inglés en contrato, datos y UI. Este documento no siembra tags.
 
@@ -42,6 +42,8 @@ Si las fuentes discrepan, son incompletas o no permiten una interpretación esta
 ## 3. Vocabulario aprobado para la revisión documental
 
 La tabla siguiente es la referencia autoritativa del vocabulario v0.2: 15 claves, con familia, etiqueta única y definición canónica exacta en inglés aprobadas por producto. Es vocabulario documental, no registros canónicos sembrados ni UUIDs; el contrato vigente ya usa la etiqueta única en inglés (`label`) desde V28.
+
+**Convención única de claves:** todas las claves usan minúsculas con guiones bajos (`^[a-z0-9]+(_[a-z0-9]+)*$`), como las 15 claves de la tabla (`draw_cards`, `mana_ramp`, `opponent_land_taps_for_mana`). La misma convención se aplica a claves canónicas, aliases, claves propuestas y `suggested_key` de huecos en SQL (checks de V33), servicio admin, validador de salida, OpenAPI y UI. V33 normaliza guiones heredados a guiones bajos y aborta si la normalización produce colisiones; los slugs de Tagger no son claves canónicas y no se modifican.
 
 | Key | Family | Single label | Canonical definition (English) |
 |---|---|---|---|
@@ -159,9 +161,10 @@ Invariantes propuestas:
 
 ## 7. Gates y estado
 
-1. **Cerrado:** textos canónicos exactos en inglés para las 15 claves, etiqueta única y definiciones aprobados por producto; contrato/datos/UI de `label` único implementados en V28/#55, sin vocabulario bilingüe. La UI general sigue ES/EN; la etiqueta canónica del tag no se traduce.
+1. **Cerrado:** textos canónicos exactos en inglés para las 15 claves, etiqueta única y definiciones aprobados por producto; contrato/datos/UI de `label` único implementados en V28/#55, sin vocabulario bilingüe. La UI general sigue ES/EN; la etiqueta canónica del tag no se traduce. Convención única de claves con guiones bajos aplicada en V33/#63.
 2. **Cerrado:** producto aprobó la rúbrica, abstención y golden set v0.2. Antes de comparar modelos o iniciar el piloto, ampliar el golden set a unos 25–30 casos de borde (incluidos medium/low, ambigüedad parcial, eliminación por daño, rituales/tierras adicionales y Treasure directo).
 3. **Abierto:** decidir proveedor/modelo y aprobar privacidad/residencia, credenciales y presupuesto.
 4. **Pipeline 3.2 hecho en V29/#56:** snapshots, ejecuciones, items, recomendaciones y gaps, CLI aislada desactivada por defecto y API admin de revisión. **Pendientes:** piloto 3.3 y Fase 6 (operación incremental/cierre).
+5. **Plan de siembra listo, sin ejecutar (V33/#63):** cuando producto autorice la siembra, cargar exactamente las 15 filas de la tabla de §3 (`tag_key`, `family`, `label`, definición y `visibility = public`, `status = active`) con sus claves primarias mediante una migración de datos idempotente o una tarea admin reproducible; no crea asignaciones, aliases extra ni propuestas y no depende de Tagger, modelo ni LLM. El plan detallado está en `docs/CARD_TAGGING_PLAN.md`.
 
-**Estado:** Fases 1–2 backend hechas (#24/#30); revisión documental de Fase 3.1 cerrada y v0.2 aprobados; etiqueta única en V28/#55; pipeline 3.2 y API de revisión en V29/#56; UI de panel/ficha actualizada. No se ha sembrado vocabulario ni ejecutado agente/LLM. Siguen pendientes el gate de proveedor/modelo, el piloto 3.3 y la Fase 6.
+**Estado:** Fases 1–2 backend hechas (#24/#30); revisión documental de Fase 3.1 cerrada y v0.2 aprobados; etiqueta única en V28/#55; pipeline 3.2 y API de revisión en V29/#56; convención única de claves en V33/#63; UI de panel/ficha actualizada. El vocabulario sigue sin sembrar y no se ha ejecutado agente/LLM; el plan de siembra determinista sin modelo/LLM está definido. Siguen pendientes el gate de proveedor/modelo, el piloto 3.3 y la Fase 6.

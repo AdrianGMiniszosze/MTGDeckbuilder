@@ -129,8 +129,8 @@ class TaggerAdminHttpIntegrationTest extends PostgresIntegrationTest {
 
 	@Test
 	void adminCanCreateManyToManyMappingsAndRevokeWithoutDeletingHistory() throws Exception {
-		final String firstCanonicalId = createCanonicalTag("card-draw-canonical");
-		final String secondCanonicalId = createCanonicalTag("card-advantage");
+		final String firstCanonicalId = createCanonicalTag("card_draw_canonical");
+		final String secondCanonicalId = createCanonicalTag("card_advantage");
 
 		final String firstMappingId = putMapping(FIRST_TAG_ID, firstCanonicalId);
 		this.mockMvc.perform(put(mappingPath(FIRST_TAG_ID, firstCanonicalId))
@@ -171,8 +171,8 @@ class TaggerAdminHttpIntegrationTest extends PostgresIntegrationTest {
 
 	@Test
 	void adminCannotMapUnknownOrMergedTags() throws Exception {
-		final String canonicalId = createCanonicalTag("canonical-before-merge");
-		final String mergedId = createCanonicalTag("canonical-merged");
+		final String canonicalId = createCanonicalTag("canonical_before_merge");
+		final String mergedId = createCanonicalTag("canonical_merged");
 		this.mockMvc.perform(post("/admin/card-tags/tags/{tag_id}/merge", canonicalId)
 						.with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
 						.contentType(MediaType.APPLICATION_JSON)

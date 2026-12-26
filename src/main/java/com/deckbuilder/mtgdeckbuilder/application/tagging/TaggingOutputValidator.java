@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
 @Component
 public class TaggingOutputValidator {
 	private static final int MAX_OUTPUT_CHARACTERS = 16_384;
-	private static final Pattern SLUG = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
+	private static final Pattern KEY = Pattern.compile("[a-z0-9]+(?:_[a-z0-9]+)*");
 	private final ObjectMapper objectMapper = new ObjectMapper(
 			JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build());
 
@@ -111,7 +111,7 @@ public class TaggingOutputValidator {
 			requireFields(gap, Set.of("suggested_key", "explanation"));
 			final String key = nullableText(gap.get("suggested_key"));
 			final String explanation = text(gap.get("explanation"));
-			if ((key != null && (key.length() > 100 || !SLUG.matcher(key).matches()))
+			if ((key != null && (key.length() > 100 || !KEY.matcher(key).matches()))
 					|| explanation.isBlank() || explanation.length() > 200) {
 				throw invalid();
 			}
