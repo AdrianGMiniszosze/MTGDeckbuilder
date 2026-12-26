@@ -103,6 +103,7 @@ ni del historial de chat.
 | D-099 | 2026-12-26 | Borrado definitivo permitido en mazos publicados | Aceptada e implementada (`#73`) |
 | D-100 | 2026-12-26 | Comandantes coherentes al reemplazar el contenido del mazo | Aceptada e implementada (`#73`) |
 | D-101 | 2026-12-26 | Coste de busqueda acotado por pagina, lote y cuerpo | Aceptada e implementada (`#72`) |
+| D-102 | 2026-12-26 | Entrega transaccional de correo de autenticacion | Aceptada e implementada (`#68`) |
 
 ## 4. Entradas
 
@@ -2393,3 +2394,14 @@ ni del historial de chat.
 - **Alternativas descartadas:** alterar los filtros o limitar el número de resultados validables (cambia semántica); truncar cuerpos (acepta JSON incompleto); reemplazar las búsquedas literales por prefijos (cambia resultados).
 - **Consecuencias:** Los cuerpos mayores al límite devuelven `413 REQUEST_BODY_TOO_LARGE`; el filtro de validación aún recorre todos los candidatos visibles, aunque el procesamiento va por lotes. La prueba Flyway verifica selección de índices con 100.000 filas.
 - **Revisar si:** la latencia total de validar grandes conjuntos visibles sigue siendo alta; entonces medir y acordar un límite de producto o una estrategia de validación asíncrona.
+
+### D-102 - Entrega transaccional de correo de autenticación
+
+- **Fecha:** 2026-12-26
+- **Estado:** Aceptada e implementada (`#68`)
+- **Decisión:** Registro, verificación, recuperación y cambio de correo escriben una intención de email en un outbox PostgreSQL dentro de la misma transacción que el token de acción y el cambio de cuenta. Un worker con leases y `FOR UPDATE SKIP LOCKED` envía fuera de la transacción HTTP, reintenta con backoff exponencial (ocho intentos, 30 segundos iniciales, seis horas máximo) y descarta payloads al expirar el token o agotar reintentos. Los tokens del outbox se cifran con AES-GCM usando una clave separada de `JWT_SECRET`; el token sigue almacenado solo como SHA-256 en `account_action_tokens`. SMTP usa timeouts de conexión, lectura y escritura positivos.
+- **Contexto:** La entrega SMTP síncrona podía alargar o fallar solicitudes de autenticación, y un proceso detenido podía perder correos preparados después del commit.
+- **Por qué:** El outbox hace durable y repetible la entrega sin cambiar las respuestas genéricas; separar la clave evita que una rotación JWT vuelva ilegibles los mensajes ya encolados.
+- **Alternativas descartadas:** SMTP síncrono (acopla disponibilidad/latencia del proveedor a HTTP); cola en memoria (pierde trabajo al reiniciar); guardar tokens en claro o derivar la clave de `JWT_SECRET` (amplía exposición o acopla rotaciones).
+- **Consecuencias:** La entrega es al menos una vez si un proceso cae tras SMTP y antes de confirmar el borrado; los mensajes pueden duplicarse en esa ventana. La clave de cifrado debe permanecer estable hasta drenar el outbox. Logs y métricas usan únicamente propósito, nunca destinatario ni token.
+- **Revisar si:** la infraestructura incorpora un broker con soporte de entrega idempotente o un gestor de claves que permita rotación con claves anteriores.

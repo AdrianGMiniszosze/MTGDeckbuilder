@@ -42,6 +42,7 @@ public class ProductionConfigurationValidator {
 		requireHardenedRefreshCookie();
 		requireRemoteSmtp(this.environment.getProperty("spring.mail.host"));
 		requireSecureSmtpTransport();
+		requirePositiveSmtpTimeouts();
 		requireCredentialsWhenSmtpAuthEnabled();
 		requireSharedRateLimits();
 		requireFreshFlywayInstallation();
@@ -103,6 +104,18 @@ public class ProductionConfigurationValidator {
 				"spring.mail.properties.mail.smtp.ssl.enable", Boolean.class, false);
 		if (!startTls && !ssl) {
 			throw new IllegalStateException("Production SMTP must use STARTTLS or implicit TLS");
+		}
+	}
+
+	private void requirePositiveSmtpTimeouts() {
+		for (final String property : Set.of(
+				"spring.mail.properties.mail.smtp.connectiontimeout",
+				"spring.mail.properties.mail.smtp.timeout",
+				"spring.mail.properties.mail.smtp.writetimeout")) {
+			final Integer timeout = this.environment.getProperty(property, Integer.class);
+			if (timeout == null || timeout <= 0) {
+				throw new IllegalStateException("Production SMTP connection, read and write timeouts must be positive");
+			}
 		}
 	}
 

@@ -21,6 +21,8 @@ The `prod` profile fails startup unless these are configured:
 | `JWT_SECRET` | Unique secret, at least 32 UTF-8 bytes |
 | `MAIL_HOST`, `MAIL_FROM` | Real SMTP host and provider-verified sender |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | Required when SMTP AUTH is enabled |
+| `AUTH_EMAIL_OUTBOX_ENCRYPTION_KEY` | Separate secret of at least 32 UTF-8 bytes for queued action tokens |
+| `MAIL_SMTP_CONNECTION_TIMEOUT_MS`, `MAIL_SMTP_READ_TIMEOUT_MS`, `MAIL_SMTP_WRITE_TIMEOUT_MS` | Positive SMTP timeouts; default 5000 ms each |
 | `MAIL_STARTTLS` or `MAIL_SSL` | At least one secure transport enabled |
 | `APP_PUBLIC_URL` | HTTPS origin for account-action links |
 | `CORS_ALLOWED_ORIGINS` | Exact HTTPS browser origins; must include `APP_PUBLIC_URL`'s origin |
@@ -139,11 +141,25 @@ limits, and auto-baselining.
 - Generate a JWT secret with at least 32 bytes of entropy, for example
   `openssl rand -base64 48`. Rotate it deliberately: rotating invalidates all
   outstanding access JWTs.
+- Keep `AUTH_EMAIL_OUTBOX_ENCRYPTION_KEY` separate from `JWT_SECRET`; generate
+  it with `openssl rand -hex 32`. It encrypts retryable action tokens in the
+  database. Keep it stable while queued messages exist; drain pending deliveries
+  before rotation because old rows cannot be decrypted with a new key.
 - Use an SMTP provider with TLS and an authenticated, verified sender. The app
-  does not bundle a production mail provider.
+  does not bundle a production mail provider. Configure SPF, DKIM and DMARC for
+  the sender domain and verify delivery to the real provider before launch.
+- Authentication messages are committed to PostgreSQL with their action-token
+  rows, then sent by a scheduled worker. Delivery is at-least-once: the worker
+  leases rows across replicas and retries transient failures with exponential
+  backoff (30 seconds to 6 hours, eight attempts by default). Expired or
+  exhausted token payloads are scrubbed; monitor the failure counter and the
+  outbox's oldest pending/dead rows during rollout. Configure an alert when
+  `auth.email.delivery.failure` increases over a five-minute window; keep tags
+  limited to `purpose`.
 - Email action delivery failures are counted by `auth.email.delivery.failure`
-  without email/token labels. Resend/reset requests remain generic `202`, even
-  when the HMAC identity cooldown suppresses delivery.
+  with purpose-only tags; metrics and logs contain no email address or token.
+  Resend/reset requests remain generic `202`, even when SMTP is unavailable or
+  the HMAC identity cooldown suppresses delivery.
 
 ## Database backups and rollout
 
@@ -167,8 +183,8 @@ production release.
 ### Repository controls (automated or source-verified)
 
 - Production startup rejects missing or literal loopback database/SMTP hosts,
-  insecure frontend/CORS and cookie settings, insecure SMTP, disabled rate
-  limiting, and Flyway auto-baselining. Unit coverage:
+  insecure frontend/CORS and cookie settings, insecure SMTP, nonpositive SMTP
+  timeouts, disabled rate limiting, and Flyway auto-baselining. Unit coverage:
   `ProductionConfigurationValidatorTest`.
 - `/actuator/health` and readiness/liveness are public without details; all other
   `/actuator/**` endpoints are admin-only. Integration coverage:

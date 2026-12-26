@@ -3,7 +3,9 @@ package com.deckbuilder.mtgdeckbuilder.integration;
 import com.deckbuilder.mtgdeckbuilder.application.implement.PasswordHasher;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.RefreshTokenRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.AuthEmailOutboxRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthEmailOutboxWorker;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
@@ -46,7 +48,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 		"app.security.rate-limit.email-change-limit=1000",
 		"app.security.rate-limit.email-change-window=PT1H",
 		"app.security.rate-limit.email-change-confirm-limit=1000",
-		"app.security.rate-limit.email-change-confirm-window=PT1H"
+		"app.security.rate-limit.email-change-confirm-window=PT1H",
+		"app.security.email.outbox.poll-delay=PT1H"
 })
 class AuthIntegrationTest extends PostgresIntegrationTest {
 
@@ -62,6 +65,12 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 	private RefreshTokenRepository refreshTokenRepository;
 
 	@Autowired
+	private AuthEmailOutboxRepository emailOutboxRepository;
+
+	@Autowired
+	private AuthEmailOutboxWorker emailOutboxWorker;
+
+	@Autowired
 	private PasswordHasher passwordHasher;
 
 	@Autowired
@@ -74,6 +83,7 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 
 	@AfterEach
 	void cleanUp() {
+		this.emailOutboxRepository.deleteAll();
 		this.userRepository.findByUsernameIgnoreCase("janedoe").ifPresent(this.userRepository::delete);
 		if (this.user != null) {
 			this.userRepository.deleteById(this.user.getId());
@@ -115,6 +125,9 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 		assertThat(this.passwordHasher.matches("another-secret", created.getHashedPassword())).isTrue();
 		assertThat(created.getEmailVerifiedAt()).isNull();
 
+		assertThat(this.emailOutboxRepository.count()).isEqualTo(1);
+		org.mockito.Mockito.verifyNoInteractions(this.mailSender);
+		this.emailOutboxWorker.processDueMessages();
 		final ArgumentCaptor<SimpleMailMessage> mail = ArgumentCaptor.forClass(SimpleMailMessage.class);
 		org.mockito.Mockito.verify(this.mailSender).send(mail.capture());
 		final String token = tokenFromEmail(mail.getValue());
@@ -212,6 +225,9 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 				.content("{\"email\":\"john@example.com\"}"))
 			.andExpect(status().isAccepted())
 			.andExpect(content().string(""));
+		assertThat(this.emailOutboxRepository.count()).isEqualTo(1);
+		org.mockito.Mockito.verifyNoInteractions(this.mailSender);
+		this.emailOutboxWorker.processDueMessages();
 		final ArgumentCaptor<SimpleMailMessage> mail = ArgumentCaptor.forClass(SimpleMailMessage.class);
 		org.mockito.Mockito.verify(this.mailSender).send(mail.capture());
 		final String token = tokenFromEmail(mail.getValue());
@@ -377,6 +393,9 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 			.andExpect(status().isAccepted())
 			.andExpect(content().string(""));
 
+		assertThat(this.emailOutboxRepository.count()).isEqualTo(1);
+		org.mockito.Mockito.verifyNoInteractions(this.mailSender);
+		this.emailOutboxWorker.processDueMessages();
 		final ArgumentCaptor<SimpleMailMessage> mail = ArgumentCaptor.forClass(SimpleMailMessage.class);
 		org.mockito.Mockito.verify(this.mailSender).send(mail.capture());
 		final String resetToken = tokenFromEmail(mail.getValue());
@@ -465,6 +484,9 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 		assertThat(pending.getPendingEmail()).isEqualTo("new@example.com");
 		assertThat(pending.getEmailVerifiedAt()).isNotNull();
 
+		assertThat(this.emailOutboxRepository.count()).isEqualTo(2);
+		org.mockito.Mockito.verifyNoInteractions(this.mailSender);
+		this.emailOutboxWorker.processDueMessages();
 		final ArgumentCaptor<SimpleMailMessage> mail = ArgumentCaptor.forClass(SimpleMailMessage.class);
 		org.mockito.Mockito.verify(this.mailSender, org.mockito.Mockito.times(2)).send(mail.capture());
 		final SimpleMailMessage changeMail = mail.getAllValues().stream()
@@ -523,6 +545,24 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 
 		this.mockMvc.perform(get("/auth/me").header("Authorization", "Bearer not-a-token"))
 			.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	@DisplayName("Should keep password reset response generic when SMTP delivery fails")
+	void shouldKeepPasswordResetGenericWhenSmtpFails() throws Exception {
+		org.mockito.Mockito.doThrow(new org.springframework.mail.MailSendException("smtp unavailable"))
+				.when(this.mailSender).send(org.mockito.ArgumentMatchers.any(SimpleMailMessage.class));
+
+		this.mockMvc
+			.perform(post("/auth/password-reset/request").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"john@example.com\"}"))
+			.andExpect(status().isAccepted())
+			.andExpect(content().string(""));
+
+		assertThat(this.emailOutboxRepository.count()).isEqualTo(1);
+		org.mockito.Mockito.verifyNoInteractions(this.mailSender);
+		this.emailOutboxWorker.processDueMessages();
+		assertThat(this.emailOutboxRepository.findAll().getFirst().getStatus().name()).isEqualTo("PENDING");
 	}
 
 	private JsonNode login() throws Exception {

@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Verifies that a completely empty database can be provisioned by Flyway alone
- * through V31 (baseline, format seed, validation/commander/import/rulings,
+ * through V32 (baseline, format seed, validation/commander/import/rulings,
  * auth tokens/rate limits/account actions, collection, email change, card
  * metadata, folders/covers/order, finish, manual cover, review/notifications,
  * published-public, quantity cap, pending-email normalization, deck version
@@ -59,12 +59,12 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(23);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(24);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
                             "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28",
-                            "29", "30", "31");
+                            "29", "30", "31", "32");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -178,7 +178,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(5);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -233,7 +233,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(14);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(15);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -288,7 +288,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(3);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -317,7 +317,7 @@ class FlywayMigrationSmokeIntegrationTest {
                 "deck_share_links", "canonical_card_tags", "canonical_card_tag_keys",
                 "canonical_card_tag_assignments", "canonical_card_tag_proposals", "canonical_card_tag_audit",
                 "tagging_vocabulary_snapshots", "tagging_runs", "tagging_run_items",
-                "tag_recommendations", "tagging_vocabulary_gaps"}) {
+                "tag_recommendations", "tagging_vocabulary_gaps", "auth_email_outbox"}) {
             assertThat(hasTable(connection, table)).as("table %s", table).isTrue();
         }
     }
@@ -420,6 +420,16 @@ class FlywayMigrationSmokeIntegrationTest {
         assertThat(hasColumn(connection, "account_action_tokens", "token_hash")).isTrue();
         assertThat(hasColumn(connection, "account_action_tokens", "expires_at")).isTrue();
         assertThat(hasColumn(connection, "account_action_tokens", "consumed_at")).isTrue();
+        assertThat(hasColumn(connection, "auth_email_outbox", "message_type")).isTrue();
+        assertThat(hasColumn(connection, "auth_email_outbox", "purpose")).isTrue();
+        assertThat(hasColumn(connection, "auth_email_outbox", "recipient")).isTrue();
+        assertThat(hasColumn(connection, "auth_email_outbox", "encrypted_token")).isTrue();
+        assertThat(hasColumn(connection, "auth_email_outbox", "token_expires_at")).isTrue();
+        assertThat(hasColumn(connection, "auth_email_outbox", "attempt_count")).isTrue();
+        assertThat(hasColumn(connection, "auth_email_outbox", "next_attempt_at")).isTrue();
+        assertThat(hasColumn(connection, "auth_email_outbox", "locked_until")).isTrue();
+        assertThat(hasIndex(connection, "idx_auth_email_outbox_due")).isTrue();
+        assertThat(hasIndex(connection, "idx_auth_email_outbox_expiry")).isTrue();
 
         assertThat(hasColumn(connection, "collection_entries", "user_id")).isTrue();
         assertThat(hasColumn(connection, "collection_entries", "card_id")).isTrue();

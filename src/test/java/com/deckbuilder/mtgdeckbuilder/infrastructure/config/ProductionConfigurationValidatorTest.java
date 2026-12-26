@@ -100,6 +100,19 @@ class ProductionConfigurationValidatorTest {
 	}
 
 	@Test
+	@DisplayName("Should require positive SMTP connection, read and write timeouts")
+	void shouldRequirePositiveSmtpTimeouts() {
+		assertInvalid(environment -> environment.setProperty("spring.mail.properties.mail.smtp.connectiontimeout", "0"));
+		assertInvalid(environment -> environment.setProperty("spring.mail.properties.mail.smtp.timeout", "-1"));
+		assertInvalid(environment -> environment.setProperty("spring.mail.properties.mail.smtp.writetimeout", "0"));
+		assertThatCode(() -> assertValid(environment -> {
+			environment.setProperty("spring.mail.properties.mail.smtp.connectiontimeout", "1");
+			environment.setProperty("spring.mail.properties.mail.smtp.timeout", "1");
+			environment.setProperty("spring.mail.properties.mail.smtp.writetimeout", "1");
+		})).doesNotThrowAnyException();
+	}
+
+	@Test
 	@DisplayName("Should require credentials when SMTP auth is enabled")
 	void shouldRequireSmtpCredentials() {
 		assertInvalid(environment -> environment.setProperty("spring.mail.username", " "));
@@ -165,6 +178,9 @@ class ProductionConfigurationValidatorTest {
 				.withProperty("spring.datasource.url", "jdbc:postgresql://db.example.com/mtg")
 				.withProperty("spring.mail.host", "smtp.example.com")
 				.withProperty("spring.mail.properties.mail.smtp.auth", "true")
+				.withProperty("spring.mail.properties.mail.smtp.connectiontimeout", "5000")
+				.withProperty("spring.mail.properties.mail.smtp.timeout", "5000")
+				.withProperty("spring.mail.properties.mail.smtp.writetimeout", "5000")
 				.withProperty("spring.mail.properties.mail.smtp.starttls.enable", "true")
 				.withProperty("spring.mail.username", "smtp-user")
 				.withProperty("spring.mail.password", "smtp-password")
