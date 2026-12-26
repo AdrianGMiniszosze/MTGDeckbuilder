@@ -299,8 +299,10 @@ public class DeckServiceImpl implements DeckService {
 		if (normalizedCards != null) {
 			this.checkCopyLimits(entity, copyRows(entity.getId(), normalizedCards));
 		}
+		final List<Long> commanderCardIds = reconcileCommanderIds(entity.getId(), deck.getCommanderCardIds(),
+				normalizedCards);
 		this.replaceDeckCards(entity.getId(), normalizedCards);
-		this.replaceDeckCommanders(entity.getId(), deck.getCommanderCardIds());
+		this.replaceDeckCommanders(entity.getId(), commanderCardIds);
 		this.applyCoverPolicy(entity);
 
 		return this.buildDeckWithValidation(entity);
@@ -402,6 +404,7 @@ public class DeckServiceImpl implements DeckService {
 		if (normalizedCards != null) {
 			this.checkCopyLimits(existing, copyRows(id, normalizedCards));
 		}
+		final List<Long> commanderCardIds = reconcileCommanderIds(id, deck.getCommanderCardIds(), normalizedCards);
 
 		final boolean wasDraft = DeckStatus.DRAFT.getValue().equals(existing.getStatus());
 		DeckEntity entity = existing;
@@ -413,7 +416,7 @@ public class DeckServiceImpl implements DeckService {
 		entity = this.deckRepository.save(entity);
 
 		this.replaceDeckCards(id, normalizedCards);
-		this.replaceDeckCommanders(id, deck.getCommanderCardIds());
+		this.replaceDeckCommanders(id, commanderCardIds);
 		this.applyCoverPolicy(entity);
 
 		return this.buildDeckWithValidation(entity);
@@ -1056,7 +1059,6 @@ public class DeckServiceImpl implements DeckService {
 		}
 
 		final LinkedHashSet<Long> uniqueCardIds = new LinkedHashSet<>(commanderCardIds);
-		this.requireCardsExist(uniqueCardIds);
 		this.deckCommanderRepository.deleteByDeckId(deckId);
 		// Commanders use an assigned key: flushing the delete first keeps the
 		// reinsertion of a kept commander from being merged into the deleted row.
@@ -1064,6 +1066,38 @@ public class DeckServiceImpl implements DeckService {
 		for (final Long cardId : uniqueCardIds) {
 			this.deckCommanderRepository.save(new DeckCommanderEntity(deckId, cardId));
 		}
+	}
+
+	private List<Long> reconcileCommanderIds(Long deckId, List<Long> requestedCommanderIds,
+			List<Deck.CardInDeck> replacementCards) {
+		if (requestedCommanderIds != null && requestedCommanderIds.stream().anyMatch(Objects::isNull)) {
+			throw new InvalidDeckCompositionException("Commander card ids must not be null");
+		}
+		final Set<Long> mainCardIds = replacementCards == null
+				? this.cardInDeckRepository.findByDeckId(deckId).stream()
+					.filter(row -> "main".equals(row.getSection()))
+					.map(CardInDeckEntity::getCardId)
+					.collect(Collectors.toSet())
+				: replacementCards.stream()
+					.filter(card -> "main".equals(card.getSection()))
+					.map(Deck.CardInDeck::getCardId)
+					.collect(Collectors.toSet());
+		if (requestedCommanderIds != null) {
+			this.requireCardsExist(requestedCommanderIds);
+			for (final Long commanderCardId : requestedCommanderIds) {
+				if (!mainCardIds.contains(commanderCardId)) {
+					throw new InvalidDeckCompositionException("Commander card must be in the main deck");
+				}
+			}
+			return requestedCommanderIds;
+		}
+		if (replacementCards == null) {
+			return null;
+		}
+		return this.deckCommanderRepository.findByDeckId(deckId).stream()
+			.map(DeckCommanderEntity::getCardId)
+			.filter(mainCardIds::contains)
+			.toList();
 	}
 
 	/**
@@ -1207,6 +1241,10 @@ public class DeckServiceImpl implements DeckService {
 			.map(entity -> this.deckEntityMapper.toModel(entity).toBuilder()
 				.cards(cardsByDeck.getOrDefault(entity.getId(), List.of()))
 				.commanderCardIds(commandersByDeck.getOrDefault(entity.getId(), List.of()))
+				.coverArtCropUrl(entity.getCoverCardId() != null
+						&& cardsById.containsKey(entity.getCoverCardId())
+								? cardsById.get(entity.getCoverCardId()).getArtCropUrl()
+								: null)
 				.build())
 			.toList();
 	}

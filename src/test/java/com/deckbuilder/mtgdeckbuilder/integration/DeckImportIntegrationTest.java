@@ -19,6 +19,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.SetEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import tools.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,10 @@ import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -37,6 +41,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -82,12 +92,18 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 	@Autowired
 	private ObjectMapper objectMapper;
 
+	@Autowired
+	private PlatformTransactionManager transactionManager;
+
+	private boolean cleanupNonTransactionalFixtures;
+
 	private UserEntity owner;
 	private UserEntity other;
 	private FormatEntity standard;
 	private FormatEntity commander;
 	private SetEntity oldSet;
 	private SetEntity newSet;
+	private SetEntity undatedSet;
 	private CardEntity boltOld;
 	private CardEntity boltNew;
 	private CardEntity boltNullDate;
@@ -107,13 +123,30 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 		this.newSet = set("Import New", "NEW", LocalDate.of(2023, 1, 1));
 		this.boltOld = card("Lightning Bolt", this.oldSet, "146", false);
 		this.boltNew = card("Lightning Bolt", this.newSet, "150", false);
-		final SetEntity undatedSet = set("Import Undated", "UND", null);
-		this.boltNullDate = card("Lightning Bolt", undatedSet, "999", false);
+		this.undatedSet = set("Import Undated", "UND", null);
+		this.boltNullDate = card("Lightning Bolt", this.undatedSet, "999", false);
 		this.counterspell = card("Counterspell", this.newSet, "55", false);
 		this.negate = card("Negate", this.newSet, "69", false);
 		this.atraxa = card("Atraxa, Praetors' Voice", this.newSet, "199", false);
 		this.fireIce = card("Fire // Ice", this.newSet, "159", false);
 		this.mountain = land("Mountain", this.newSet, "300");
+	}
+
+	@AfterEach
+	void cleanUpNonTransactionalFixtures() {
+		if (!this.cleanupNonTransactionalFixtures) {
+			return;
+		}
+		new TransactionTemplate(this.transactionManager).execute(status -> {
+			this.cardRepository.deleteAllById(List.of(this.boltOld.getId(), this.boltNew.getId(),
+					this.boltNullDate.getId(), this.counterspell.getId(), this.negate.getId(), this.atraxa.getId(),
+					this.fireIce.getId(), this.mountain.getId()));
+			this.setRepository.deleteAllById(
+					List.of(this.oldSet.getId(), this.newSet.getId(), this.undatedSet.getId()));
+			this.formatRepository.deleteAllById(List.of(this.standard.getId(), this.commander.getId()));
+			this.userRepository.deleteAllById(List.of(this.owner.getId(), this.other.getId()));
+			return null;
+		});
 	}
 
 	@Test
@@ -136,6 +169,54 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("Does not wait for a deck write lock during dry-run")
+	void shouldNotLockDeckDuringDryRun() throws Exception {
+		this.cleanupNonTransactionalFixtures = true;
+		final DeckEntity deck = deck(this.standard, this.owner, false);
+		addRow(deck, this.counterspell, 1, "main", "nonfoil");
+		final CountDownLatch lockAcquired = new CountDownLatch(1);
+		final CountDownLatch releaseLock = new CountDownLatch(1);
+		final ExecutorService executor = Executors.newFixedThreadPool(2);
+		final Future<?> lockHolder = executor.submit(() -> {
+			final TransactionTemplate transaction = new TransactionTemplate(this.transactionManager);
+			transaction.execute(status -> {
+				this.deckRepository.findByIdForUpdate(deck.getId()).orElseThrow();
+				lockAcquired.countDown();
+				try {
+					if (!releaseLock.await(10, TimeUnit.SECONDS)) {
+						throw new IllegalStateException("Timed out waiting to release deck lock");
+					}
+				} catch (final InterruptedException exception) {
+					Thread.currentThread().interrupt();
+					throw new IllegalStateException(exception);
+				}
+				return null;
+			});
+		});
+
+		try {
+			assertThat(lockAcquired.await(10, TimeUnit.SECONDS)).isTrue();
+			final Future<?> preview = executor.submit(
+					() -> this.deckImportService.importDeck(deck.getId(), DeckImportMode.MERGE,
+							"1 Lightning Bolt", true));
+			assertThat(preview.get(5, TimeUnit.SECONDS)).isNotNull();
+		} catch (final TimeoutException exception) {
+			throw new AssertionError("Dry-run blocked on the deck write lock", exception);
+		} finally {
+			releaseLock.countDown();
+			lockHolder.get(5, TimeUnit.SECONDS);
+			executor.shutdownNow();
+			new TransactionTemplate(this.transactionManager).execute(status -> {
+				this.cardInDeckRepository.deleteByDeckId(deck.getId());
+				this.deckCommanderRepository.deleteByDeckId(deck.getId());
+				this.deckRepository.deleteById(deck.getId());
+				return null;
+			});
+		}
+	}
+
+	@Test
 	@DisplayName("Merges quantities by card, section and finish")
 	void shouldMergeAndSumByFinish() throws Exception {
 		final DeckEntity deck = deck(this.standard, this.owner, false);
@@ -152,6 +233,25 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 		assertThat(row(deck, this.boltNew, "main", "foil").getQuantity()).isEqualTo(2);
 		assertThat(row(deck, this.boltNew, "main", "nonfoil").getQuantity()).isEqualTo(1);
 		assertThat(row(deck, this.counterspell, "main", "nonfoil").getQuantity()).isEqualTo(4);
+	}
+
+	@Test
+	@DisplayName("Keeps untouched card rows when merging an import")
+	void shouldKeepUntouchedRowsDuringMerge() throws Exception {
+		final DeckEntity deck = deck(this.standard, this.owner, false);
+		addRow(deck, this.counterspell, 2, "main", "nonfoil");
+		final CardInDeckEntity original = row(deck, this.counterspell, "main", "nonfoil");
+		final LocalDateTime addedAt = LocalDateTime.of(2020, 1, 1, 0, 0);
+		original.setAddedAt(addedAt);
+		this.cardInDeckRepository.saveAndFlush(original);
+		final Long existingRowId = original.getId();
+
+		importRequest(deck, "1 Lightning Bolt", "merge", false)
+			.andExpect(status().isOk());
+
+		assertThat(row(deck, this.counterspell, "main", "nonfoil").getId()).isEqualTo(existingRowId);
+		assertThat(row(deck, this.counterspell, "main", "nonfoil").getQuantity()).isEqualTo(2);
+		assertThat(row(deck, this.counterspell, "main", "nonfoil").getAddedAt()).isEqualTo(addedAt);
 	}
 
 	@Test
@@ -481,6 +581,22 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 		assertThat(row(deck, this.counterspell, "main", "nonfoil")).isNull();
 		assertThat(this.deckCommanderRepository.findByDeckId(deck.getId())).extracting(DeckCommanderEntity::getCardId)
 			.containsExactlyInAnyOrder(this.atraxa.getId(), this.negate.getId());
+	}
+
+	@Test
+	@DisplayName("Marks a card already in main as commander without adding another copy on merge")
+	void shouldNotIncreaseExistingMainCardWhenImportedAsCommander() throws Exception {
+		final DeckEntity deck = deck(this.commander, this.owner, false);
+		addRow(deck, this.atraxa, 2, "main", "nonfoil");
+
+		importRequest(deck, "Commander\n1 Atraxa, Praetors' Voice", "merge", false)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.deck.commander_card_ids", hasItem(this.atraxa.getId().intValue())));
+
+		assertThat(row(deck, this.atraxa, "main", "nonfoil").getQuantity()).isEqualTo(2);
+		assertThat(this.deckCommanderRepository.findByDeckId(deck.getId()))
+			.extracting(DeckCommanderEntity::getCardId)
+			.containsExactly(this.atraxa.getId());
 	}
 
 	@Test

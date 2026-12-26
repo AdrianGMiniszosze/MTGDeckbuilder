@@ -19,6 +19,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
 import com.deckbuilder.mtgdeckbuilder.model.Actor;
 import com.deckbuilder.mtgdeckbuilder.model.Deck;
 import com.deckbuilder.mtgdeckbuilder.model.DeckIssueCode;
+import com.deckbuilder.mtgdeckbuilder.model.DeckListResult;
 import com.deckbuilder.mtgdeckbuilder.model.DeckReviewDecision;
 import com.deckbuilder.mtgdeckbuilder.model.DeckStatus;
 import com.deckbuilder.mtgdeckbuilder.model.DeckSummary;
@@ -822,7 +823,11 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
         final Deck stored = deckService.findById(deck.getId()).orElseThrow();
         final DeckSummaryListResult summaries = deckService.getSummaryPage(20, 0, null, null, null,
                 new Actor(testUser.getId(), "testuser", false));
+        final DeckListResult decks = deckService.getAllPage(20, 0, null, null, null,
+                new Actor(testUser.getId(), "testuser", false));
         final DeckSummary summary = summaries.getDecks().stream()
+                .filter(row -> row.getId().equals(deck.getId())).findFirst().orElseThrow();
+        final Deck listed = decks.getDecks().stream()
                 .filter(row -> row.getId().equals(deck.getId())).findFirst().orElseThrow();
 
         // Then
@@ -831,6 +836,23 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
                         .isEqualTo("https://example.com/lightning-art.jpg"));
         assertThat(summary.getCoverCardId()).isEqualTo(testCard.getId());
         assertThat(summary.getCoverArtCropUrl()).isEqualTo("https://example.com/lightning-art.jpg");
+        assertThat(listed.getCoverArtCropUrl()).isEqualTo("https://example.com/lightning-art.jpg");
+    }
+
+    @Test
+    @DisplayName("Should derive the duplicate cover instead of copying a manual source cover")
+    void shouldDeriveDuplicateCoverFromCopiedCards() {
+        final Deck source = createDeck(casualFormat());
+        final CardEntity land = createCard("Forest", "Basic Land — Forest", "Land");
+        deckService.addCard(source.getId(), testCard.getId(), 1, "main", null);
+        deckService.addCard(source.getId(), land.getId(), 1, "main", null);
+        deckService.setCover(source.getId(), land.getId());
+
+        assertThat(deckRepository.findById(source.getId()).orElseThrow().isCoverManual()).isTrue();
+        final Deck duplicate = deckService.duplicate(source.getId(), null, testUser.getId());
+
+        assertThat(duplicate.getCoverCardId()).isEqualTo(testCard.getId());
+        assertThat(deckRepository.findById(duplicate.getId()).orElseThrow().isCoverManual()).isFalse();
     }
 
     @Test
@@ -1029,6 +1051,9 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
                 .userId(testUser.getId())
                 .formatId(standardFormat.getId())
                 .isPrivate(false)
+                .cards(List.of(
+                        new Deck.CardInDeck(null, testCard.getId(), null, 1, "main", null),
+                        new Deck.CardInDeck(null, partner.getId(), null, 1, "main", null)))
                 .commanderCardIds(List.of(testCard.getId(), partner.getId()))
                 .build());
 
@@ -1050,6 +1075,56 @@ class DeckServiceIntegrationTest extends PostgresIntegrationTest {
         Deck cleared = deckService.update(deck.getId(), deck.toBuilder().commanderCardIds(List.of()).build());
         assertThat(cleared.getCommanderCardIds()).isEmpty();
         assertThat(deckCommanderRepository.findByDeckId(deck.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Should clear commander markers when replacement removes the card")
+    void shouldClearRemovedCommanderWhenReplacingContents() {
+        final Deck deck = deckService.create(Deck.builder()
+                .name("Commander Deck")
+                .userId(testUser.getId())
+                .formatId(standardFormat.getId())
+                .isPrivate(false)
+                .cards(List.of(new Deck.CardInDeck(null, testCard.getId(), null, 1, "main", null)))
+                .commanderCardIds(List.of(testCard.getId()))
+                .build());
+        final CardEntity replacement = createCard("Replacement", "Creature — Human", "Creature");
+
+        final Deck updated = deckService.update(deck.getId(), deck.toBuilder()
+                .cards(List.of(new Deck.CardInDeck(null, replacement.getId(), null, 1, "main", null)))
+                .commanderCardIds(null)
+                .build());
+
+        assertThat(updated.getCommanderCardIds()).isEmpty();
+        assertThat(deckCommanderRepository.findByDeckId(deck.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Should reject a commander missing from replacement main deck")
+    void shouldRejectCommanderMissingFromReplacementContents() {
+        final Deck deck = deckService.create(Deck.builder()
+                .name("Commander Deck")
+                .userId(testUser.getId())
+                .formatId(standardFormat.getId())
+                .isPrivate(false)
+                .cards(List.of(new Deck.CardInDeck(null, testCard.getId(), null, 1, "main", null)))
+                .commanderCardIds(List.of(testCard.getId()))
+                .build());
+        final CardEntity replacement = createCard("Replacement", "Creature — Human", "Creature");
+
+        assertThatThrownBy(() -> deckService.update(deck.getId(), deck.toBuilder()
+                .cards(List.of(new Deck.CardInDeck(null, replacement.getId(), null, 1, "main", null)))
+                .commanderCardIds(List.of(testCard.getId()))
+                .build()))
+                .isInstanceOf(InvalidDeckCompositionException.class)
+                .hasMessageContaining("Commander card must be in the main deck");
+
+        assertThat(deckService.findById(deck.getId()).orElseThrow().getCards())
+                .extracting(Deck.CardInDeck::getCardId)
+                .containsExactly(testCard.getId());
+        assertThat(deckCommanderRepository.findByDeckId(deck.getId()))
+                .extracting(DeckCommanderEntity::getCardId)
+                .containsExactly(testCard.getId());
     }
 
     @Test
