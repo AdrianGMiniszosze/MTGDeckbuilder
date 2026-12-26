@@ -1,9 +1,9 @@
 # Plan: etiquetado canónico de cartas — `B-CARD-TAGS ↔ F-CARD-TAGS`
 
-- **Creado:** 2026-12-18; **actualizado:** 2026-12-25
-- **Estado:** Fases 1–2 y pipeline/revisión API backend 3.2, revisión documental 3.1 y UI frontend actual hechas. Gates previos a sembrar, piloto 3.3 y Fase 6 siguen pendientes.
+- **Creado:** 2026-12-18; **actualizado:** 2026-12-26
+- **Estado:** Fases 1–2, revisión documental 3.1, etiqueta única (V28), pipeline/revisión API backend 3.2 (V29) y UI frontend de panel/ficha hechas. Gate de proveedor/modelo, piloto 3.3 y Fase 6 siguen pendientes.
 - **Pareja:** `B-CARD-TAGS ↔ F-CARD-TAGS`, registrada en `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`.
-- **Entregas mergeadas:** #24 (modelo canónico y contratos backend), #30 (evidencia Tagger) y #25 (panel admin y visualización pública).
+- **Entregas mergeadas:** #24 (modelo canónico y contratos backend), #30 (evidencia Tagger), #25 (panel admin y visualización pública), #55 (etiqueta única en inglés en V28/API/UI) y #56 (pipeline aislado V29 y API admin de revisión).
 - **Relacionado:** `docs/DECISION_LOG.md`, `docs/DATA_IMPORT.md`, `docs/backend-plan.md`, `frontend/PLAN.md`, `docs/PROMPT_TEMPLATE.md`.
 - **Documentos aprobados por producto:** [`docs/card-tags-playbook-v0.2.md`](card-tags-playbook-v0.2.md) y [`docs/card-tags-golden-set-v0.2.md`](card-tags-golden-set-v0.2.md). No son ground truth de modelo/CI ni autorización para ejecutar agente o sembrar vocabulario.
 - **Fuera de esta pareja:** `B-SEMANTIC-AI ↔ F-SEMANTIC-AI` (CR/RAG, aparcado), filtros públicos por tag, recomendador de mazos, embeddings/pgvector.
@@ -20,7 +20,7 @@
 - Los tags son **atómicos**, en tres familias: **efecto** (ramp, robo, mill, reanimación, mata-criatura…), **condición/disparador** (al entrar, al morir una criatura, al lanzar artefacto, al milar…) y **afinidad** (le importan artefactos, fichas, contadores +1/+1…).
 - **No se etiquetan hechos de la carta**: coste, color, tipo/subtipo, fuerza, lealtad, keywords, rareza, set, legalidad, precio y texto ya son datos estructurados y no se duplican como tags.
 - **No existen tags de arquetipo, estrategia o sinergia** (“Aristocrats”, “Voltron”, “Stax”, “Spellslinger”…) ni relaciones estáticas de sinergia entre tags. El recomendador futuro calculará peso contextual y sinergias en caliente.
-- El destino aprobado para el vocabulario canónico es clave, etiqueta única y definición en inglés, además de aliases, familia y visibilidad. El contrato existente todavía exige `label_es` y `label_en` no nulos; el cambio de contrato/datos/UI es una tarea posterior, no parte de esta actualización documental. La UI general sigue ES/EN.
+- El vocabulario canónico usa clave, etiqueta única y definición en inglés, además de aliases, familia y visibilidad. V28 aplicó el cambio de contrato/datos/UI a `label` único y eliminó `label_es`/`label_en`. La UI general sigue ES/EN; la etiqueta canónica del tag no se traduce.
 - Cada asignación carta–tag tiene: **intensidad** (fuerte/media/débil), **confianza** (alta/media/baja), fuente, versión del vocabulario, playbook/modelo si procede y evidencia. La intensidad indica cómo de central es ese efecto en esa carta, **no si la carta es buena, barata o eficiente**. La confianza es para revisión admin.
 - No se persiste ningún **peso contextual de mazo**. El futuro recomendador lo calculará en caliente.
 - **Tagger de Scryfall es evidencia interna**, nunca un tag visible al usuario. Sus tags no crean automáticamente tags nuestros. Un tag nuevo solo nace por propuesta aprobada por admin/alias.
@@ -35,24 +35,23 @@
 - Si se guarda jerarquía de clasificación de tags (taxonomía “es un tipo de”, nunca sinergia), su forma concreta.
 - Detalle de orden/desempate de tags visibles y diseño visual del panel admin.
 
-**Estado de la pareja (actualizado tras PR #30 y revisión documental v0.2):**
+**Estado de la pareja (actualizado tras #55/#56 y revisión documental v0.2):**
 
-- `V26__canonical_card_tags.sql` define el vocabulario canónico y sus asignaciones; `V27__scryfall_tagger_evidence.sql` conserva snapshots locales de Tagger. Las tablas heredadas `tags` y `card_tag` se mantienen, sin migración automática.
-- `/admin/card-tags/**` gestiona vocabulario, aliases/fusiones, propuestas, asignaciones y auditoría; la Fase 2 añade lectura de evidencia/mapeos Tagger, todo protegido para `ADMIN`.
-- `GET /cards/{id}/tags` devuelve `PublicCanonicalCardTag[]` (`tag_id`, `key`, `label_es`, `label_en`, `intensity`) solo para tags `effect` + `public`; no expone campos internos. V26/API/admin/ficha requieren hoy ambos campos de etiqueta no nulos. El contrato futuro aprobado documentalmente usa una sola etiqueta canónica en inglés y requerirá ajuste de datos/contrato/UI.
+- `V26__canonical_card_tags.sql` define el vocabulario canónico y sus asignaciones; `V27__scryfall_tagger_evidence.sql` conserva snapshots locales de Tagger; `V28__canonical_card_tag_single_label.sql` renombra `label_en` a `label` y elimina `label_es` en tags y propuestas; `V29__card_tagging_pipeline.sql` añade snapshots, ejecuciones, items, recomendaciones y gaps. Las tablas heredadas `tags` y `card_tag` se mantienen, sin migración automática.
+- `/admin/card-tags/**` gestiona vocabulario, aliases/fusiones, propuestas, asignaciones y auditoría; la Fase 2 añade lectura de evidencia/mapeos Tagger y la Fase 3.2 añade ejecuciones, recomendaciones y huecos de vocabulario, todo protegido para `ADMIN`.
+- `GET /cards/{id}/tags` devuelve `PublicCanonicalCardTag[]` (`tag_id`, `key`, `label`, `intensity`) solo para tags `effect` + `public`; no expone campos internos. `label` es la etiqueta canónica única en inglés y no se localiza por idioma.
 - La CLI `import` carga el bulk local de Oracle Tags y asocia evidencia por `oracle_id`; conserva versiones y pesos/anotaciones originales sin crear asignaciones canónicas ni alterar la respuesta pública.
-- Stack: Java 21 + Spring Boot 4.2.1 / Spring Framework 7.1, Jackson 3, PostgreSQL/Flyway (última migración V27), React 19/Vite 6, Vitest, i18n ES/EN. Suelo JaCoCo 99 % líneas / 97 % ramas.
+- Stack: Java 21 + Spring Boot 4.2.1 / Spring Framework 7.1, Jackson 3, PostgreSQL/Flyway (última migración V32), React 19/Vite 8, Vitest, i18n ES/EN. Suelo JaCoCo 99 % líneas / 97 % ramas.
 
 **Gates abiertos (no los decide una sesión):**
 
-1. Antes de sembrar vocabulario, cambiar el contrato actual de dos etiquetas a una etiqueta canónica en inglés.
-2. Elegir **proveedor/modelo**, y aprobar privacidad/residencia, credenciales y presupuesto antes de comparar modelos o iniciar el piloto.
-3. Ampliar el golden set aprobado v0.2 de 13 casos/15 claves a unos 25–30 casos de borde antes de comparar modelos/piloto.
+1. Elegir **proveedor/modelo**, y aprobar privacidad/residencia, credenciales y presupuesto antes de comparar modelos o iniciar el piloto.
+2. Ampliar el golden set aprobado v0.2 de 13 casos/15 claves a unos 25–30 casos de borde antes de comparar modelos/piloto.
 
 **Orden de sesiones y dependencias:**
 
-- Backend (`B-CARD-TAGS`): Fases 1–2 hechas (#24, #30); revisión documental 3.1 cerrada con v0.2 aprobado; pipeline y API admin 3.2 implementados en V29. Piloto 3.3 y Fase 6 (operación incremental/cierre) pendientes.
-- Frontend (`F-CARD-TAGS`): UI actual de Fases 4–5 hecha (#25) según el contrato vigente ES/EN. Necesitará ajuste cuando se implemente el contrato de etiqueta única; no implementarlo ahora.
+- Backend (`B-CARD-TAGS`): Fases 1–2 hechas (#24, #30); revisión documental 3.1 cerrada con v0.2 aprobado; etiqueta única en V28 (#55); pipeline y API admin 3.2 implementados en V29 (#56). Piloto 3.3 y Fase 6 (operación incremental/cierre) pendientes.
+- Frontend (`F-CARD-TAGS`): UI de Fases 4–5 hecha (#25) y actualizada a la etiqueta única en inglés (#55), con revisión de recomendaciones y huecos 3.2 integrada. La UI general mantiene ES/EN.
 - Cada sesión trabaja en su propia rama corta y worktree desde el último `master`, con PR a `master` y la política de checks/merge del repo.
 
 ---
@@ -140,13 +139,13 @@ a respuestas públicas. Uso, límites, resumen, tratamiento de pesos y atribuci�
 
 **Hecho — revisión de producto cerrada:** playbook y golden set v0.2 están aprobados (`docs/card-tags-playbook-v0.2.md`, `docs/card-tags-golden-set-v0.2.md`), incluidos los textos canónicos exactos en inglés de las 15 claves. Los 13 casos cubren las 15 claves; son referencia documental, no fixture de CI ni benchmark, y no autorizan ejecutar un agente. Antes de comparar modelos o piloto se ampliarán a unos 25–30 casos de borde.
 
-**Aún bloqueado antes de sembrar vocabulario:** falta el cambio posterior del contrato/datos/UI a etiqueta única en inglés. Hoy V26/API/admin/ficha exigen `label_es` y `label_en` NOT NULL. Siguen abiertos proveedor/modelo, privacidad/residencia, credenciales y presupuesto. No se ha sembrado vocabulario ni ejecutado agente/LLM.
+**Aún bloqueado antes de sembrar vocabulario:** la etiqueta única ya está implementada en V28/API/admin/ficha (#55); siguen abiertos proveedor/modelo, privacidad/residencia, credenciales y presupuesto. No se ha sembrado vocabulario ni ejecutado agente/LLM.
 
 **Tareas:**
 
 - **Hecho:** playbook v0.2 aprobado, con 15 claves y sus etiquetas únicas y definiciones canónicas exactas en inglés, rúbrica de intensidad/confianza, abstención, formato de entrada/salida documental, gaps de vocabulario, datos hostiles y límites candidatos.
 - **Hecho:** golden set v0.2 aprobado con 13 casos y cobertura de las 15 claves. No es ground truth de modelo, benchmark estadístico ni fixture CI; tampoco autoriza ejecutar un agente.
-- **Pendiente antes de sembrar:** planificar el cambio de `label_es`/`label_en` al contrato/datos/UI de etiqueta única.
+- **Hecho:** contrato/datos/UI de etiqueta única en inglés (`label`) aplicado en V28 y #55, eliminando `label_es`/`label_en`.
 - **Pendiente antes de comparar modelos/piloto:** ampliar el golden set a 25–30 casos de borde y decidir proveedor/modelo, privacidad/residencia, credenciales y presupuesto.
 
 **Criterios de aceptación:**
@@ -171,8 +170,8 @@ promueve una asignación canónica.
 
 - Implementar el adaptador de LLM configurable y aislado; sin configuración válida el sistema debe quedar desactivado o fallar de forma clara, sin romper la API ni los tests.
 - Enviar al modelo el playbook activo, el vocabulario aprobado de esa versión en modo solo lectura (`tag_id`, clave, familia, etiqueta única y definición), identidad (`oracle_id` o fallback `card_id`), todas las caras con texto Oracle, keywords y estructura de caras; rulings/Tagger son evidencia opcional. No enviar datos privados.
-- Validar estrictamente la salida JSON propuesta en el playbook: identidad coincide con la entrada y es exactamente una; IDs del vocabulario aprobado, enums válidos, sin duplicados, evidencia literal breve; abstención coherente; campos extra rechazados. La forma solo será contrato al diseñar/aprobar la Fase 3.2.
-- Mantener `vocabulary_gaps` separado de `assignments`: sugerencias sin UUID, no canónicas y sin efecto de asignación. Nunca crear ni sembrar tags automáticamente; forma exacta, límite y persistencia se deciden en esta fase.
+- Validar estrictamente la salida JSON propuesta en el playbook: identidad coincide con la entrada y es exactamente una; IDs del vocabulario aprobado, enums válidos, sin duplicados, evidencia literal breve; abstención coherente; campos extra rechazados. La forma quedó implementada en la Fase 3.2 (V29).
+- Mantener `vocabulary_gaps` separado de `assignments`: sugerencias sin UUID, no canónicas y sin efecto de asignación. Nunca crear ni sembrar tags automáticamente; la Fase 3.2 (V29) define su límite y persistencia revisable.
 - Guardar por ejecución y por asignación: modelo, versión del playbook, versión del vocabulario, fuente (`ai_text` u otra definida), evidencia y fecha. No sobrescribir asignaciones manuales/admin sin autorización.
 - Implementar modos de ejecución: pasada inicial completa, incremental por cartas Oracle nuevas o con texto/caras/rulings cambiados, y reprocesado cuando cambian vocabulario/definiciones/playbook/modelo. Una nueva impresión de un `oracle_id` ya etiquetado no reetiqueta.
 - Permitir ejecución en seco, lotes con reintento/control de fallos parciales, resumen de procesados/omitidos/fallidos y coste/tiempo. No registrar secretos ni prompts completos con credenciales.
@@ -212,15 +211,15 @@ promueve una asignación canónica.
 
 > Depende del contrato admin de la Fase 1. Puede comenzar cuando esté mergeado, sin esperar a la ejecución completa del agente. La pantalla es solo para `ADMIN`.
 
-La UI actual está hecha según el contrato vigente de etiquetas ES/EN. Al implementar el contrato de etiqueta única en inglés, habrá que ajustar el panel; ese cambio futuro no forma parte de este trabajo documental.
+La UI del panel está hecha y actualizada al contrato de etiqueta única en inglés (`label`) de V28/#55; también incluye la revisión de recomendaciones y consulta de huecos de la Fase 3.2. La interfaz general mantiene ES/EN.
 
 ### 4.1 Acceso y gestión del vocabulario
 
 **Tareas:**
 
 - Añadir entrada/ruta de administración solo para rol `ADMIN`, reutilizando el patrón de guardas y permisos existente; usuarios normales no la ven y reciben el tratamiento de acceso coherente.
-- Listar/buscar/filtrar tags canónicos por familia, visibilidad y estado. Ver detalle con etiquetas ES/EN, definición, aliases, familia, visibilidad y auditoría.
-- Editar nombre ES/EN, definición, aliases, familia y visibilidad; crear un tag canónico; fusionar/aliasar un tag en otro con confirmación clara de consecuencias.
+- Listar/buscar/filtrar tags canónicos por familia, visibilidad y estado. Ver detalle con la etiqueta canónica única (`label`), definición, aliases, familia, visibilidad y auditoría.
+- Editar la etiqueta canónica única (`label`), definición, aliases, familia y visibilidad; crear un tag canónico; fusionar/aliasar un tag en otro con confirmación clara de consecuencias.
 - Gestionar propuestas de tags nuevos (aprobar convirtiéndolos en canónicos, rechazar, fusionar con existente).
 
 ### 4.2 Revisión de asignaciones y evidencia
@@ -237,7 +236,7 @@ La UI actual está hecha según el contrato vigente de etiquetas ES/EN. Al imple
 - Un admin puede completar el ciclo completo de revisión (vocabulario, propuestas y asignaciones) sin tocar base de datos ni CLI.
 - Los cambios de nombre/definición/visibilidad se reflejan en la ficha pública y no rompen etiquetas existentes.
 - Un no-admin no puede cargar la ruta ni acceder a las APIs admin.
-- Teclado, foco visible, no depender solo del color; textos de UI en `es`/`en`; etiquetas de tags en el idioma activo.
+- Teclado, foco visible, no depender solo del color; textos de UI en `es`/`en`; etiquetas de tags canónicas en inglés (`label`).
 - Tests con selectores por rol/texto/`data-testid` y esperas por condición; sin snapshots por clase CSS.
 
 **Entregables:** rutas/componentes admin, estados y manejo de errores, tests y verificación en navegador real.
@@ -246,7 +245,7 @@ La UI actual está hecha según el contrato vigente de etiquetas ES/EN. Al imple
 
 ## 5) Fase: ficha pública de carta con tags (Frontend + verificación Backend) — Hecha (#25)
 
-La ficha actual consume `label_es`/`label_en`. Requerirá el ajuste correspondiente cuando se implemente el contrato de etiqueta única; no se modifica ahora.
+La ficha consume la etiqueta canónica única `label` en inglés; no usa ni necesita `label_es`/`label_en`.
 
 ### 5.1 Ficha de carta
 
@@ -255,9 +254,9 @@ La ficha actual consume `label_es`/`label_en`. Requerirá el ajuste correspondie
 - Consumir exclusivamente el contrato público de tags (sin pedir ni recibir Tagger/confianza/evidencia).
 - Mostrar bloque de tags solo con tags canónicos visibles de efecto: top 5 por intensidad y “Ver todos” accesible para el resto; si no hay tags, no mostrar bloque vacío.
 - Mostrar intensidad de forma comprensible para el usuario (no número crudo ni solo color); nunca mostrar confianza, fuente ni versiones internas.
-- Usar etiquetas localizadas que vienen del vocabulario canónico, no duplicarlas a mano en los ficheros de i18n de interfaz.
+- Usar la etiqueta canónica única (`label`) que viene del vocabulario, sin traducirla ni duplicarla a mano en los ficheros de i18n de interfaz.
 - Estados de carga sin salto de layout y error independiente: si falla la carga de tags, la ficha principal sigue funcionando.
-- Mantener accesibilidad: `aria-expanded`, teclado, foco, texto legible, sin depender del color; respetar idioma actual ES/EN.
+- Mantener accesibilidad: `aria-expanded`, teclado, foco, texto legible, sin depender del color; respetar el idioma de la interfaz ES/EN.
 
 ### 5.2 Verificación
 
@@ -265,7 +264,7 @@ La ficha actual consume `label_es`/`label_en`. Requerirá el ajuste correspondie
 
 - Anónimos ven solo tags públicos; nunca aparecen Tagger, afinidades, condiciones internas, confianza ni evidencia.
 - Se muestran como máximo 5 visibles, ordenados por intensidad; el resto abre en “Ver todos”.
-- Cambiar el idioma cambia la etiqueta visible del mismo tag sin cambiar su identidad.
+- La etiqueta visible del tag es la canónica única en inglés (`label`) y no cambia al cambiar el idioma de la interfaz; su identidad (`tag_id`/`key`) se conserva.
 - Una carta sin tags no muestra un bloque roto; un fallo del endpoint de tags no deja la ficha en blanco.
 - Tests HTTP y de componente cubren permisos, top 5/resto, vacío y error; verificación manual en navegador con datos reales.
 
@@ -294,8 +293,8 @@ La ficha actual consume `label_es`/`label_en`. Requerirá el ajuste correspondie
 ## Documentación
 
 - Registrar `B-CARD-TAGS ↔ F-CARD-TAGS` en `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`; marcar filtros por tag como tareas posteriores independientes.
-- La revisión de producto de Fase 3.1 está cerrada en `docs/card-tags-playbook-v0.2.md` y `docs/card-tags-golden-set-v0.2.md`, incluidos los textos canónicos exactos en inglés aprobados para las 15 claves; antes de sembrar sigue pendiente el cambio de contrato/datos/UI a etiqueta única.
-- El cambio de contrato/datos/UI de dos etiquetas a etiqueta única requiere una tarea posterior coordinada.
+- La revisión de producto de Fase 3.1 está cerrada en `docs/card-tags-playbook-v0.2.md` y `docs/card-tags-golden-set-v0.2.md`, incluidos los textos canónicos exactos en inglés aprobados para las 15 claves.
+- La etiqueta única en inglés está aplicada en contrato, datos y UI (V28, #55); el pipeline aislado y su API de revisión están implementados en V29 (#56). Quedan abiertos el gate de proveedor/modelo, el piloto 3.3 y la Fase 6.
 - Actualizar `docs/DATA_IMPORT.md` (o documento de importación equivalente) con el bulk `oracle_tags` y su atribución; actualizar `AGENTS.md` al implementar (migración, reglas de tags, endpoints, fuentes internas).
 - Actualizar `frontend/PLAN.md` y `frontend/README.md` si cambian rutas admin/ficha y pruebas.
 
@@ -327,6 +326,6 @@ La ficha actual consume `label_es`/`label_en`. Requerirá el ajuste correspondie
 3. Existe playbook versionado, golden set y pipeline de agente configurable que solo asigna IDs canónicos, no pisa correcciones admin, trabaja en modo seco y soporta ejecución inicial e incremental.
 4. El piloto se revisa y aprueba con umbrales documentados; después se ejecuta la pasada inicial completa.
 5. Un admin puede gestionar vocabulario, revisar propuestas y corregir asignaciones desde una pantalla protegida, sin acceso a DB/CLI.
-6. La ficha pública muestra solo tags canónicos visibles de efecto: top 5 por intensidad + “Ver todos”, etiqueta canónica única y estados vacío/error accesibles; nunca muestra Tagger, afinidades, condiciones internas ni confianza. La UI se ajusta al contrato futuro.
+6. La ficha pública muestra solo tags canónicos visibles de efecto: top 5 por intensidad + “Ver todos”, etiqueta canónica única en inglés y estados vacío/error accesibles; nunca muestra Tagger, afinidades, condiciones internas ni confianza. La UI ya usa ese contrato (V28/#55).
 7. Pasan compilación, tests unitarios/integración/HTTP, contrato, frontend (test/coverage/build), accesibilidad y verificación manual con datos reales.
 8. La documentación (planes/pareja, DECISION_LOG, playbook, importación, operación) está actualizada. No se han incluido filtros por tag, recomendador ni embeddings.

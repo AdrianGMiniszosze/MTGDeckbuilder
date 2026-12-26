@@ -1,6 +1,6 @@
 # MTG Deckbuilder — Frontend
 
-React 19 + TypeScript + Vite 6 + React Router 7 + TanStack Query, typed against the
+React 19 + TypeScript + Vite 8 + React Router 8 + TanStack Query, typed against the
 Spring Boot API contract.
 
 ## Scripts

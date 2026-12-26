@@ -283,8 +283,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		}
 
 		final boolean collectionRequest = isCollectionRequest(request);
+		final String errorCode = collectionRequest ? "INVALID_COLLECTION_DATA"
+				: isDeckImportRequest(request) ? "INVALID_IMPORT_TEXT" : "VALIDATION_ERROR";
 		final ErrorResponse error = ErrorResponse.builder().success(false).message("Validation failed")
-				.error(collectionRequest ? "INVALID_COLLECTION_DATA" : "VALIDATION_ERROR")
+				.error(errorCode)
 				.status(HttpStatus.BAD_REQUEST.value()).path(ErrorResponse.safePath(request.getRequestURI()))
 				.timestamp(LocalDateTime.now()).validationErrors(validationErrors).build();
 
@@ -511,6 +513,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	private static boolean isCollectionRequest(HttpServletRequest request) {
 		final String uri = request.getRequestURI();
 		return uri != null && (uri.equals("/collection") || uri.startsWith("/collection/"));
+	}
+
+	private static boolean isDeckImportRequest(HttpServletRequest request) {
+		final String uri = request.getRequestURI();
+		return uri != null && uri.startsWith("/decks/") && uri.endsWith("/import");
 	}
 
 	private static ErrorSpec spec(HttpStatus status, String code) {

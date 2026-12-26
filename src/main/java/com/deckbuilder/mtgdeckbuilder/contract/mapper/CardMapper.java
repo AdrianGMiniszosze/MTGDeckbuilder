@@ -32,7 +32,6 @@ public interface CardMapper {
 	@Mapping(source = "artCropUrl", target = "art_crop_url")
 	@Mapping(source = "manaCost", target = "mana_cost")
 	@Mapping(source = "flavorText", target = "flavor_text")
-	@Mapping(target = "embedding", ignore = true)
 	@Mapping(source = "relatedCardId", target = "related_card")
 	@Mapping(source = "power", target = "power")
 	@Mapping(source = "toughness", target = "toughness")

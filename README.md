@@ -1,10 +1,10 @@
 # MTG Deckbuilder
 
-> Full-stack **Magic: The Gathering** deck builder: a Spring Boot 3 REST API and a React 19 frontend, contract-first with OpenAPI 3.
+> Full-stack **Magic: The Gathering** deck builder: a Spring Boot 4 REST API and a React 19 frontend, contract-first with OpenAPI 3.
 
 [![CI](https://github.com/AdrianGMiniszosze/MTGDeckbuilder/actions/workflows/ci.yml/badge.svg)](https://github.com/AdrianGMiniszosze/MTGDeckbuilder/actions/workflows/ci.yml)
 ![Java](https://img.shields.io/badge/Java-21-blue)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.6-brightgreen)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.1-brightgreen)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blue)
 ![React](https://img.shields.io/badge/React-19-61dafb)
 
@@ -29,7 +29,7 @@
 | API contract | OpenAPI 3 (`src/main/resources/api/openapi.yml`), generated interfaces, MapStruct, Lombok |
 | Tests | JUnit 5, Mockito, AssertJ, Testcontainers, JaCoCo |
 | Local infrastructure | Docker Compose, Mailpit |
-| Frontend | React 19, TypeScript, Vite 6, React Router 7, TanStack Query |
+| Frontend | React 19, TypeScript, Vite 8, React Router 8, TanStack Query |
 
 ## Prerequisites
 
@@ -173,7 +173,7 @@ MTGDeckbuilder/
 │   └── model/                      # domain
 ├── src/main/resources/
 │   ├── api/openapi.yml             # API contract (source of truth)
-│   ├── db/migration/               # Flyway V1-V27
+│   ├── db/migration/               # Flyway V1-V32
 │   └── application*.properties
 ├── src/test/                       # *Test (no Docker) and *IntegrationTest
 ├── docs/                           # decisions, data import, validation model

@@ -1,4 +1,4 @@
--- Read-only preflight/postflight checks for applying migrations V16-V31 to an
+-- Read-only preflight/postflight checks for applying migrations V16-V32 to an
 -- existing database. Run against a restored production backup (or a read-only
 -- production snapshot) before deploying, and again after Flyway finishes.
 -- Every statement is a SELECT; nothing here mutates data or schema.
@@ -88,17 +88,33 @@ WHERE purpose = 'EMAIL_CHANGE'
 ORDER BY id;
 
 -- 8. Postflight after Flyway completes:
--- - flyway_schema_history ends with V31 and success = true;
--- - all three trigram indexes exist and indisvalid = true;
--- - both constraints below exist;
+-- - flyway_schema_history ends with V32 and success = true;
+-- - all three trigram indexes exist and indisvalid = true (step 4);
+-- - every constraint below exists;
 -- - the V22 query from step 5 returns over_limit = 0;
--- - the V23 queries from step 7 return unnormalized counts = 0.
+-- - the V23 queries from step 7 return unnormalized counts = 0;
+-- - step 9 shows all expected tables and single-label columns;
+-- - step 10 shows all V29/V31/V32 indexes valid;
+-- - steps 11-12 return zero invalid color identities and outbox payloads.
 SELECT conname, pg_get_constraintdef(oid) AS definition
 FROM pg_constraint
-WHERE conname IN ('decks_published_public_check', 'card_deck_quantity_max_check')
+WHERE conname IN (
+    'decks_published_public_check',
+    'card_deck_quantity_max_check',
+    'chk_cards_color_identity_compact',
+    'ck_canonical_card_tag_audit_target_type',
+    'ck_tagging_runs_completion',
+    'ck_tagging_run_items_identity',
+    'ck_tagging_run_items_error',
+    'ck_tag_recommendations_identity',
+    'ck_tag_recommendations_review_state',
+    'ck_tagging_vocabulary_gaps_identity',
+    'auth_email_outbox_type_purpose_check',
+    'auth_email_outbox_payload_check'
+)
 ORDER BY conname;
 
--- 9. V26/V27 canonical-tag and Tagger-evidence tables exist after migration.
+-- 9. V26/V27/V28/V29/V32 tables and single-label columns exist after migration.
 SELECT to_regclass('canonical_card_tags') AS canonical_card_tags,
        to_regclass('canonical_card_tag_keys') AS canonical_card_tag_keys,
        to_regclass('canonical_card_tag_assignments') AS canonical_card_tag_assignments,
@@ -107,4 +123,60 @@ SELECT to_regclass('canonical_card_tags') AS canonical_card_tags,
        to_regclass('tagger_import_runs') AS tagger_import_runs,
        to_regclass('tagger_import_tags') AS tagger_import_tags,
        to_regclass('tagger_import_evidence') AS tagger_import_evidence,
-       to_regclass('tagger_canonical_tag_mappings') AS tagger_canonical_tag_mappings;
+       to_regclass('tagger_canonical_tag_mappings') AS tagger_canonical_tag_mappings,
+       to_regclass('tagging_vocabulary_snapshots') AS tagging_vocabulary_snapshots,
+       to_regclass('tagging_runs') AS tagging_runs,
+       to_regclass('tagging_run_items') AS tagging_run_items,
+       to_regclass('tag_recommendations') AS tag_recommendations,
+       to_regclass('tagging_vocabulary_gaps') AS tagging_vocabulary_gaps,
+       to_regclass('auth_email_outbox') AS auth_email_outbox;
+
+SELECT table_name,
+       bool_or(column_name = 'label') AS has_label,
+       bool_or(column_name = 'label_es') AS has_label_es,
+       bool_or(column_name = 'label_en') AS has_label_en
+FROM information_schema.columns
+WHERE table_schema = current_schema()
+  AND table_name IN ('canonical_card_tags', 'canonical_card_tag_proposals')
+GROUP BY table_name
+ORDER BY table_name;
+
+-- 10. V29/V31/V32 indexes exist and are valid after migration.
+SELECT c.relname AS index_name,
+       i.indisvalid,
+       i.indisready
+FROM pg_class c
+JOIN pg_index i ON i.indexrelid = c.oid
+WHERE c.relname IN (
+    'idx_tagging_runs_started',
+    'uq_tagging_run_items_oracle',
+    'uq_tagging_run_items_fallback',
+    'idx_tagging_run_items_failed',
+    'idx_tag_recommendations_queue',
+    'idx_tag_recommendations_run',
+    'idx_tag_recommendations_tag',
+    'uq_tag_recommendations_pending_oracle',
+    'uq_tag_recommendations_pending_fallback',
+    'idx_tagging_vocabulary_gaps_run',
+    'idx_tagging_vocabulary_gaps_oracle',
+    'idx_tagging_vocabulary_gaps_fallback',
+    'idx_auth_email_outbox_due',
+    'idx_auth_email_outbox_expiry',
+    'idx_cards_text_trgm',
+    'idx_decks_name_trgm'
+)
+ORDER BY c.relname;
+
+-- 11. V30 postflight: cards.color_identity is null or compact W/U/B/R/G.
+SELECT COUNT(*) FILTER (
+           WHERE color_identity IS NOT NULL AND color_identity !~ '^[WUBRG]*$'
+       ) AS invalid_color_identity
+FROM cards;
+
+-- 12. V32 postflight: outbox payload invariants hold.
+SELECT COUNT(*) FILTER (
+           WHERE status = 'DEAD'
+             AND (recipient IS NOT NULL OR encrypted_token IS NOT NULL OR token_expires_at IS NOT NULL)
+       ) AS invalid_dead_payload,
+       COUNT(*) FILTER (WHERE status <> 'DEAD' AND recipient IS NULL) AS missing_recipient
+FROM auth_email_outbox;

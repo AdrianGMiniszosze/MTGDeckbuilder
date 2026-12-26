@@ -1652,7 +1652,6 @@ export interface components {
              * @example en
              */
             language: string;
-            embedding?: number[];
             archetype?: string;
             card_set?: number;
             set_name?: string | null;
@@ -1907,8 +1906,12 @@ export interface components {
             readonly last_modification?: string;
             description?: string;
             tournament?: string;
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description Server-managed legacy share URL; ignored on input.
+             */
             readonly share_url?: string;
+            /** @description Server-managed source deck for copies; ignored on input. */
             readonly parent_deck_id?: number;
             /** @description Private library folder; null means the root. */
             readonly folder_id?: number | null;
@@ -1966,8 +1969,12 @@ export interface components {
             readonly last_modification?: string;
             description?: string;
             tournament?: string;
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description Server-managed legacy share URL; ignored on input.
+             */
             readonly share_url?: string;
+            /** @description Server-managed source deck for copies; ignored on input. */
             readonly parent_deck_id?: number;
             /** @description Private library folder; null means the root. */
             readonly folder_id?: number | null;
@@ -2493,7 +2500,7 @@ export interface components {
             issues: components["schemas"]["DeckIssue"][];
         };
         DeckImportRequest: {
-            /** @description Arena/Moxfield-style list, at most 100000 characters and 1000 non-empty lines. Section headers are case-insensitive; lines are `quantity name (SET) collector *F*|*E*`. Comments start with `//` or `#`. Companion/CompaÃ±ero selects the companion (quantity 1, one line) instead of adding a deck row. */
+            /** @description Arena/Moxfield-style list, at most 100000 characters and 1000 non-empty lines. Section headers are case-insensitive; lines are `quantity name (SET) collector *F*|*E*`. Comments start with `//` or `#`. Companion/Compañero selects the companion (quantity 1, one line) instead of adding a deck row. */
             text: string;
             /** @enum {string} */
             mode: "merge" | "replace";

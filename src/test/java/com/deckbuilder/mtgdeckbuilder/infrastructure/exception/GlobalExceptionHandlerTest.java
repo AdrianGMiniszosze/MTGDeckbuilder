@@ -422,6 +422,28 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("Should map deck import validation errors to INVALID_IMPORT_TEXT")
+    void shouldMapDeckImportValidationErrors() {
+        final ResponseEntity<ErrorResponse> importText = this.handler.handleValidationErrors(validationException(),
+                new MockHttpServletRequest("POST", "/decks/7/import"));
+        assertError(importText, HttpStatus.BAD_REQUEST, "INVALID_IMPORT_TEXT");
+
+        final ResponseEntity<ErrorResponse> importUrl = this.handler.handleValidationErrors(validationException(),
+                new MockHttpServletRequest("POST", "/decks/7/import-url"));
+        assertError(importUrl, HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
+
+        final MockHttpServletRequest nullUri = new MockHttpServletRequest("POST", "/decks/7/import") {
+            @Override
+            public String getRequestURI() {
+                return null;
+            }
+        };
+        final ResponseEntity<ErrorResponse> unknown = this.handler.handleValidationErrors(validationException(),
+                nullUri);
+        assertError(unknown, HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
+    }
+
+    @Test
     @DisplayName("Should tolerate a null URI while deciding refresh failures")
     void shouldTolerateNullUriOnRefreshFailure() {
         final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/refresh") {

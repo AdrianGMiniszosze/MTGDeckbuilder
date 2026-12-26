@@ -55,7 +55,7 @@ La importación es una **CLI Java** dentro del JAR de la aplicación, activada c
 
 1. **Java 21** y el JAR construido (`.\mvnw.cmd clean package -DskipTests`).
 2. **PostgreSQL + pgvector** levantado (Compose: `localhost:5433/mtg_db`). Flyway aplica
-   `V1`–`V27` la primera vez; no hay que preparar el esquema a mano.
+   `V1`–`V32` la primera vez; no hay que preparar el esquema a mano.
 3. **Variables de conexión**: `DB_PASSWORD` es obligatoria fuera del perfil `dev`;
    `DB_URL` (por defecto `jdbc:postgresql://localhost:5433/mtg_db`) y `DB_USERNAME`
    (por defecto `user`) son opcionales.
