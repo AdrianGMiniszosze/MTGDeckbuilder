@@ -359,7 +359,7 @@ de forma aislada:
 | `validateAlone(card)` | Mensaje de por qué no puede ser comandante, o `null` |
 | `validatePair(first, second)` | Mensaje si la pareja no es legal, o `null` |
 | `isPartnerWithPair` / `isGenericPartnerPair` / `isFriendsForeverPair` / `isBackgroundPair` / `isDoctorsCompanionPair` | Cada mecánica por separado |
-| `colorIdentity(card)` | `cards.color_identity` ("W,U") → `Set<String>` ordenado e inmutable |
+| `colorIdentity(card)` | `cards.color_identity` ("WU") → `Set<String>` ordenado e inmutable |
 
 Las keywords se leen de `cards.card_keywords`; si la fila no las tiene, se cae al texto
 de la carta. Los apóstrofes tipográficos (`’`) se normalizan para que "Doctor’s

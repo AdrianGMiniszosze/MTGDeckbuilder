@@ -85,7 +85,7 @@ public final class ScryfallCardMapper {
 				name,
 				text(card.get("mana_cost")),
 				manaValue(card.get("cmc")),
-				colorIdentityCsv(colorIdentity),
+				colorIdentityCompact(colorIdentity),
 				typeLine(card, facesNode),
 				types.isEmpty() ? CardShapeRules.UNKNOWN_CARD_TYPE : String.join(" ", types),
 				supertypes.isEmpty() ? null : String.join(" ", supertypes),
@@ -203,8 +203,8 @@ public final class ScryfallCardMapper {
 		return List.copyOf(colors);
 	}
 
-	private static String colorIdentityCsv(List<String> colorIdentity) {
-		return colorIdentity.isEmpty() ? null : String.join(",", colorIdentity);
+	private static String colorIdentityCompact(List<String> colorIdentity) {
+		return colorIdentity.isEmpty() ? null : String.join("", colorIdentity);
 	}
 
 	private static List<ImportFace> faces(JsonNode card, JsonNode facesNode) {

@@ -18,12 +18,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Verifies that a completely empty database can be provisioned by Flyway alone
- * through V29 (baseline, format seed, validation/commander/import/rulings,
+ * through V30 (baseline, format seed, validation/commander/import/rulings,
  * auth tokens/rate limits/account actions, collection, email change, card
  * metadata, folders/covers/order, finish, manual cover, review/notifications,
  * published-public, quantity cap, pending-email normalization, deck version
- * private share links, canonical card tags and versioned Tagger evidence) and that the resulting schema keeps data shape
- * while format policy lives in Java.
+ * private share links, canonical card tags, versioned Tagger evidence and compact card color identity) and that the
+ * resulting schema keeps data shape while format policy lives in Java.
  */
 class FlywayMigrationSmokeIntegrationTest {
 
@@ -58,12 +58,12 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(21);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(22);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
                             "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28",
-                            "29");
+                            "29", "30");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -136,7 +136,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(3);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -191,7 +191,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(12);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(13);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -209,6 +209,57 @@ class FlywayMigrationSmokeIntegrationTest {
                         .isInstanceOf(SQLException.class);
                 insertDeckCardWithFinish(connection, deckId, cardId, 1, "main", "foil");
                 assertThat(countRows(connection, "card_deck WHERE deck_id = " + deckId)).isEqualTo(2);
+            }
+        }
+    }
+
+    @Test
+    void compactsExistingCardColorIdentityFromNormalizedRows() throws Exception {
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16")
+                .withDatabaseName("mtg_test")
+                .withUsername("test")
+                .withPassword("test")) {
+            postgres.start();
+
+            final Flyway throughV29 = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .target(MigrationVersion.fromVersion("29"))
+                    .load();
+            assertThat(throughV29.migrate().migrationsExecuted).isEqualTo(29);
+
+            final long fromChildren;
+            final long csvFallback;
+            final long colorless;
+            final long emptyColorless;
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                fromChildren = insertColorIdentityCard(connection, "Identity from children", "B,R");
+                insertColorIdentity(connection, fromChildren, "B");
+                insertColorIdentity(connection, fromChildren, "R");
+                csvFallback = insertColorIdentityCard(connection, "CSV fallback", "G,W");
+                colorless = insertColorIdentityCard(connection, "Colorless", null);
+                emptyColorless = insertColorIdentityCard(connection, "Legacy empty colorless", "");
+            }
+
+            final Flyway latest = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .load();
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                assertThat(readString(connection, "SELECT color_identity FROM cards WHERE id = " + fromChildren))
+                        .isEqualTo("BR");
+                assertThat(readString(connection, "SELECT color_identity FROM cards WHERE id = " + csvFallback))
+                        .isEqualTo("GW");
+                assertThat(readString(connection, "SELECT color_identity FROM cards WHERE id = " + colorless))
+                        .isNull();
+                assertThat(readString(connection, "SELECT color_identity FROM cards WHERE id = " + emptyColorless))
+                        .isNull();
+                assertThatThrownBy(() -> insertColorIdentityCard(connection, "Invalid CSV after migration", "B,R"))
+                        .isInstanceOf(SQLException.class);
             }
         }
     }
@@ -758,6 +809,31 @@ class FlywayMigrationSmokeIntegrationTest {
                 resultSet.next();
                 return resultSet.getLong(1);
             }
+        }
+    }
+
+    private static long insertColorIdentityCard(Connection connection, String name, String colorIdentity)
+            throws Exception {
+        try (PreparedStatement statement = connection.prepareStatement("""
+                INSERT INTO cards(card_name, cmc, color_identity, type_line, card_type, rarity, card_text, image_url)
+                VALUES (?, 1, ?, 'Creature — Test', 'Creature', 'common', '', 'https://img')
+                RETURNING id
+                """)) {
+            statement.setString(1, name);
+            statement.setString(2, colorIdentity);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                resultSet.next();
+                return resultSet.getLong(1);
+            }
+        }
+    }
+
+    private static void insertColorIdentity(Connection connection, long cardId, String color) throws Exception {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO card_color_identity(card_id, color) VALUES (?, ?)")) {
+            statement.setLong(1, cardId);
+            statement.setString(2, color);
+            statement.executeUpdate();
         }
     }
 

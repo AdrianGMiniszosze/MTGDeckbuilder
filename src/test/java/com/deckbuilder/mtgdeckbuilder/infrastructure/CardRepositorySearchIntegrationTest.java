@@ -6,6 +6,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardLegalityEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardRulingEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.FormatEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.SetEntity;
+import com.deckbuilder.mtgdeckbuilder.model.CardColor;
 import com.deckbuilder.mtgdeckbuilder.model.CardSearchCriteria;
 import com.deckbuilder.mtgdeckbuilder.model.ColorMatchMode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -21,6 +22,7 @@ import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -92,7 +94,16 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
         card.setTypeLine(type);
         card.setRarity(rarity);
         card.setCmc(cmc);
-        card.setColorIdentity(colorIdentity);
+        final String normalized = colorIdentity == null ? null : colorIdentity.toUpperCase(Locale.ROOT)
+                .chars()
+                .filter(ch -> "WUBRG".indexOf(ch) >= 0)
+                .distinct()
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
+                .toString();
+        card.setColorIdentity(normalized);
+        card.setColorIdentityColors(normalized == null ? List.of() : normalized.chars()
+                .mapToObj(ch -> CardColor.valueOf(String.valueOf((char) ch)))
+                .toList());
         card.setCardText(text);
         card.setPower(power);
         card.setToughness(toughness);
@@ -554,6 +565,35 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
 
             // Then
             assertThat(names(result)).containsExactly("Absorb");
+        }
+
+        @Test
+        @DisplayName("Should use normalized color rows for exact, within, and unique search")
+        void shouldSearchUsingNormalizedColorIdentityRows() {
+            final UUID oracle = UUID.randomUUID();
+            final CardEntity oldPrinting = card("Normalized BR", "Instant", "rare", 2, "W",
+                    "Imported multicolor card.", null, null, 2L, false, false, "en");
+            oldPrinting.setOracleId(oracle);
+            oldPrinting.setColorIdentityColors(List.of(CardColor.B, CardColor.R));
+            final CardEntity newPrinting = card("Normalized BR", "Instant", "rare", 2, "W",
+                    "Imported multicolor card.", null, null, 2L, false, false, "en");
+            newPrinting.setOracleId(oracle);
+            newPrinting.setColorIdentityColors(List.of(CardColor.B, CardColor.R));
+            cardRepository.saveAllAndFlush(List.of(oldPrinting, newPrinting));
+
+            final CardSearchCriteria exact = CardSearchCriteria.builder()
+                    .name("Normalized BR").colors("BR").build();
+            final CardSearchCriteria withinBlack = CardSearchCriteria.builder()
+                    .name("Normalized BR").colors("B").colorsMatch(ColorMatchMode.WITHIN).build();
+            final Page<CardEntity> criteriaResults = search(exact);
+            final Page<CardEntity> withinResults = search(withinBlack);
+            final Page<CardEntity> uniqueResults = uniqueSearch(
+                    CardSearchCriteria.builder().name("Normalized BR").colors("BR").unique(true).build());
+
+            assertThat(criteriaResults.getTotalElements()).isEqualTo(2);
+            assertThat(names(withinResults)).isEmpty();
+            assertThat(uniqueResults.getTotalElements()).isEqualTo(1);
+            assertThat(names(uniqueResults)).containsExactly("Normalized BR");
         }
 
         @Test

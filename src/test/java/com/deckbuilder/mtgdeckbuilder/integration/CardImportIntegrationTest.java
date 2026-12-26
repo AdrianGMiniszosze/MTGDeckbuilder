@@ -103,7 +103,7 @@ class CardImportIntegrationTest {
 		assertThat(krav.get("oracle_id")).isEqualTo(KRAV_ORACLE);
 		assertThat(krav.get("mana_cost")).isEqualTo("{2}{B}{R}");
 		assertThat(krav.get("cmc")).isEqualTo(4);
-		assertThat(krav.get("color_identity")).isEqualTo("B,R");
+		assertThat(krav.get("color_identity")).isEqualTo("BR");
 		assertThat(krav.get("type_line")).isEqualTo("Legendary Creature — Demon");
 		assertThat(krav.get("card_type")).isEqualTo("Creature");
 		assertThat(krav.get("card_supertype")).isEqualTo("Legendary");

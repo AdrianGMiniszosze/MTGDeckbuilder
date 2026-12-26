@@ -135,7 +135,7 @@ class ScryfallCardMapperTest {
 			assertThat(card.name()).isEqualTo("Test Card");
 			assertThat(card.manaCost()).isEqualTo("{1}{G}");
 			assertThat(card.cmc()).isEqualTo(2);
-			assertThat(card.colorIdentity()).isEqualTo("G,W");
+			assertThat(card.colorIdentity()).isEqualTo("GW");
 			assertThat(card.typeLine()).isEqualTo("Legendary Creature — Elf");
 			assertThat(card.cardType()).isEqualTo("Creature");
 			assertThat(card.cardSupertype()).isEqualTo("Legendary");

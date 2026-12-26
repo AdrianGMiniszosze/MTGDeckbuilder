@@ -351,6 +351,19 @@ describe('CardPage', () => {
     });
   });
 
+  it('renders compact multicolor identity as named mana symbols', async () => {
+    installCardFetch({
+      card: () => json({ ...CARD, color_identity: 'BR' }),
+    });
+
+    await renderCard();
+    await waitFor(() => {
+      const identity = host.querySelector('[role="img"][aria-label="black, red"]');
+      expect(identity).not.toBeNull();
+      expect(identity?.querySelectorAll('img')).toHaveLength(2);
+    });
+  });
+
   it('filters printings on the server and swaps printing in place', async () => {
     const { requests } = installCardFetch();
 

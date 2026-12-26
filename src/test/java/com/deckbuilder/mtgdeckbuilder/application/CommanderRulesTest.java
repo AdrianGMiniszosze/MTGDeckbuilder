@@ -299,10 +299,10 @@ class CommanderRulesTest {
 	class Colors {
 
 		@Test
-		@DisplayName("Should parse a comma separated identity")
+		@DisplayName("Should parse a compact identity")
 		void shouldParseIdentity() {
 			final CardEntity card = card("Colors", "Creature", null);
-			card.setColorIdentity(" w, U ");
+			card.setColorIdentity("wU");
 
 			assertThat(CommanderRules.colorIdentity(card)).containsExactly("U", "W");
 		}
