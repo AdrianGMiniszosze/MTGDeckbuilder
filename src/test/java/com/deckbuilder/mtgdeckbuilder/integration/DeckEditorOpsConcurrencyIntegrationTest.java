@@ -17,6 +17,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -70,6 +74,7 @@ class DeckEditorOpsConcurrencyIntegrationTest extends PostgresIntegrationTest {
 		this.user.setEmailVerifiedAt(LocalDateTime.now());
 		this.user.setCreatedAt(LocalDateTime.now());
 		this.user = this.userRepository.save(this.user);
+		authenticateAs(this.user.getId(), this.user.getUsername());
 
 		this.format = this.formatRepository.save(FormatEntity.builder()
 			.name("Editor Conc " + suffix)
@@ -116,6 +121,7 @@ class DeckEditorOpsConcurrencyIntegrationTest extends PostgresIntegrationTest {
 
 	@AfterEach
 	void cleanUp() {
+		SecurityContextHolder.clearContext();
 		if (this.deck != null) {
 			this.deckRepository.deleteById(this.deck.getId());
 		}
@@ -136,15 +142,21 @@ class DeckEditorOpsConcurrencyIntegrationTest extends PostgresIntegrationTest {
 		final CountDownLatch ready = new CountDownLatch(2);
 		final CountDownLatch start = new CountDownLatch(1);
 		final ExecutorService executor = Executors.newFixedThreadPool(2);
+		final var securityContext = SecurityContextHolder.getContext();
 		try {
 			final Callable<Object> write = () -> {
-				ready.countDown();
-				start.await();
+				SecurityContextHolder.setContext(securityContext);
 				try {
-					return this.deckService.setCardQuantityWithValidation(this.deck.getId(), this.card.getId(), 2,
-							"main", "nonfoil", 1L);
-				} catch (StaleDeckVersionException exception) {
-					return exception;
+					ready.countDown();
+					start.await();
+					try {
+						return this.deckService.setCardQuantityWithValidation(this.deck.getId(), this.card.getId(), 2,
+								"main", "nonfoil", 1L);
+					} catch (StaleDeckVersionException exception) {
+						return exception;
+					}
+				} finally {
+					SecurityContextHolder.clearContext();
 				}
 			};
 			final Future<Object> first = executor.submit(write);
@@ -165,5 +177,18 @@ class DeckEditorOpsConcurrencyIntegrationTest extends PostgresIntegrationTest {
 		assertThat(this.cardInDeckRepository.findByDeckId(this.deck.getId()))
 			.singleElement()
 			.satisfies(row -> assertThat(row.getQuantity()).isEqualTo(2));
+	}
+
+	private static void authenticateAs(Long userId, String username) {
+		final Jwt jwt = Jwt.withTokenValue("integration-test")
+			.header("alg", "none")
+			.subject(username)
+			.claim("uid", userId)
+			.claim("role", "USER")
+			.build();
+		final var context = SecurityContextHolder.createEmptyContext();
+		context.setAuthentication(new JwtAuthenticationToken(jwt,
+			List.of(new SimpleGrantedAuthority("ROLE_USER"))));
+		SecurityContextHolder.setContext(context);
 	}
 }

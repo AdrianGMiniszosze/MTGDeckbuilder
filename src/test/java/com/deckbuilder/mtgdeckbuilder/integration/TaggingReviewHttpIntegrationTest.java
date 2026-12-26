@@ -7,6 +7,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import jakarta.persistence.EntityManager;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +32,8 @@ class TaggingReviewHttpIntegrationTest extends PostgresIntegrationTest {
 	private JdbcTemplate jdbc;
 	@Autowired
 	private EntityManager entityManager;
+	@Autowired
+	private UserRepository userRepository;
 
 	private UUID oracleId;
 	private UUID tagId;
@@ -40,6 +44,14 @@ class TaggingReviewHttpIntegrationTest extends PostgresIntegrationTest {
 
 	@BeforeEach
 	void setUp() {
+		final UserEntity admin = new UserEntity();
+		admin.setName("Test Admin");
+		admin.setUsername("admin");
+		admin.setEmail("review-admin@example.test");
+		admin.setHashedPassword("not-used");
+		admin.setRole("ADMIN");
+		this.userRepository.save(admin);
+
 		this.oracleId = UUID.randomUUID();
 		this.tagId = UUID.randomUUID();
 		this.runId = UUID.randomUUID();
