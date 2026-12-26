@@ -278,6 +278,9 @@ export function DecksPage() {
   const totalDecks = hasServerFilters
     ? (folderPreview.data?.total_count ?? allDecks.length)
     : (decks.data?.pages[0]?.total_count ?? 0);
+  const libraryIncomplete = hasServerFilters
+    ? folderPreview.isPending || (folderPreview.data?.page_info.total_pages ?? 1) > 1
+    : decks.hasNextPage;
   const decksLoading =
     decks.isPending ||
     (hasServerFilters && folderPreview.isPending && folderPreview.data == null);
@@ -405,6 +408,7 @@ export function DecksPage() {
 
   const hasAnyContent = totalDecks > 0 || foldersData.length > 0;
   const isEmptyFolder = currentFolderId != null && !hasFilters;
+  const folderMorePages = isEmptyFolder && decks.hasNextPage;
   const nothingVisible = visibleFolders.length === 0 && visibleDecks.length === 0;
 
   return (
@@ -528,16 +532,24 @@ export function DecksPage() {
       ) : nothingVisible ? (
         <div className={`panel panel-inner ${styles.empty}`}>
           <h2 className="auth-subtitle">
-            {isEmptyFolder ? t('decks.folderEmptyTitle') : t('decks.noMatches')}
+            {isEmptyFolder && folderMorePages
+              ? t('decks.folderUnloadedTitle')
+              : isEmptyFolder
+                ? t('decks.folderEmptyTitle')
+                : t('decks.noMatches')}
           </h2>
           <p className="lede">
-            {isEmptyFolder ? t('decks.folderEmptyText') : t('decks.noMatchesText')}
+            {isEmptyFolder && folderMorePages
+              ? t('decks.folderUnloadedText')
+              : isEmptyFolder
+                ? t('decks.folderEmptyText')
+                : t('decks.noMatchesText')}
           </p>
           {hasFilters ? (
             <button className="button" type="button" onClick={clearFilters}>
               {t('decks.clearFilters')}
             </button>
-          ) : (
+          ) : folderMorePages ? null : (
             <button className="button primary" type="button" onClick={openCreate}>
               {t('decks.newDeck')}
             </button>
@@ -549,9 +561,13 @@ export function DecksPage() {
             <FolderCard
               key={folder.id}
               folder={folder}
-              deckCount={folderDeckCount(foldersData, allDecks, folder.id)}
+              deckCount={
+                libraryIncomplete ? null : folderDeckCount(foldersData, allDecks, folder.id)
+              }
               subfolderCount={childFolders(foldersData, folder.id).length}
-              coverUrl={folderCoverUrl(foldersData, allDecks, folder.id)}
+              coverUrl={
+                libraryIncomplete ? null : folderCoverUrl(foldersData, allDecks, folder.id)
+              }
               href={`/decks?folder=${folder.id}`}
               onRename={() => openRenameFolder(folder)}
               onDelete={() => setDialog({ kind: 'deleteFolder', folder })}

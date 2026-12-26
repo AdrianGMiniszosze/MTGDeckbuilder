@@ -312,6 +312,8 @@
     "createInFolder": "It will be created inside “{{name}}”.",
     "folderEmptyTitle": "This folder is empty",
     "folderEmptyText": "Create a deck here or move one from another folder.",
+    "folderUnloadedTitle": "More decks may be in this folder",
+    "folderUnloadedText": "Only loaded pages are shown. Use Load more to keep looking in this folder.",
     "folderActions": "Folder actions",
     "renameFolder": "Rename folder",
     "renameFolderTitle": "Rename folder",

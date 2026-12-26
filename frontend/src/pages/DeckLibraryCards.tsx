@@ -31,7 +31,7 @@ export function FolderCard({
   onDelete,
 }: {
   folder: Folder;
-  deckCount: number;
+  deckCount: number | null;
   subfolderCount: number;
   coverUrl: string | null;
   href: string;
@@ -72,12 +72,16 @@ export function FolderCard({
             </div>
           </details>
         </div>
-        <p className={styles.folderCount}>
-          <span>{t('decks.folderCount', { count: deckCount })}</span>
-          {subfolderCount > 0 ? (
-            <span>{t('decks.subfolderCount', { count: subfolderCount })}</span>
-          ) : null}
-        </p>
+        {deckCount != null || subfolderCount > 0 ? (
+          <p className={styles.folderCount}>
+            {deckCount != null ? (
+              <span>{t('decks.folderCount', { count: deckCount })}</span>
+            ) : null}
+            {subfolderCount > 0 ? (
+              <span>{t('decks.subfolderCount', { count: subfolderCount })}</span>
+            ) : null}
+          </p>
+        ) : null}
       </div>
     </li>
   );

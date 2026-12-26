@@ -312,6 +312,8 @@
     "createInFolder": "Se creará dentro de «{{name}}».",
     "folderEmptyTitle": "Esta carpeta está vacía",
     "folderEmptyText": "Crea un mazo aquí o mueve uno desde otra carpeta.",
+    "folderUnloadedTitle": "Puede haber más mazos en esta carpeta",
+    "folderUnloadedText": "Solo se muestran las páginas cargadas. Usa Cargar más para seguir buscando en esta carpeta.",
     "folderActions": "Acciones de la carpeta",
     "renameFolder": "Renombrar carpeta",
     "renameFolderTitle": "Renombrar carpeta",

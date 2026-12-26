@@ -10,9 +10,13 @@ const indexHtml = readFileSync(resolve(frontendRoot, 'index.html'), 'utf8');
 
 describe('static deployment configuration', () => {
   it('proxies the /api prefix on the same origin and falls back to the SPA shell', () => {
+    expect(nginxConfig).toContain('location ^~ /api/auth/ {');
     expect(nginxConfig).toContain('location ^~ /api/ {');
     expect(nginxConfig).toContain('proxy_pass http://127.0.0.1:8080/;');
     expect(nginxConfig).toContain('proxy_cookie_path /auth /api/auth;');
+    expect(nginxConfig).toContain('limit_req_zone $binary_remote_addr zone=mtg_auth:10m');
+    expect(nginxConfig).toContain('limit_req zone=mtg_auth burst=20 nodelay;');
+    expect(nginxConfig).toContain('limit_req zone=mtg_api burst=80 nodelay;');
     expect(nginxConfig).toContain('try_files $uri $uri/ /index.html;');
   });
 

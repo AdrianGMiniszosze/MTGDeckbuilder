@@ -26,8 +26,9 @@ let refreshInFlight: Promise<boolean> | null = null;
 
 const REFRESH_CHANNEL_NAME = 'mtg-refresh-token';
 const REFRESH_LOCK_KEY = 'mtg.refresh.lock';
-const REFRESH_LOCK_TTL_MS = 15_000;
-const REFRESH_WAIT_TIMEOUT_MS = 20_000;
+const REFRESH_LOCK_TTL_MS = 60_000;
+const REFRESH_LOCK_SETTLE_MS = 30;
+const REFRESH_WAIT_TIMEOUT_MS = 25_000;
 const REFRESH_POLL_MS = 25;
 
 interface RefreshOutcome {
@@ -69,6 +70,9 @@ function lockHeldByOther(owner: string): boolean {
 
 async function acquireRefreshLock(owner: string): Promise<boolean> {
   if (lockHeldByOther(owner)) return false;
+  // No await between this final check and the write: a tab that resumed after
+  // reading must not overwrite a lock another tab acquired in the meantime.
+  if (lockHeldByOther(owner)) return false;
   try {
     localStorage.setItem(
       REFRESH_LOCK_KEY,
@@ -78,8 +82,8 @@ async function acquireRefreshLock(owner: string): Promise<boolean> {
     // Storage is unavailable, so there is no cross-tab lock to take.
     return true;
   }
-  // Yield once so a simultaneous tab can overwrite the lock before we claim it.
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  // Let simultaneous writers settle; only the last writer keeps the lock.
+  await new Promise((resolve) => setTimeout(resolve, REFRESH_LOCK_SETTLE_MS));
   return readRefreshLock()?.owner === owner;
 }
 

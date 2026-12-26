@@ -704,6 +704,96 @@ describe('DecksPage', () => {
     });
   });
 
+  it('does not misreport folder counts or empty folders while more pages remain', async () => {
+    const total = 150;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const request = toRequest(input);
+        const url = new URL(request.url);
+        if (url.pathname.endsWith('/formats')) return json(FORMATS);
+        if (url.pathname.endsWith('/folders')) {
+          return json([
+            {
+              id: 2,
+              user_id: 1,
+              name: 'Torneo',
+              parent_id: null,
+              creation_date: '2026-12-09T10:00:00',
+              last_modification: '2026-12-09T10:00:00',
+            },
+          ]);
+        }
+        if (url.pathname.endsWith('/decks/summaries')) {
+          const page = Number(url.searchParams.get('pagenumber') ?? '0');
+          const pageSize = Number(url.searchParams.get('pagesize') ?? '20');
+          const start = page * pageSize;
+          const decks = Array.from(
+            { length: Math.max(0, Math.min(pageSize, total - start)) },
+            (_, index) =>
+              summary({
+                id: start + index + 1,
+                deck_name: `Deck ${start + index + 1}`,
+                folder_id: start + index + 1 === 101 ? 2 : null,
+              }),
+          );
+          const totalPages = Math.ceil(total / pageSize);
+          return json({
+            decks,
+            total_count: total,
+            page_info: {
+              current_page: page,
+              page_size: pageSize,
+              total_pages: totalPages,
+              has_next_page: page < totalPages - 1,
+              has_previous_page: page > 0,
+            },
+          });
+        }
+        return json({});
+      }),
+    );
+
+    await render();
+    await waitFor(() => {
+      expect(host.textContent).toContain('Deck 1');
+      expect(host.textContent).toContain('Torneo');
+    });
+    const folderItem = Array.from(host.querySelectorAll('li')).find(
+      (item) => item.querySelector('h2')?.textContent === 'Torneo',
+    );
+    expect(folderItem?.textContent).not.toContain('0 decks');
+    expect(folderItem?.textContent).not.toContain('1 deck');
+
+    const open = Array.from(host.querySelectorAll('a')).find(
+      (link) => link.textContent === 'Torneo',
+    );
+    await click(open);
+    await waitFor(() => {
+      expect(host.textContent).toContain('More decks may be in this folder');
+      expect(host.textContent).toContain('Load more');
+      expect(host.textContent).not.toContain('This folder is empty');
+    });
+
+    await click(getButton(host, 'Load more'));
+    await waitFor(() => {
+      expect(host.textContent).toContain('Deck 101');
+      expect(host.textContent).not.toContain('More decks may be in this folder');
+    });
+
+    const crumbs = host.querySelector('nav[aria-label="Folder path"]');
+    const home = Array.from(crumbs?.querySelectorAll('a') ?? []).find(
+      (link) => link.textContent === 'My decks',
+    );
+    await click(home);
+    await waitFor(() => {
+      const card = Array.from(host.querySelectorAll('li')).find(
+        (item) => item.querySelector('h2')?.textContent === 'Torneo',
+      );
+      expect(card?.textContent).toContain('1 deck');
+    });
+  });
+
   it('shows the error state with a retry action', async () => {
     stubFetch(() => json({ error: 'BOOM' }, 500));
 

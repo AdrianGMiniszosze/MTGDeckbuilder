@@ -117,8 +117,11 @@ limits, and auto-baselining.
   `X-Content-Type-Options: nosniff` and `Referrer-Policy`; the example uses a strict
   `script-src 'self'` policy with the theme bootstrap in `theme-init.js`. If an operator
   chooses a separate API origin instead, HTTPS, explicit CORS credentials and CSP
-  `connect-src`/`img-src` must be reviewed together. The example is adaptable and does
-  not select a hosting provider.
+  `connect-src`/`img-src` must be reviewed together. Because forwarded headers are
+  deliberately ignored by the backend, the example also defines per-client edge
+  rate-limit zones for `/api/auth/` and the remaining `/api/` routes so users do not
+  all share the proxy's peer bucket. The example is adaptable and does not select a
+  hosting provider.
 
 ## Secrets and email
 
