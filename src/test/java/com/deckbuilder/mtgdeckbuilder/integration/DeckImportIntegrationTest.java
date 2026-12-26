@@ -809,6 +809,9 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 		org.assertj.core.api.Assertions.assertThatThrownBy(() -> this.deckImportService.importDeck(999_999L,
 				DeckImportMode.MERGE, "1 Lightning Bolt", false))
 			.isInstanceOf(DeckNotFoundException.class);
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> this.deckImportService.importDeck(999_999L,
+				DeckImportMode.MERGE, "1 Lightning Bolt", true))
+			.isInstanceOf(DeckNotFoundException.class);
 	}
 
 	@Test
