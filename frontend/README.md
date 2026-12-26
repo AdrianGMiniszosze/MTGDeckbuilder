@@ -31,14 +31,20 @@ assert page-title blocks or CSS classes.
 
 ## API access
 
-- Dev requests go through the Vite proxy (`/api-proxy`). In production the API is
-  expected on the same origin; override with `VITE_API_BASE_URL` (see `.env.example`).
-  The API scopes the refresh cookie to `Path=/auth`, so the dev proxy rewrites that
-  path to `/api-proxy/auth`; a production base URL must keep the API at the root.
+- Dev requests go through the Vite proxy (`/api-proxy`). Production defaults to the
+  same-origin `/api` reverse-proxy prefix (override with `VITE_API_BASE_URL`, see
+  `.env.example`), keeping SPA routes like `/decks` separate from the API. The API
+  scopes the refresh cookie to `Path=/auth`, so each proxy rewrites that path (to
+  `/api-proxy/auth` in dev and `/api/auth` in the production example).
 - Routes are root-level (`/cards`, `/decks`, …), not `/api/v1`.
 - `src/api/client.ts` attaches the Bearer access token, sends `credentials: 'include'`
   and retries a `401` once after a single-flight refresh. `navigator.locks` serialises
-  refreshes across tabs when available.
+  refreshes across tabs when available; without it a timestamped `localStorage` lease
+  plus `BroadcastChannel` avoids replaying the single-use refresh cookie.
+- Production expects `frontend/dist` and the API on the same HTTPS origin behind a
+  reverse proxy. Adapt `infra/frontend-nginx.conf.example` for SPA fallback and the
+  CSP/HSTS/X-Content-Type-Options/Referrer-Policy headers; see
+  `docs/PRODUCTION_READINESS.md`.
 - The access JWT lives in memory only. The refresh token is an **HttpOnly cookie**
   (`mtg_refresh_token`, `Path=/auth`, `SameSite=Strict`, `Secure` in prod) set by the
   API; JavaScript never sees it. `localStorage` only holds the non-sensitive

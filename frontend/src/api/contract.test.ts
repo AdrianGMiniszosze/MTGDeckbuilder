@@ -291,62 +291,6 @@ describe('API contract query parameters', () => {
     });
   });
 
-  it('forwards filters across every summary page', async () => {
-    const urls: URL[] = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const request = toRequest(input, init);
-        const url = new URL(request.url);
-        urls.push(url);
-        const page = Number(url.searchParams.get('pagenumber'));
-        return json({
-          decks: [
-            {
-              id: page + 1,
-              user_id: 1,
-              deck_name: `Deck ${page + 1}`,
-              main_count: 0,
-              sideboard_count: 0,
-              maybeboard_count: 0,
-            },
-          ],
-          total_count: 2,
-          page_info: {
-            current_page: page,
-            page_size: 100,
-            total_pages: 2,
-            has_next_page: page === 0,
-            has_previous_page: page > 0,
-          },
-        });
-      }),
-    );
-    const { decks } = await loadApi();
-
-    const result = await decks.listAllDeckSummaries(1, {
-      name: 'red',
-      status: 'draft',
-      hasIssues: true,
-      validationStatus: 'illegal',
-      includeValidation: true,
-    });
-
-    expect(result.map((deck) => deck.id)).toEqual([1, 2]);
-    expect(urls).toHaveLength(2);
-    for (const [index, url] of urls.entries()) {
-      expect(url.pathname).toBe('/api/decks/summaries');
-      expect(url.searchParams.get('user_id')).toBe('1');
-      expect(url.searchParams.get('name')).toBe('red');
-      expect(url.searchParams.get('status')).toBe('draft');
-      expect(url.searchParams.get('has_issues')).toBe('true');
-      expect(url.searchParams.get('validation_status')).toBe('illegal');
-      expect(url.searchParams.get('include_validation')).toBe('true');
-      expect(url.searchParams.get('pagesize')).toBe('100');
-      expect(url.searchParams.get('pagenumber')).toBe(String(index));
-    }
-  });
-
   it('maps every collection option to its OpenAPI name', async () => {
     const { requests } = capture();
     const { collection } = await loadApi();

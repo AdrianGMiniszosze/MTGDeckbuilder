@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferred } from '../test/helpers';
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -19,6 +20,41 @@ async function loadModules() {
   return { ...tokenStore, ...clientModule };
 }
 
+class InMemoryBroadcastChannel {
+  static channels = new Set<InMemoryBroadcastChannel>();
+  readonly name: string;
+  private readonly listeners = new Set<(event: MessageEvent) => void>();
+  private closed = false;
+
+  constructor(name: string) {
+    this.name = name;
+    InMemoryBroadcastChannel.channels.add(this);
+  }
+
+  addEventListener(type: string, listener: (event: MessageEvent) => void) {
+    if (type === 'message') this.listeners.add(listener);
+  }
+
+  removeEventListener(type: string, listener: (event: MessageEvent) => void) {
+    if (type === 'message') this.listeners.delete(listener);
+  }
+
+  postMessage(data: unknown) {
+    for (const channel of [...InMemoryBroadcastChannel.channels]) {
+      if (channel === this || channel.closed || channel.name !== this.name) continue;
+      queueMicrotask(() => {
+        if (channel.closed) return;
+        for (const listener of channel.listeners) listener({ data } as MessageEvent);
+      });
+    }
+  }
+
+  close() {
+    this.closed = true;
+    InMemoryBroadcastChannel.channels.delete(this);
+  }
+}
+
 async function getProtected(client: Awaited<ReturnType<typeof loadModules>>['client']) {
   return client.GET('/users/{id}', { params: { path: { id: 1 } } });
 }
@@ -30,6 +66,15 @@ function clearLocks() {
 describe('API client refresh flow', () => {
   beforeEach(() => {
     localStorage.clear();
+    InMemoryBroadcastChannel.channels.clear();
+    clearLocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+    InMemoryBroadcastChannel.channels.clear();
     clearLocks();
   });
 
@@ -162,5 +207,93 @@ describe('API client refresh flow', () => {
 
     expect(await refreshSession()).toBe(true);
     expect(lockRequest).toHaveBeenCalledWith('mtg-refresh-token', expect.any(Function));
+  });
+
+  it('coordinates refresh across two tabs with BroadcastChannel without reusing the refresh token', async () => {
+    let refreshCalls = 0;
+    let activeRefresh = 0;
+    const firstResponse = deferred<Response>();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const request = toRequest(input);
+        if (!request.url.endsWith('/auth/refresh')) return json({});
+        refreshCalls += 1;
+        if (activeRefresh > 0) return json({ error: 'INVALID_REFRESH_TOKEN' }, 401);
+        activeRefresh = 1;
+        return firstResponse.promise.finally(() => {
+          activeRefresh = 0;
+        });
+      }),
+    );
+    vi.stubGlobal(
+      'BroadcastChannel',
+      InMemoryBroadcastChannel as unknown as typeof BroadcastChannel,
+    );
+
+    const tabA = await loadModules();
+    const tabB = await loadModules();
+    tabA.setAccessToken('old-a');
+    tabB.setAccessToken('old-b');
+
+    const refreshA = tabA.refreshSession();
+    const refreshB = tabB.refreshSession();
+    await vi.waitFor(() => {
+      expect(refreshCalls).toBe(1);
+    });
+    expect(refreshCalls).toBe(1);
+
+    firstResponse.resolve(json({ access_token: 'fresh', token_type: 'Bearer', expires_in: 900 }));
+
+    expect(await Promise.all([refreshA, refreshB])).toEqual([true, true]);
+    expect(refreshCalls).toBe(1);
+    expect(tabA.getAccessToken()).toBe('fresh');
+    expect(tabB.getAccessToken()).toBe('fresh');
+    expect(tabA.hasSessionHint()).toBe(true);
+    expect(tabB.hasSessionHint()).toBe(true);
+  });
+
+  it('falls back to a localStorage lock when BroadcastChannel is unavailable', async () => {
+    let refreshCalls = 0;
+    let activeRefresh = 0;
+    const firstResponse = deferred<Response>();
+    vi.stubGlobal('BroadcastChannel', undefined);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const request = toRequest(input);
+        if (!request.url.endsWith('/auth/refresh')) return json({});
+        refreshCalls += 1;
+        if (activeRefresh > 0) return json({ error: 'INVALID_REFRESH_TOKEN' }, 401);
+        if (refreshCalls === 1) {
+          activeRefresh = 1;
+          return firstResponse.promise.finally(() => {
+            activeRefresh = 0;
+          });
+        }
+        return json({ access_token: 'fresh-2', token_type: 'Bearer', expires_in: 900 });
+      }),
+    );
+
+    const tabA = await loadModules();
+    const tabB = await loadModules();
+    tabA.setAccessToken('old-a');
+    tabB.setAccessToken('old-b');
+
+    const refreshA = tabA.refreshSession();
+    const refreshB = tabB.refreshSession();
+    await vi.waitFor(() => {
+      expect(refreshCalls).toBe(1);
+    });
+    expect(refreshCalls).toBe(1);
+
+    firstResponse.resolve(json({ access_token: 'fresh', token_type: 'Bearer', expires_in: 900 }));
+
+    expect(await Promise.all([refreshA, refreshB])).toEqual([true, true]);
+    expect(refreshCalls).toBe(2);
+    expect(tabA.getAccessToken()).toBe('fresh');
+    expect(tabB.getAccessToken()).toBe('fresh-2');
+    expect(tabA.hasSessionHint()).toBe(true);
+    expect(tabB.hasSessionHint()).toBe(true);
   });
 });

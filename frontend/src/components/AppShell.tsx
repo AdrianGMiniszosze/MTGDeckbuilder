@@ -128,8 +128,7 @@ export function AppShell() {
                     type="button"
                     onClick={async () => {
                       setAccountMenuOpen(false);
-                      await signOut();
-                      navigate('/', { replace: true });
+                      if (await signOut()) navigate('/', { replace: true });
                     }}
                   >
                     {t('session.signOut')}

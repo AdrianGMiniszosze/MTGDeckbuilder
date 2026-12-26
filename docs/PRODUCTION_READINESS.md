@@ -103,6 +103,25 @@ limits, and auto-baselining.
   covers anonymous health/probe reads and denies anonymous metrics access.
 - The container uses a JRE and non-root `app` user. Do not publish Mailpit or use
   the development Compose stack in production.
+- **Frontend same-origin delivery:** `infra/Dockerfile` builds the API only. Serve
+  the `frontend/dist` static build on the same HTTPS origin behind the chosen
+  reverse proxy, with production `VITE_API_BASE_URL` left empty (default `/api`) or set
+  explicitly to `/api`. The proxy must strip that `/api/` prefix before forwarding to
+  the root-level backend routes, rewrite `Set-Cookie: mtg_refresh_token; Path=/auth` to
+  `Path=/api/auth` (as `infra/frontend-nginx.conf.example` does with
+  `proxy_cookie_path`), and send every other GET route to `/index.html` for React
+  Router. Keeping the API under `/api` prevents collisions with SPA routes such as
+  `/decks` and `/cards/:id`, and keeps the refresh cookie HttpOnly/Secure/SameSite=Strict
+  on the same origin without cross-site CORS or `SameSite=None`. The static/proxy layer
+  must send `Content-Security-Policy`, `Strict-Transport-Security` (on HTTPS only),
+  `X-Content-Type-Options: nosniff` and `Referrer-Policy`; the example uses a strict
+  `script-src 'self'` policy with the theme bootstrap in `theme-init.js`. If an operator
+  chooses a separate API origin instead, HTTPS, explicit CORS credentials and CSP
+  `connect-src`/`img-src` must be reviewed together. Because forwarded headers are
+  deliberately ignored by the backend, the example also defines per-client edge
+  rate-limit zones for `/api/auth/` and the remaining `/api/` routes so users do not
+  all share the proxy's peer bucket. The example is adaptable and does not select a
+  hosting provider.
 
 ## Secrets and email
 

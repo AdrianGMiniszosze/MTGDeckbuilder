@@ -6,19 +6,8 @@
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0e1116" />
     <title>MTG Deckbuilder</title>
-    <script>
-      // Apply the stored theme before first paint to avoid a flash.
-      (function () {
-        try {
-          var theme = localStorage.getItem('mtg.theme');
-          if (theme === 'arcane' || theme === 'obsidian') {
-            document.documentElement.dataset.theme = theme;
-          }
-        } catch (error) {
-          /* storage unavailable */
-        }
-      })();
-    </script>
+    <!-- Apply the stored theme before first paint without inline JavaScript. -->
+    <script src="/theme-init.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
