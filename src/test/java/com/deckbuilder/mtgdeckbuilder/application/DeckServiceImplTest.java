@@ -47,15 +47,18 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -411,8 +414,9 @@ class DeckServiceImplTest {
 	void shouldFilterAndPaginateValidationResultsInBatch() {
 		final DeckEntity second = summaryDeck(2L, "Second");
 		final DeckEntity third = summaryDeck(3L, "Third");
+		final Pageable batchPage = PageRequest.of(0, 100, Sort.by("id").ascending());
 		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
-				eq(Pageable.unpaged()))).thenReturn(new PageImpl<>(List.of(this.testDeckEntity, second, third)));
+				eq(batchPage))).thenReturn(new PageImpl<>(List.of(this.testDeckEntity, second, third), batchPage, 3));
 		when(this.cardInDeckRepository.sumQuantitiesByDeckIds(anyCollection())).thenReturn(List.of());
 		when(this.userRepository.findAllById(any())).thenReturn(List.of());
 		final DeckValidationResult legal = validationResult();
@@ -448,13 +452,56 @@ class DeckServiceImplTest {
 		assertThat(outOfRange.getDecks()).isEmpty();
 		verify(this.deckValidationService, times(3)).evaluateAll(List.of(this.testDeckEntity, second, third));
 		verify(this.deckValidationService, never()).evaluate(anyLong());
+		verify(this.deckRepository, times(3)).searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
+				eq(batchPage));
+	}
+
+	@Test
+	@DisplayName("Should validate filtered decks in bounded pages and keep the requested page")
+	void shouldValidateFilteredDecksInBoundedPages() {
+		final Pageable firstRequest = PageRequest.of(0, 100, Sort.by("id").ascending());
+		final Pageable secondRequest = PageRequest.of(1, 100, Sort.by("id").ascending());
+		final List<DeckEntity> firstBatch = IntStream.rangeClosed(1, 100)
+			.mapToObj(id -> summaryDeck((long) id, "Deck " + id))
+			.toList();
+		final List<DeckEntity> lastBatch = List.of(summaryDeck(101L, "Deck 101"));
+		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true), eq(firstRequest)))
+			.thenReturn(new PageImpl<>(firstBatch, firstRequest, 101));
+		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true), eq(secondRequest)))
+			.thenReturn(new PageImpl<>(lastBatch, secondRequest, 101));
+		when(this.deckValidationService.evaluateAll(anyList())).thenAnswer(invocation -> {
+			final List<DeckEntity> batch = invocation.getArgument(0);
+			final Map<Long, DeckValidationResult> results = new HashMap<>();
+			for (final DeckEntity entity : batch) {
+				final long id = entity.getId();
+				results.put(id, validationForDeck(id, id % 2 == 1));
+			}
+			return results;
+		});
+		when(this.deckEntityMapper.toModel(any(DeckEntity.class))).thenAnswer(invocation -> {
+			final DeckEntity entity = invocation.getArgument(0);
+			return Deck.builder().id(entity.getId()).build();
+		});
+		when(this.cardInDeckRepository.findByDeckIdIn(anyCollection())).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckIdIn(anyCollection())).thenReturn(List.of());
+
+		final DeckListResult result = this.deckService.getAllPage(10, 2, null, null, null, null, true, null, ADMIN);
+
+		assertThat(result.getTotalCount()).isEqualTo(51);
+		assertThat(result.getDecks()).extracting(Deck::getId).containsExactly(41L, 43L, 45L, 47L, 49L, 51L, 53L, 55L,
+				57L, 59L);
+		verify(this.deckValidationService).evaluateAll(firstBatch);
+		verify(this.deckValidationService).evaluateAll(lastBatch);
+		verify(this.deckRepository).searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true), eq(firstRequest));
+		verify(this.deckRepository).searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true), eq(secondRequest));
 	}
 
 	@Test
 	@DisplayName("Should return empty filtered summaries without evaluating an empty set")
 	void shouldSkipValidationForEmptyFilteredSet() {
 		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
-				eq(Pageable.unpaged()))).thenReturn(Page.empty());
+				eq(PageRequest.of(0, 100, Sort.by("id").ascending()))))
+			.thenReturn(Page.empty(PageRequest.of(0, 100, Sort.by("id").ascending())));
 
 		final DeckSummaryListResult summaries = this.deckService.getSummaryPage(10, 0, null, null, null, null, true,
 				null, false, ADMIN);
@@ -484,7 +531,9 @@ class DeckServiceImplTest {
 	@DisplayName("Should treat a null issue list as having no issues")
 	void shouldTreatNullIssueListAsNoIssues() {
 		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
-				eq(Pageable.unpaged()))).thenReturn(new PageImpl<>(List.of(this.testDeckEntity)));
+				eq(PageRequest.of(0, 100, Sort.by("id").ascending()))))
+			.thenReturn(new PageImpl<>(List.of(this.testDeckEntity),
+					PageRequest.of(0, 100, Sort.by("id").ascending()), 1));
 		final DeckValidationResult validation = DeckValidationResult.builder()
 			.deckId(1L)
 			.status(DeckStatus.DRAFT)
@@ -505,7 +554,9 @@ class DeckServiceImplTest {
 	@DisplayName("Should treat a missing validation result as non-matching")
 	void shouldTreatMissingValidationAsNonMatching() {
 		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
-				eq(Pageable.unpaged()))).thenReturn(new PageImpl<>(List.of(this.testDeckEntity)));
+				eq(PageRequest.of(0, 100, Sort.by("id").ascending()))))
+			.thenReturn(new PageImpl<>(List.of(this.testDeckEntity),
+					PageRequest.of(0, 100, Sort.by("id").ascending()), 1));
 		when(this.deckValidationService.evaluateAll(List.of(this.testDeckEntity))).thenReturn(Map.of());
 
 		final DeckSummaryListResult result = this.deckService.getSummaryPage(10, 0, null, null, null, null, true,
@@ -2297,6 +2348,19 @@ class DeckServiceImplTest {
 				.status(DeckStatus.DRAFT)
 				.validationStatus(hasError ? ValidationStatus.ILLEGAL : ValidationStatus.LEGAL)
 				.issues(List.of(issues))
+				.build();
+	}
+
+	private static DeckValidationResult validationForDeck(long deckId, boolean hasIssues) {
+		final List<DeckIssue> issues = hasIssues
+				? List.of(DeckIssue.builder().severity(IssueSeverity.ERROR).code(DeckIssueCode.DECK_TOO_SMALL)
+						.message("small").build())
+				: List.of();
+		return DeckValidationResult.builder()
+				.deckId(deckId)
+				.status(DeckStatus.DRAFT)
+				.validationStatus(hasIssues ? ValidationStatus.ILLEGAL : ValidationStatus.LEGAL)
+				.issues(issues)
 				.build();
 	}
 

@@ -27,6 +27,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
 | `B-COLLECTION` | Coleccion privada del usuario | Hecho | — | `F-COLLECTION` |
 | `B-DATA-IMPORT` | Importador Scryfall y migraciones Flyway | Hecho | — | — (alimenta todas las pantallas) |
 | `B-DECK-FILTERS` | Filtros de mazos y validacion agregada en resumenes | Hecho | Baja | `F-DECKS-FILTERS` (Hecho; D-088) |
+| `B-API-SCALE` | Busquedas paginadas, validacion por lotes y cuerpos JSON acotados | Hecho | Media | Sin pareja frontend |
 | `B-EDITOR-OPS` | Mover carta atomico, cantidad absoluta y version/ETag | Hecho | Media | `F-EDITOR-OPS` (Hecho; D-092) |
 | `B-COLLECTION-EDGES` | Escape/validacion de filtros y zona horaria en coleccion | Hecho | Baja | `F-COLLECTION-EDGES` (Hecho; D-090) |
 | `B-SEARCH-RELEVANCE` | Relevancia fina y sugerencias `unique` opcionales | Opcional | Baja | `F-SEARCH-RELEVANCE` |
@@ -57,7 +58,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
   `user_id + card_id + finish + condition + language`, merge al crear, cantidad 9999,
   filtros, orden, paginacion y `Cache-Control: no-store` (D-057).
 - **`B-DATA-IMPORT`**: importador Scryfall agrupado con upsert por `scryfall_id`, staging de
-  rulings, migraciones inmutables V1–V27, smoke Flyway y validacion de esquema.
+  rulings, migraciones inmutables V1–V31, smoke Flyway y validacion de esquema.
 
 ## Backlog MVP coordinado
 
@@ -107,6 +108,23 @@ normal, pero impiden paridad total o eficiencia a escala.
   `has_issues`, `validation_status`, `include_validation`, combinaciones, permisos de
   visibilidad y conteo de consultas acotado. Suite completa y JaCoCo verdes.
 - **Estado frontend pareja:** `Hecho`; `Mis mazos` consume filtros de servidor y muestra validacion agregada (D-088).
+
+### `B-API-SCALE` - Busqueda y trabajo de peticion acotados — Hecho
+
+- **Pareja:** Sin pareja frontend; no cambia el contrato visible.
+- **Implementado (`#72`, D-101):**
+  - Los filtros de validacion de mazos recorren candidatos visibles en paginas de 100,
+    retienen solo la pagina solicitada y conservan el conteo total y el orden por id.
+  - `/cards/{id}/printings` filtra, ordena y pagina impresiones en PostgreSQL; solo
+    carga los sets de la pagina actual.
+  - La inspeccion de campos de cuerpos `DeckDTO` usa un parser streaming y limita la
+    lectura a `app.http.max-json-body-bytes` (1.000.000 por defecto); el exceso devuelve
+    `413 REQUEST_BODY_TOO_LARGE`.
+  - V31 agrega indices GIN trigram para subcadenas case-insensitive en `cards.card_text`
+    y `decks.deck_name`. La prueba de migracion verifica planes sobre 100.000 filas.
+- **Limite:** Los filtros de validacion siguen evaluando todo el conjunto visible para
+  preservar sus resultados y conteo; el trabajo por lote y la memoria retenida quedan
+  acotados, pero el tiempo total crece con ese conjunto.
 
 ### `B-EDITOR-OPS` - Operaciones atomicas y control de concurrencia — Hecho
 
@@ -239,7 +257,7 @@ normal, pero impiden paridad total o eficiencia a escala.
   - Tests unitarios (servicio, mapper, adapter, fetcher SSRF/allowlist/redirects,
     transporte HTTP JDK simulado, validador de propiedades, rate limits) e integracion
     HTTP/PostgreSQL de enlaces, vista saneada, copia independiente, import-url con
-    fixtures simulados, lifecycle/permisos, rate limit y `schema`/Flyway V1-V27.
+    fixtures simulados, lifecycle/permisos, rate limit y `schema`/Flyway V1-V31.
 - **Estado frontend pareja:** `F-PRIVATE-LINKS` en `Hecho` (D-094); `frontend/` consume
   enlaces privados, vista `/shared/decks/:token`, copia e importación por URL con fallback
   a texto.

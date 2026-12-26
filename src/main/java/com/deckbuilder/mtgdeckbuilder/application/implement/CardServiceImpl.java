@@ -5,6 +5,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.CardFaceRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardLegalityRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRulingRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.SqlLikePattern;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.SetRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.config.PaginationConfig;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundException;
@@ -30,7 +31,6 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -140,33 +140,30 @@ public class CardServiceImpl implements CardService {
 	@Override
 	public CardPrintingsResult getCardPrintings(Long cardId, int pageSize, int pageNumber, String query) {
 		final CardEntity current = requireCard(cardId);
-		final List<CardEntity> printings = current.getOracleId() == null
-			? List.of(current)
-			: this.cardRepository.findPrintingsByOracleId(current.getOracleId(), cardId);
-
-		final Map<Long, SetEntity> setsById = loadSets(printings);
-		final List<CardEntity> ordered = new ArrayList<>(printings);
-		ordered.sort(Comparator
-			.comparing((CardEntity card) -> releaseDateOf(card, setsById),
-					Comparator.nullsLast(Comparator.reverseOrder()))
-			.thenComparing(card -> card.getCollectorNumber() == null ? "" : card.getCollectorNumber())
-			.thenComparing(CardEntity::getId));
-
-		final String filter = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-		final List<CardEntity> filtered = filter.isEmpty()
-			? ordered
-			: ordered.stream()
-				.filter(card -> matchesPrinting(card, setsById, filter))
-				.toList();
-
 		final int validatedPageSize = this.paginationConfig.validatePageSize(pageSize);
 		final int validatedPageNumber = this.paginationConfig.validatePageNumber(pageNumber);
-		final long from = Math.min((long) validatedPageNumber * validatedPageSize, filtered.size());
-		final long to = Math.min(from + validatedPageSize, filtered.size());
-		final List<CardPrinting> items = filtered.subList(Math.toIntExact(from), Math.toIntExact(to)).stream()
+		if (current.getOracleId() == null) {
+			final Map<Long, SetEntity> setsById = loadSets(List.of(current));
+			final String filter = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+			final List<CardEntity> filtered = filter.isEmpty() || matchesPrinting(current, setsById, filter)
+					? List.of(current)
+					: List.of();
+			final long from = Math.min((long) validatedPageNumber * validatedPageSize, filtered.size());
+			final long to = Math.min(from + validatedPageSize, filtered.size());
+			final List<CardPrinting> items = filtered.subList(Math.toIntExact(from), Math.toIntExact(to)).stream()
+				.map(card -> toCardPrinting(card, setsById, cardId))
+				.toList();
+			return CardPrintingsResult.of(items, filtered.size());
+		}
+
+		final String searchPattern = SqlLikePattern.contains(query);
+		final Page<CardEntity> printings = this.cardRepository.findPrintingsByOracleId(current.getOracleId(), cardId,
+				searchPattern == null ? "%" : searchPattern, PageRequest.of(validatedPageNumber, validatedPageSize));
+		final Map<Long, SetEntity> setsById = loadSets(printings.getContent());
+		final List<CardPrinting> items = printings.getContent().stream()
 			.map(card -> toCardPrinting(card, setsById, cardId))
 			.toList();
-		return CardPrintingsResult.of(items, filtered.size());
+		return CardPrintingsResult.of(items, PaginationConfig.toCount(printings.getTotalElements()));
 	}
 
 	/** Set name, set code or collector number, case-insensitively. */
@@ -188,11 +185,6 @@ public class CardServiceImpl implements CardService {
 	private CardEntity requireCard(Long cardId) {
 		return this.cardRepository.findById(cardId)
 			.orElseThrow(() -> new CardNotFoundException(cardId));
-	}
-
-	private LocalDate releaseDateOf(CardEntity card, Map<Long, SetEntity> setsById) {
-		final SetEntity set = card.getCardSetId() == null ? null : setsById.get(card.getCardSetId());
-		return set != null ? set.getReleasedAt() : null;
 	}
 
 	private CardPrinting toCardPrinting(CardEntity card, Map<Long, SetEntity> setsById, Long currentId) {

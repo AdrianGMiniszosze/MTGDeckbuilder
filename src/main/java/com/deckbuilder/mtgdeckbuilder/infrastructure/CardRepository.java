@@ -8,7 +8,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -24,14 +23,33 @@ public interface CardRepository extends JpaRepository<CardEntity, Long>, CardRep
 	Page<CardEntity> findByIsObsoleteFalse(Pageable pageable);
 
 	/**
-	 * Printings sharing an oracle identity. The current printing is kept even
-	 * when it is obsolete; every other obsolete printing is hidden.
+	 * Paginated printings sharing an oracle identity. The current printing is kept
+	 * when obsolete; other obsolete printings stay hidden.
 	 */
-	@Query("""
-			SELECT c FROM CardEntity c
-			WHERE c.oracleId = :oracleId
-			  AND (c.isObsolete = false OR c.id = :currentId)
-			""")
-	List<CardEntity> findPrintingsByOracleId(@Param("oracleId") UUID oracleId,
-			@Param("currentId") Long currentId);
+	@Query(value = """
+			SELECT c.*
+			FROM cards c
+			LEFT JOIN sets s ON s.id = c.set_id
+			WHERE c.oracle_id = :oracleId
+			  AND (c.is_obsolete = FALSE OR c.id = :currentId)
+			  AND (:searchPattern = '%' OR
+			       LOWER(COALESCE(c.collector_number, '')) LIKE :searchPattern ESCAPE '\\'
+			       OR LOWER(COALESCE(s.name, '')) LIKE :searchPattern ESCAPE '\\'
+			       OR LOWER(COALESCE(s.code, '')) LIKE :searchPattern ESCAPE '\\')
+			ORDER BY s.released_at DESC NULLS LAST,
+			         COALESCE(c.collector_number, '') COLLATE "C" ASC,
+			         c.id ASC
+			""", countQuery = """
+			SELECT COUNT(*)
+			FROM cards c
+			LEFT JOIN sets s ON s.id = c.set_id
+			WHERE c.oracle_id = :oracleId
+			  AND (c.is_obsolete = FALSE OR c.id = :currentId)
+			  AND (:searchPattern = '%' OR
+			       LOWER(COALESCE(c.collector_number, '')) LIKE :searchPattern ESCAPE '\\'
+			       OR LOWER(COALESCE(s.name, '')) LIKE :searchPattern ESCAPE '\\'
+			       OR LOWER(COALESCE(s.code, '')) LIKE :searchPattern ESCAPE '\\')
+			""", nativeQuery = true)
+	Page<CardEntity> findPrintingsByOracleId(@Param("oracleId") UUID oracleId,
+			@Param("currentId") Long currentId, @Param("searchPattern") String searchPattern, Pageable pageable);
 }

@@ -1,4 +1,4 @@
--- Read-only preflight/postflight checks for applying migrations V16-V27 to an
+-- Read-only preflight/postflight checks for applying migrations V16-V31 to an
 -- existing database. Run against a restored production backup (or a read-only
 -- production snapshot) before deploying, and again after Flyway finishes.
 -- Every statement is a SELECT; nothing here mutates data or schema.
@@ -28,10 +28,12 @@ SELECT current_user AS migration_role,
 FROM pg_roles r
 WHERE r.rolname = current_user;
 
--- 4. V16 GIN index state. If present it must be valid; an invalid index left by
--- a failed concurrent build must be dropped and rebuilt before V16 sees it as
--- existing. If absent on a populated cards table, prebuild it with
+-- 4. V16 and V31 GIN index state. Every present index must be valid; an invalid
+-- index left by a failed concurrent build must be dropped and rebuilt before
+-- the migration sees it as present. If absent on populated tables, prebuild them with
 -- CREATE INDEX CONCURRENTLY idx_cards_name_trgm ON cards USING gin (lower(card_name) gin_trgm_ops);
+-- CREATE INDEX CONCURRENTLY idx_cards_text_trgm ON cards USING gin (lower(card_text) gin_trgm_ops);
+-- CREATE INDEX CONCURRENTLY idx_decks_name_trgm ON decks USING gin (lower(deck_name) gin_trgm_ops);
 -- outside a transaction before running Flyway, or plan a maintenance window.
 SELECT c.relname AS index_name,
        i.indisvalid,
@@ -39,7 +41,8 @@ SELECT c.relname AS index_name,
        pg_get_indexdef(c.oid) AS definition
 FROM pg_class c
 JOIN pg_index i ON i.indexrelid = c.oid
-WHERE c.relname = 'idx_cards_name_trgm';
+WHERE c.relname IN ('idx_cards_name_trgm', 'idx_cards_text_trgm', 'idx_decks_name_trgm')
+ORDER BY c.relname;
 
 -- 5. V22 preflight: any row above the per-row cap makes the CHECK migration
 -- fail. Expected over_limit = 0 and null_quantity = 0. Resolve rows manually
@@ -85,8 +88,8 @@ WHERE purpose = 'EMAIL_CHANGE'
 ORDER BY id;
 
 -- 8. Postflight after Flyway completes:
--- - flyway_schema_history ends with V27 and success = true;
--- - idx_cards_name_trgm exists and indisvalid = true;
+-- - flyway_schema_history ends with V31 and success = true;
+-- - all three trigram indexes exist and indisvalid = true;
 -- - both constraints below exist;
 -- - the V22 query from step 5 returns over_limit = 0;
 -- - the V23 queries from step 7 return unnormalized counts = 0.

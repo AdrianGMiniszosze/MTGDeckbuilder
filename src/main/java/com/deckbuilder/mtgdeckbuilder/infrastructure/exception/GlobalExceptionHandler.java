@@ -243,6 +243,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(error);
 	}
 
+	@ExceptionHandler(RequestBodyTooLargeException.class)
+	public ResponseEntity<ErrorResponse> handleRequestBodyTooLarge(RequestBodyTooLargeException ex,
+			HttpServletRequest request) {
+		final ErrorResponse error = ErrorResponse.builder().success(false)
+				.message("Request body exceeds the configured size limit").error("REQUEST_BODY_TOO_LARGE")
+				.status(HttpStatus.PAYLOAD_TOO_LARGE.value()).path(ErrorResponse.safePath(request.getRequestURI()))
+				.timestamp(LocalDateTime.now()).build();
+		return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(error);
+	}
+
 	/**
 	 * Handle unreadable bodies, including missing required fields enforced by the
 	 * generated DTOs.

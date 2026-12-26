@@ -95,6 +95,34 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
                 .isInstanceOf(ArithmeticException.class);
     }
 
+    @Test
+    @DisplayName("Should page printings in SQL and escape literal substring filters")
+    void shouldPageAndFilterPrintingsInSql() {
+        final UUID oracleId = lightningBolt.getOracleId();
+        lightningBolt.setCardSetId(null);
+        cardRepository.saveAndFlush(lightningBolt);
+        final SetEntity specialSet = set("Test%Set", "T%S", LocalDate.of(2025, 1, 1));
+        final CardEntity matching = reprint("Printing With Literal", oracleId, false);
+        matching.setCardSetId(specialSet.getId());
+        matching.setCollectorNumber("A_100");
+        final CardEntity other = reprint("Other Printing", oracleId, false);
+        other.setCollectorNumber("B200");
+        cardRepository.saveAllAndFlush(List.of(matching, other));
+
+        final Page<CardEntity> first = cardRepository.findPrintingsByOracleId(oracleId, lightningBolt.getId(), "%",
+                PageRequest.of(0, 1));
+        final Page<CardEntity> second = cardRepository.findPrintingsByOracleId(oracleId, lightningBolt.getId(), "%",
+                PageRequest.of(1, 1));
+        final Page<CardEntity> literal = cardRepository.findPrintingsByOracleId(oracleId, lightningBolt.getId(),
+                "%\\%%", PageRequest.of(0, 10));
+
+        assertThat(first.getContent()).hasSize(1);
+        assertThat(second.getContent()).hasSize(1);
+        assertThat(first.getTotalElements()).isEqualTo(3);
+        assertThat(second.getTotalElements()).isEqualTo(3);
+        assertThat(literal.getContent()).extracting(CardEntity::getId).containsExactly(matching.getId());
+    }
+
     private CardEntity card(String name, String type, String rarity, int cmc, String colorIdentity, String text,
             String power, String toughness, Long setId, boolean foil, boolean promo, String language) {
         CardEntity card = new CardEntity();
@@ -1213,13 +1241,14 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
             cardRepository.saveAllAndFlush(List.of(obsoleteCurrent, obsoleteOther, visibleReprint));
 
             // When - the obsolete card is the one being viewed, so it stays visible
-            final List<CardEntity> result = cardRepository
-                    .findPrintingsByOracleId(lightningBolt.getOracleId(), obsoleteCurrent.getId());
+            final Page<CardEntity> result = cardRepository.findPrintingsByOracleId(
+                    lightningBolt.getOracleId(), obsoleteCurrent.getId(), "%", PageRequest.of(0, 100));
 
             // Then
-            assertThat(result).extracting(CardEntity::getName)
+            assertThat(result.getContent()).extracting(CardEntity::getName)
                     .containsExactlyInAnyOrder("Lightning Bolt", "Visible Reprint", "Obsolete Current");
-            assertThat(result).extracting(CardEntity::getName).doesNotContain("Obsolete Other");
+            assertThat(result.getContent()).extracting(CardEntity::getName).doesNotContain("Obsolete Other");
+            assertThat(result.getTotalElements()).isEqualTo(3);
         }
     }
 

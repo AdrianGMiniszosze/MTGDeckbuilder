@@ -10,6 +10,7 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Timestamp;
 import java.util.UUID;
 
@@ -18,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Verifies that a completely empty database can be provisioned by Flyway alone
- * through V30 (baseline, format seed, validation/commander/import/rulings,
+ * through V31 (baseline, format seed, validation/commander/import/rulings,
  * auth tokens/rate limits/account actions, collection, email change, card
  * metadata, folders/covers/order, finish, manual cover, review/notifications,
  * published-public, quantity cap, pending-email normalization, deck version
@@ -58,12 +59,12 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(22);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(23);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
                             "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28",
-                            "29", "30");
+                            "29", "30", "31");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -74,6 +75,8 @@ class FlywayMigrationSmokeIntegrationTest {
                 assertLegacyColumnsAreGone(connection);
                 assertThat(hasIndex(connection, "uq_users_email_lower")).isTrue();
                 assertThat(hasIndex(connection, "uq_users_username_lower")).isTrue();
+                assertThat(hasIndex(connection, "idx_cards_text_trgm")).isTrue();
+                assertThat(hasIndex(connection, "idx_decks_name_trgm")).isTrue();
                 assertSeedFormats(connection);
                 assertImportSupport(connection);
                 assertThat(readNullableTimestamp(connection,
@@ -89,7 +92,46 @@ class FlywayMigrationSmokeIntegrationTest {
                 assertCanonicalCardTagSchema(connection);
                 assertTaggerEvidenceSchema(connection);
                 assertTaggingPipelineSchema(connection);
+                assertLargeSearchPlansUseTrigramIndexes(connection, legacyUserId, formatId(connection, "Standard"));
             }
+        }
+    }
+
+    private static void assertLargeSearchPlansUseTrigramIndexes(Connection connection, long userId, long formatId)
+            throws Exception {
+        execute(connection, """
+                INSERT INTO cards (card_name, cmc, type_line, card_type, rarity, image_url, card_text)
+                SELECT 'Benchmark card ' || n, 1, 'Sorcery', 'Sorcery', 'common', '',
+                       repeat('ordinary card rules ', 8) ||
+                           CASE WHEN n % 10000 = 0 THEN 'needle' ELSE 'common' END || n
+                FROM generate_series(1, 100000) AS n
+                """);
+        execute(connection, """
+                INSERT INTO decks (deck_name, format_id, user_id)
+                SELECT 'Benchmark deck ' || n ||
+                           CASE WHEN mod(n, 10000) = 0 THEN ' needle' ELSE '' END,
+                       %d, %d
+                FROM generate_series(1, 100000) AS n
+                """.formatted(formatId, userId));
+        execute(connection, "ANALYZE cards");
+        execute(connection, "ANALYZE decks");
+
+        assertThat(explain(connection,
+                "SELECT id FROM cards WHERE lower(card_text) LIKE '%needle%' ESCAPE '\\'"))
+                .contains("idx_cards_text_trgm");
+        assertThat(explain(connection,
+                "SELECT id FROM decks WHERE lower(deck_name) LIKE '%needle%' ESCAPE '\\'"))
+                .contains("idx_decks_name_trgm");
+    }
+
+    private static String explain(Connection connection, String query) throws Exception {
+        try (Statement statement = connection.createStatement();
+                ResultSet resultSet = statement.executeQuery("EXPLAIN (COSTS OFF) " + query)) {
+            final StringBuilder plan = new StringBuilder();
+            while (resultSet.next()) {
+                plan.append(resultSet.getString(1)).append('\n');
+            }
+            return plan.toString();
         }
     }
 
@@ -136,7 +178,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(3);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -191,7 +233,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(13);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(14);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -246,7 +288,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
