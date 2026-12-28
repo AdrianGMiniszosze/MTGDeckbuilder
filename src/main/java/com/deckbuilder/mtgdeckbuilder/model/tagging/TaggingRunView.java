@@ -8,6 +8,7 @@ public record TaggingRunView(
 		UUID id,
 		String mode,
 		String status,
+		String errorCode,
 		String provider,
 		String model,
 		String playbookVersion,

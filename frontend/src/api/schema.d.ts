@@ -2220,6 +2220,8 @@ export interface components {
             mode: "pilot" | "full" | "incremental";
             /** @enum {string} */
             status: "running" | "completed" | "failed";
+            /** @description Top-level failure reason; present only when status is failed. */
+            error_code?: string | null;
             provider?: string | null;
             model?: string | null;
             playbook_version: string;

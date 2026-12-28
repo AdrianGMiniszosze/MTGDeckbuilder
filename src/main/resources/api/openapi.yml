@@ -5842,6 +5842,10 @@ components:
         status:
           type: string
           enum: [running, completed, failed]
+        error_code:
+          type: string
+          nullable: true
+          description: Top-level failure reason; present only when status is failed.
         provider:
           type: string
           nullable: true

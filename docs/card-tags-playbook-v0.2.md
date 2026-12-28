@@ -157,7 +157,7 @@ Invariantes propuestas:
 - Sin herramientas externas: no navegar ni seguir URLs de cartas/evidencia. No enviar datos privados ni secretos; usar solo texto mínimo necesario.
 - Nunca registrar prompts completos, respuestas crudas, cargas completas ni secretos. Como máximo, IDs internos, versión, proveedor/modelo, contadores y estado; no usar texto de carta como log.
 - Límites candidatos aprobados documentalmente: 30 tags activos en vocabulario de evaluación, 20 asignaciones por carta, 2.000 caracteres totales de evidencia por carta y `review_note` de máximo 500 caracteres (fuera de esos 2.000). Siguen siendo límites de evaluación; V29 persiste recomendaciones y gaps con sus propios checks.
-- Lote, tokens, timeout, reintentos, concurrencia, residencia de datos y presupuesto dependen del proveedor/modelo y siguen pendientes.
+- Lote, tokens, timeout, reintentos, concurrencia y presupuesto tienen valores configurables y acotados en el adaptador (`tagging.provider.*`, V34/#64); la residencia de datos y el proveedor/modelo concretos siguen pendientes de la puerta de producto.
 
 ## 7. Gates y estado
 

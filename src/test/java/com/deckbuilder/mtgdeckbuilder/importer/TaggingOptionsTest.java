@@ -13,19 +13,23 @@ class TaggingOptionsTest {
 		assertThat(options.isDryRun()).isTrue();
 		assertThat(options.getLimit()).isEqualTo(25);
 		assertThat(options.getRetryFailedRunId()).isNull();
+		assertThat(options.getResumeRunId()).isNull();
 		assertThat(options.toRequest().dryRun()).isTrue();
 
 		final var retryRunId = java.util.UUID.randomUUID();
+		final var resumeRunId = java.util.UUID.randomUUID();
 		options.setMode("incremental");
 		options.setDryRun(false);
 		options.setLimit(1_000);
 		options.setRetryFailedRunId(retryRunId);
+		options.setResumeRunId(resumeRunId);
 		assertThat(options.toRequest())
 				.satisfies(request -> {
 					assertThat(request.mode()).isEqualTo("incremental");
 					assertThat(request.dryRun()).isFalse();
 					assertThat(request.limit()).isEqualTo(1_000);
 					assertThat(request.retryFailedRunId()).isEqualTo(retryRunId);
+					assertThat(request.resumeRunId()).isEqualTo(resumeRunId);
 				});
 	}
 

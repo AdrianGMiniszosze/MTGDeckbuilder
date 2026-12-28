@@ -15,6 +15,9 @@ public interface TaggingRunWriter {
 
 	void writeSkipped(TaggingRunContext run, TaggingCardInput card);
 
-	void finishRun(TaggingRunContext run, int processed, int skipped, int proposed, int abstained,
-			int failed, long elapsedMillis);
+	void updateCheckpoint(TaggingRunContext run, TaggingCardCursor cursor);
+
+	TaggingCardCursor readCheckpoint(UUID runId);
+
+	void finishRun(TaggingRunContext run, TaggingRunCompletion completion);
 }

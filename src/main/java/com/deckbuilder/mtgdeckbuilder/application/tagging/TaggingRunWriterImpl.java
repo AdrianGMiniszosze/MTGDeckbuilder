@@ -4,10 +4,12 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.TagRecommendationRepository
 import com.deckbuilder.mtgdeckbuilder.infrastructure.TaggingRunItemRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.TaggingRunRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.TaggingVocabularyGapRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.TaggingRunNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.TagRecommendationEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.TaggingRunEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.TaggingRunItemEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.TaggingVocabularyGapEntity;
+import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingPlaybook;
 import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingRunRequest;
 import com.deckbuilder.mtgdeckbuilder.model.tagging.ValidatedTaggingOutput;
 import org.springframework.stereotype.Service;
@@ -22,6 +24,9 @@ import java.util.UUID;
 public class TaggingRunWriterImpl implements TaggingRunWriter {
 	private static final Set<String> ERROR_CODES = Set.of("MODEL_UNAVAILABLE", "INVALID_MODEL_OUTPUT",
 			"CARD_INPUT_INVALID", "PERSISTENCE_FAILED");
+	private static final Set<String> RUN_ERROR_CODES = Set.of("CARD_SOURCE_FAILED", "MODEL_UNAVAILABLE",
+			"INVALID_MODEL_OUTPUT", "PERSISTENCE_FAILED", "BUDGET_EXCEEDED", "INTERNAL_ERROR",
+			"ALL_CARDS_FAILED", "LEGACY_FAILURE");
 	private final TaggingRunRepository runRepository;
 	private final TaggingRunItemRepository itemRepository;
 	private final TagRecommendationRepository recommendationRepository;
@@ -48,7 +53,7 @@ public class TaggingRunWriterImpl implements TaggingRunWriter {
 		entity.setStatus("running");
 		entity.setProvider(provider);
 		entity.setModel(model);
-		entity.setPlaybookVersion("0.2");
+		entity.setPlaybookVersion(TaggingPlaybook.VERSION);
 		entity.setVocabularyVersion(vocabulary.version());
 		entity.setVocabularyFingerprint(vocabulary.fingerprint());
 		entity.setStartedAt(OffsetDateTime.now());
@@ -61,12 +66,12 @@ public class TaggingRunWriterImpl implements TaggingRunWriter {
 	public void writeOutput(TaggingRunContext run, TaggingCardInput card, ValidatedTaggingOutput output) {
 		final TaggingRunItemEntity item = item(run, card, output.abstain() ? "abstained" : "proposed", null);
 		this.itemRepository.save(item);
+		if (card.request().oracleId() != null) {
+			this.recommendationRepository.supersedePendingOracle(card.request().oracleId());
+		} else {
+			this.recommendationRepository.supersedePendingFallback(card.request().cardId());
+		}
 		for (final ValidatedTaggingOutput.TaggingAssignment assignment : output.assignments()) {
-			if (card.request().oracleId() != null) {
-				this.recommendationRepository.supersedePendingOracle(card.request().oracleId(), assignment.tagId());
-			} else {
-				this.recommendationRepository.supersedePendingFallback(card.request().cardId(), assignment.tagId());
-			}
 			final TagRecommendationEntity recommendation = new TagRecommendationEntity();
 			recommendation.setId(UUID.randomUUID());
 			recommendation.setRunId(run.runId());
@@ -109,17 +114,46 @@ public class TaggingRunWriterImpl implements TaggingRunWriter {
 
 	@Override
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
-	public void finishRun(TaggingRunContext run, int processed, int skipped, int proposed, int abstained,
-			int failed, long elapsedMillis) {
+	public void updateCheckpoint(TaggingRunContext run, TaggingCardCursor cursor) {
 		final TaggingRunEntity entity = this.runRepository.findById(run.runId())
 				.orElseThrow(() -> new IllegalStateException("TAGGING_RUN_NOT_FOUND"));
-		entity.setProcessedCount(processed);
-		entity.setSkippedCount(skipped);
-		entity.setProposedCount(proposed);
-		entity.setAbstainedCount(abstained);
-		entity.setFailedCount(failed);
-		entity.setDurationMillis(elapsedMillis);
-		entity.setStatus("completed");
+		entity.setCheckpointOracleId(cursor.oracleId());
+		entity.setCheckpointCardId(cursor.cardId());
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public TaggingCardCursor readCheckpoint(UUID runId) {
+		final TaggingRunEntity entity = this.runRepository.findById(runId)
+				.orElseThrow(() -> new TaggingRunNotFoundException(runId));
+		return entity.getCheckpointCardId() == null ? null
+				: new TaggingCardCursor(entity.getCheckpointOracleId(), entity.getCheckpointCardId());
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public void finishRun(TaggingRunContext run, TaggingRunCompletion completion) {
+		if (!Set.of("completed", "failed").contains(completion.status())) {
+			throw new IllegalArgumentException("Invalid tagging run completion status");
+		}
+		final TaggingRunEntity entity = this.runRepository.findById(run.runId())
+				.orElseThrow(() -> new IllegalStateException("TAGGING_RUN_NOT_FOUND"));
+		final boolean failed = "failed".equals(completion.status());
+		final String errorCode = failed
+				? (completion.errorCode() != null && RUN_ERROR_CODES.contains(completion.errorCode())
+						? completion.errorCode() : "INTERNAL_ERROR")
+				: null;
+		entity.setStatus(completion.status());
+		entity.setErrorCode(errorCode);
+		entity.setProcessedCount(completion.processed());
+		entity.setSkippedCount(completion.skipped());
+		entity.setProposedCount(completion.proposed());
+		entity.setAbstainedCount(completion.abstained());
+		entity.setFailedCount(completion.failed());
+		entity.setInputTokens(completion.inputTokens());
+		entity.setOutputTokens(completion.outputTokens());
+		entity.setEstimatedCost(completion.estimatedCost());
+		entity.setDurationMillis(completion.elapsedMillis());
 		entity.setCompletedAt(OffsetDateTime.now());
 	}
 

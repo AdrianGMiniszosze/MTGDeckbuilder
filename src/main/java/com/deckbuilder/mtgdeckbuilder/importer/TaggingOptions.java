@@ -16,6 +16,7 @@ public class TaggingOptions {
 	private boolean dryRun = true;
 	private Integer limit = 25;
 	private UUID retryFailedRunId;
+	private UUID resumeRunId;
 
 	public String getMode() {
 		return mode;
@@ -49,6 +50,14 @@ public class TaggingOptions {
 		this.retryFailedRunId = retryFailedRunId;
 	}
 
+	public UUID getResumeRunId() {
+		return resumeRunId;
+	}
+
+	public void setResumeRunId(UUID resumeRunId) {
+		this.resumeRunId = resumeRunId;
+	}
+
 	public void validate() {
 		if (this.mode == null || !Set.of("pilot", "full", "incremental").contains(this.mode)
 				|| (this.limit != null && (this.limit < 1 || this.limit > 1_000))
@@ -59,6 +68,6 @@ public class TaggingOptions {
 
 	public TaggingRunRequest toRequest() {
 		validate();
-		return new TaggingRunRequest(this.mode, this.dryRun, this.limit, this.retryFailedRunId);
+		return new TaggingRunRequest(this.mode, this.dryRun, this.limit, this.retryFailedRunId, this.resumeRunId);
 	}
 }

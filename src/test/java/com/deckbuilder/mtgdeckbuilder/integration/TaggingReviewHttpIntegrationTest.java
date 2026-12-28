@@ -101,8 +101,10 @@ class TaggingReviewHttpIntegrationTest extends PostgresIntegrationTest {
 				INSERT INTO tagging_runs(id, mode, status, provider, model, playbook_version,
 				                         vocabulary_version, vocabulary_fingerprint, processed_count,
 				                         skipped_count, proposed_count, abstained_count, failed_count,
+				                         input_tokens, output_tokens, estimated_cost, duration_millis,
 				                         started_at, completed_at)
-				VALUES (?, 'full', 'completed', 'fixture', 'fixture-model', '0.2', ?, ?, 1, 0, 1, 0, 0, now(), now())
+				VALUES (?, 'full', 'completed', 'fixture', 'fixture-model', '0.2', ?, ?, 1, 0, 1, 0, 0,
+				        120, 45, 0.75, 500, now(), now())
 				""", this.runId, vocabularyVersion, "a".repeat(64));
 		this.jdbc.update("""
 				INSERT INTO tag_recommendations(id, run_id, oracle_id, tag_id, intensity, confidence,
@@ -146,7 +148,11 @@ class TaggingReviewHttpIntegrationTest extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.items[0].id").value(this.runId.toString()));
 		this.mockMvc.perform(get("/admin/card-tags/runs/{id}", this.runId).with(admin()))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.model").value("fixture-model"));
+				.andExpect(jsonPath("$.model").value("fixture-model"))
+				.andExpect(jsonPath("$.input_tokens").value(120))
+				.andExpect(jsonPath("$.output_tokens").value(45))
+				.andExpect(jsonPath("$.estimated_cost").value(0.75))
+				.andExpect(jsonPath("$.error_code").value(org.hamcrest.Matchers.nullValue()));
 		this.mockMvc.perform(get("/admin/card-tags/runs/{id}/items", this.runId)
 						.param("outcome", "failed").with(admin()))
 				.andExpect(status().isOk())
@@ -260,6 +266,28 @@ class TaggingReviewHttpIntegrationTest extends PostgresIntegrationTest {
 				.extracting(item -> item.tagId())
 				.containsExactlyInAnyOrderElementsOf(vocabulary.entries().stream()
 						.map(TaggingVocabularyEntry::id).toList());
+	}
+
+	@Test
+	void failedRunExposesItsErrorCode() throws Exception {
+		final UUID failedRunId = UUID.randomUUID();
+		final Long vocabularyVersion = this.jdbc.queryForObject("""
+				INSERT INTO tagging_vocabulary_snapshots(fingerprint, snapshot, created_at)
+				VALUES (?, '[]'::jsonb, now()) RETURNING version
+				""", Long.class, "f".repeat(64));
+		this.jdbc.update("""
+				INSERT INTO tagging_runs(id, mode, status, error_code, provider, model, playbook_version,
+				                         vocabulary_version, vocabulary_fingerprint, processed_count,
+				                         skipped_count, proposed_count, abstained_count, failed_count,
+				                         started_at, completed_at)
+				VALUES (?, 'full', 'failed', 'BUDGET_EXCEEDED', 'fixture', 'fixture-model', '0.2', ?, ?,
+				        1, 0, 0, 0, 1, now(), now())
+				""", failedRunId, vocabularyVersion, "d".repeat(64));
+
+		this.mockMvc.perform(get("/admin/card-tags/runs/{id}", failedRunId).with(admin()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("failed"))
+				.andExpect(jsonPath("$.error_code").value("BUDGET_EXCEEDED"));
 	}
 
 	@Test

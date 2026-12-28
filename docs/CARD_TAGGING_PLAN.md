@@ -1,9 +1,9 @@
 # Plan: etiquetado canónico de cartas — `B-CARD-TAGS ↔ F-CARD-TAGS`
 
-- **Creado:** 2026-12-18; **actualizado:** 2026-12-27
-- **Estado:** Fases 1–2, revisión documental 3.1, etiqueta única (V28), pipeline/revisión API backend 3.2 (V29), convención única de claves (V33/#63) y UI frontend de panel/ficha hechas; plan de siembra determinista definido sin ejecutarlo. Gate de proveedor/modelo, piloto 3.3 y Fase 6 siguen pendientes.
+- **Creado:** 2026-12-18; **actualizado:** 2026-12-28
+- **Estado:** Fases 1–2, revisión documental 3.1, etiqueta única (V28), pipeline/revisión API backend 3.2 (V29), convención única de claves (V33/#63), endurecimiento batch (V34/#64) y UI frontend de panel/ficha hechas; plan de siembra determinista definido sin ejecutarlo. Gate de proveedor/modelo, piloto 3.3 y Fase 6 siguen pendientes.
 - **Pareja:** `B-CARD-TAGS ↔ F-CARD-TAGS`, registrada en `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`.
-- **Entregas mergeadas:** #24 (modelo canónico y contratos backend), #30 (evidencia Tagger), #25 (panel admin y visualización pública), #55 (etiqueta única en inglés en V28/API/UI), #56 (pipeline aislado V29 y API admin de revisión) y #63 (convención única de claves con guiones bajos en V33 y plan de siembra).
+- **Entregas mergeadas:** #24 (modelo canónico y contratos backend), #30 (evidencia Tagger), #25 (panel admin y visualización pública), #55 (etiqueta única en inglés en V28/API/UI), #56 (pipeline aislado V29 y API admin de revisión), #63 (convención única de claves con guiones bajos en V33 y plan de siembra) y #64 (streaming/checkpoint, estado failed, adaptador resiliente, coste y supersede en V34).
 - **Relacionado:** `docs/DECISION_LOG.md`, `docs/DATA_IMPORT.md`, `docs/backend-plan.md`, `frontend/PLAN.md`, `docs/PROMPT_TEMPLATE.md`.
 - **Documentos aprobados por producto:** [`docs/card-tags-playbook-v0.2.md`](card-tags-playbook-v0.2.md) y [`docs/card-tags-golden-set-v0.2.md`](card-tags-golden-set-v0.2.md). No son ground truth de modelo/CI ni autorización para ejecutar agente o sembrar vocabulario.
 - **Fuera de esta pareja:** `B-SEMANTIC-AI ↔ F-SEMANTIC-AI` (CR/RAG, aparcado), filtros públicos por tag, recomendador de mazos, embeddings/pgvector.
@@ -37,11 +37,11 @@
 
 **Estado de la pareja (actualizado tras #55/#56 y revisión documental v0.2):**
 
-- `V26__canonical_card_tags.sql` define el vocabulario canónico y sus asignaciones; `V27__scryfall_tagger_evidence.sql` conserva snapshots locales de Tagger; `V28__canonical_card_tag_single_label.sql` renombra `label_en` a `label` y elimina `label_es` en tags y propuestas; `V29__card_tagging_pipeline.sql` añade snapshots, ejecuciones, items, recomendaciones y gaps; `V33__canonical_card_tag_key_convention.sql` normaliza claves/aliases/propuestas/`suggested_key` con guiones heredados a guiones bajos (abortando si hay colisiones) y fija los checks SQL a `^[a-z0-9]+(_[a-z0-9]+)*$`. Las tablas heredadas `tags` y `card_tag` se mantienen, sin migración automática.
+- `V26__canonical_card_tags.sql` define el vocabulario canónico y sus asignaciones; `V27__scryfall_tagger_evidence.sql` conserva snapshots locales de Tagger; `V28__canonical_card_tag_single_label.sql` renombra `label_en` a `label` y elimina `label_es` en tags y propuestas; `V29__card_tagging_pipeline.sql` añade snapshots, ejecuciones, items, recomendaciones y gaps; `V33__canonical_card_tag_key_convention.sql` normaliza claves/aliases/propuestas/`suggested_key` con guiones heredados a guiones bajos (abortando si hay colisiones) y fija los checks SQL a `^[a-z0-9]+(_[a-z0-9]+)*$`; `V34__tagging_batch_resilience.sql` añade `error_code` y checkpoint (`checkpoint_oracle_id`, `checkpoint_card_id`) a `tagging_runs` con sus checks. Las tablas heredadas `tags` y `card_tag` se mantienen, sin migración automática.
 - `/admin/card-tags/**` gestiona vocabulario, aliases/fusiones, propuestas, asignaciones y auditoría; la Fase 2 añade lectura de evidencia/mapeos Tagger y la Fase 3.2 añade ejecuciones, recomendaciones y huecos de vocabulario, todo protegido para `ADMIN`.
 - `GET /cards/{id}/tags` devuelve `PublicCanonicalCardTag[]` (`tag_id`, `key`, `label`, `intensity`) solo para tags `effect` + `public`; no expone campos internos. `label` es la etiqueta canónica única en inglés y no se localiza por idioma.
 - La CLI `import` carga el bulk local de Oracle Tags y asocia evidencia por `oracle_id`; conserva versiones y pesos/anotaciones originales sin crear asignaciones canónicas ni alterar la respuesta pública.
-- Stack: Java 21 + Spring Boot 4.2.1 / Spring Framework 7.1, Jackson 3, PostgreSQL/Flyway (última migración V33), React 19/Vite 8, Vitest, i18n ES/EN. Suelo JaCoCo 99 % líneas / 97 % ramas.
+- Stack: Java 21 + Spring Boot 4.2.1 / Spring Framework 7.1, Jackson 3, PostgreSQL/Flyway (última migración V34), React 19/Vite 8, Vitest, i18n ES/EN. Suelo JaCoCo 99 % líneas / 97 % ramas.
 
 **Gates abiertos (no los decide una sesión):**
 
@@ -50,7 +50,7 @@
 
 **Orden de sesiones y dependencias:**
 
-- Backend (`B-CARD-TAGS`): Fases 1–2 hechas (#24, #30); revisión documental 3.1 cerrada con v0.2 aprobado; etiqueta única en V28 (#55); pipeline y API admin 3.2 implementados en V29 (#56); convención única de claves con guiones bajos en V33 (#63). Piloto 3.3 y Fase 6 (operación incremental/cierre) pendientes.
+- Backend (`B-CARD-TAGS`): Fases 1–2 hechas (#24, #30); revisión documental 3.1 cerrada con v0.2 aprobado; etiqueta única en V28 (#55); pipeline y API admin 3.2 implementados en V29 (#56); convención única de claves con guiones bajos en V33 (#63); batch endurecido en V34 (#64). Piloto 3.3 y Fase 6 (operación incremental/cierre) pendientes.
 - Frontend (`F-CARD-TAGS`): UI de Fases 4–5 hecha (#25) y actualizada a la etiqueta única en inglés (#55), con revisión de recomendaciones y huecos 3.2 integrada. La UI general mantiene ES/EN.
 - Cada sesión trabaja en su propia rama corta y worktree desde el último `master`, con PR a `master` y la política de checks/merge del repo.
 
@@ -168,13 +168,34 @@ a respuestas públicas. Uso, límites, resumen, tratamiento de pesos y atribuci�
 
 ### 3.2 Pipeline del agente
 
-**Implementación backend (2026-12-25):** V29 conserva snapshots versionados, ejecuciones,
-resultados por carta, recomendaciones y gaps separados; el cliente está desactivado por defecto.
-La CLI aislada se inicia con `java -jar app.jar --spring.profiles.active=tagging
+**Implementación backend (2026-12-25, endurecida en #64/V34):** V29 conserva snapshots versionados,
+ejecuciones, resultados por carta, recomendaciones y gaps separados; el cliente está desactivado por
+defecto. La CLI aislada se inicia con `java -jar app.jar --spring.profiles.active=tagging
 --tagging.mode=pilot --tagging.limit=25 --tagging.dry-run=true`. Sin un proveedor configurado,
 sale con `TAGGING_CLIENT_DISABLED`; no se ha ejecutado contra el catálogo. La API admin permite
 consultar ejecuciones/recomendaciones/gaps y aprobar o rechazar recomendaciones; solo aprobar
 promueve una asignación canónica.
+
+**Endurecimiento batch (#64/V34):**
+- La fuente de cartas pagina por cursor (`oracle_id`/`id`) y solo carga caras/keywords de la página;
+  el historial incremental también se consulta por página. El `checkpoint` se persiste en
+  `tagging_runs` tras cada página y una nueva ejecución puede reanudar con `--tagging.resume-run-id`
+  (o `TaggingRunRequest.resumeRunId`).
+- `try/finally` finaliza siempre la ejecución: `completed` con fallos parciales, o `failed` con
+  `error_code` (`CARD_SOURCE_FAILED`, `BUDGET_EXCEEDED`, `PERSISTENCE_FAILED`, `INTERNAL_ERROR`,
+  `ALL_CARDS_FAILED` o `LEGACY_FAILURE` para filas antiguas); nunca quedan ejecuciones `running`
+  huérfanas por una excepción no controlada.
+- El adaptador `ResilientTaggingModelClient` aplica timeout, reintentos con backoff exponencial,
+  límite de concurrencia y presupuesto (`tagging.provider.*`: `timeout`, `max-retries`,
+  `initial-backoff`, `max-backoff`, `max-concurrency`, `max-requests`, `max-total-tokens`,
+  `max-estimated-cost`). Los errores de proveedor (`TaggingProviderException`) se registran como
+  `MODEL_UNAVAILABLE` por carta; los errores de programación abortan la ejecución como
+  `INTERNAL_ERROR`. `TaggingPlaybook.VERSION` es la única fuente de versión del playbook.
+- `dry_run` no llama al proveedor ni escribe snapshots/ejecuciones/items: cuenta cartas que se
+  procesarían y omitidas, con tokens/coste nulos y resultado visible en el resumen/CLI.
+- `TaggingRunWriterImpl` persiste `input_tokens`, `output_tokens` y `estimated_cost` por ejecución
+  (expuestos en `TaggingRunSummary` y `TaggingRunDTO`) y marca como `superseded` las recomendaciones
+  `pending` de la carta que dejan de proponerse, incluida la abstención.
 
 **Tareas:**
 
@@ -304,7 +325,7 @@ La ficha consume la etiqueta canónica única `label` en inglés; no usa ni nece
 
 - Registrar `B-CARD-TAGS ↔ F-CARD-TAGS` en `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`; marcar filtros por tag como tareas posteriores independientes.
 - La revisión de producto de Fase 3.1 está cerrada en `docs/card-tags-playbook-v0.2.md` y `docs/card-tags-golden-set-v0.2.md`, incluidos los textos canónicos exactos en inglés aprobados para las 15 claves.
-- La etiqueta única en inglés está aplicada en contrato, datos y UI (V28, #55); el pipeline aislado y su API de revisión están implementados en V29 (#56); la convención única de claves con guiones bajos está aplicada en SQL/validadores/OpenAPI/UI (V33, #63) con un plan de siembra determinista sin modelo/LLM documentado arriba. Quedan abiertos el gate de proveedor/modelo, el piloto 3.3 y la Fase 6.
+- La etiqueta única en inglés está aplicada en contrato, datos y UI (V28, #55); el pipeline aislado y su API de revisión están implementados en V29 (#56); la convención única de claves con guiones bajos está aplicada en SQL/validadores/OpenAPI/UI (V33, #63) con un plan de siembra determinista sin modelo/LLM documentado arriba; el batch está endurecido en V34 (#64). Quedan abiertos el gate de proveedor/modelo, el piloto 3.3 y la Fase 6.
 - Actualizar `docs/DATA_IMPORT.md` (o documento de importación equivalente) con el bulk `oracle_tags` y su atribución; actualizar `AGENTS.md` al implementar (migración, reglas de tags, endpoints, fuentes internas).
 - Actualizar `frontend/PLAN.md` y `frontend/README.md` si cambian rutas admin/ficha y pruebas.
 

@@ -19,13 +19,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Verifies that a completely empty database can be provisioned by Flyway alone
- * through V33 (baseline, format seed, validation/commander/import/rulings,
+ * through V34 (baseline, format seed, validation/commander/import/rulings,
  * auth tokens/rate limits/account actions, collection, email change, card
  * metadata, folders/covers/order, finish, manual cover, review/notifications,
  * published-public, quantity cap, pending-email normalization, deck version,
  * private share links, canonical card tags, versioned Tagger evidence, card
  * tagging pipeline, compact card color identity, search trigram indexes,
- * auth email outbox and underscore card tag keys) and that the resulting
+ * auth email outbox, underscore card tag keys and tagging batch checkpoints) and that the resulting
  * schema keeps data shape while format policy lives in Java.
  */
 class FlywayMigrationSmokeIntegrationTest {
@@ -61,12 +61,12 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(25);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(26);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
                             "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28",
-                            "29", "30", "31", "32", "33");
+                            "29", "30", "31", "32", "33", "34");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -180,7 +180,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(6);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(7);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -253,7 +253,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -327,6 +327,83 @@ class FlywayMigrationSmokeIntegrationTest {
     }
 
     @Test
+    void tagsLegacyFailedRunsAndEnforcesTaggingRunErrorAndCheckpointChecks() throws Exception {
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16")
+                .withDatabaseName("mtg_test")
+                .withUsername("test")
+                .withPassword("test")) {
+            postgres.start();
+
+            Flyway throughV33 = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .target(MigrationVersion.fromVersion("33"))
+                    .load();
+            assertThat(throughV33.migrate().migrationsExecuted).isEqualTo(33);
+
+            final UUID failedRunId = UUID.randomUUID();
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                execute(connection, """
+                        INSERT INTO tagging_vocabulary_snapshots(version, fingerprint, snapshot)
+                        VALUES (1, '%s', '[]'::jsonb)
+                        """.formatted("a".repeat(64)));
+                execute(connection, """
+                        INSERT INTO tagging_runs(id, mode, status, playbook_version, vocabulary_version,
+                                                 vocabulary_fingerprint, started_at, completed_at)
+                        VALUES ('%s', 'full', 'failed', '0.2', 1, '%s', now(), now())
+                        """.formatted(failedRunId, "b".repeat(64)));
+            }
+
+            Flyway latest = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .load();
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                assertThat(readString(connection,
+                        "SELECT error_code FROM tagging_runs WHERE id = '" + failedRunId + "'"))
+                        .isEqualTo("LEGACY_FAILURE");
+                assertThatThrownBy(() -> execute(connection, """
+                        INSERT INTO tagging_runs(id, mode, status, playbook_version, vocabulary_version,
+                                                 vocabulary_fingerprint, started_at, completed_at)
+                        VALUES ('%s', 'full', 'failed', '0.2', 1, '%s', now(), now())
+                        """.formatted(UUID.randomUUID(), "c".repeat(64))))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection, """
+                        INSERT INTO tagging_runs(id, mode, status, error_code, playbook_version,
+                                                 vocabulary_version, vocabulary_fingerprint, started_at,
+                                                 completed_at)
+                        VALUES ('%s', 'full', 'completed', 'INTERNAL_ERROR', '0.2', 1, '%s', now(), now())
+                        """.formatted(UUID.randomUUID(), "d".repeat(64))))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection, """
+                        INSERT INTO tagging_runs(id, mode, status, error_code, playbook_version,
+                                                 vocabulary_version, vocabulary_fingerprint,
+                                                 checkpoint_oracle_id, started_at, completed_at)
+                        VALUES ('%s', 'full', 'failed', 'INTERNAL_ERROR', '0.2', 1, '%s', '%s', now(), now())
+                        """.formatted(UUID.randomUUID(), "e".repeat(64), UUID.randomUUID())))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection, """
+                        INSERT INTO tagging_runs(id, mode, status, playbook_version, vocabulary_version,
+                                                 vocabulary_fingerprint, checkpoint_card_id, started_at,
+                                                 completed_at)
+                        VALUES ('%s', 'full', 'completed', '0.2', 1, '%s', 0, now(), now())
+                        """.formatted(UUID.randomUUID(), "f".repeat(64))))
+                        .isInstanceOf(SQLException.class);
+                execute(connection, """
+                        INSERT INTO tagging_runs(id, mode, status, playbook_version, vocabulary_version,
+                                                 vocabulary_fingerprint, checkpoint_card_id, started_at,
+                                                 completed_at)
+                        VALUES ('%s', 'full', 'completed', '0.2', 1, '%s', 42, now(), now())
+                        """.formatted(UUID.randomUUID(), "1".repeat(64)));
+            }
+        }
+    }
+
+    @Test
     void upgradesExistingCardDeckRowsToNonfoil() throws Exception {
         try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16")
                 .withDatabaseName("mtg_test")
@@ -364,7 +441,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(16);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(17);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -419,7 +496,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(5);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -847,9 +924,11 @@ class FlywayMigrationSmokeIntegrationTest {
         for (String column : new String[]{"version", "fingerprint", "snapshot", "created_at"}) {
             assertThat(hasColumn(connection, "tagging_vocabulary_snapshots", column)).isTrue();
         }
-        for (String column : new String[]{"mode", "status", "provider", "model", "playbook_version",
+        for (String column : new String[]{"mode", "status", "error_code", "checkpoint_oracle_id",
+                "checkpoint_card_id", "provider", "model", "playbook_version",
                 "vocabulary_version", "vocabulary_fingerprint", "processed_count", "skipped_count",
-                "proposed_count", "abstained_count", "failed_count", "started_at", "completed_at"}) {
+                "proposed_count", "abstained_count", "failed_count", "input_tokens", "output_tokens",
+                "estimated_cost", "duration_millis", "started_at", "completed_at"}) {
             assertThat(hasColumn(connection, "tagging_runs", column)).as("tagging_runs.%s", column).isTrue();
         }
         for (String column : new String[]{"run_id", "oracle_id", "fallback_card_id", "content_fingerprint",
@@ -872,6 +951,8 @@ class FlywayMigrationSmokeIntegrationTest {
             assertThat(hasIndex(connection, index)).as("index %s", index).isTrue();
         }
         assertThat(hasConstraint(connection, "ck_tagging_runs_completion")).isTrue();
+        assertThat(hasConstraint(connection, "ck_tagging_runs_error_code")).isTrue();
+        assertThat(hasConstraint(connection, "ck_tagging_runs_checkpoint")).isTrue();
         assertThat(hasConstraint(connection, "ck_tagging_run_items_identity")).isTrue();
         assertThat(hasConstraint(connection, "ck_tag_recommendations_review_state")).isTrue();
         assertThat(hasConstraint(connection, "ck_tagging_vocabulary_gaps_identity")).isTrue();
