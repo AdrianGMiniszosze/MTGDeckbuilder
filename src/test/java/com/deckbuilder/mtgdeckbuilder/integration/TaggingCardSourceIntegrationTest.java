@@ -1,5 +1,7 @@
 package com.deckbuilder.mtgdeckbuilder.integration;
 
+import com.deckbuilder.mtgdeckbuilder.application.tagging.TaggingCardCursor;
+import com.deckbuilder.mtgdeckbuilder.application.tagging.TaggingCardPage;
 import com.deckbuilder.mtgdeckbuilder.application.tagging.TaggingCardSource;
 import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingRunRequest;
 import org.junit.jupiter.api.BeforeEach;
@@ -8,10 +10,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Transactional
 class TaggingCardSourceIntegrationTest extends PostgresIntegrationTest {
@@ -45,12 +47,12 @@ class TaggingCardSourceIntegrationTest extends PostgresIntegrationTest {
 
 	@Test
 	void selectsCurrentOraclePrintingLoadsSortedFacesAndKeywordsAndFingerprintsRelevantText() {
-		final var cards = this.source.load(new TaggingRunRequest("pilot", true, 25, null), List.of());
+		final TaggingCardPage page = this.source.loadPage(
+				new TaggingRunRequest("pilot", true, 25, null), java.util.List.of(), null, 25);
 
-		assertThat(cards).hasSize(2);
-		assertThat(this.source.load(new TaggingRunRequest("full", true, null, null), List.of()))
-				.hasSize(2);
-		final var oracleCard = cards.get(0);
+		assertThat(page.cards()).hasSize(2);
+		assertThat(page.hasMore()).isFalse();
+		final var oracleCard = page.cards().get(0);
 		assertThat(oracleCard.request().oracleId()).isEqualTo(this.oracleId);
 		assertThat(oracleCard.request().cardId()).isNull();
 		assertThat(oracleCard.request().faces()).extracting(face -> face.name())
@@ -60,7 +62,7 @@ class TaggingCardSourceIntegrationTest extends PostgresIntegrationTest {
 		assertThat(oracleCard.request().keywords()).containsExactly("Flying", "Ward");
 		assertThat(oracleCard.contentFingerprint()).hasSize(64);
 
-		final var fallback = cards.get(1);
+		final var fallback = page.cards().get(1);
 		assertThat(fallback.request().oracleId()).isNull();
 		assertThat(fallback.request().cardId()).isEqualTo(this.fallbackCardId);
 		assertThat(fallback.request().faces()).singleElement().satisfies(face -> {
@@ -72,15 +74,48 @@ class TaggingCardSourceIntegrationTest extends PostgresIntegrationTest {
 		final String previousFingerprint = oracleCard.contentFingerprint();
 		this.jdbc.update("UPDATE card_faces SET oracle_text = 'Changed text.' WHERE card_id = ? AND face_index = 0",
 				this.currentPrintingId);
-		assertThat(this.source.load(new TaggingRunRequest("pilot", true, 25, null), List.of())
-				.getFirst().contentFingerprint()).isNotEqualTo(previousFingerprint);
+		assertThat(this.source.loadPage(new TaggingRunRequest("pilot", true, 25, null), java.util.List.of(),
+				null, 25).cards().getFirst().contentFingerprint()).isNotEqualTo(previousFingerprint);
 	}
 
 	@Test
-	void limitAndRetryFilterSelectOnlyFailedOracleOrFallbackIdentities() {
-		assertThat(this.source.load(new TaggingRunRequest("pilot", true, 1, null), List.of()))
-				.hasSize(1);
+	void pagesByCursorWithoutDuplicatesForOracleAndFallbackCards() {
+		final TaggingCardPage first = this.source.loadPage(
+				new TaggingRunRequest("full", true, null, null), java.util.List.of(), null, 1);
+		assertThat(first.cards()).hasSize(1);
+		assertThat(first.hasMore()).isTrue();
+		assertThat(first.nextCursor()).isNotNull();
 
+		final TaggingCardPage second = this.source.loadPage(
+				new TaggingRunRequest("full", true, null, null), java.util.List.of(), first.nextCursor(), 1);
+		assertThat(second.cards()).hasSize(1);
+		assertThat(second.hasMore()).isFalse();
+		assertThat(second.cards().getFirst().request().oracleId()).isNull();
+		assertThat(second.nextCursor().oracleId()).isNull();
+		assertThat(second.nextCursor().cardId()).isEqualTo(this.fallbackCardId);
+
+		final TaggingCardPage exhausted = this.source.loadPage(
+				new TaggingRunRequest("full", true, null, null), java.util.List.of(), second.nextCursor(), 1);
+		assertThat(exhausted.cards()).isEmpty();
+		assertThat(exhausted.hasMore()).isFalse();
+		assertThat(exhausted.nextCursor()).isNull();
+	}
+
+	@Test
+	void rejectsOutOfRangePageSizes() {
+		assertThatThrownBy(() -> this.source.loadPage(
+				new TaggingRunRequest("pilot", true, 25, null), java.util.List.of(), null, 0))
+				.isInstanceOf(org.springframework.dao.InvalidDataAccessApiUsageException.class)
+				.hasRootCauseInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> this.source.loadPage(
+				new TaggingRunRequest("pilot", true, 25, null), java.util.List.of(), null, 501))
+				.isInstanceOf(org.springframework.dao.InvalidDataAccessApiUsageException.class)
+				.hasRootCauseInstanceOf(IllegalArgumentException.class);
+		assertThat(new TaggingCardCursor(this.oracleId, 1L).cardId()).isEqualTo(1L);
+	}
+
+	@Test
+	void retryFilterSelectsOnlyFailedOracleOrFallbackIdentitiesThroughPaging() {
 		final UUID retryRunId = UUID.randomUUID();
 		final Long vocabularyVersion = this.jdbc.queryForObject("""
 				INSERT INTO tagging_vocabulary_snapshots(fingerprint, snapshot, created_at)
@@ -100,12 +135,16 @@ class TaggingCardSourceIntegrationTest extends PostgresIntegrationTest {
 				""", UUID.randomUUID(), retryRunId, this.oracleId, "b".repeat(64),
 				UUID.randomUUID(), retryRunId, this.fallbackCardId, "c".repeat(64));
 
-		final var retry = this.source.load(
-				new TaggingRunRequest("pilot", true, 25, retryRunId), List.of());
+		final TaggingCardPage first = this.source.loadPage(
+				new TaggingRunRequest("pilot", true, 25, retryRunId), java.util.List.of(), null, 1);
+		final TaggingCardPage second = this.source.loadPage(
+				new TaggingRunRequest("pilot", true, 25, retryRunId), java.util.List.of(), first.nextCursor(), 1);
 
-		assertThat(retry).hasSize(2);
-		assertThat(retry).extracting(card -> card.request().oracleId())
-				.containsExactly(this.oracleId, null);
+		assertThat(first.cards()).hasSize(1);
+		assertThat(second.cards()).hasSize(1);
+		assertThat(first.cards().getFirst().request().oracleId()).isEqualTo(this.oracleId);
+		assertThat(second.cards().getFirst().request().oracleId()).isNull();
+		assertThat(second.cards().getFirst().request().cardId()).isEqualTo(this.fallbackCardId);
 	}
 
 	private Long card(UUID scryfallId, UUID oracle, String name, String text, boolean obsolete, String importedAt) {

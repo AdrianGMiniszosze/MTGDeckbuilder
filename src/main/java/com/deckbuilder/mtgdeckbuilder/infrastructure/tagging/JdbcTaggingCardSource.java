@@ -1,6 +1,8 @@
 package com.deckbuilder.mtgdeckbuilder.infrastructure.tagging;
 
+import com.deckbuilder.mtgdeckbuilder.application.tagging.TaggingCardCursor;
 import com.deckbuilder.mtgdeckbuilder.application.tagging.TaggingCardInput;
+import com.deckbuilder.mtgdeckbuilder.application.tagging.TaggingCardPage;
 import com.deckbuilder.mtgdeckbuilder.application.tagging.TaggingCardSource;
 import com.deckbuilder.mtgdeckbuilder.application.tagging.TaggingRequestBuilder;
 import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingModelFace;
@@ -30,6 +32,7 @@ import java.util.UUID;
 @Repository
 public class JdbcTaggingCardSource implements TaggingCardSource {
 	private static final int QUERY_BATCH_SIZE = 500;
+	private static final int MAX_PAGE_SIZE = 500;
 	private static final RowMapper<Candidate> CANDIDATE_MAPPER = JdbcTaggingCardSource::candidate;
 	private final NamedParameterJdbcTemplate jdbc;
 	private final TaggingRequestBuilder requestBuilder;
@@ -40,12 +43,20 @@ public class JdbcTaggingCardSource implements TaggingCardSource {
 	}
 
 	@Override
-	public List<TaggingCardInput> load(TaggingRunRequest request, List<TaggingVocabularyEntry> vocabulary) {
-		final List<Candidate> candidates = candidates(request);
-		final Map<Long, List<TaggingModelFace>> faces = loadFaces(candidates);
-		final Map<Long, List<String>> keywords = loadKeywords(candidates);
-		final List<TaggingCardInput> results = new ArrayList<>();
-		for (final Candidate candidate : candidates) {
+	public TaggingCardPage loadPage(TaggingRunRequest request, List<TaggingVocabularyEntry> vocabulary,
+			TaggingCardCursor after, int pageSize) {
+		if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
+			throw new IllegalArgumentException("Invalid tagging page size");
+		}
+		final List<Candidate> candidates = candidates(request, after, pageSize + 1);
+		final boolean hasMore = candidates.size() > pageSize;
+		final List<Candidate> page = hasMore
+				? new ArrayList<>(candidates.subList(0, pageSize))
+				: candidates;
+		final Map<Long, List<TaggingModelFace>> faces = loadFaces(page);
+		final Map<Long, List<String>> keywords = loadKeywords(page);
+		final List<TaggingCardInput> results = new ArrayList<>(page.size());
+		for (final Candidate candidate : page) {
 			List<TaggingModelFace> cardFaces = faces.getOrDefault(candidate.id(), List.of());
 			if (cardFaces.isEmpty()) {
 				cardFaces = List.of(new TaggingModelFace(0, candidate.name(),
@@ -57,10 +68,12 @@ public class JdbcTaggingCardSource implements TaggingCardSource {
 					cardFaces, keywords.getOrDefault(candidate.id(), List.of()), vocabulary);
 			results.add(new TaggingCardInput(modelRequest, fingerprint(modelRequest)));
 		}
-		return List.copyOf(results);
+		final TaggingCardCursor nextCursor = page.isEmpty() ? null
+				: new TaggingCardCursor(page.getLast().oracleId(), page.getLast().id());
+		return new TaggingCardPage(results, nextCursor, hasMore);
 	}
 
-	private List<Candidate> candidates(TaggingRunRequest request) {
+	private List<Candidate> candidates(TaggingRunRequest request, TaggingCardCursor after, int fetchLimit) {
 		final String retryFilter = request.retryFailedRunId() == null ? "" : """
 				  AND EXISTS (
 				      SELECT 1 FROM tagging_run_items failed
@@ -69,7 +82,25 @@ public class JdbcTaggingCardSource implements TaggingCardSource {
 				          OR (c.oracle_id IS NULL AND failed.fallback_card_id = c.id))
 				  )
 				""";
-		final String limit = request.limit() == null ? "" : " LIMIT :limit";
+		final MapSqlParameterSource params = new MapSqlParameterSource("fetch_limit", fetchLimit);
+		final String cursorFilter;
+		if (after == null) {
+			cursorFilter = "";
+		} else if (after.oracleId() == null) {
+			cursorFilter = "WHERE current_cards.oracle_id IS NULL AND current_cards.id > :cursor_card_id\n";
+			params.addValue("cursor_card_id", after.cardId());
+		} else {
+			cursorFilter = """
+					WHERE current_cards.oracle_id > :cursor_oracle
+					   OR (current_cards.oracle_id = :cursor_oracle AND current_cards.id > :cursor_card_id)
+					   OR current_cards.oracle_id IS NULL
+					""" + "\n";
+			params.addValue("cursor_oracle", after.oracleId());
+			params.addValue("cursor_card_id", after.cardId());
+		}
+		if (request.retryFailedRunId() != null) {
+			params.addValue("retry_run_id", request.retryFailedRunId());
+		}
 		final String sql = """
 				SELECT id, oracle_id, card_name, card_text, type_line, layout
 				FROM (
@@ -82,15 +113,10 @@ public class JdbcTaggingCardSource implements TaggingCardSource {
 				    ORDER BY COALESCE(c.oracle_id::text, 'card:' || c.id::text),
 				             c.imported_at DESC, c.id DESC
 				) current_cards
+				""" + cursorFilter + """
 				ORDER BY oracle_id NULLS LAST, id
-				""" + limit;
-		final MapSqlParameterSource params = new MapSqlParameterSource();
-		if (request.retryFailedRunId() != null) {
-			params.addValue("retry_run_id", request.retryFailedRunId());
-		}
-		if (request.limit() != null) {
-			params.addValue("limit", request.limit());
-		}
+				LIMIT :fetch_limit
+				""";
 		return this.jdbc.query(sql, params, CANDIDATE_MAPPER);
 	}
 

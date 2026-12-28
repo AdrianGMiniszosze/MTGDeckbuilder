@@ -108,6 +108,16 @@ app.security.email.password-reset-token-ttl=PT1H
 app.security.email.email-change-token-ttl=PT1H
 app.security.email.token-cleanup-delay=PT1H
 
+# Optional tagging provider resilience/budget settings (disabled provider by default).
+tagging.provider.timeout=${TAGGING_PROVIDER_TIMEOUT:PT30S}
+tagging.provider.max-retries=${TAGGING_PROVIDER_MAX_RETRIES:2}
+tagging.provider.initial-backoff=${TAGGING_PROVIDER_INITIAL_BACKOFF:PT0.25S}
+tagging.provider.max-backoff=${TAGGING_PROVIDER_MAX_BACKOFF:PT5S}
+tagging.provider.max-concurrency=${TAGGING_PROVIDER_MAX_CONCURRENCY:4}
+tagging.provider.max-requests=${TAGGING_PROVIDER_MAX_REQUESTS:10000}
+tagging.provider.max-total-tokens=${TAGGING_PROVIDER_MAX_TOTAL_TOKENS:1000000}
+tagging.provider.max-estimated-cost=${TAGGING_PROVIDER_MAX_ESTIMATED_COST:100}
+
 # Metrics contain endpoint-only counters; actuator access is admin-only.
 management.endpoints.web.exposure.include=health,metrics
 management.endpoint.health.show-details=never

@@ -38,9 +38,8 @@ public interface TagRecommendationRepository extends JpaRepository<TagRecommenda
 			SET recommendation.status = 'superseded'
 			WHERE recommendation.status = 'pending'
 			  AND recommendation.oracleId = :oracleId
-			  AND recommendation.tagId = :tagId
 			""")
-	int supersedePendingOracle(@Param("oracleId") UUID oracleId, @Param("tagId") UUID tagId);
+	int supersedePendingOracle(@Param("oracleId") UUID oracleId);
 
 	@Modifying
 	@Query("""
@@ -48,7 +47,6 @@ public interface TagRecommendationRepository extends JpaRepository<TagRecommenda
 			SET recommendation.status = 'superseded'
 			WHERE recommendation.status = 'pending'
 			  AND recommendation.fallbackCardId = :cardId
-			  AND recommendation.tagId = :tagId
 			""")
-	int supersedePendingFallback(@Param("cardId") Long cardId, @Param("tagId") UUID tagId);
+	int supersedePendingFallback(@Param("cardId") Long cardId);
 }

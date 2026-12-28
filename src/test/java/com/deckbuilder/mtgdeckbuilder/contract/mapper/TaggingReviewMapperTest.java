@@ -26,7 +26,7 @@ class TaggingReviewMapperTest {
 		final TagRecommendationView recommendation = new TagRecommendationView(
 				recommendationId, runId, null, 42L, tagId, "weak", "low", "Front: Evidence.",
 				"pending", now, null, null, null, false);
-		final TaggingRunView run = new TaggingRunView(runId, "pilot", "running", null, null, "0.2",
+		final TaggingRunView run = new TaggingRunView(runId, "pilot", "running", null, null, null, "0.2",
 				1L, "a".repeat(64), 1, 0, 0, 0, 0, null, null, null, null, now, null);
 		final TaggingRunItemView item = new TaggingRunItemView(
 				UUID.randomUUID(), null, 42L, "b".repeat(64), "skipped_unchanged", null, now);

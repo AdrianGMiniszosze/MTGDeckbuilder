@@ -6,5 +6,6 @@ import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingVocabularyEntry;
 import java.util.List;
 
 public interface TaggingCardSource {
-	List<TaggingCardInput> load(TaggingRunRequest request, List<TaggingVocabularyEntry> vocabulary);
+	TaggingCardPage loadPage(TaggingRunRequest request, List<TaggingVocabularyEntry> vocabulary,
+			TaggingCardCursor after, int pageSize);
 }

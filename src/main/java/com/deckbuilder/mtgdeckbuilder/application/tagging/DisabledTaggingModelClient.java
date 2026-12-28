@@ -1,6 +1,7 @@
 package com.deckbuilder.mtgdeckbuilder.application.tagging;
 
 import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingModelRequest;
+import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingModelResponse;
 
 public class DisabledTaggingModelClient implements TaggingModelClient {
 	@Override
@@ -14,7 +15,7 @@ public class DisabledTaggingModelClient implements TaggingModelClient {
 	}
 
 	@Override
-	public String generate(TaggingModelRequest request) {
+	public TaggingModelResponse generate(TaggingModelRequest request) {
 		throw new TaggingClientDisabledException();
 	}
 }

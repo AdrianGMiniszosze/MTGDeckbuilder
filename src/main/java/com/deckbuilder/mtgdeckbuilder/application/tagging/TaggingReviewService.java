@@ -238,7 +238,8 @@ public class TaggingReviewService {
 	}
 
 	private static TaggingRunView view(TaggingRunEntity entity) {
-		return new TaggingRunView(entity.getId(), entity.getMode(), entity.getStatus(), entity.getProvider(),
+		return new TaggingRunView(entity.getId(), entity.getMode(), entity.getStatus(), entity.getErrorCode(),
+				entity.getProvider(),
 				entity.getModel(), entity.getPlaybookVersion(), entity.getVocabularyVersion(),
 				entity.getVocabularyFingerprint(), entity.getProcessedCount(), entity.getSkippedCount(),
 				entity.getProposedCount(), entity.getAbstainedCount(), entity.getFailedCount(),

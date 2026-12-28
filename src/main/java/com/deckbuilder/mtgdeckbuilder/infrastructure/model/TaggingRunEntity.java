@@ -27,6 +27,15 @@ public class TaggingRunEntity {
 	@Column(nullable = false, columnDefinition = "TEXT")
 	private String status;
 
+	@Column(name = "error_code", columnDefinition = "TEXT")
+	private String errorCode;
+
+	@Column(name = "checkpoint_oracle_id")
+	private UUID checkpointOracleId;
+
+	@Column(name = "checkpoint_card_id")
+	private Long checkpointCardId;
+
 	@Column(columnDefinition = "TEXT")
 	private String provider;
 

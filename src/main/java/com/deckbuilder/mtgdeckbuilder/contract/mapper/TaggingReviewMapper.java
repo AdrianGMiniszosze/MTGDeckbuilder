@@ -54,6 +54,7 @@ public class TaggingReviewMapper {
 				.id(run.id().toString())
 				.mode(TaggingRunDTO.Mode.valueOf(run.mode().toUpperCase(Locale.ROOT)))
 				.status(TaggingRunDTO.Status.valueOf(run.status().toUpperCase(Locale.ROOT)))
+				.error_code(run.errorCode())
 				.provider(run.provider())
 				.model(run.model())
 				.playbook_version(run.playbookVersion())

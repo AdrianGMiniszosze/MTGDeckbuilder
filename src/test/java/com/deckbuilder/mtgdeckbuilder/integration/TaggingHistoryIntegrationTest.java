@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,9 +41,10 @@ class TaggingHistoryIntegrationTest extends PostgresIntegrationTest {
 		insertItem(UUID.randomUUID(), fallbackRun, null, cardId, "abstained", null,
 				"d".repeat(64), "2025-03-02 00:00:00+00");
 
-		final var results = this.history.latestSuccessful();
+		final var results = this.history.latestSuccessful(List.of(
+				new TaggingIdentity(oracleId, null), new TaggingIdentity(null, cardId)));
 
-		assertThat(results).containsKeys(new TaggingIdentity(oracleId, null),
+		assertThat(results).containsOnlyKeys(new TaggingIdentity(oracleId, null),
 				new TaggingIdentity(null, cardId));
 		assertThat(results.get(new TaggingIdentity(oracleId, null)))
 				.satisfies(result -> {
@@ -54,6 +56,10 @@ class TaggingHistoryIntegrationTest extends PostgresIntegrationTest {
 					assertThat(result.vocabularyFingerprint()).isEqualTo("a".repeat(64));
 				});
 		assertThat(results.get(new TaggingIdentity(null, cardId)).outcome()).isEqualTo("abstained");
+		assertThat(this.history.latestSuccessful(List.of(new TaggingIdentity(UUID.randomUUID(), null))))
+				.isEmpty();
+		assertThat(this.history.latestSuccessful(List.of(new TaggingIdentity(null, -1L)))).isEmpty();
+		assertThat(this.history.latestSuccessful(List.of())).isEmpty();
 	}
 
 	private void insertRun(UUID id, Long vocabularyVersion, String provider, String model, String startedAt) {
