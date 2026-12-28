@@ -58,6 +58,8 @@ test('register, verify, build a deck, submit and approve it end to end', async (
   const deckName = `E2E Deck ${suffix}`;
   const origin = baseURL ?? 'http://localhost:3101';
   let deckId: string | null = null;
+  let accessToken: string | null = null;
+  let shareUrl: string | null = null;
 
   await test.step('register and verify the new account through Mailpit', async () => {
     await page.goto(`${origin}/register`);
@@ -89,9 +91,36 @@ test('register, verify, build a deck, submit and approve it end to end', async (
     await expect(page).toHaveURL(/\/login$/);
     await page.getByLabel('Username or email', { exact: true }).fill(username);
     await page.getByLabel('Password', { exact: true }).fill(password);
+    const loginResponsePromise = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api-proxy/auth/login') &&
+        response.request().method() === 'POST',
+    );
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    const loginResponse = await loginResponsePromise;
+    expect(loginResponse.ok()).toBeTruthy();
+    const loginPayload = (await loginResponse.json()) as { access_token?: string };
+    accessToken = loginPayload.access_token ?? null;
+    expect(accessToken).toBeTruthy();
     await expect(page).toHaveURL(/\/account$/);
     await expect(page.getByRole('button', { name: 'Save changes' })).toBeVisible();
+
+    const refreshResponsePromise = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api-proxy/auth/refresh') &&
+        response.request().method() === 'POST',
+    );
+    await page.reload();
+    const refreshResponse = await refreshResponsePromise;
+    expect(refreshResponse.ok()).toBeTruthy();
+    const refreshPayload = (await refreshResponse.json()) as { access_token?: string };
+    accessToken = refreshPayload.access_token ?? accessToken;
+    await expect(page).toHaveURL(/\/account$/);
+    await expect(page.getByRole('button', { name: 'Save changes' })).toBeVisible();
+    const sessionCookies = await page.context().cookies();
+    const refreshCookie = sessionCookies.find((cookie) => cookie.name === 'mtg_refresh_token');
+    expect(refreshCookie?.httpOnly).toBe(true);
+    expect(refreshCookie?.sameSite).toBe('Strict');
   });
 
   await test.step('create a casual draft deck', async () => {
@@ -129,7 +158,7 @@ test('register, verify, build a deck, submit and approve it end to end', async (
     await expect(page.getByText(/Added 1 copy of Lightning Bolt to/)).toBeVisible();
   });
 
-  await test.step('import a list, submit the deck and approve it as admin', async () => {
+  await test.step('import a list, validate, create a private share link, submit and approve', async () => {
     expect(deckId).toBeTruthy();
     await page.goto(`${origin}/decks/${deckId}`);
     await expect(
@@ -145,6 +174,31 @@ test('register, verify, build a deck, submit and approve it end to end', async (
     await importDialog.getByRole('button', { name: 'Import', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: /Main \(4\)/ })).toBeVisible();
+
+    expect(accessToken).toBeTruthy();
+    const validationResponse = await fetch(`${origin}/api-proxy/decks/${deckId}/validation`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    expect(validationResponse.ok).toBeTruthy();
+    const validation = (await validationResponse.json()) as {
+      deck_id: number;
+      validation_status: string;
+      issues: unknown[];
+    };
+    expect(validation.deck_id).toBe(Number(deckId));
+    expect(['legal', 'illegal', 'unknown']).toContain(validation.validation_status);
+    expect(Array.isArray(validation.issues)).toBe(true);
+
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Private link' }).click();
+    const shareDialog = page.getByRole('dialog');
+    await shareDialog.getByRole('button', { name: 'Create link' }).click();
+    const shareInput = shareDialog.getByLabel('Private link URL', { exact: true });
+    await expect(shareInput).not.toHaveValue('');
+    shareUrl = await shareInput.inputValue();
+    expect(shareUrl).toContain('/shared/decks/');
+    await shareDialog.getByRole('button', { name: 'Close', exact: true }).last().click();
+    await expect(shareDialog).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Submit for review' }).click();
     await expect(page.getByText('In review')).toBeVisible();
@@ -177,5 +231,37 @@ test('register, verify, build a deck, submit and approve it end to end', async (
     await expect(notifications).toContainText('Deck approved');
     await expect(notifications).toContainText(deckName);
     await expect(notifications.locator(`a[href="/decks/${deckId}"]`)).toBeVisible();
+  });
+
+  await test.step('copy the shared deck and sign out clearing the refresh cookie', async () => {
+    expect(shareUrl).toBeTruthy();
+    const shareToken = new URL(shareUrl as string).pathname.split('/').pop();
+    expect(shareToken).toBeTruthy();
+    await page.goto(`${origin}/shared/decks/${shareToken}`);
+    await expect(
+      page.getByRole('heading', { name: deckName, exact: true, level: 1 }),
+    ).toBeVisible();
+
+    const copyResponsePromise = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/shared/decks/${shareToken}/copy`) &&
+        response.request().method() === 'POST',
+    );
+    await page.getByRole('button', { name: 'Import copy' }).click();
+    const copyResponse = await copyResponsePromise;
+    expect(copyResponse.ok()).toBeTruthy();
+    const copied = (await copyResponse.json()) as { id?: number };
+    expect(copied.id).toBeTruthy();
+    await expect(page).toHaveURL(new RegExp(`/decks/${copied.id}$`));
+    await expect(
+      page.getByRole('heading', { name: `Copy of ${deckName}`, exact: true, level: 1 }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: `Account options for ${username}` }).click();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(new RegExp(`^${origin}/?$`));
+    await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
+    const cookies = await page.context().cookies();
+    expect(cookies.some((cookie) => cookie.name === 'mtg_refresh_token')).toBe(false);
   });
 });

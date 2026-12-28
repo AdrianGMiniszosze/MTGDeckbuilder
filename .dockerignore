@@ -1,0 +1,18 @@
+# Keep the Docker build context limited to what the runtime image needs.
+.git
+.github
+.idea
+.vscode
+**/node_modules
+**/.gradle
+**/__pycache__
+*.log
+*.tmp
+*.bak
+frontend
+e2e
+docs
+infra/.env
+# The JAR is built by Maven before docker build; keep only that artifact.
+target/*
+!target/mtgdeckbuilder-*.jar
