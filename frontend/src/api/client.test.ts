@@ -104,6 +104,29 @@ describe('API client refresh flow', () => {
     expect(getAccessToken()).toBe('new-token');
   });
 
+  it('omits the bearer token from public auth endpoints including logout', async () => {
+    const seen: (string | null)[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const request = toRequest(input);
+      seen.push(request.headers.get('Authorization'));
+      return new Response(null, { status: 204 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { client, setAccessToken } = await loadModules();
+    setAccessToken('expired-token');
+
+    const logout = await client.POST('/auth/logout');
+    const login = await client.POST('/auth/login', {
+      body: { username: 'demo', password: 'secret-password' },
+    });
+    await client.GET('/auth/me');
+
+    expect(logout.response.status).toBe(204);
+    expect(login.response.status).toBe(204);
+    expect(seen).toEqual([null, null, 'Bearer expired-token']);
+  });
+
   it('does not refresh for an auth path', async () => {
     let refreshCalls = 0;
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {

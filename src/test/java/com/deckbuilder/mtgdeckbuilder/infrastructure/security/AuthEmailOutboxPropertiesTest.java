@@ -35,6 +35,9 @@ class AuthEmailOutboxPropertiesTest {
 		assertInvalid(properties -> properties.setInitialRetryDelay(Duration.ofSeconds(-1)));
 		assertInvalid(properties -> properties.setMaximumRetryDelay(Duration.ZERO));
 		assertInvalid(properties -> properties.setMaximumRetryDelay(Duration.ofSeconds(1)));
+		assertInvalid(properties -> properties.setDeadRetention(null));
+		assertInvalid(properties -> properties.setDeadRetention(Duration.ZERO));
+		assertInvalid(properties -> properties.setPurgeDelay(Duration.ofSeconds(-1)));
 		assertInvalid(properties -> properties.setBatchSize(0));
 		assertInvalid(properties -> properties.setMaxAttempts(0));
 	}

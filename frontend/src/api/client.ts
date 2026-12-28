@@ -14,9 +14,27 @@ export const API_BASE_URL: string =
 
 const nativeFetch: typeof fetch = (input, init) => globalThis.fetch(input, init);
 
-function withAuthHeaders(headers: Headers): Headers {
+const PUBLIC_AUTH_SUFFIXES = [
+  '/auth/register',
+  '/auth/login',
+  '/auth/refresh',
+  '/auth/logout',
+  '/auth/verify-email',
+  '/auth/verify-email/resend',
+  '/auth/password-reset/request',
+  '/auth/password-reset',
+  '/auth/email/confirm',
+];
+
+function isPublicAuthPath(pathname: string): boolean {
+  return PUBLIC_AUTH_SUFFIXES.some(
+    (suffix) => pathname === suffix || pathname.endsWith(suffix),
+  );
+}
+
+function withAuthHeaders(headers: Headers, includeBearer: boolean): Headers {
   const next = new Headers(headers);
-  const token = getAccessToken();
+  const token = includeBearer ? getAccessToken() : null;
   if (token) next.set('Authorization', `Bearer ${token}`);
   else next.delete('Authorization');
   return next;
@@ -236,11 +254,12 @@ export const client = createClient<paths>({
     const base = request.clone();
     const pathname = new URL(base.url).pathname;
     const isAuthPath = pathname.includes('/auth/');
+    const includeBearer = !isPublicAuthPath(pathname);
 
     const send = () =>
       nativeFetch(
         new Request(base.clone(), {
-          headers: withAuthHeaders(base.headers),
+          headers: withAuthHeaders(base.headers, includeBearer),
           credentials: 'include',
         }),
       );

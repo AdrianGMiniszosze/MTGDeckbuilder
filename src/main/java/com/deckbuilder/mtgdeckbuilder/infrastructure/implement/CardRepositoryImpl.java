@@ -160,24 +160,60 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                 for (char color : "WUBRG".toCharArray()) {
                     if (normalized.indexOf(color) < 0) {
                         conditions.add("""
-                                NOT EXISTS (
-                                    SELECT 1 FROM card_color_identity cci
-                                    WHERE cci.card_id = c.id AND cci.color = ?
+                                NOT (
+                                    EXISTS (
+                                        SELECT 1 FROM card_color_identity cci
+                                        WHERE cci.card_id = c.id AND cci.color = ?
+                                    )
+                                    OR (
+                                        NOT EXISTS (
+                                            SELECT 1 FROM card_color_identity cci
+                                            WHERE cci.card_id = c.id
+                                        )
+                                        AND strpos(COALESCE(c.color_identity, ''), ?) > 0
+                                    )
                                 )
                                 """.strip());
+                        params.add(String.valueOf(color));
                         params.add(String.valueOf(color));
                     }
                 }
             } else {
-                conditions.add("(SELECT COUNT(*) FROM card_color_identity cci WHERE cci.card_id = c.id) = ?");
+                conditions.add("""
+                        (
+                            (EXISTS (
+                                SELECT 1 FROM card_color_identity cci
+                                WHERE cci.card_id = c.id
+                             )
+                             AND (SELECT COUNT(*) FROM card_color_identity cci
+                                  WHERE cci.card_id = c.id) = ?)
+                            OR
+                            (NOT EXISTS (
+                                SELECT 1 FROM card_color_identity cci
+                                WHERE cci.card_id = c.id
+                             )
+                             AND length(COALESCE(c.color_identity, '')) = ?)
+                        )
+                        """.strip());
+                params.add(normalized.length());
                 params.add(normalized.length());
                 for (char color : normalized.toCharArray()) {
                     conditions.add("""
-                            EXISTS (
-                                SELECT 1 FROM card_color_identity cci
-                                WHERE cci.card_id = c.id AND cci.color = ?
+                            (
+                                EXISTS (
+                                    SELECT 1 FROM card_color_identity cci
+                                    WHERE cci.card_id = c.id AND cci.color = ?
+                                )
+                                OR (
+                                    NOT EXISTS (
+                                        SELECT 1 FROM card_color_identity cci
+                                        WHERE cci.card_id = c.id
+                                    )
+                                    AND strpos(COALESCE(c.color_identity, ''), ?) > 0
+                                )
                             )
                             """.strip());
+                    params.add(String.valueOf(color));
                     params.add(String.valueOf(color));
                 }
             }
@@ -348,7 +384,8 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
         final StringBuilder where = new StringBuilder(" WHERE c.is_obsolete = false");
         final List<Object> params = new ArrayList<>();
         if (formatId != null) {
-            join.append(" JOIN card_legality cl ON cl.card_id = c.id AND cl.format_id = ?");
+            join.append(" JOIN card_legality cl ON cl.card_id = c.id AND cl.format_id = ?")
+                .append(" AND LOWER(cl.legality_status) IN ('legal', 'restricted')");
             params.add(formatId);
         }
         if (hasText(type)) {
@@ -512,8 +549,8 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                 criteria.getRarity().toLowerCase(Locale.ROOT)));
         }
 
-        // Color identity is normalized in card_color_identity; do not filter
-        // through the denormalized display value on cards.
+        // The child rows are authoritative when present; manual seeds may only
+        // populate cards.color_identity, so fall back to its compact WUBRG value.
         if (criteria.getColors() != null && !criteria.getColors().trim().isEmpty()) {
             final String normalized = criteria.getColors().trim()
                 .toUpperCase(Locale.ROOT)
@@ -524,18 +561,30 @@ public class CardRepositoryImpl implements CardRepositoryCustom {
                 .toString();
             final Expression<Collection<CardColor>> identityColors =
                     cardRoot.<Collection<CardColor>>get("colorIdentityColors");
+            final Expression<String> compactIdentity = cb.coalesce(cardRoot.<String>get("colorIdentity"),
+                    cb.literal(""));
+            final Predicate noIdentityRows = cb.equal(cb.size(identityColors), 0);
             if (criteria.getColorsMatch() == ColorMatchMode.WITHIN) {
                 for (final CardColor color : CardColor.values()) {
                     if (normalized.indexOf(color.name()) < 0) {
-                        predicates.add(cb.isNotMember(color, identityColors));
+                        final Predicate inRows = cb.isMember(color, identityColors);
+                        final Predicate inCompact = cb.and(noIdentityRows,
+                                cb.greaterThan(cb.locate(compactIdentity, color.name()), 0));
+                        predicates.add(cb.not(cb.or(inRows, inCompact)));
                     }
                 }
             } else {
-                predicates.add(cb.equal(cb.size(identityColors), normalized.length()));
+                final Predicate rowsExact = cb.and(cb.greaterThan(cb.size(identityColors), 0),
+                        cb.equal(cb.size(identityColors), normalized.length()));
+                final Predicate compactExact = cb.and(noIdentityRows,
+                        cb.equal(cb.length(compactIdentity), normalized.length()));
+                predicates.add(cb.or(rowsExact, compactExact));
                 normalized.chars()
                     .mapToObj(ch -> String.valueOf((char) ch))
                     .map(CardColor::valueOf)
-                    .forEach(color -> predicates.add(cb.isMember(color, identityColors)));
+                    .forEach(color -> predicates.add(cb.or(cb.isMember(color, identityColors),
+                            cb.and(noIdentityRows,
+                                    cb.greaterThan(cb.locate(compactIdentity, color.name()), 0)))));
             }
         }
 

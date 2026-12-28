@@ -634,6 +634,36 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
         }
 
         @Test
+        @DisplayName("Should apply compact cards.color_identity when child rows are missing")
+        void shouldFallBackToCompactColorIdentityWithoutChildRows() {
+            final CardEntity manual = cardRepository.save(card("Manual Color Seed", "Instant", "rare", 2, "WU",
+                    "Only compact identity is populated.", null, null, 2L, false, false, "en"));
+            manual.setColorIdentityColors(List.of());
+            cardRepository.saveAndFlush(manual);
+
+            final Page<CardEntity> exact = search(CardSearchCriteria.builder()
+                    .name("Manual Color Seed").colors("UW").build());
+            final Page<CardEntity> withinWu = search(CardSearchCriteria.builder()
+                    .name("Manual Color Seed").colors("WU").colorsMatch(ColorMatchMode.WITHIN).build());
+            final Page<CardEntity> withinW = search(CardSearchCriteria.builder()
+                    .name("Manual Color Seed").colors("W").colorsMatch(ColorMatchMode.WITHIN).build());
+            final Page<CardEntity> withinRed = search(CardSearchCriteria.builder()
+                    .name("Manual Color Seed").colors("R").colorsMatch(ColorMatchMode.WITHIN).build());
+            final Page<CardEntity> uniqueExact = uniqueSearch(CardSearchCriteria.builder()
+                    .name("Manual Color Seed").colors("WU").unique(true).build());
+            final Page<CardEntity> uniqueWithinRed = uniqueSearch(CardSearchCriteria.builder()
+                    .name("Manual Color Seed").colors("R").colorsMatch(ColorMatchMode.WITHIN).unique(true).build());
+
+            assertThat(names(exact)).containsExactly("Manual Color Seed");
+            assertThat(names(withinWu)).containsExactly("Manual Color Seed");
+            assertThat(names(withinW)).isEmpty();
+            assertThat(names(withinRed)).isEmpty();
+            assertThat(uniqueExact.getTotalElements()).isEqualTo(1);
+            assertThat(names(uniqueExact)).containsExactly("Manual Color Seed");
+            assertThat(uniqueWithinRed.getTotalElements()).isZero();
+        }
+
+        @Test
         @DisplayName("Should not match a single color inside a multicolor identity")
         void shouldNotMatchColorSubstring() {
             // Given
@@ -1116,6 +1146,26 @@ class CardRepositorySearchIntegrationTest extends PostgresDataJpaTest {
 
             // Then
             assertThat(result).extracting(CardEntity::getName).containsExactly("Lightning Bolt");
+        }
+
+        @Test
+        @DisplayName("Should keep only legal and restricted cards in the random format filter")
+        void shouldFilterRandomCardsByLegalityStatus() {
+            final CardEntity banned = cardRepository.save(card("Random Banned", "Instant", "common", 1, "R",
+                    "", null, null, 1L, false, false, "en"));
+            final CardEntity notLegal = cardRepository.save(card("Random Not Legal", "Instant", "common", 1, "U",
+                    "", null, null, 1L, false, false, "en"));
+            final CardEntity restricted = cardRepository.save(card("Random Restricted", "Instant", "common", 1, "B",
+                    "", null, null, 1L, false, false, "en"));
+            cardLegalityRepository.saveAllAndFlush(List.of(
+                    legality(banned.getId(), modern.getId(), "banned"),
+                    legality(notLegal.getId(), modern.getId(), "not_legal"),
+                    legality(restricted.getId(), modern.getId(), "restricted")));
+
+            final List<CardEntity> result = cardRepository.findRandomCards(10, null, null, modern.getId());
+
+            assertThat(result).extracting(CardEntity::getName)
+                    .containsExactlyInAnyOrder("Lightning Bolt", "Random Restricted");
         }
 
         @Test

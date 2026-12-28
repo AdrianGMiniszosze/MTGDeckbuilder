@@ -48,6 +48,8 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.observability.RequestIdFilter;
 
 import java.util.List;
 import java.util.Set;
@@ -549,6 +551,7 @@ class GlobalExceptionHandlerTest {
         appender.setContext((LoggerContext) LoggerFactory.getILoggerFactory());
         appender.start();
         logger.addAppender(appender);
+        MDC.put(RequestIdFilter.MDC_KEY, "req-unit-123");
 
         try {
             this.handler.handleDomainException(new DuplicateUserException("email", sentinel), request());
@@ -564,7 +567,14 @@ class GlobalExceptionHandlerTest {
                 assertThat(event.getFormattedMessage()).doesNotContain(sentinel, "duplicate key");
                 assertThat(event.getThrowableProxy()).isNull();
             });
+            assertThat(appender.list).extracting(ILoggingEvent::getFormattedMessage)
+                    .anySatisfy(message -> assertThat(message).contains(
+                            "Data integrity violation; requestId=req-unit-123",
+                            "DataIntegrityViolationException"))
+                    .anySatisfy(message -> assertThat(message).contains(
+                            "Unexpected error occurred; requestId=req-unit-123", "IllegalStateException"));
         } finally {
+            MDC.remove(RequestIdFilter.MDC_KEY);
             logger.detachAppender(appender);
             appender.stop();
         }

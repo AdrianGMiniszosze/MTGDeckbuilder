@@ -1,7 +1,9 @@
 package com.deckbuilder.mtgdeckbuilder.infrastructure;
 
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.AuthEmailOutboxEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.AuthEmailOutboxStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -38,4 +40,9 @@ public interface AuthEmailOutboxRepository extends JpaRepository<AuthEmailOutbox
 			""", nativeQuery = true)
 	List<AuthEmailOutboxEntity> lockExpiredTokenMessages(@Param("now") LocalDateTime now,
 			@Param("batchSize") int batchSize);
+
+	@Modifying
+	@Query("DELETE FROM AuthEmailOutboxEntity e WHERE e.status = :status AND e.createdAt < :cutoff")
+	int deleteByStatusAndCreatedAtBefore(@Param("status") AuthEmailOutboxStatus status,
+			@Param("cutoff") LocalDateTime cutoff);
 }

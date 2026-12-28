@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -26,17 +27,35 @@ public class AuthEmailOutboxClaimService {
 		final LocalDateTime now = LocalDateTime.now(this.clock);
 		for (final AuthEmailOutboxEntity expired : this.repository
 				.lockExpiredTokenMessages(now, this.properties.getBatchSize())) {
-			expired.setStatus(AuthEmailOutboxStatus.DEAD);
-			expired.setRecipient(null);
-			expired.setEncryptedToken(null);
-			expired.setTokenExpiresAt(null);
-			expired.setLockedUntil(null);
+			scrub(expired);
 		}
-		return this.repository.lockDueBatch(now, this.properties.getBatchSize()).stream().map(entity -> {
+		final List<AuthEmailOutboxDelivery> deliveries = new ArrayList<>();
+		for (final AuthEmailOutboxEntity entity : this.repository.lockDueBatch(now,
+				this.properties.getBatchSize())) {
+			if (entity.getStatus() == AuthEmailOutboxStatus.PROCESSING) {
+				// A crashed worker left this lease to expire: count that attempt so
+				// endless crashes eventually bury the message instead of looping.
+				final int attempts = entity.getAttemptCount() + 1;
+				entity.setAttemptCount(attempts);
+				if (attempts >= this.properties.getMaxAttempts()) {
+					scrub(entity);
+					continue;
+				}
+			}
 			entity.setStatus(AuthEmailOutboxStatus.PROCESSING);
 			entity.setLockedUntil(now.plus(this.properties.getLeaseDuration()));
-			return new AuthEmailOutboxDelivery(entity.getId(), entity.getMessageType(), entity.getPurpose(),
-					entity.getRecipient(), entity.getEncryptedToken(), entity.getAttemptCount());
-		}).toList();
+			deliveries.add(new AuthEmailOutboxDelivery(entity.getId(), entity.getMessageType(),
+					entity.getPurpose(), entity.getRecipient(), entity.getEncryptedToken(),
+					entity.getAttemptCount()));
+		}
+		return deliveries;
+	}
+
+	private static void scrub(AuthEmailOutboxEntity entity) {
+		entity.setStatus(AuthEmailOutboxStatus.DEAD);
+		entity.setRecipient(null);
+		entity.setEncryptedToken(null);
+		entity.setTokenExpiresAt(null);
+		entity.setLockedUntil(null);
 	}
 }

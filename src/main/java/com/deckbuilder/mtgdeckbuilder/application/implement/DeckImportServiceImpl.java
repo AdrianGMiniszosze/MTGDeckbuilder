@@ -187,7 +187,7 @@ public class DeckImportServiceImpl implements DeckImportService {
 			issues.add(issue(source.line(), DeckImportIssueCode.COPY_LIMIT,
 					String.format("%s: %d copies exceed the limit of %d.", violation.cardName(),
 							violation.currentQuantity(), violation.maxAllowed())));
-			if (!dryRun) {
+			if (!dryRun && mode != DeckImportMode.REPLACE) {
 				throw new DuplicateCardException(violation.cardName(), violation.currentQuantity(),
 						violation.maxAllowed());
 			}

@@ -31,7 +31,7 @@ The `prod` profile fails startup unless these are configured:
 the production validator logs a warning; use a secret-manager value, create the
 first admin, then disable it and restart.
 `application-prod.properties` disables Flyway auto-baselining; provision a clean
-schema with `V1`–`V32`. Do not set `baseline-on-migrate=true` to make a failed
+schema with `V1`–`V34`. Do not set `baseline-on-migrate=true` to make a failed
 migration appear successful.
 
 ## Migration rollout notes
@@ -80,23 +80,39 @@ applying Flyway and again after it finishes. On a clean install there is no
    `tag_recommendations` and `tagging_vocabulary_gaps`, and replaces the audit
    target check with `ck_canonical_card_tag_audit_target_type`. V28 preserves
    existing English values and V29 only adds objects; verify the columns,
-   tables, checks and indexes after rollout with steps 8–10.
+   tables, checks and indexes after rollout with steps 9–11.
 7. **Color identity compaction (`V30`).** V30 rebuilds/compacts
    `cards.color_identity` and adds `chk_cards_color_identity_compact` (null or
-   only `W`/`U`/`B`/`R`/`G`). Step 11 must report zero invalid values.
-8. **Auth email outbox (`V32`).** V32 creates `auth_email_outbox` with its
+   only `W`/`U`/`B`/`R`/`G`). Step 12 must report zero invalid values.
+8. **Canonical tag key convention (`V33`) and run checkpoints (`V34`).**
+   V33 normalizes hyphenated keys in canonical tags, tag keys, proposals and
+   vocabulary gaps to lowercase underscore slugs and aborts if normalization
+   collides in the canonical tag/key registries. Step 8 counts hyphenated and
+   invalid keys and lists every collision in all four tables; resolve them
+   before rollout. V34 adds `tagging_runs.error_code`,
+   `checkpoint_oracle_id` and `checkpoint_card_id` with its completion and
+   checkpoint checks (legacy failed runs receive `LEGACY_FAILURE`). Step 14
+   verifies the new columns and that no hyphenated key remains.
+9. **Auth email outbox (`V32`).** V32 creates `auth_email_outbox` with its
    message type/purpose and payload checks plus due/expiry indexes. Confirm the
-   table, constraints and indexes after rollout (steps 8–12), and configure the
+   table, constraints and indexes after rollout (steps 9–13), and configure the
    outbox worker and `AUTH_EMAIL_OUTBOX_ENCRYPTION_KEY` from the variables table.
-9. **Verification.** After Flyway completes, confirm step 1 ends at `V32` with
-   `success = true`, step 4 reports `indisvalid = true`, step 8 lists all
-   expected constraints (including the V21/V22, V29, V30 and V32 checks), and
-   the V22/V23 checks return zero unnormalized/over-limit rows, both V31 indexes
-   are valid, step 9 lists all fifteen V26/V27/V29/V32 tables and shows `label`
-   present with `label_es`/`label_en` absent, step 10 lists every V29/V31/V32
-   index as valid, step 11 returns zero invalid color identities, and step 12
-   returns zero invalid outbox payload rows. Then run the restore-rehearsal
-   tests described in [Database backups and rollout](#database-backups-and-rollout).
+   The scheduled worker counts expired `PROCESSING` leases as attempts, sends
+   with backoff capped per retry at 6 hours (30 seconds initial, doubling; the
+   default eight attempts span about 64 minutes and a final ~32-minute interval),
+   purges `DEAD` rows older than 7 days, and uses a two-thread scheduler pool so
+   SMTP timeouts do not block cleanup tasks.
+10. **Verification.** After Flyway completes, confirm step 1 ends at `V34` with
+    `success = true`, step 4 reports `indisvalid = true`, step 9 lists all
+    expected constraints (including the V21/V22, V29, V30, V32, V33 and V34
+    checks), and the V22/V23 checks return zero unnormalized/over-limit rows,
+    both V31 indexes are valid, step 10 lists all fifteen V26/V27/V29/V32
+    tables and shows `label` present with `label_es`/`label_en` absent, step 11
+    lists every V29/V31/V32 index as valid, step 12 returns zero invalid color
+    identities, step 13 returns zero invalid outbox payload rows, and step 14
+    returns zero remaining hyphenated keys plus the V34 columns (re-run step 8
+    to confirm zero key collisions). Then run the restore-rehearsal tests
+    described in [Database backups and rollout](#database-backups-and-rollout).
 
 Migration history remains forward-only. Never edit an applied `V*` file and
 never set `baseline-on-migrate=true` to hide a failed migration.
@@ -183,11 +199,14 @@ wildcard/non-HTTPS CORS, disabled shared rate limits, and auto-baselining.
 - Authentication messages are committed to PostgreSQL with their action-token
   rows, then sent by a scheduled worker. Delivery is at-least-once: the worker
   leases rows across replicas and retries transient failures with exponential
-  backoff (30 seconds to 6 hours, eight attempts by default). Expired or
-  exhausted token payloads are scrubbed; monitor the failure counter and the
-  outbox's oldest pending/dead rows during rollout. Configure an alert when
-  `auth.email.delivery.failure` increases over a five-minute window; keep tags
-  limited to `purpose`.
+  backoff (30 seconds initial, doubling, capped at 6 hours per retry; with the
+  default eight attempts the last interval is ~32 minutes and the total retry
+  window is ~64 minutes). Expired or exhausted token payloads are scrubbed and
+  `DEAD` rows older than 7 days are purged on a schedule; the scheduler uses a
+  two-thread pool so SMTP timeouts do not block other jobs. Monitor the failure
+  counter and the outbox's oldest pending/dead rows during rollout. Configure an
+  alert when `auth.email.delivery.failure` increases over a five-minute window;
+  keep tags limited to `purpose`.
 - Email action delivery failures are counted by `auth.email.delivery.failure`
   with purpose-only tags; metrics and logs contain no email address or token.
   Resend/reset requests remain generic `202`, even when SMTP is unavailable or

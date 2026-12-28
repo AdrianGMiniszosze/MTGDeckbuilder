@@ -1,11 +1,13 @@
 package com.deckbuilder.mtgdeckbuilder.infrastructure.exception;
 
+import com.deckbuilder.mtgdeckbuilder.infrastructure.observability.RequestIdFilter;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.RefreshCookieService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -331,7 +333,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(DataIntegrityViolationException ex,
 			HttpServletRequest request) {
-		log.error("Data integrity violation");
+		log.error("Data integrity violation; requestId={} exception={}",
+				MDC.get(RequestIdFilter.MDC_KEY), ex.getClass().getName());
 
 		String message = "Data integrity violation occurred";
 		if (ex.getMessage() != null) {
@@ -488,7 +491,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	 */
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<ErrorResponse> handleGenericException(Exception ex, HttpServletRequest request) {
-		log.error("Unexpected error occurred");
+		log.error("Unexpected error occurred; requestId={} exception={}",
+				MDC.get(RequestIdFilter.MDC_KEY), ex.getClass().getName());
 
 		final ErrorResponse error = ErrorResponse.builder().success(false)
 				.message("An unexpected error occurred. Please try again later.").error("INTERNAL_SERVER_ERROR")

@@ -6,6 +6,13 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.UserRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.AuthEmailOutboxRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.UserEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthEmailOutboxWorker;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.JwtProperties;
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
@@ -28,7 +35,12 @@ import org.mockito.ArgumentCaptor;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -72,6 +84,9 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 
 	@Autowired
 	private PasswordHasher passwordHasher;
+
+	@Autowired
+	private JwtProperties jwtProperties;
 
 	@Autowired
 	private ObjectMapper objectMapper;
@@ -364,6 +379,42 @@ class AuthIntegrationTest extends PostgresIntegrationTest {
 		this.mockMvc
 			.perform(post("/auth/refresh").cookie(new Cookie(REFRESH_COOKIE, refresh)))
 			.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	@DisplayName("Should still log out with an expired access token and a valid refresh cookie")
+	void shouldLogoutWithExpiredAccessToken() throws Exception {
+		final String refresh = loginCookie();
+		final String expiredAccess = this.expiredAccessToken();
+
+		this.mockMvc
+			.perform(post("/auth/logout")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + expiredAccess)
+				.cookie(new Cookie(REFRESH_COOKIE, refresh)))
+			.andExpect(status().isNoContent())
+			.andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=0")))
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
+
+		this.mockMvc
+			.perform(post("/auth/refresh").cookie(new Cookie(REFRESH_COOKIE, refresh)))
+			.andExpect(status().isUnauthorized());
+	}
+
+	private String expiredAccessToken() {
+		final Instant now = Instant.now();
+		final JwtClaimsSet claims = JwtClaimsSet.builder()
+			.issuer(this.jwtProperties.getIssuer())
+			.subject(this.user.getUsername())
+			.issuedAt(now.minus(2, ChronoUnit.HOURS))
+			.expiresAt(now.minus(1, ChronoUnit.HOURS))
+			.claim("uid", this.user.getId())
+			.claim("role", this.user.getRole())
+			.build();
+		final SecretKey key = new SecretKeySpec(
+				this.jwtProperties.getSecret().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+		final NimbusJwtEncoder encoder = new NimbusJwtEncoder(new ImmutableSecret<>(key));
+		return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+			.getTokenValue();
 	}
 
 	@Test

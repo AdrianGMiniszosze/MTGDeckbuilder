@@ -782,7 +782,7 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 
 		importRequest(deck, "5 Lightning Bolt", "replace", false)
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error").value("DUPLICATE_CARD_LIMIT_EXCEEDED"));
+			.andExpect(jsonPath("$.error").value("IMPORT_HAS_UNRESOLVED"));
 		assertThat(this.cardInDeckRepository.findByDeckId(deck.getId())).isEmpty();
 
 		this.standard.setMinDeckSize(60);
@@ -791,6 +791,28 @@ class DeckImportIntegrationTest extends PostgresIntegrationTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.deck.validation_status").value("illegal"));
 		assertThat(row(deck, this.negate, "main", "nonfoil").getQuantity()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("Should return IMPORT_HAS_UNRESOLVED when a replace has both resolution and copy issues")
+	void shouldAbortReplaceWithCombinedIssuesBeforeCopyLimitException() throws Exception {
+		final DeckEntity deck = deck(this.standard, this.owner, false);
+		addRow(deck, this.counterspell, 2, "main", "nonfoil");
+
+		importRequest(deck, "5 Lightning Bolt\n1 Unknown Card", "replace", true)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.dry_run").value(true))
+			.andExpect(jsonPath("$.issues[*].code", hasItem("CARD_NOT_FOUND")))
+			.andExpect(jsonPath("$.issues[*].code", hasItem("COPY_LIMIT")));
+
+		importRequest(deck, "5 Lightning Bolt\n1 Unknown Card", "replace", false)
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("IMPORT_HAS_UNRESOLVED"));
+
+		final List<CardInDeckEntity> rows = this.cardInDeckRepository.findByDeckId(deck.getId());
+		assertThat(rows).hasSize(1);
+		assertThat(rows.getFirst().getCardId()).isEqualTo(this.counterspell.getId());
+		assertThat(rows.getFirst().getQuantity()).isEqualTo(2);
 	}
 
 	@Test
