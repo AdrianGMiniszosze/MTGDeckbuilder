@@ -5,6 +5,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.AuthEmailOutboxRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.AuthEmailOutboxEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.AuthEmailOutboxStatus;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthEmailOutboxClaimService;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthEmailOutboxStateService;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.security.AuthEmailOutboxWorker;
 import com.deckbuilder.mtgdeckbuilder.model.AuthEmailMessageType;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -47,6 +48,9 @@ class AuthEmailOutboxIntegrationTest extends PostgresIntegrationTest {
 
 	@Autowired
 	private AuthEmailOutboxWorker worker;
+
+	@Autowired
+	private AuthEmailOutboxStateService stateService;
 
 	@Autowired
 	private MeterRegistry meterRegistry;
@@ -135,12 +139,69 @@ class AuthEmailOutboxIntegrationTest extends PostgresIntegrationTest {
 		assertThat(claimed).hasSize(1);
 		assertThat(this.claimService.claimDue()).isEmpty();
 
-		final AuthEmailOutboxEntity queued = this.repository.findAll().getFirst();
+		AuthEmailOutboxEntity queued = this.repository.findAll().getFirst();
 		assertThat(queued.getStatus()).isEqualTo(AuthEmailOutboxStatus.PROCESSING);
 		queued.setLockedUntil(LocalDateTime.now(Clock.systemUTC()).minusSeconds(1));
 		this.repository.saveAndFlush(queued);
 
 		assertThat(this.claimService.claimDue()).hasSize(1);
+		queued = this.repository.findAll().getFirst();
+		assertThat(queued.getAttemptCount()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("Should count expired leases and bury a repeatedly abandoned notice")
+	void shouldCountExpiredLeasesUntilDead() {
+		this.outbox.enqueue(AuthEmailMessageType.EMAIL_CHANGE_NOTICE, "old@example.test", null);
+		assertThat(this.claimService.claimDue()).hasSize(1);
+
+		for (int attempt = 1; attempt < 4; attempt++) {
+			AuthEmailOutboxEntity queued = this.repository.findAll().getFirst();
+			queued.setLockedUntil(LocalDateTime.now(Clock.systemUTC()).minusSeconds(1));
+			this.repository.saveAndFlush(queued);
+
+			assertThat(this.claimService.claimDue()).hasSize(1);
+			queued = this.repository.findById(queued.getId()).orElseThrow();
+			assertThat(queued.getStatus()).isEqualTo(AuthEmailOutboxStatus.PROCESSING);
+			assertThat(queued.getAttemptCount()).isEqualTo(attempt);
+		}
+
+		AuthEmailOutboxEntity queued = this.repository.findAll().getFirst();
+		queued.setLockedUntil(LocalDateTime.now(Clock.systemUTC()).minusSeconds(1));
+		this.repository.saveAndFlush(queued);
+
+		assertThat(this.claimService.claimDue()).isEmpty();
+		queued = this.repository.findById(queued.getId()).orElseThrow();
+		assertThat(queued.getStatus()).isEqualTo(AuthEmailOutboxStatus.DEAD);
+		assertThat(queued.getAttemptCount()).isEqualTo(4);
+		assertThat(queued.getRecipient()).isNull();
+	}
+
+	@Test
+	@DisplayName("Should purge only dead rows older than the retention window")
+	void shouldPurgeOldDeadRows() {
+		final LocalDateTime now = LocalDateTime.now(Clock.systemUTC());
+		this.outbox.enqueue(AuthEmailMessageType.VERIFICATION, "old-dead@example.test", "old-token");
+		this.outbox.enqueue(AuthEmailMessageType.VERIFICATION, "fresh-dead@example.test", "fresh-token");
+		final List<AuthEmailOutboxEntity> rows = this.repository.findAll();
+		final AuthEmailOutboxEntity oldDead = rows.stream()
+				.filter(row -> "old-dead@example.test".equals(row.getRecipient())).findFirst().orElseThrow();
+		oldDead.setStatus(AuthEmailOutboxStatus.DEAD);
+		oldDead.setRecipient(null);
+		oldDead.setEncryptedToken(null);
+		oldDead.setTokenExpiresAt(null);
+		oldDead.setCreatedAt(now.minusDays(8));
+		final AuthEmailOutboxEntity freshDead = rows.stream()
+				.filter(row -> "fresh-dead@example.test".equals(row.getRecipient())).findFirst().orElseThrow();
+		freshDead.setStatus(AuthEmailOutboxStatus.DEAD);
+		freshDead.setRecipient(null);
+		freshDead.setEncryptedToken(null);
+		freshDead.setTokenExpiresAt(null);
+		this.repository.saveAllAndFlush(List.of(oldDead, freshDead));
+
+		assertThat(this.stateService.purgeDead()).isEqualTo(1);
+		assertThat(this.repository.findById(oldDead.getId())).isEmpty();
+		assertThat(this.repository.findById(freshDead.getId())).isPresent();
 	}
 
 	@Test

@@ -7,6 +7,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.web.cors.CorsConfiguration;
 
 import java.util.List;
@@ -52,6 +53,22 @@ class SecurityConfigTest {
 		assertThat(configuration.getAllowedOrigins()).containsExactly("http://localhost:3000");
 		assertThat(configuration.getAllowedHeaders()).containsExactly("Authorization", "Content-Type", "If-Match");
 		assertThat(configuration.getExposedHeaders()).containsExactly("Retry-After");
+	}
+
+	@Test
+	@DisplayName("Should ignore bearer tokens on public auth POST routes")
+	void shouldIgnoreBearerOnPublicAuthRoutes() {
+		final BearerTokenResolver resolver = config().bearerTokenResolver();
+		final MockHttpServletRequest logout = new MockHttpServletRequest("POST", "/auth/logout");
+		logout.addHeader("Authorization", "Bearer expired");
+		final MockHttpServletRequest me = new MockHttpServletRequest("GET", "/auth/me");
+		me.addHeader("Authorization", "Bearer expired");
+		final MockHttpServletRequest getLogout = new MockHttpServletRequest("GET", "/auth/logout");
+		getLogout.addHeader("Authorization", "Bearer expired");
+
+		assertThat(resolver.resolve(logout)).isNull();
+		assertThat(resolver.resolve(me)).isEqualTo("expired");
+		assertThat(resolver.resolve(getLogout)).isEqualTo("expired");
 	}
 
 	private static SecurityConfig config() {

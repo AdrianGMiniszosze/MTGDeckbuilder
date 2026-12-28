@@ -307,6 +307,36 @@ class DeckEditorOpsHttpIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("Should validate copy limits against the new format when PUT changes format and contents")
+	void shouldValidateCopyLimitAgainstNewFormatOnUpdate() throws Exception {
+		final String suffix = UUID.randomUUID().toString().substring(0, 8);
+		final FormatEntity singleton = this.formatRepository.save(FormatEntity.builder()
+			.name("Singleton " + suffix)
+			.description("One copy per card")
+			.minDeckSize(0)
+			.maxCopies(1)
+			.tracksLegality(false)
+			.build());
+		final DeckEntity deck = saveDeck("Format Change Limit Deck", this.owner, "draft", true);
+		addRow(deck, this.bolt, 1, "main", "nonfoil", LocalDateTime.now());
+
+		this.mockMvc.perform(put("/decks/{id}", deck.getId())
+				.header("Authorization", bearer(this.owner))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"deck_name":"Now Singleton","format":%d,
+						 "deck_contents":[{"card_id":%d,"quantity":2,"section":"main","finish":"nonfoil"}]}
+						""".formatted(singleton.getId(), this.bolt.getId())))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("DUPLICATE_CARD_LIMIT_EXCEEDED"));
+
+		final DeckEntity stored = this.deckRepository.findById(deck.getId()).orElseThrow();
+		assertThat(stored.getFormatId()).isEqualTo(this.format.getId());
+		assertThat(stored.getVersion()).isEqualTo(1L);
+		assertThat(row(deck, this.bolt, "main", "nonfoil").getQuantity()).isEqualTo(1);
+	}
+
+	@Test
 	@DisplayName("Should reject identical moves, missing rows and destination overflow without writing")
 	void shouldRejectInvalidEditorOperations() throws Exception {
 		final DeckEntity deck = saveDeck("Invalid Moves Deck", this.owner, "draft", true);

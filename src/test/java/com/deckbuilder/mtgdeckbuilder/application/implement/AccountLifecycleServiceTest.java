@@ -154,7 +154,6 @@ class AccountLifecycleServiceTest {
 		verify(this.refreshTokenService, never()).revokeAllForUser(any());
 	}
 
-	@Test
 	private static User user(Long id, String email, boolean verified, boolean active) {
 		return User.builder().id(id).name("Test").username("testuser").email(email).role("USER").isActive(active)
 				.emailVerifiedAt(verified ? java.time.LocalDateTime.now() : null).build();

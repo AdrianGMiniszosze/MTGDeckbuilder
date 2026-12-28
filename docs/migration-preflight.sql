@@ -1,4 +1,4 @@
--- Read-only preflight/postflight checks for applying migrations V16-V32 to an
+-- Read-only preflight/postflight checks for applying migrations V16-V34 to an
 -- existing database. Run against a restored production backup (or a read-only
 -- production snapshot) before deploying, and again after Flyway finishes.
 -- Every statement is a SELECT; nothing here mutates data or schema.
@@ -87,15 +87,79 @@ WHERE purpose = 'EMAIL_CHANGE'
   AND (context <> lower(btrim(context)) OR btrim(context) = '')
 ORDER BY id;
 
--- 8. Postflight after Flyway completes:
--- - flyway_schema_history ends with V32 and success = true;
+-- 8. V33 preflight: legacy hyphenated keys are normalized to underscore slugs.
+-- The migration aborts when two keys collide after replacing '-' with '_' and
+-- its final CHECK constraints reject any key that is not a lowercase underscore
+-- slug. Review these counts and the collision list before deploying.
+-- These tables exist from V26/V29; on a snapshot older than V26, run this block
+-- after those migrations are applied and before V33.
+SELECT 'canonical_card_tags' AS table_name,
+       COUNT(*) FILTER (WHERE position('-' in tag_key) > 0) AS hyphenated,
+       COUNT(*) FILTER (
+           WHERE replace(tag_key, '-', '_') !~ '^[a-z0-9]+(_[a-z0-9]+)*$'
+       ) AS invalid_after_normalization
+FROM canonical_card_tags
+UNION ALL
+SELECT 'canonical_card_tag_keys',
+       COUNT(*) FILTER (WHERE position('-' in alias_key) > 0),
+       COUNT(*) FILTER (
+           WHERE replace(alias_key, '-', '_') !~ '^[a-z0-9]+(_[a-z0-9]+)*$'
+       )
+FROM canonical_card_tag_keys
+UNION ALL
+SELECT 'canonical_card_tag_proposals',
+       COUNT(*) FILTER (WHERE position('-' in proposed_key) > 0),
+       COUNT(*) FILTER (
+           WHERE replace(proposed_key, '-', '_') !~ '^[a-z0-9]+(_[a-z0-9]+)*$'
+       )
+FROM canonical_card_tag_proposals
+UNION ALL
+SELECT 'tagging_vocabulary_gaps',
+       COUNT(*) FILTER (WHERE suggested_key IS NOT NULL AND position('-' in suggested_key) > 0),
+       COUNT(*) FILTER (
+           WHERE suggested_key IS NOT NULL AND (
+               length(replace(suggested_key, '-', '_')) > 100
+               OR replace(suggested_key, '-', '_') !~ '^[a-z0-9]+(_[a-z0-9]+)*$'
+           )
+       )
+FROM tagging_vocabulary_gaps;
+
+-- Expected empty. V33 aborts for collisions in canonical_card_tags or
+-- canonical_card_tag_keys; proposal/gap collisions also require manual review.
+SELECT table_name,
+       normalized_key,
+       COUNT(*) AS row_count,
+       string_agg(original_key, ', ' ORDER BY original_key) AS original_keys
+FROM (
+    SELECT 'canonical_card_tags' AS table_name,
+           replace(tag_key, '-', '_') AS normalized_key,
+           tag_key AS original_key
+    FROM canonical_card_tags
+    UNION ALL
+    SELECT 'canonical_card_tag_keys', replace(alias_key, '-', '_'), alias_key
+    FROM canonical_card_tag_keys
+    UNION ALL
+    SELECT 'canonical_card_tag_proposals', replace(proposed_key, '-', '_'), proposed_key
+    FROM canonical_card_tag_proposals
+    UNION ALL
+    SELECT 'tagging_vocabulary_gaps', replace(suggested_key, '-', '_'), suggested_key
+    FROM tagging_vocabulary_gaps
+    WHERE suggested_key IS NOT NULL
+) keyed
+GROUP BY table_name, normalized_key
+HAVING COUNT(*) > 1
+ORDER BY table_name, normalized_key;
+
+-- 9. Postflight after Flyway completes:
+-- - flyway_schema_history ends with V34 and success = true;
 -- - all three trigram indexes exist and indisvalid = true (step 4);
 -- - every constraint below exists;
--- - the V22 query from step 5 returns over_limit = 0;
--- - the V23 queries from step 7 return unnormalized counts = 0;
--- - step 9 shows all expected tables and single-label columns;
--- - step 10 shows all V29/V31/V32 indexes valid;
--- - steps 11-12 return zero invalid color identities and outbox payloads.
+-- - the V22/V23 queries from steps 5 and 7 return zero over-limit/blank rows;
+-- - step 8 returns zero hyphenated, invalid or colliding keys;
+-- - step 10 shows all expected tables and single-label columns;
+-- - step 11 shows all V29/V31/V32 indexes valid;
+-- - steps 12-13 return zero invalid color identities and outbox payloads;
+-- - step 14 shows V34 columns and no remaining V33 hyphenated keys.
 SELECT conname, pg_get_constraintdef(oid) AS definition
 FROM pg_constraint
 WHERE conname IN (
@@ -103,7 +167,13 @@ WHERE conname IN (
     'card_deck_quantity_max_check',
     'chk_cards_color_identity_compact',
     'ck_canonical_card_tag_audit_target_type',
+    'ck_canonical_card_tags_tag_key_normalized',
+    'ck_canonical_card_tag_keys_normalized',
+    'ck_canonical_card_tag_proposals_key',
+    'ck_tagging_vocabulary_gaps_suggested_key',
     'ck_tagging_runs_completion',
+    'ck_tagging_runs_error_code',
+    'ck_tagging_runs_checkpoint',
     'ck_tagging_run_items_identity',
     'ck_tagging_run_items_error',
     'ck_tag_recommendations_identity',
@@ -114,7 +184,7 @@ WHERE conname IN (
 )
 ORDER BY conname;
 
--- 9. V26/V27/V28/V29/V32 tables and single-label columns exist after migration.
+-- 10. V26/V27/V28/V29/V32 tables and single-label columns exist after migration.
 SELECT to_regclass('canonical_card_tags') AS canonical_card_tags,
        to_regclass('canonical_card_tag_keys') AS canonical_card_tag_keys,
        to_regclass('canonical_card_tag_assignments') AS canonical_card_tag_assignments,
@@ -141,7 +211,7 @@ WHERE table_schema = current_schema()
 GROUP BY table_name
 ORDER BY table_name;
 
--- 10. V29/V31/V32 indexes exist and are valid after migration.
+-- 11. V29/V31/V32 indexes exist and are valid after migration.
 SELECT c.relname AS index_name,
        i.indisvalid,
        i.indisready
@@ -167,16 +237,36 @@ WHERE c.relname IN (
 )
 ORDER BY c.relname;
 
--- 11. V30 postflight: cards.color_identity is null or compact W/U/B/R/G.
+-- 12. V30 postflight: cards.color_identity is null or compact W/U/B/R/G.
 SELECT COUNT(*) FILTER (
            WHERE color_identity IS NOT NULL AND color_identity !~ '^[WUBRG]*$'
        ) AS invalid_color_identity
 FROM cards;
 
--- 12. V32 postflight: outbox payload invariants hold.
+-- 13. V32 postflight: outbox payload invariants hold.
 SELECT COUNT(*) FILTER (
            WHERE status = 'DEAD'
              AND (recipient IS NOT NULL OR encrypted_token IS NOT NULL OR token_expires_at IS NOT NULL)
        ) AS invalid_dead_payload,
        COUNT(*) FILTER (WHERE status <> 'DEAD' AND recipient IS NULL) AS missing_recipient
 FROM auth_email_outbox;
+
+-- 14. V33/V34 postflight: no hyphenated tag key remains and the new run
+-- checkpoint/error columns exist.
+SELECT COUNT(*) FILTER (WHERE position('-' in key) > 0) AS remaining_hyphenated_keys
+FROM (
+    SELECT tag_key AS key FROM canonical_card_tags
+    UNION ALL
+    SELECT alias_key FROM canonical_card_tag_keys
+    UNION ALL
+    SELECT proposed_key FROM canonical_card_tag_proposals
+    UNION ALL
+    SELECT suggested_key FROM tagging_vocabulary_gaps WHERE suggested_key IS NOT NULL
+) keys;
+
+SELECT column_name, data_type
+FROM information_schema.columns
+WHERE table_schema = current_schema()
+  AND table_name = 'tagging_runs'
+  AND column_name IN ('error_code', 'checkpoint_oracle_id', 'checkpoint_card_id')
+ORDER BY column_name;

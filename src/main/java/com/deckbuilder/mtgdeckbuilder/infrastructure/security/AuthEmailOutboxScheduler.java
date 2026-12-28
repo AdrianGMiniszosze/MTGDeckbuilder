@@ -14,9 +14,15 @@ import org.springframework.stereotype.Component;
 public class AuthEmailOutboxScheduler {
 
 	private final AuthEmailOutboxWorker worker;
+	private final AuthEmailOutboxStateService stateService;
 
 	@Scheduled(fixedDelayString = "${app.security.email.outbox.poll-delay:PT5S}")
 	public void poll() {
 		this.worker.processDueMessages();
+	}
+
+	@Scheduled(fixedDelayString = "${app.security.email.outbox.purge-delay:PT1H}")
+	public void purge() {
+		this.stateService.purgeDead();
 	}
 }

@@ -14,6 +14,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotLegalExcep
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DuplicateCardException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidQueryParameterException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.StaleDeckVersionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.DeckEntityMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
@@ -339,7 +340,6 @@ class DeckServiceImplTest {
 	@DisplayName("Should forward the viewer and filters to summary visibility")
 	void shouldForwardSummaryFilters() {
 		// Given
-		when(this.currentActorProvider.currentActorOrNull()).thenReturn(null);
 		when(this.deckRepository.searchVisible(eq(4L), isNull(), eq("draft"), isNull(), eq(false),
 				any(Pageable.class))).thenReturn(Page.empty(PageRequest.of(0, 10)));
 
@@ -494,6 +494,26 @@ class DeckServiceImplTest {
 		verify(this.deckValidationService).evaluateAll(lastBatch);
 		verify(this.deckRepository).searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true), eq(firstRequest));
 		verify(this.deckRepository).searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true), eq(secondRequest));
+	}
+
+	@Test
+	@DisplayName("Should cap the number of decks evaluated by a validation filter")
+	void shouldCapValidationFilterScan() {
+		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true), any(Pageable.class)))
+			.thenAnswer(invocation -> {
+				final Pageable requested = invocation.getArgument(5);
+				final int first = requested.getPageNumber() * 100 + 1;
+				final List<DeckEntity> content = IntStream.range(first, Math.min(first + 100, 1_001))
+					.mapToObj(id -> summaryDeck((long) id, "Deck " + id))
+					.toList();
+				return new PageImpl<>(content, requested, 1_001);
+			});
+		when(this.deckValidationService.evaluateAll(anyList())).thenReturn(Map.of());
+
+		assertThatThrownBy(() -> this.deckService.getAllPage(10, 0, null, null, null, null, true, null, ADMIN))
+			.isInstanceOf(InvalidQueryParameterException.class)
+			.hasMessageContaining("too many visible decks");
+		verify(this.deckValidationService, times(10)).evaluateAll(anyList());
 	}
 
 	@Test
@@ -2076,18 +2096,18 @@ class DeckServiceImplTest {
 	@Test
 	@DisplayName("Should forward both anonymous and signed-in viewers to visibility")
 	void shouldForwardViewersToVisibilityFilter() {
-		when(this.currentActorProvider.currentActorOrNull()).thenReturn(null, new Actor(4L, "janedoe", false));
 		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), isNull(), eq(false),
 				any(Pageable.class))).thenReturn(Page.empty());
 		when(this.deckRepository.searchVisible(eq(4L), isNull(), eq("draft"), eq(4L), eq(false),
 				any(Pageable.class))).thenReturn(Page.empty());
 
-		assertThat(this.deckService.getAll(10, 0, null, null, null, null)).isEmpty();
 		final Actor viewer = new Actor(4L, "janedoe", false);
+		assertThat(this.deckService.getAll(10, 0, null, null, null, null)).isEmpty();
 		assertThat(this.deckService.getAll(10, 0, 4L, null, DeckStatus.DRAFT, viewer)).isEmpty();
 
 		verify(this.deckRepository).searchVisible(null, null, null, null, false, Pageable.ofSize(10));
 		verify(this.deckRepository).searchVisible(4L, null, "draft", 4L, false, Pageable.ofSize(10));
+		verify(this.currentActorProvider, never()).currentActorOrNull();
 	}
 
 	private void useReviewerContext() {

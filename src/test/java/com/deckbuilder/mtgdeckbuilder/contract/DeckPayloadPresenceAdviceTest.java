@@ -1,6 +1,7 @@
 package com.deckbuilder.mtgdeckbuilder.contract;
 
 import com.deckbuilder.apigenerator.openapi.api.model.DeckDTO;
+import com.deckbuilder.apigenerator.openapi.api.model.LoginRequestDTO;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -34,12 +36,14 @@ class DeckPayloadPresenceAdviceTest {
 	}
 
 	@Test
-	@DisplayName("Should only inspect deck bodies")
-	void shouldOnlyInspectDeckBodies() throws Exception {
-		final Class<? extends HttpMessageConverter<?>> converter = JacksonJsonHttpMessageConverter.class;
+	@DisplayName("Should limit and replay every JSON request body")
+	void shouldCoverEveryJsonBody() throws Exception {
+		final Class<? extends HttpMessageConverter<?>> json = JacksonJsonHttpMessageConverter.class;
 
-		assertThat(this.advice.supports(parameter(DeckDTO.class), DeckDTO.class, converter)).isTrue();
-		assertThat(this.advice.supports(parameter(String.class), String.class, converter)).isFalse();
+		assertThat(this.advice.supports(parameter(DeckDTO.class), DeckDTO.class, json)).isTrue();
+		assertThat(this.advice.supports(parameter(LoginRequestDTO.class), LoginRequestDTO.class, json)).isTrue();
+		assertThat(this.advice.supports(parameter(String.class), String.class,
+				StringHttpMessageConverter.class)).isFalse();
 	}
 
 	@Test
@@ -64,6 +68,10 @@ class DeckPayloadPresenceAdviceTest {
 
 		assertThatThrownBy(() -> this.advice.beforeBodyRead(new MockHttpInputMessage(oversizedBody),
 				parameter(DeckDTO.class), DeckDTO.class, JacksonJsonHttpMessageConverter.class))
+			.isInstanceOf(RuntimeException.class)
+			.hasMessage("JSON request body exceeds 1000000 bytes");
+		assertThatThrownBy(() -> this.advice.beforeBodyRead(new MockHttpInputMessage(oversizedBody),
+				parameter(LoginRequestDTO.class), LoginRequestDTO.class, JacksonJsonHttpMessageConverter.class))
 			.isInstanceOf(RuntimeException.class)
 			.hasMessage("JSON request body exceeds 1000000 bytes");
 	}
@@ -128,6 +136,10 @@ class DeckPayloadPresenceAdviceTest {
 
 	@SuppressWarnings("unused")
 	private void sample(DeckDTO deckDTO) {
+	}
+
+	@SuppressWarnings("unused")
+	private void sample(LoginRequestDTO loginRequestDTO) {
 	}
 
 	@SuppressWarnings("unused")

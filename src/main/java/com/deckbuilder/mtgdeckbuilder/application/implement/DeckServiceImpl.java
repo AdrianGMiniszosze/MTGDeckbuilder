@@ -19,6 +19,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DuplicateCardExce
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.ForbiddenOperationException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.FolderNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidQueryParameterException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.StaleDeckVersionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.mapper.DeckEntityMapper;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CardEntity;
@@ -65,6 +66,7 @@ import java.util.stream.Collectors;
 public class DeckServiceImpl implements DeckService {
 	private static final int MAX_QUANTITY = 9999;
 	private static final int VALIDATION_BATCH_SIZE = 100;
+	private static final int MAX_VALIDATION_FILTER_DECKS = 1_000;
 
 	private final DeckRepository deckRepository;
 	private final DeckEntityMapper deckEntityMapper;
@@ -145,9 +147,8 @@ public class DeckServiceImpl implements DeckService {
 	private VisiblePage resolveVisiblePage(int pageSize, int pageNumber, Long userId, Long formatId,
 			DeckStatus status, String name, Boolean hasIssues, ValidationStatus validationStatus, Actor viewer,
 			boolean computePageValidation) {
-		final Actor actor = this.currentActorProvider.currentActorOrNull();
-		final Long viewerId = actor != null ? actor.userId() : null;
-		final boolean admin = actor != null && actor.admin();
+		final Long viewerId = viewer != null ? viewer.userId() : null;
+		final boolean admin = viewer != null && viewer.admin();
 		final String statusValue = status != null ? status.getValue() : null;
 		final String namePattern = SqlLikePattern.contains(name);
 		final boolean validationFilter = hasIssues != null || validationStatus != null;
@@ -156,6 +157,7 @@ public class DeckServiceImpl implements DeckService {
 			final List<DeckEntity> pageEntities = new ArrayList<>(pageSize);
 			final Map<Long, DeckValidationResult> pageValidations = new HashMap<>();
 			int totalCount = 0;
+			int scanned = 0;
 			Pageable batchPage = PageRequest.of(0, VALIDATION_BATCH_SIZE, Sort.by("id").ascending());
 			while (true) {
 				final Page<DeckEntity> batch = this.queryVisible(userId, formatId, statusValue, namePattern, viewerId,
@@ -177,8 +179,13 @@ public class DeckServiceImpl implements DeckService {
 						totalCount++;
 					}
 				}
+				scanned += batch.getNumberOfElements();
 				if (!batch.hasNext()) {
 					break;
+				}
+				if (scanned >= MAX_VALIDATION_FILTER_DECKS) {
+					throw new InvalidQueryParameterException(
+							"The validation filter matches too many visible decks; narrow the filters");
 				}
 				batchPage = batch.nextPageable();
 			}
@@ -439,7 +446,15 @@ public class DeckServiceImpl implements DeckService {
 				? null
 				: normalizeCards(id, deck.getCards());
 		if (normalizedCards != null) {
-			this.checkCopyLimits(existing, copyRows(id, normalizedCards));
+			// Copy limits must use the incoming format without mutating the stored
+			// entity before validation succeeds.
+			final Long previousFormatId = existing.getFormatId();
+			existing.setFormatId(deck.getFormatId());
+			try {
+				this.checkCopyLimits(existing, copyRows(id, normalizedCards));
+			} finally {
+				existing.setFormatId(previousFormatId);
+			}
 		}
 		final List<Long> commanderCardIds = reconcileCommanderIds(id, deck.getCommanderCardIds(), normalizedCards);
 

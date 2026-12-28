@@ -27,6 +27,12 @@ public class AuthEmailOutboxStateService {
 	}
 
 	@Transactional
+	public int purgeDead() {
+		final LocalDateTime cutoff = LocalDateTime.now(this.clock).minus(this.properties.getDeadRetention());
+		return this.repository.deleteByStatusAndCreatedAtBefore(AuthEmailOutboxStatus.DEAD, cutoff);
+	}
+
+	@Transactional
 	public void failed(long id) {
 		final AuthEmailOutboxEntity entity = this.repository.findById(id)
 				.orElseThrow(() -> new IllegalStateException("Claimed authentication email is missing"));

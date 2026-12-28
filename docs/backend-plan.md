@@ -59,7 +59,7 @@ Esta regla es operativa para cualquier sesion; no hace falta que el usuario pida
   `user_id + card_id + finish + condition + language`, merge al crear, cantidad 9999,
   filtros, orden, paginacion y `Cache-Control: no-store` (D-057).
 - **`B-DATA-IMPORT`**: importador Scryfall agrupado con upsert por `scryfall_id`, staging de
-  rulings, migraciones inmutables V1–V32, smoke Flyway y validacion de esquema.
+  rulings, migraciones inmutables V1–V34, smoke Flyway y validacion de esquema.
 
 ## Backlog MVP coordinado
 
@@ -117,17 +117,18 @@ normal, pero impiden paridad total o eficiencia a escala.
 - **Pareja:** Sin pareja frontend; no cambia el contrato visible.
 - **Implementado (`#72`, D-101):**
   - Los filtros de validacion de mazos recorren candidatos visibles en paginas de 100,
-    retienen solo la pagina solicitada y conservan el conteo total y el orden por id.
+    retienen solo la pagina solicitada y conservan el conteo total y el orden por id;
+    el escaneo se corta a 1.000 mazos con `400 INVALID_PARAMETER` para acotar el coste.
   - `/cards/{id}/printings` filtra, ordena y pagina impresiones en PostgreSQL; solo
     carga los sets de la pagina actual.
-  - La inspeccion de campos de cuerpos `DeckDTO` usa un parser streaming y limita la
-    lectura a `app.http.max-json-body-bytes` (1.000.000 por defecto); el exceso devuelve
-    `413 REQUEST_BODY_TOO_LARGE`.
+  - Cualquier cuerpo JSON usa un parser streaming y limita la lectura a
+    `app.http.max-json-body-bytes` (1.000.000 por defecto), no solo `DeckDTO`; el exceso
+    devuelve `413 REQUEST_BODY_TOO_LARGE`.
   - V31 agrega indices GIN trigram para subcadenas case-insensitive en `cards.card_text`
     y `decks.deck_name`. La prueba de migracion verifica planes sobre 100.000 filas.
-- **Limite:** Los filtros de validacion siguen evaluando todo el conjunto visible para
-  preservar sus resultados y conteo; el trabajo por lote y la memoria retenida quedan
-  acotados, pero el tiempo total crece con ese conjunto.
+- **Limite:** Los filtros de validacion siguen evaluando el conjunto visible hasta el
+  tope de 1.000 mazos; el trabajo por lote y la memoria retenida quedan acotados, y los
+  conjuntos mayores deben estrechar filtros.
 
 ### `B-EDITOR-OPS` - Operaciones atomicas y control de concurrencia — Hecho
 
@@ -260,7 +261,7 @@ normal, pero impiden paridad total o eficiencia a escala.
   - Tests unitarios (servicio, mapper, adapter, fetcher SSRF/allowlist/redirects,
     transporte HTTP JDK simulado, validador de propiedades, rate limits) e integracion
     HTTP/PostgreSQL de enlaces, vista saneada, copia independiente, import-url con
-    fixtures simulados, lifecycle/permisos, rate limit y `schema`/Flyway V1-V32.
+    fixtures simulados, lifecycle/permisos, rate limit y `schema`/Flyway V1-V34.
 - **Estado frontend pareja:** `F-PRIVATE-LINKS` en `Hecho` (D-094); `frontend/` consume
   enlaces privados, vista `/shared/decks/:token`, copia e importación por URL con fallback
   a texto.
