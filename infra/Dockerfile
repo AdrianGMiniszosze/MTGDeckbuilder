@@ -4,7 +4,8 @@ FROM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4e
 
 WORKDIR /app
 
-RUN addgroup -S app && adduser -S app -G app
+# Apply Alpine security updates newer than the pinned base image snapshot.
+RUN apk upgrade --no-cache && addgroup -S app && adduser -S app -G app
 COPY --chown=app:app target/mtgdeckbuilder-*.jar /app/app.jar
 
 EXPOSE 8080
