@@ -6163,7 +6163,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Tagger tag or completed import version not found */
+            /** @description Tagger tag not found in the requested completed version (TAGGER_TAG_NOT_FOUND), or requested/latest import version not found or incomplete (TAGGER_VERSION_NOT_FOUND) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6276,7 +6276,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Canonical tag is merged or inactive */
+            /** @description Canonical tag is merged or inactive (CANONICAL_CARD_TAG_CONFLICT), or a concurrent active mapping already exists (TAGGER_MAPPING_CONFLICT) */
             409: {
                 headers: {
                     [name: string]: unknown;

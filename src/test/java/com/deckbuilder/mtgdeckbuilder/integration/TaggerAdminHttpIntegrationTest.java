@@ -108,12 +108,25 @@ class TaggerAdminHttpIntegrationTest extends PostgresIntegrationTest {
 		this.mockMvc.perform(get("/admin/card-tags/tagger-tags/{tagger_tag_id}/evidence", FIRST_TAG_ID)
 						.param("version", "2")
 						.with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
-				.andExpect(status().isNotFound());
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.error").value("TAGGER_VERSION_NOT_FOUND"));
+
+		this.jdbcTemplate.update("""
+				INSERT INTO tagger_import_runs(id, version, sha256, source_name, status, tags_count, evidence_count,
+				                               unknown_oracle_count, error_count, started_at, completed_at)
+				VALUES (?, 2, ?, 'failed.json', 'failed', 0, 0, 0, 1, now(), now())
+				""", UUID.randomUUID(), "f".repeat(64));
+		this.mockMvc.perform(get("/admin/card-tags/tagger-tags/{tagger_tag_id}/evidence", FIRST_TAG_ID)
+						.param("version", "2")
+						.with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.error").value("TAGGER_VERSION_NOT_FOUND"));
 
 		this.mockMvc.perform(get("/admin/card-tags/tagger-tags/{tagger_tag_id}/evidence", UUID.randomUUID())
 						.param("version", "1")
 						.with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
-				.andExpect(status().isNotFound());
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.error").value("TAGGER_TAG_NOT_FOUND"));
 	}
 
 	@Test
@@ -125,6 +138,11 @@ class TaggerAdminHttpIntegrationTest extends PostgresIntegrationTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.items", hasSize(0)))
 				.andExpect(jsonPath("$.total_count").value(0));
+
+		this.mockMvc.perform(get("/admin/card-tags/tagger-tags/{tagger_tag_id}/evidence", FIRST_TAG_ID)
+						.with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.error").value("TAGGER_VERSION_NOT_FOUND"));
 	}
 
 	@Test

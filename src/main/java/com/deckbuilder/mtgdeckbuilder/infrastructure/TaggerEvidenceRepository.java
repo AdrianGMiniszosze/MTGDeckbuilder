@@ -2,8 +2,10 @@ package com.deckbuilder.mtgdeckbuilder.infrastructure;
 
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CanonicalCardTagNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CanonicalCardTagConflictException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.TaggerMappingConflictException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.TaggerMappingNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.TaggerTagNotFoundException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.TaggerVersionNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.model.TaggerEvidence;
 import com.deckbuilder.mtgdeckbuilder.model.TaggerMapping;
 import com.deckbuilder.mtgdeckbuilder.model.TaggerTag;
@@ -11,6 +13,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -75,7 +78,10 @@ public class TaggerEvidenceRepository {
 
 	public Page<TaggerEvidence> findEvidence(UUID taggerTagId, UUID oracleId, Long version, Pageable pageable) {
 		final Snapshot snapshot = version == null ? latestSnapshot() : snapshot(version);
-		if (snapshot == null || !tagExists(snapshot.id(), taggerTagId)) {
+		if (snapshot == null) {
+			throw new TaggerVersionNotFoundException();
+		}
+		if (!tagExists(snapshot.id(), taggerTagId)) {
 			throw new TaggerTagNotFoundException(taggerTagId);
 		}
 		final int total = oracleId == null
@@ -141,10 +147,14 @@ public class TaggerEvidenceRepository {
 		final UUID mappingId;
 		if (activeMappings.isEmpty()) {
 			mappingId = UUID.randomUUID();
-			this.jdbcTemplate.update("""
-					INSERT INTO tagger_canonical_tag_mappings(id, tagger_tag_id, canonical_tag_id, created_by, created_at)
-					VALUES (?, ?, ?, ?, now())
-					""", mappingId, taggerTagId, canonicalTagId, actor);
+			try {
+				this.jdbcTemplate.update("""
+						INSERT INTO tagger_canonical_tag_mappings(id, tagger_tag_id, canonical_tag_id, created_by, created_at)
+						VALUES (?, ?, ?, ?, now())
+						""", mappingId, taggerTagId, canonicalTagId, actor);
+			} catch (DuplicateKeyException ex) {
+				throw new TaggerMappingConflictException();
+			}
 		} else {
 			mappingId = activeMappings.getFirst();
 		}

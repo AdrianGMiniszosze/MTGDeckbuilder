@@ -7,6 +7,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.CanonicalCardTagKeyReposito
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CanonicalCardTagProposalRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CanonicalCardTagRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.TagRecommendationRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CanonicalCardTagConflictException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidCanonicalCardTagException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.CanonicalCardTagAssignmentEntity;
@@ -56,6 +57,8 @@ class CanonicalCardTagServiceImplValidationTest {
     @Mock
     private CardRepository cardRepository;
     @Mock
+    private TagRecommendationRepository recommendationRepository;
+    @Mock
     private CurrentActorProvider currentActorProvider;
 
     private CanonicalCardTagServiceImpl service;
@@ -65,7 +68,7 @@ class CanonicalCardTagServiceImplValidationTest {
         when(this.currentActorProvider.requireActor()).thenReturn(new Actor(1L, "admin", true));
         this.service = new CanonicalCardTagServiceImpl(this.tagRepository, this.keyRepository,
                 this.assignmentRepository, this.proposalRepository, this.auditRepository, this.cardRepository,
-                this.currentActorProvider);
+                this.recommendationRepository, this.currentActorProvider);
     }
 
     @Test
@@ -211,6 +214,43 @@ class CanonicalCardTagServiceImplValidationTest {
 
         assertThrows(CanonicalCardTagConflictException.class,
                 () -> this.service.mergeTag(source.getId(), target.getId(), "admin"));
+        org.mockito.Mockito.verifyNoInteractions(this.recommendationRepository);
+    }
+
+    @Test
+    void mergeSupersedesPendingRecommendationsForSourceTagInSameTransaction() {
+        final CanonicalCardTagEntity source = activeTag("source_key");
+        final CanonicalCardTagEntity target = activeTag("target_key");
+        when(this.tagRepository.findById(source.getId())).thenReturn(Optional.of(source));
+        when(this.tagRepository.findById(target.getId())).thenReturn(Optional.of(target));
+        when(this.assignmentRepository.findAllByTagId(source.getId())).thenReturn(List.of());
+        when(this.keyRepository.findAllByTagId(source.getId())).thenReturn(List.of());
+        when(this.keyRepository.findAllByTagId(target.getId())).thenReturn(List.of());
+
+        final var merged = this.service.mergeTag(source.getId(), target.getId(), "admin");
+
+        assertEquals(target.getId(), merged.id());
+        assertEquals("merged", source.getStatus());
+        assertEquals(target.getId(), source.getMergedIntoId());
+        org.mockito.Mockito.verify(this.recommendationRepository)
+                .supersedePendingByTagId(source.getId());
+        verify(this.recommendationRepository, org.mockito.Mockito.never())
+                .supersedePendingByTagId(target.getId());
+    }
+
+    private static CanonicalCardTagEntity activeTag(String key) {
+        final CanonicalCardTagEntity entity = new CanonicalCardTagEntity();
+        entity.setId(UUID.randomUUID());
+        entity.setTagKey(key);
+        entity.setLabel(key);
+        entity.setDefinition("Definition.");
+        entity.setFamily("effect");
+        entity.setVisibility("public");
+        entity.setStatus("active");
+        entity.setVersion(1L);
+        entity.setCreatedBy("admin");
+        entity.setUpdatedBy("admin");
+        return entity;
     }
 
     private static CanonicalCardTagData tag(String key, List<String> aliases) {
