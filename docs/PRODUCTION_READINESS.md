@@ -197,9 +197,18 @@ wildcard/non-HTTPS CORS, disabled shared rate limits, and auto-baselining.
 
 - Enable encrypted automated backups and point-in-time recovery according to the
   chosen RPO/RTO. Compose's `postgres_data` volume is **not** a backup.
+- RPO/RTO, backup provider, retention and encryption-key ownership are **not
+  selected in this repository**; the deployment owner must supply them.
 - Store backups off-host with retention and access controls.
 - Before launch, restore a recent backup into an isolated PostgreSQL/pgvector
-  database and run the migration/schema validation tests against it.
+  database and run the migration/schema validation tests against it:
+  - restore the provider's PITR/base backup into a throwaway instance with the
+    same PostgreSQL/pgvector extension versions;
+  - run `docs/migration-preflight.sql` and the schema/JPA validation
+    (`SchemaValidationIntegrationTest`) against that restored database;
+  - record restore start/end, achieved RPO/RTO, row/schema checks and the
+    operator/reviewer in the release record. Do not point the rehearsal at the
+    production database or reuse production secrets in local tooling.
 - Deploy schema changes forward-only. `FlywayMigrationSmokeIntegrationTest`
   verifies clean installation; `SchemaValidationIntegrationTest` checks JPA
   mappings against migrations.
@@ -231,23 +240,105 @@ production release.
 - CI runs compilation, unit/integration suites, the Flyway clean-install smoke
   test and schema checks. The production preflight SQL remains an operator-run
   checklist; check the current PR/branch run for CI results.
-- `infra/Dockerfile` uses a JRE and non-root `app` user. The release image build
-  is a manual verification command below, not a deployment approval.
+- `infra/Dockerfile` uses a pinned JRE base digest, non-root `app` user and an
+  HTTP healthcheck against `/actuator/health`; `.dockerignore` keeps local
+  secrets, dependencies and build output out of the image context.
+- CI runs an authenticated Playwright E2E flow as a required job (`E2E Smoke`):
+  register, email verification through Mailpit, login, refresh, deck creation,
+  card search/add, import, validation, private share link creation, review
+  approval, shared-deck copy and logout. The job is no longer
+  `continue-on-error`.
+- `Security & Supply Chain` CI runs Trivy filesystem/image scans, CycloneDX
+  repository/image SBOM artifacts and a Gitleaks secret scan; the image build
+  also verifies the non-root user and healthcheck metadata. The manual
+  `Staging Smoke` workflow and `e2e/staging-smoke.mjs` check HTTPS security
+  headers and the refresh cookie attributes on a real deployed URL.
+- Frontend coverage thresholds are ratcheted to 80/73/73/83
+  (statements/branches/functions/lines).
+- Production logs use ECS JSON lines (`logback-prod.xml`) and every HTTP
+  request carries an `X-Request-ID` header and `requestId` MDC value for log
+  correlation.
 
 ### Environment decisions and operations (still pending)
 
 - [ ] Choose hosting/region, DNS, TLS termination and trusted ingress.
 - [ ] Supply production DB, JWT, SMTP, frontend URL, and exact CORS origins.
 - [ ] Provision an admin; disable bootstrap afterward.
-- [ ] Choose backup retention/RPO/RTO and complete a restore rehearsal.
-- [ ] Restrict actuator/Prometheus scraping to trusted monitoring.
+- [ ] Choose backup retention/RPO/RTO, configure encrypted backups/PITR in the
+      chosen hosting provider and complete a restore rehearsal against an
+      isolated database.
+- [ ] Restrict actuator/Prometheus scraping to trusted monitoring and attach
+      the alert rules below.
 - [ ] Configure edge rate limiting for auth and expensive API routes while the app
       uses the TCP peer behind a proxy; strip client forwarding headers and do not
       trust `X-Forwarded-For` without a separately approved trusted-proxy design.
-- [ ] Confirm GitHub CI and CodeQL pass; configure master protection to require
-      review and checks rather than bypass.
-- [ ] Smoke-test register → verify → login → refresh → reset → login in staging,
-      including the `mtg_refresh_token` cookie attributes and logout clearing it.
+- [ ] Confirm GitHub CI, Security & Supply Chain and CodeQL pass; configure
+      master protection to require review and all checks (including
+      `E2E Smoke`) rather than bypass.
+- [ ] Deploy staging with HTTPS and run `Staging Smoke` (or `npm run
+      test:staging` in `e2e/`) to verify `mtg_refresh_token` attributes
+      (`HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/auth`), rotation/clearing
+      on refresh/logout, and HSTS/CSP/X-Content-Type-Options/Referrer-Policy
+      headers. Also run the authenticated staging Playwright flow for
+      register/verify/login/refresh/deck/share/copy/logout.
+
+## Observability, metrics and alerts
+
+Production exposes Prometheus metrics and health probes through Actuator;
+`/actuator/health` and probes are public, while metrics/prometheus require an
+`ADMIN` token and must be scraped only from trusted monitoring. Logs are ECS JSON
+on stdout with no bodies, bearer tokens, cookies or email addresses. The
+`requestId` MDC field and `X-Request-ID` response header correlate an incident;
+incoming IDs are accepted only when short and safe, otherwise a UUID is
+generated.
+
+Suggested first-pass alerts (tune thresholds with real traffic):
+
+| Area | Signal | Suggested alert |
+|---|---|---|
+| 5xx | `http_server_requests_seconds_count{status=~"5.."}` | More than 1% of requests over 5 minutes, or any sustained 5xx increase |
+| Latency | `http_server_requests_seconds_bucket` (histogram enabled in prod) | p95 over 1s for 10 minutes for API routes |
+| Hikari pool | `hikaricp_connections_pending`, `hikaricp_connections_active`, `hikaricp_connections_timeout_total` | Pending > 0 for 5 minutes, active/max > 0.8, or timeout counter increasing |
+| Rate limit | `auth_rate_limit_rejected_total`, `auth_rate_limit_store_unavailable_total` | Any store-unavailable increment (fails closed with 503); investigate a sudden rejection spike |
+| SMTP | `auth_email_delivery_failure_total{purpose=...}` | Any increase over 5 minutes; inspect `auth_email_outbox` PENDING/DEAD/oldest due rows |
+| Catalog import | `import_cards_last_updated_timestamp_seconds`, `import_tagger_last_completed_timestamp_seconds`, ECS log events `Import finished` / `Import aborted` | Timestamp older than the agreed import interval, or any aborted/error log |
+| Tagging | `tagging_runs_running`, `tagging_runs_last_completed_timestamp_seconds`, `tagging_runs_last_failed_timestamp_seconds`, ECS log `Tagging run ...` | A run left running beyond its expected duration, a failed run newer than the last completed run, or repeated failure logs |
+
+Metric names are Micrometer dots converted to Prometheus underscores by the
+scrape endpoint.
+
+## Incident response runbook
+
+1. **Triage:** capture the `X-Request-ID` from the failing response (or generate
+   one from logs), check `/actuator/health` and `/actuator/health/readiness`,
+   and read the ECS logs for that `requestId`. Never paste tokens, cookies,
+   passwords, card prompt payloads or `.env` contents into tickets or chat.
+2. **5xx or latency:** inspect `http_server_requests_seconds_*` by `uri`/`status`
+   and Hikari gauges. Check database availability/locks and recent deployments;
+   roll back by deploying the previous image tag if the regression started with
+   a release. Do not disable rate limits or statement timeouts to mask causes.
+3. **Rate-limit store unavailable (503):** verify PostgreSQL connectivity and
+   `auth_rate_limit_buckets`; the limiter fails closed by design. Restore DB
+   connectivity before retrying.
+4. **SMTP/outbox:** check `auth_email_delivery_failure_total`, then query counts
+   and oldest timestamps in `auth_email_outbox` by status/purpose. Restore the
+   SMTP provider/credentials; queued rows retry with backoff. If the
+   `AUTH_EMAIL_OUTBOX_ENCRYPTION_KEY` is rotated, drain pending rows first.
+5. **Catalog/Tagger import:** check the CLI exit code and ECS event
+   (`Import finished`/`Import aborted`). Partial failures skip destructive
+   sweeps; rerun the import after fixing the input or lock. Never set
+   `baseline-on-migrate=true` to hide a Flyway failure.
+6. **Tagging runs:** inspect `tagging_runs` for `failed` rows and `error_code`,
+   then review admin recommendations/gaps. Budget/provider failures stop safely;
+   resume with `resumeRunId` after fixing the provider/configuration. Superseded
+   recommendations are not lost; they remain auditable.
+7. **Database restore:** if data loss or corruption is suspected, stop writes,
+   restore the chosen encrypted backup/PITR to an isolated PostgreSQL/pgvector
+   instance, validate with `SchemaValidationIntegrationTest` and the preflight
+   SQL, then follow the documented forward-only rollout. Record RPO/RTO actuals
+   in the incident review.
+8. **Post-incident:** record timeline, affected `requestId`s, root cause, and a
+   follow-up action. Keep secrets out of the record.
 
 Local verification before release:
 
@@ -256,6 +347,15 @@ Local verification before release:
 docker build -f infra/Dockerfile -t mtgdeckbuilder:release .
 ```
 
+- Backups/PITR/RPO/RTO and restore rehearsal: no backup target, provider,
+  credentials or objectives are available in the repository/CI, so encrypted
+  backups and the real restore rehearsal remain an external release gate. The
+  procedure and required evidence are documented above.
+- Staging smoke: the script and manual workflow are defined, but executing them
+  requires a deployed HTTPS staging environment, DNS/TLS/ingress and valid
+  staging admin credentials; they have not been run from this repository.
+
 **Current gate:** no hosting, region, domain, SMTP provider, backup target, or
-RPO/RTO is selected. Even green automated checks would leave production
-sign-off pending on the environment and operations above.
+RPO/RTO is selected. Automated checks (including mandatory E2E and supply-chain
+scans) are repository controls, not production sign-off. Even green automated
+checks leave production sign-off pending on the environment and operations above.

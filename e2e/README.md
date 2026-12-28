@@ -44,5 +44,21 @@ usa `retries: 0`; los fallos no se ocultan con reintentos.
 
 En local, el frontend se arranca con `npm run dev` en `frontend/` para usar el proxy
 `/api-proxy` hacia `http://localhost:8080`. En CI, `.github/workflows/ci.yml` ejecuta
-este mismo smoke como job informativo `E2E Smoke`: levanta PostgreSQL y Mailpit con
-Compose, arranca backend y frontend, siembra un `Lightning Bolt` y ejecuta Playwright.
+este flujo completo como job obligatorio `E2E Smoke`: levanta PostgreSQL y Mailpit con
+Compose, arranca backend y frontend, siembra un `Lightning Bolt` y ejecuta Playwright con
+servidor de correo real simulado, incluyendo verificación, refresh, validación, enlace
+privado, copia y logout. El smoke de staging (cabeceras de seguridad y atributos de
+cookie `HttpOnly/Secure/SameSite=Strict/Path=/auth`) se define en `staging-smoke.mjs` y
+se ejecuta manualmente contra un entorno desplegado.
+
+```bash
+cd e2e
+STAGING_WEB_URL=https://staging.example.test \
+STAGING_API_URL=https://staging.example.test/api \
+STAGING_ADMIN_USERNAME=... STAGING_ADMIN_PASSWORD=... \
+npm run test:staging
+```
+
+También se puede lanzar desde GitHub Actions con `workflow_dispatch` (workflow
+`Staging Smoke`), usando el environment `staging` y sus variables/secretos. Requiere un
+entorno desplegado con HTTPS y credenciales válidas; no se ejecuta en cada PR.

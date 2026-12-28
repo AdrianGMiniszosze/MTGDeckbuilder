@@ -1,4 +1,5 @@
-# Local development stack only. Production uses the hardened image with profile `prod`.
+# Local development stack only. Production uses the hardened image with profile `prod`
+# and a managed PostgreSQL/SMTP; never expose this database or these example credentials.
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -9,7 +10,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
-      - "5433:5432"
+      # Loopback only: this development database must not be exposed on all interfaces.
+      - "127.0.0.1:5433:5432"
     volumes:
       # Schema is owned by Flyway (classpath:db/migration); no bootstrap scripts.
       - postgres_data:/var/lib/postgresql/data
