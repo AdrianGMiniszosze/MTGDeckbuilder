@@ -196,6 +196,12 @@ promueve una asignación canónica.
 - `TaggingRunWriterImpl` persiste `input_tokens`, `output_tokens` y `estimated_cost` por ejecución
   (expuestos en `TaggingRunSummary` y `TaggingRunDTO`) y marca como `superseded` las recomendaciones
   `pending` de la carta que dejan de proponerse, incluida la abstención.
+- El snapshot de vocabulario para el modelo solo incluye tags canónicos activos, públicos y no
+  fusionados (`visibility = public`); los tags `internal` nunca se envían al proveedor. Al fusionar
+  un tag, las recomendaciones `pending` que referencian al origen pasan a `superseded` en la misma
+  transacción. La evidencia Tagger distingue tag inexistente en la versión solicitada
+  (`TAGGER_TAG_NOT_FOUND`) de versión inexistente o incompleta (`TAGGER_VERSION_NOT_FOUND`), y una
+  carrera en el índice único parcial de mapeos responde `409 TAGGER_MAPPING_CONFLICT`.
 
 **Tareas:**
 

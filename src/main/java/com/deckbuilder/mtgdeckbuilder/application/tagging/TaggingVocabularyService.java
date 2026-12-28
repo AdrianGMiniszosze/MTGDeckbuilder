@@ -34,8 +34,9 @@ public class TaggingVocabularyService implements TaggingVocabularyReader {
 	@Transactional
 	public TaggingVocabularySnapshot current(boolean persist) {
 		final List<TaggingVocabularyEntry> entries = this.tagRepository
-				.findAllByStatusAndMergedIntoIdIsNullOrderByTagKeyAsc("active")
-				.stream().map(TaggingVocabularyService::entry).toList();
+				.findAllByStatusAndVisibilityAndMergedIntoIdIsNullOrderByTagKeyAsc("active", "public")
+				.stream().filter(tag -> "public".equals(tag.getVisibility()))
+				.map(TaggingVocabularyService::entry).toList();
 		if (entries.size() > 30) {
 			throw new IllegalStateException("TAGGING_VOCABULARY_LIMIT_EXCEEDED");
 		}

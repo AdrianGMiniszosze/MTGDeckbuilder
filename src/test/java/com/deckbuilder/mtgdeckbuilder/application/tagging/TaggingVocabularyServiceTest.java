@@ -27,9 +27,10 @@ class TaggingVocabularyServiceTest {
 			this.tags, this.snapshots, new ObjectMapper());
 
 	@Test
-	void dryRunBuildsStableActiveSnapshotWithoutPersisting() {
-		when(this.tags.findAllByStatusAndMergedIntoIdIsNullOrderByTagKeyAsc("active"))
-				.thenReturn(List.of(tag("active_key")), List.of(tag("active_key")));
+	void dryRunBuildsStablePublicActiveSnapshotWithoutPersisting() {
+		when(this.tags.findAllByStatusAndVisibilityAndMergedIntoIdIsNullOrderByTagKeyAsc("active", "public"))
+				.thenReturn(List.of(tag("active_key", "public"), tag("internal_key", "internal")),
+						List.of(tag("active_key", "public")));
 
 		final TaggingVocabularySnapshot first = this.service.current(false);
 		final TaggingVocabularySnapshot second = this.service.current(false);
@@ -40,6 +41,8 @@ class TaggingVocabularyServiceTest {
 			assertThat(entry.active()).isTrue();
 		});
 		assertThat(first.fingerprint()).hasSize(64).isEqualTo(second.fingerprint());
+		verify(this.tags, org.mockito.Mockito.times(2))
+				.findAllByStatusAndVisibilityAndMergedIntoIdIsNullOrderByTagKeyAsc("active", "public");
 		verify(this.snapshots, never()).save(any());
 		verify(this.snapshots, never()).findByFingerprint(any());
 	}
@@ -49,7 +52,7 @@ class TaggingVocabularyServiceTest {
 		final TaggingVocabularySnapshotEntity existing = new TaggingVocabularySnapshotEntity();
 		existing.setVersion(4L);
 		existing.setFingerprint("a".repeat(64));
-		when(this.tags.findAllByStatusAndMergedIntoIdIsNullOrderByTagKeyAsc("active"))
+		when(this.tags.findAllByStatusAndVisibilityAndMergedIntoIdIsNullOrderByTagKeyAsc("active", "public"))
 				.thenReturn(List.of());
 		final String emptyFingerprint = "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945";
 		when(this.snapshots.findByFingerprint(emptyFingerprint)).thenReturn(Optional.of(existing));
@@ -74,9 +77,9 @@ class TaggingVocabularyServiceTest {
 
 	@Test
 	void rejectsVocabularyAbovePlaybookLimit() {
-		when(this.tags.findAllByStatusAndMergedIntoIdIsNullOrderByTagKeyAsc("active"))
+		when(this.tags.findAllByStatusAndVisibilityAndMergedIntoIdIsNullOrderByTagKeyAsc("active", "public"))
 				.thenReturn(java.util.stream.IntStream.range(0, 31)
-						.mapToObj(index -> tag("tag-" + index)).toList());
+						.mapToObj(index -> tag("tag_" + index, "public")).toList());
 
 		assertThatThrownBy(() -> this.service.current(false))
 				.isInstanceOf(IllegalStateException.class)
@@ -86,7 +89,7 @@ class TaggingVocabularyServiceTest {
 	@Test
 	void reportsSnapshotSerializationFailureClearly() throws Exception {
 		final ObjectMapper mapper = mock(ObjectMapper.class);
-		when(this.tags.findAllByStatusAndMergedIntoIdIsNullOrderByTagKeyAsc("active"))
+		when(this.tags.findAllByStatusAndVisibilityAndMergedIntoIdIsNullOrderByTagKeyAsc("active", "public"))
 				.thenReturn(List.of());
 		when(mapper.writeValueAsString(any())).thenThrow(mock(JacksonException.class));
 
@@ -95,7 +98,7 @@ class TaggingVocabularyServiceTest {
 				.hasMessage("TAGGING_VOCABULARY_SNAPSHOT_FAILED");
 	}
 
-	private static CanonicalCardTagEntity tag(String key) {
+	private static CanonicalCardTagEntity tag(String key, String visibility) {
 		final CanonicalCardTagEntity entity = new CanonicalCardTagEntity();
 		entity.setId(UUID.nameUUIDFromBytes(key.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
 		entity.setTagKey(key);
@@ -103,6 +106,7 @@ class TaggingVocabularyServiceTest {
 		entity.setLabel(key);
 		entity.setDefinition("Definition.");
 		entity.setStatus("active");
+		entity.setVisibility(visibility);
 		return entity;
 	}
 }

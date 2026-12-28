@@ -49,4 +49,13 @@ public interface TagRecommendationRepository extends JpaRepository<TagRecommenda
 			  AND recommendation.fallbackCardId = :cardId
 			""")
 	int supersedePendingFallback(@Param("cardId") Long cardId);
+
+	@Modifying
+	@Query("""
+			UPDATE TagRecommendationEntity recommendation
+			SET recommendation.status = 'superseded'
+			WHERE recommendation.status = 'pending'
+			  AND recommendation.tagId = :tagId
+			""")
+	int supersedePendingByTagId(@Param("tagId") UUID tagId);
 }

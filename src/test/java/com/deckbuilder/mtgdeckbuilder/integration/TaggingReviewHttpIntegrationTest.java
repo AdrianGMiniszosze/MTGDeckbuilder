@@ -269,6 +269,54 @@ class TaggingReviewHttpIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void vocabularySnapshotExcludesInternalTags() throws Exception {
+		final UUID internalId = UUID.randomUUID();
+		this.jdbc.update("""
+				INSERT INTO canonical_card_tags(id, tag_key, label, definition, family, visibility, status,
+				                                version, created_by, updated_by, created_at, updated_at)
+				VALUES (?, 'internal_condition', 'Internal condition', 'Internal only.', 'condition', 'internal',
+				        'active', 1, 'fixture', 'fixture', now(), now())
+				""", internalId);
+
+		final var vocabulary = this.taggingVocabularyService.current(false);
+
+		assertThat(vocabulary.entries()).extracting(TaggingVocabularyEntry::key)
+				.contains("create_treasure_tokens")
+				.doesNotContain("internal_condition");
+		assertThat(vocabulary.entries()).extracting(TaggingVocabularyEntry::id).doesNotContain(internalId);
+	}
+
+	@Test
+	void mergingTagSupersedesPendingRecommendationsOfTheSourceTag() throws Exception {
+		final var targetResult = this.mockMvc.perform(post("/admin/card-tags/tags")
+						.with(admin())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"tag_key":"merge_target","label":"Merge target",
+								 "definition":"Target tag.","family":"effect","visibility":"public"}
+								"""))
+				.andExpect(status().isCreated())
+				.andReturn();
+		final String targetId = com.jayway.jsonpath.JsonPath.read(
+				targetResult.getResponse().getContentAsString(), "$.id");
+
+		this.mockMvc.perform(post("/admin/card-tags/tags/{tag_id}/merge", this.tagId)
+						.with(admin())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"target_tag_id\":\"" + targetId + "\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.tag_key").value("merge_target"));
+
+		assertThat(this.jdbc.queryForObject(
+				"SELECT status FROM tag_recommendations WHERE id = ?", String.class, this.recommendationId))
+				.isEqualTo("superseded");
+		this.mockMvc.perform(post("/admin/card-tags/recommendations/{id}/approve", this.recommendationId)
+						.with(admin()))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.error").value("TAGGING_REVIEW_CONFLICT"));
+	}
+
+	@Test
 	void failedRunExposesItsErrorCode() throws Exception {
 		final UUID failedRunId = UUID.randomUUID();
 		final Long vocabularyVersion = this.jdbc.queryForObject("""

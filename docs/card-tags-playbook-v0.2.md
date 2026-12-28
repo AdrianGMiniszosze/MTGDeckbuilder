@@ -45,6 +45,8 @@ La tabla siguiente es la referencia autoritativa del vocabulario v0.2: 15 claves
 
 **Convención única de claves:** todas las claves usan minúsculas con guiones bajos (`^[a-z0-9]+(_[a-z0-9]+)*$`), como las 15 claves de la tabla (`draw_cards`, `mana_ramp`, `opponent_land_taps_for_mana`). La misma convención se aplica a claves canónicas, aliases, claves propuestas y `suggested_key` de huecos en SQL (checks de V33), servicio admin, validador de salida, OpenAPI y UI. V33 normaliza guiones heredados a guiones bajos y aborta si la normalización produce colisiones; los slugs de Tagger no son claves canónicas y no se modifican.
 
+**Política de visibilidad para el modelo:** los tags con `visibility = internal` nunca se envían al proveedor LLM ni se incluyen en los snapshots de vocabulario. El snapshot del vocabulario solo contiene tags canónicos con `status = active`, `visibility = public` y `merged_into_id` nulo (vocabulario aprobado y público); las condiciones y afinidades internas quedan fuera del prompt.
+
 | Key | Family | Single label | Canonical definition (English) |
 |---|---|---|---|
 | `mana_ramp` | `effect` | Mana ramp | Applies when the card lets its controller or a player on their team access more mana, or access it earlier than playing only one land per turn. This includes repeatable mana sources, one-shot rituals, extra land drops, and resources obtained through tokens the card itself creates, such as Treasures. Do not apply merely for producing mana at the normal rate without acceleration, for being an artifact or land by type, or when the extra mana benefits only an opponent. |

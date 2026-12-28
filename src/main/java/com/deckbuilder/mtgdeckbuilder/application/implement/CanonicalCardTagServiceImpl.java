@@ -7,6 +7,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.CanonicalCardTagKeyReposito
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CanonicalCardTagProposalRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CanonicalCardTagRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.CardRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.TagRecommendationRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CanonicalCardTagAssignmentNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CanonicalCardTagConflictException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CanonicalCardTagKeyConflictException;
@@ -72,6 +73,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 	private final CanonicalCardTagProposalRepository proposalRepository;
 	private final CanonicalCardTagAuditRepository auditRepository;
 	private final CardRepository cardRepository;
+	private final TagRecommendationRepository recommendationRepository;
 	private final CurrentActorProvider currentActorProvider;
 
 	@Override
@@ -212,6 +214,7 @@ public class CanonicalCardTagServiceImpl implements CanonicalCardTagService {
 			key.setKeyType("alias");
 			this.keyRepository.save(key);
 		}
+		this.recommendationRepository.supersedePendingByTagId(sourceId);
 
 		final OffsetDateTime now = OffsetDateTime.now();
 		source.setStatus("merged");
