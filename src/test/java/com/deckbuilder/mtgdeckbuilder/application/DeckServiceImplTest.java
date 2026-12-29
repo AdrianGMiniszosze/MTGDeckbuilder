@@ -52,6 +52,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -498,8 +499,8 @@ class DeckServiceImplTest {
 	}
 
 	@Test
-	@DisplayName("Should cap the number of decks evaluated by a validation filter")
-	void shouldCapValidationFilterScan() {
+	@DisplayName("Should allow exactly the maximum visible decks in a validation filter and paginate")
+	void shouldAllowExactValidationFilterLimit() {
 		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true), any(Pageable.class)))
 			.thenAnswer(invocation -> {
 				final Pageable requested = invocation.getArgument(5);
@@ -507,14 +508,63 @@ class DeckServiceImplTest {
 				final List<DeckEntity> content = IntStream.range(first, Math.min(first + 100, 1_001))
 					.mapToObj(id -> summaryDeck((long) id, "Deck " + id))
 					.toList();
+				return new PageImpl<>(content, requested, 1_000);
+			});
+		when(this.deckValidationService.evaluateAll(anyList())).thenAnswer(invocation -> {
+			final List<DeckEntity> batch = invocation.getArgument(0);
+			final Map<Long, DeckValidationResult> results = new HashMap<>();
+			for (final DeckEntity entity : batch) {
+				results.put(entity.getId(), validationForDeck(entity.getId(), true));
+			}
+			return results;
+		});
+		when(this.deckEntityMapper.toModel(any(DeckEntity.class))).thenAnswer(invocation -> {
+			final DeckEntity entity = invocation.getArgument(0);
+			return Deck.builder().id(entity.getId()).build();
+		});
+		when(this.cardInDeckRepository.findByDeckIdIn(anyCollection())).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckIdIn(anyCollection())).thenReturn(List.of());
+
+		final DeckListResult result = this.deckService.getAllPage(20, 49, null, null, null, null, true, null, ADMIN);
+
+		assertThat(result.getTotalCount()).isEqualTo(1_000);
+		assertThat(result.getDecks()).hasSize(20);
+		assertThat(result.getDecks().getFirst().getId()).isEqualTo(981L);
+		assertThat(result.getDecks().getLast().getId()).isEqualTo(1_000L);
+		verify(this.deckValidationService, times(10)).evaluateAll(anyList());
+		verify(this.deckRepository, times(10)).searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
+				any(Pageable.class));
+	}
+
+	@Test
+	@DisplayName("Should cap the number of decks evaluated by a validation filter")
+	void shouldCapValidationFilterScan() {
+		final List<Long> evaluatedIds = new ArrayList<>();
+		when(this.deckRepository.searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true), any(Pageable.class)))
+			.thenAnswer(invocation -> {
+				final Pageable requested = invocation.getArgument(5);
+				final int first = requested.getPageNumber() * 100 + 1;
+				final List<DeckEntity> content = IntStream.range(first, Math.min(first + 100, 1_002))
+					.mapToObj(id -> summaryDeck((long) id, "Deck " + id))
+					.toList();
 				return new PageImpl<>(content, requested, 1_001);
 			});
-		when(this.deckValidationService.evaluateAll(anyList())).thenReturn(Map.of());
+		when(this.deckValidationService.evaluateAll(anyList())).thenAnswer(invocation -> {
+			final List<DeckEntity> batch = invocation.getArgument(0);
+			batch.forEach(entity -> evaluatedIds.add(entity.getId()));
+			return Map.of();
+		});
 
 		assertThatThrownBy(() -> this.deckService.getAllPage(10, 0, null, null, null, null, true, null, ADMIN))
 			.isInstanceOf(InvalidQueryParameterException.class)
-			.hasMessageContaining("too many visible decks");
+			.hasMessageContaining("too many visible decks")
+			.hasMessageContaining("1000")
+			.hasMessageContaining("narrow the filters");
+		assertThat(evaluatedIds).hasSize(1_000);
+		assertThat(evaluatedIds).doesNotContain(1_001L);
 		verify(this.deckValidationService, times(10)).evaluateAll(anyList());
+		verify(this.deckRepository, never()).searchVisible(isNull(), isNull(), isNull(), eq(1L), eq(true),
+				eq(PageRequest.of(10, 100, Sort.by("id").ascending())));
 	}
 
 	@Test

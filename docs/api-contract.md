@@ -1,7 +1,7 @@
 # API contract - resumen para frontend
 
 - **Fuente de verdad:** `src/main/resources/api/openapi.yml`.
-- **Actualizado:** 2026-12-26.
+- **Actualizado:** 2026-12-29.
 - **Uso:** resumen operativo para el frontend. Si hay conflicto, manda `openapi.yml`.
 - **Generacion:** tras cambiar el contrato, `.\mvnw.cmd generate-sources` y, en
   `frontend/`, `npm run codegen`. No editar `frontend/src/api/schema.d.ts`.
@@ -155,6 +155,12 @@ case-insensitive; `%`, `_` y `\` se escapan), `has_issues` (`true|false`) y
 `validation_status` (`legal|illegal|unknown`, invalido -> `400
 INVALID_DECK_COMPOSITION`). Los filtros se combinan entre si y con los existentes;
 con filtro de validacion se evalua en lote y se pagina despues sin N+1.
+Los filtros de validacion (`has_issues` o `validation_status`) evaluan como maximo
+1000 mazos visibles tras aplicar `user_id`, `format`, `status` y `name`: hasta 1000
+inclusive funciona y pagina con normalidad; si el conjunto visible supera 1000, la
+peticion responde `400 INVALID_PARAMETER` con el sobre estandar (`ErrorResponse`)
+sin evaluar mas de 1000 mazos. Para evitarlo, refinar los otros filtros (`name`,
+`status`, `user_id`, `format`) hasta dejar el conjunto visible en 1000 o menos.
 
 ### Editor atomico y concurrencia (D-091)
 
@@ -335,6 +341,7 @@ Todas las respuestas de `/collection` llevan `Cache-Control: no-store`.
 | `MISSING_REQUEST_PARAMETER` | 400 | Falta un parametro requerido |
 | `MISSING_REQUEST_PART` | 400 | Falta una parte requerida del request |
 | `INVALID_PARAMETER_TYPE` | 400 | Tipo de parametro incorrecto |
+| `INVALID_PARAMETER` | 400 | Parametro/filtro invalido; incluye superar 1000 mazos visibles con filtros de validacion de mazos (`has_issues`/`validation_status`) |
 | `VALIDATION_ERROR` | 400 | Validacion de argumentos fallida |
 | `METHOD_NOT_ALLOWED` | 405 | Metodo HTTP no soportado para la ruta |
 | `NOT_ACCEPTABLE` | 406 | Tipo de respuesta no aceptado |

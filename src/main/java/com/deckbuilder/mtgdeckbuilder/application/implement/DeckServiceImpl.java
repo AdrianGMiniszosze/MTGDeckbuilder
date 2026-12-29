@@ -184,8 +184,9 @@ public class DeckServiceImpl implements DeckService {
 					break;
 				}
 				if (scanned >= MAX_VALIDATION_FILTER_DECKS) {
-					throw new InvalidQueryParameterException(
-							"The validation filter matches too many visible decks; narrow the filters");
+					throw new InvalidQueryParameterException(String.format(
+							"The validation filter matches too many visible decks (limit: %d); narrow the filters",
+							MAX_VALIDATION_FILTER_DECKS));
 				}
 				batchPage = batch.nextPageable();
 			}

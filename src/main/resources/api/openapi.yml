@@ -1035,6 +1035,13 @@ paths:
   /decks:
     get:
       summary: List all decks
+      description: >-
+        Lists visible decks with the same visibility rules as before. When
+        `has_issues` or `validation_status` is supplied, validation filters
+        inspect at most 1000 visible decks after applying the other filters;
+        a larger visible set returns 400 INVALID_PARAMETER without evaluating
+        more than 1000 decks. Narrow filters such as `name`, `status`,
+        `user_id` or `format` to keep the visible set within the limit.
       operationId: listDecks
       tags:
         - Decks
@@ -1092,14 +1099,19 @@ paths:
             type: boolean
           description: >-
             true keeps decks with at least one validation error or warning;
-            false keeps decks with none. Validation is evaluated in batch.
+            false keeps decks with none. Validation is evaluated in batch over
+            at most 1000 visible decks; a larger visible set returns 400
+            INVALID_PARAMETER.
         - name: validation_status
           in: query
           required: false
           schema:
             type: string
             enum: [legal, illegal, unknown]
-          description: Only return decks with this calculated validation status
+          description: >-
+            Only return decks with this calculated validation status. Uses the
+            same 1000-visible-deck limit and 400 INVALID_PARAMETER response as
+            has_issues.
       responses:
         '200':
           description: List of complete decks with sideboard and maybeboard
@@ -1107,6 +1119,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeckListResponse'
+        '400':
+          description: >-
+            Invalid filter value (INVALID_DECK_COMPOSITION for an unknown
+            status or validation_status) or more than 1000 visible decks with a
+            validation filter (INVALID_PARAMETER; narrow the other filters).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       summary: Create a new deck
       operationId: createDeck
@@ -1133,7 +1154,11 @@ paths:
       description: >
         Lightweight deck list without card rows. Counts are the sum of
         card_deck.quantity per section. Visibility, filters and pagination match
-        GET /decks.
+        GET /decks. When `has_issues` or `validation_status` is supplied,
+        validation filters inspect at most 1000 visible decks after applying
+        the other filters; a larger visible set returns 400 INVALID_PARAMETER
+        without evaluating more than 1000 decks, so clients should narrow the
+        remaining filters.
       operationId: listDeckSummaries
       tags:
         - Decks
@@ -1191,14 +1216,19 @@ paths:
             type: boolean
           description: >-
             true keeps decks with at least one validation error or warning;
-            false keeps decks with none. Validation is evaluated in batch.
+            false keeps decks with none. Validation is evaluated in batch over
+            at most 1000 visible decks; a larger visible set returns 400
+            INVALID_PARAMETER.
         - name: validation_status
           in: query
           required: false
           schema:
             type: string
             enum: [legal, illegal, unknown]
-          description: Only return decks with this calculated validation status
+          description: >-
+            Only return decks with this calculated validation status. Uses the
+            same 1000-visible-deck limit and 400 INVALID_PARAMETER response as
+            has_issues.
         - name: include_validation
           in: query
           required: false
@@ -1216,6 +1246,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeckSummaryListResponse'
+        '400':
+          description: >-
+            Invalid filter value (INVALID_DECK_COMPOSITION for an unknown
+            status or validation_status) or more than 1000 visible decks with a
+            validation filter (INVALID_PARAMETER; narrow the other filters).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /decks/{id}:
     get:
       summary: Get a deck by ID

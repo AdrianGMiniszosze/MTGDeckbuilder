@@ -311,6 +311,54 @@ class DeckSummariesHttpIntegrationTest extends PostgresIntegrationTest {
             .andExpect(jsonPath("$.error").value("INVALID_DECK_COMPOSITION"));
     }
 
+    @Test
+    @DisplayName("Should allow 1000 visible decks with validation filter and reject 1001")
+    void shouldEnforceValidationFilterLimitBoundary() throws Exception {
+        final List<DeckEntity> limitDecks = java.util.stream.IntStream.rangeClosed(1, 1_000)
+            .mapToObj(index -> {
+                final DeckEntity deck = new DeckEntity();
+                deck.setName(String.format("Limit deck %04d", index));
+                deck.setUserId(this.owner.getId());
+                deck.setFormatId(this.format.getId());
+                deck.setStatus("draft");
+                deck.setIsPrivate(true);
+                return deck;
+            })
+            .toList();
+        this.deckRepository.saveAllAndFlush(limitDecks);
+        this.entityManager.clear();
+
+        this.mockMvc.perform(get("/decks/summaries")
+                .param("user_id", this.owner.getId().toString())
+                .param("name", "Limit deck")
+                .param("has_issues", "false")
+                .param("pagesize", "20")
+                .param("pagenumber", "49")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total_count").value(1_000))
+            .andExpect(jsonPath("$.decks", hasSize(20)))
+            .andExpect(jsonPath("$.page_info.current_page").value(49))
+            .andExpect(jsonPath("$.page_info.total_pages").value(50));
+
+        deck("Limit deck 1001", this.owner, "draft", true);
+        this.entityManager.flush();
+        this.entityManager.clear();
+
+        this.mockMvc.perform(get("/decks")
+                .param("user_id", this.owner.getId().toString())
+                .param("name", "Limit deck")
+                .param("validation_status", "legal")
+                .header("Authorization", bearer(this.owner)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.success").value(false))
+            .andExpect(jsonPath("$.error").value("INVALID_PARAMETER"))
+            .andExpect(jsonPath("$.status").value(400))
+            .andExpect(jsonPath("$.path").value("/decks"))
+            .andExpect(jsonPath("$.message").isNotEmpty())
+            .andExpect(jsonPath("$.timestamp").isNotEmpty());
+    }
+
     private String bearer(UserEntity user) {
         return "Bearer " + this.jwtService.issueAccessToken(User.builder()
             .id(user.getId())
