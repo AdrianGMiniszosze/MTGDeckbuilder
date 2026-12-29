@@ -205,6 +205,54 @@ class AuthEmailOutboxIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("Should count a recovered lease failure attempt only once")
+	void shouldCountRecoveredLeaseFailureOnlyOnce() {
+		this.outbox.enqueue(AuthEmailMessageType.EMAIL_CHANGE_NOTICE, "once@example.test", null);
+		assertThat(this.claimService.claimDue()).hasSize(1);
+		AuthEmailOutboxEntity queued = this.repository.findAll().getFirst();
+		queued.setLockedUntil(LocalDateTime.now(Clock.systemUTC()).minusSeconds(1));
+		this.repository.saveAndFlush(queued);
+		doThrow(new MailSendException("smtp down")).when(this.mailSender).send(any(SimpleMailMessage.class));
+		final double failedBefore = this.meterRegistry
+				.counter("auth.email.delivery.failure", "purpose", "email_change").count();
+
+		this.worker.processDueMessages();
+
+		queued = this.repository.findById(queued.getId()).orElseThrow();
+		assertThat(queued.getStatus()).isEqualTo(AuthEmailOutboxStatus.PENDING);
+		assertThat(queued.getAttemptCount()).isEqualTo(1);
+		assertThat(queued.getLockedUntil()).isNull();
+		assertThat(this.meterRegistry.counter("auth.email.delivery.failure", "purpose", "email_change").count())
+				.isEqualTo(failedBefore + 1);
+	}
+
+	@Test
+	@DisplayName("Should record a failure metric when an expired lease exhausts attempts")
+	void shouldRecordFailureMetricWhenExpiredLeaseExhaustsAttempts() {
+		this.outbox.enqueue(AuthEmailMessageType.EMAIL_CHANGE_NOTICE, "exhausted@example.test", null);
+		assertThat(this.claimService.claimDue()).hasSize(1);
+		AuthEmailOutboxEntity queued = this.repository.findAll().getFirst();
+		queued.setAttemptCount(3);
+		queued.setLockedUntil(LocalDateTime.now(Clock.systemUTC()).minusSeconds(1));
+		this.repository.saveAndFlush(queued);
+		final double failedBefore = this.meterRegistry
+				.counter("auth.email.delivery.failure", "purpose", "email_change").count();
+
+		this.worker.processDueMessages();
+
+		queued = this.repository.findById(queued.getId()).orElseThrow();
+		assertThat(queued.getStatus()).isEqualTo(AuthEmailOutboxStatus.DEAD);
+		assertThat(queued.getAttemptCount()).isEqualTo(4);
+		assertThat(queued.getRecipient()).isNull();
+		assertThat(queued.getEncryptedToken()).isNull();
+		assertThat(queued.getTokenExpiresAt()).isNull();
+		assertThat(queued.getLockedUntil()).isNull();
+		assertThat(this.meterRegistry.counter("auth.email.delivery.failure", "purpose", "email_change").count())
+				.isEqualTo(failedBefore + 1);
+		verify(this.mailSender, org.mockito.Mockito.never()).send(any(SimpleMailMessage.class));
+	}
+
+	@Test
 	@DisplayName("Should scrub messages whose action token expired before delivery")
 	void shouldScrubExpiredTokenMessages() {
 		this.outbox.enqueue(AuthEmailMessageType.VERIFICATION, "expired@example.test", "expired-token");

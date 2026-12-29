@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 @Repository
@@ -40,6 +41,16 @@ public interface AuthEmailOutboxRepository extends JpaRepository<AuthEmailOutbox
 			""", nativeQuery = true)
 	List<AuthEmailOutboxEntity> lockExpiredTokenMessages(@Param("now") LocalDateTime now,
 			@Param("batchSize") int batchSize);
+
+	@Modifying
+	@Query("""
+			UPDATE AuthEmailOutboxEntity e
+			SET e.lockedUntil = :lockedUntil
+			WHERE e.id IN :ids
+			  AND e.status = :status
+			""")
+	int renewLeases(@Param("ids") Collection<Long> ids, @Param("status") AuthEmailOutboxStatus status,
+			@Param("lockedUntil") LocalDateTime lockedUntil);
 
 	@Modifying
 	@Query("DELETE FROM AuthEmailOutboxEntity e WHERE e.status = :status AND e.createdAt < :cutoff")

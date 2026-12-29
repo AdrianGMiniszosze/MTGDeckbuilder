@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +28,13 @@ public class AuthEmailOutboxStateService {
 	}
 
 	@Transactional
+	public void renewLeases(List<Long> ids) {
+		final LocalDateTime now = LocalDateTime.now(this.clock);
+		this.repository.renewLeases(ids, AuthEmailOutboxStatus.PROCESSING,
+				now.plus(this.properties.getLeaseDuration()));
+	}
+
+	@Transactional
 	public int purgeDead() {
 		final LocalDateTime cutoff = LocalDateTime.now(this.clock).minus(this.properties.getDeadRetention());
 		return this.repository.deleteByStatusAndCreatedAtBefore(AuthEmailOutboxStatus.DEAD, cutoff);
@@ -34,9 +42,14 @@ public class AuthEmailOutboxStateService {
 
 	@Transactional
 	public void failed(long id) {
+		failed(id, false);
+	}
+
+	@Transactional
+	public void failed(long id, boolean attemptAlreadyCounted) {
 		final AuthEmailOutboxEntity entity = this.repository.findById(id)
 				.orElseThrow(() -> new IllegalStateException("Claimed authentication email is missing"));
-		final int failures = entity.getAttemptCount() + 1;
+		final int failures = attemptAlreadyCounted ? entity.getAttemptCount() : entity.getAttemptCount() + 1;
 		entity.setAttemptCount(failures);
 		entity.setLockedUntil(null);
 		if (failures >= this.properties.getMaxAttempts()) {

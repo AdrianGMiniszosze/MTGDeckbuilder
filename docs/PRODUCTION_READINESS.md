@@ -103,8 +103,13 @@ applying Flyway and again after it finishes. On a clean install there is no
    message type/purpose and payload checks plus due/expiry indexes. Confirm the
    table, constraints and indexes after rollout (steps 9–13), and configure the
    outbox worker and `AUTH_EMAIL_OUTBOX_ENCRYPTION_KEY` from the variables table.
-   The scheduled worker counts expired `PROCESSING` leases as attempts, sends
-   with backoff capped per retry at 6 hours (30 seconds initial, doubling; the
+   The scheduled worker renews the leases of the remaining claimed rows before each
+   delivery so a sequential batch can outlast the nominal lease without another
+   replica reclaiming rows still in flight; keep `lease-duration` above the worst
+   single SMTP attempt (connect, read and write timeouts; default 15 seconds against
+   the default 2-minute lease). It counts each real attempt once, records a failure
+   metric when expired leases exhaust attempts, isolates state-update failures,
+   sends with backoff capped per retry at 6 hours (30 seconds initial, doubling; the
    default eight attempts span about 64 minutes and a final ~32-minute interval),
    purges `DEAD` rows older than 7 days, and uses a two-thread scheduler pool so
    SMTP timeouts do not block cleanup tasks.
@@ -206,12 +211,15 @@ wildcard/non-HTTPS CORS, disabled shared rate limits, and auto-baselining.
   the sender domain and verify delivery to the real provider before launch.
 - Authentication messages are committed to PostgreSQL with their action-token
   rows, then sent by a scheduled worker. Delivery is at-least-once: the worker
-  leases rows across replicas and retries transient failures with exponential
-  backoff (30 seconds initial, doubling, capped at 6 hours per retry; with the
-  default eight attempts the last interval is ~32 minutes and the total retry
-  window is ~64 minutes). Expired or exhausted token payloads are scrubbed and
-  `DEAD` rows older than 7 days are purged on a schedule; the scheduler uses a
-  two-thread pool so SMTP timeouts do not block other jobs. Monitor the failure
+  leases rows across replicas, renews remaining batch leases before each delivery
+  so slow batches are not reclaimed in flight, counts each attempt once and
+  isolates a missing-row state update from the rest of the batch. It retries
+  transient failures with exponential backoff (30 seconds initial, doubling, capped
+  at 6 hours per retry; with the default eight attempts the last interval is ~32
+  minutes and the total retry window is ~64 minutes). Expired or exhausted token
+  payloads are scrubbed and `DEAD` rows older than 7 days are purged on a schedule;
+  exhausted crashed leases also increment the failure counter. The scheduler uses
+  a two-thread pool so SMTP timeouts do not block other jobs. Monitor the failure
   counter and the outbox's oldest pending/dead rows during rollout. Configure an
   alert when `auth.email.delivery.failure` increases over a five-minute window;
   keep tags limited to `purpose`.

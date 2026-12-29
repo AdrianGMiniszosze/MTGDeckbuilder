@@ -15,6 +15,8 @@ import java.time.Duration;
 public class AuthEmailOutboxProperties {
 
 	private Duration pollDelay = Duration.ofSeconds(5);
+	// Keep above the worst single SMTP attempt (connect + read + write timeouts).
+	// The worker renews remaining claimed rows before each delivery.
 	private Duration leaseDuration = Duration.ofMinutes(2);
 	private Duration initialRetryDelay = Duration.ofSeconds(30);
 	// Per-retry cap. With the default 8 attempts the largest interval is ~32m
