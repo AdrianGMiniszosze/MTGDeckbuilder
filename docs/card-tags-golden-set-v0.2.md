@@ -12,7 +12,7 @@
 - Evaluar si el playbook conduce a la interpretación aprobada, no si la carta es buena en un formato.
 - Los esperados son aprobados como golden set documental; no son benchmark estadístico, fixture de CI ni resultados de modelo.
 - Las citas Oracle son extractos breves. Abrir la referencia para texto completo, caras y contexto.
-- No asignar UUID ni asumir que exista una fila canónica. Las claves apuntan al vocabulario documental del playbook v0.2; no prueban que haya tags sembrados.
+- No asignar UUID ni asumir que exista una fila canónica. Las claves apuntan al vocabulario documental del playbook v0.2; V35 siembra posteriormente esas 15 claves en la base de datos (ver «Cobertura y gates»).
 
 ## Casos aprobados
 
@@ -113,6 +113,6 @@
 
 ## Cobertura y gates
 
-Los 13 casos cubren las 15 claves del playbook, pero no constituyen una muestra estadística ni fixture de CI y no autorizan ejecutar un agente. Producto aprobó estos casos como golden set documental v0.2; ampliar a unos 25–30 casos de borde antes de comparar modelos o iniciar el piloto, incluyendo confianza medium/low, ambigüedad parcial, eliminación por daño, rituales/tierras adicionales y Treasure directo.
+Los 13 casos cubren las 15 claves del playbook, pero no constituyen una muestra estadística ni fixture de CI y no autorizan ejecutar un agente. Producto aprobó estos casos como golden set documental v0.2; la ampliación a 30 casos de borde se completó en el golden set v0.3 (vigente), incluyendo confianza medium/low, ambigüedad parcial, eliminación por daño, rituales/tierras adicionales y Treasure directo.
 
-Los textos canónicos exactos en inglés de etiqueta única/definición están aprobados en el playbook y el contrato/datos/UI de `label` único ya están implementados en V28/#55. Siguen abiertos proveedor/modelo, privacidad/residencia, credenciales y presupuesto; el pipeline 3.2 está implementado en V29/#56 y el piloto 3.3/Fase 6 siguen pendientes. No se ha sembrado vocabulario ni ejecutado agente/LLM.
+Los textos canónicos exactos en inglés de etiqueta única/definición están aprobados en el playbook y el contrato/datos/UI de `label` único ya están implementados en V28/#55. El pipeline 3.2 está implementado en V29/#56 y V35 siembra de forma determinista las 15 claves del vocabulario v0.2 (sin modelo/LLM ni Tagger, sin crear asignaciones). El golden set v0.3 (30 casos) es el vigente; v0.2 queda como histórico/referencia. Siguen abiertos proveedor/modelo, privacidad/residencia, credenciales y presupuesto; el bucle 3.4 está definido y pendiente y el piloto 3.3/Fase 6 siguen pendientes. No se ha ejecutado agente/LLM.
