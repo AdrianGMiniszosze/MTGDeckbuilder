@@ -38,6 +38,11 @@ export function isApiError(value: unknown): value is ApiError {
   return value instanceof ApiError;
 }
 
+/** Backend returns 400 INVALID_PARAMETER when validation filters exceed 1000 visible decks. */
+export function isDeckValidationFilterLimit(error: unknown): boolean {
+  return isApiError(error) && error.status === 400 && error.code === 'INVALID_PARAMETER';
+}
+
 function parseRetryAfter(response: Response): number | undefined {
   const raw = response.headers.get('Retry-After');
   if (!raw) return undefined;

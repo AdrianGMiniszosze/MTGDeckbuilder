@@ -794,6 +794,57 @@ describe('DecksPage', () => {
     });
   });
 
+  it('shows a specific translated message when validation filtering hits the 1000-deck limit', async () => {
+    const summaryRequests: URL[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const request = toRequest(input);
+        const url = new URL(request.url);
+        if (url.pathname.endsWith('/formats')) return json(FORMATS);
+        if (url.pathname.endsWith('/folders')) return json([]);
+        if (url.pathname.endsWith('/decks/summaries')) {
+          summaryRequests.push(url);
+          return json(
+            {
+              error: 'INVALID_PARAMETER',
+              message: 'The validation filter matches too many visible decks; narrow the filters',
+            },
+            400,
+          );
+        }
+        return json({});
+      }),
+    );
+
+    await render();
+    await waitFor(() => {
+      expect(getByRole(host, 'alert').textContent).toContain('A query parameter is not valid.');
+    });
+    expect(host.textContent).not.toContain('Too many visible decks match the validation filter');
+
+    await click(getButton(host, 'With issues'));
+    await waitFor(() => {
+      expect(summaryRequests.some((url) => url.searchParams.get('has_issues') === 'true')).toBe(
+        true,
+      );
+      const alert = getByRole(host, 'alert');
+      expect(alert.textContent).toContain(
+        'Too many visible decks match the validation filter (limit: 1000). Narrow the filters, for example with a name or status, and try again.',
+      );
+      expect(alert.textContent).not.toContain('A query parameter is not valid.');
+    });
+
+    await act(async () => {
+      await i18n.changeLanguage('es');
+    });
+    await waitFor(() => {
+      expect(getByRole(host, 'alert').textContent).toContain(
+        'Hay demasiados mazos visibles para el filtro de validación (límite: 1000). Acota los filtros, por ejemplo con un nombre o estado, e inténtalo de nuevo.',
+      );
+    });
+  });
+
   it('shows the error state with a retry action', async () => {
     stubFetch(() => json({ error: 'BOOM' }, 500));
 
