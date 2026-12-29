@@ -66,6 +66,44 @@ class SchemaValidationIntegrationTest {
     }
 
     @Test
+    void seedsApprovedCanonicalVocabularyOnFlywayStartup() {
+        assertThat(count("canonical_card_tags")).isEqualTo(15);
+        assertThat(count("canonical_card_tags WHERE status = 'active' AND visibility = 'public' "
+                + "AND merged_into_id IS NULL AND version = 1")).isEqualTo(15);
+        for (final CanonicalVocabularySeedFixture.Entry entry
+                : CanonicalVocabularySeedFixture.PLAYBOOK_VOCABULARY) {
+            final var row = this.jdbcTemplate.queryForMap("""
+                    SELECT family, label, definition, status, visibility, merged_into_id, version
+                    FROM canonical_card_tags WHERE tag_key = ?
+                    """, entry.key());
+            assertThat(row.get("family")).as("%s family", entry.key()).isEqualTo(entry.family());
+            assertThat(row.get("label")).as("%s label", entry.key()).isEqualTo(entry.label());
+            assertThat(row.get("definition")).as("%s definition", entry.key()).isEqualTo(entry.definition());
+            assertThat(row.get("status")).as("%s status", entry.key()).isEqualTo("active");
+            assertThat(row.get("visibility")).as("%s visibility", entry.key()).isEqualTo("public");
+            assertThat(row.get("merged_into_id")).isNull();
+            assertThat(((Number) row.get("version")).longValue()).isEqualTo(1L);
+        }
+        assertThat(count("canonical_card_tag_keys")).isEqualTo(15);
+        assertThat(count("canonical_card_tag_keys WHERE key_type = 'alias'")).isZero();
+        assertThat(this.jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM canonical_card_tag_keys k
+                JOIN canonical_card_tags t ON t.id = k.tag_id
+                WHERE k.key_type = 'primary' AND k.alias_key = t.tag_key
+                """, Integer.class)).isEqualTo(15);
+        assertThat(count("canonical_card_tag_assignments")).isZero();
+        assertThat(count("canonical_card_tag_proposals")).isZero();
+        assertThat(count("tag_recommendations")).isZero();
+        assertThat(count("tagging_vocabulary_snapshots")).isZero();
+        assertThat(count("tagging_runs")).isZero();
+        assertThat(count("tagging_vocabulary_gaps")).isZero();
+    }
+
+    private int count(String tableAndWhere) {
+        return this.jdbcTemplate.queryForObject("SELECT count(*) FROM " + tableAndWhere, Integer.class);
+    }
+
+    @Test
     void appliesDatabaseStatementAndLockTimeouts() {
         assertThat(this.jdbcTemplate.queryForObject("SELECT current_setting('statement_timeout')", String.class))
                 .isEqualTo("30s");

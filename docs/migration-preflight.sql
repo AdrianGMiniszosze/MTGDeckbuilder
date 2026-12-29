@@ -1,4 +1,4 @@
--- Read-only preflight/postflight checks for applying migrations V16-V34 to an
+-- Read-only preflight/postflight checks for applying migrations V16-V35 to an
 -- existing database. Run against a restored production backup (or a read-only
 -- production snapshot) before deploying, and again after Flyway finishes.
 -- Every statement is a SELECT; nothing here mutates data or schema.
@@ -150,8 +150,21 @@ GROUP BY table_name, normalized_key
 HAVING COUNT(*) > 1
 ORDER BY table_name, normalized_key;
 
+-- 8b. V35 preflight: show any existing row for the 15 playbook tags. V35
+-- inserts idempotently but aborts if an existing seeded key has a different
+-- family, label, definition, status or visibility.
+SELECT tag_key, family, label, status, visibility
+FROM canonical_card_tags
+WHERE tag_key IN (
+    'mana_ramp', 'draw_cards', 'loot_cards', 'rummage_cards', 'create_creature_tokens',
+    'create_treasure_tokens', 'copy_creature', 'remove_creature', 'gain_life', 'tap_opponent_lands',
+    'any_creature_dies', 'creature_you_control_dies', 'opponent_creature_dies',
+    'opponent_land_taps_for_mana', 'artifact_affinity'
+)
+ORDER BY tag_key;
+
 -- 9. Postflight after Flyway completes:
--- - flyway_schema_history ends with V34 and success = true;
+-- - flyway_schema_history ends with V35 and success = true;
 -- - all three trigram indexes exist and indisvalid = true (step 4);
 -- - every constraint below exists;
 -- - the V22/V23 queries from steps 5 and 7 return zero over-limit/blank rows;
@@ -159,7 +172,8 @@ ORDER BY table_name, normalized_key;
 -- - step 10 shows all expected tables and single-label columns;
 -- - step 11 shows all V29/V31/V32 indexes valid;
 -- - steps 12-13 return zero invalid color identities and outbox payloads;
--- - step 14 shows V34 columns and no remaining V33 hyphenated keys.
+-- - step 14 shows V34 columns and no remaining V33 hyphenated keys;
+-- - step 15 shows the 15 seeded V35 tags and primary keys with zero aliases.
 SELECT conname, pg_get_constraintdef(oid) AS definition
 FROM pg_constraint
 WHERE conname IN (
@@ -270,3 +284,23 @@ WHERE table_schema = current_schema()
   AND table_name = 'tagging_runs'
   AND column_name IN ('error_code', 'checkpoint_oracle_id', 'checkpoint_card_id')
 ORDER BY column_name;
+
+-- 15. V35 postflight: the 15 approved keys are active/public with matching
+-- primary key registry rows and no seeded aliases.
+SELECT COUNT(*) FILTER (
+           WHERE t.status = 'active' AND t.visibility = 'public' AND t.merged_into_id IS NULL
+       ) AS active_public_keys,
+       COUNT(*) FILTER (
+           WHERE k.key_type = 'primary' AND k.alias_key = t.tag_key
+       ) AS matching_primary_keys,
+       COUNT(*) FILTER (WHERE k.key_type = 'alias') AS alias_keys
+FROM (
+    VALUES
+        ('mana_ramp'), ('draw_cards'), ('loot_cards'), ('rummage_cards'),
+        ('create_creature_tokens'), ('create_treasure_tokens'), ('copy_creature'),
+        ('remove_creature'), ('gain_life'), ('tap_opponent_lands'), ('any_creature_dies'),
+        ('creature_you_control_dies'), ('opponent_creature_dies'),
+        ('opponent_land_taps_for_mana'), ('artifact_affinity')
+) expected(tag_key)
+LEFT JOIN canonical_card_tags t ON t.tag_key = expected.tag_key
+LEFT JOIN canonical_card_tag_keys k ON k.tag_id = t.id;
