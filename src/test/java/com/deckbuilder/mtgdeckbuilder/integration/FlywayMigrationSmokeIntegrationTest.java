@@ -5,13 +5,20 @@ import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.PostgreSQLContainer;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -176,6 +183,177 @@ class FlywayMigrationSmokeIntegrationTest {
                         SELECT tag_id::text FROM canonical_card_tag_keys
                         WHERE alias_key = 'draw_cards' AND key_type = 'primary'
                         """)).isEqualTo(existingId.toString());
+            }
+        }
+    }
+
+    @Test
+    void abortsV35AtomicallyWhenApprovedKeyAliasesAnotherTagAndPreflightDetectsIt() throws Exception {
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16")
+                .withDatabaseName("mtg_test")
+                .withUsername("test")
+                .withPassword("test")) {
+            postgres.start();
+
+            Flyway throughV34 = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .target(MigrationVersion.fromVersion("34"))
+                    .load();
+            assertThat(throughV34.migrate().migrationsExecuted).isEqualTo(34);
+
+            final UUID customTagId = UUID.randomUUID();
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                execute(connection, """
+                        INSERT INTO canonical_card_tags(id, tag_key, label, definition, family, visibility,
+                                                       status, merged_into_id, version, created_by, updated_by,
+                                                       created_at, updated_at)
+                        VALUES ('%s', 'custom_tag', 'Custom tag', 'Custom definition.', 'effect', 'public',
+                                'active', NULL, 1, 'test', 'test', now(), now())
+                        """.formatted(customTagId));
+                execute(connection, """
+                        INSERT INTO canonical_card_tag_keys(alias_key, tag_id, key_type, created_by)
+                        VALUES ('custom_tag', '%s', 'primary', 'test'),
+                               ('mana_ramp', '%s', 'alias', 'test')
+                        """.formatted(customTagId, customTagId));
+
+                assertThat(preflightRows(connection, "conflict_type", "key_without_matching_tag"))
+                        .anySatisfy(row -> {
+                            assertThat(row.get("tag_key")).isEqualTo("mana_ramp");
+                            assertThat(row.get("key_tag_id").toString()).isEqualTo(customTagId.toString());
+                        });
+                final List<Map<String, Object>> unhealthy = preflightRows(connection, "tag_key", "mana_ramp")
+                        .stream()
+                        .filter(row -> row.containsKey("has_matching_primary_key"))
+                        .toList();
+                assertThat(unhealthy).singleElement().satisfies(row -> {
+                    assertThat(row.get("tag_exists")).isEqualTo(false);
+                    assertThat(row.get("has_matching_primary_key")).isEqualTo(false);
+                    assertThat(row.get("conflicting_key")).isEqualTo(true);
+                });
+            }
+
+            final Flyway latest = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .load();
+            assertThatThrownBy(latest::migrate)
+                    .hasMessageContaining("V35 canonical card tag key registry conflict for key(s):")
+                    .hasMessageContaining("mana_ramp");
+
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                assertThat(countRows(connection, "canonical_card_tags")).isEqualTo(1);
+                assertThat(countRows(connection, "canonical_card_tags WHERE tag_key = 'mana_ramp'")).isZero();
+                assertThat(countRows(connection, "canonical_card_tag_keys")).isEqualTo(2);
+                assertThat(readString(connection, """
+                        SELECT tag_id::text FROM canonical_card_tag_keys WHERE alias_key = 'mana_ramp'
+                        """)).isEqualTo(customTagId.toString());
+                assertThat(countRows(connection, """
+                        canonical_card_tag_keys WHERE alias_key = 'mana_ramp' AND key_type = 'primary'
+                        """)).isZero();
+                assertThat(readString(connection, """
+                        SELECT version FROM flyway_schema_history
+                        ORDER BY installed_rank DESC LIMIT 1
+                        """)).isEqualTo("34");
+            }
+        }
+    }
+
+    @Test
+    void abortsV33AtomicallyWhenNormalizedKeysCollideAcrossTablesAndPreflightDetectsIt() throws Exception {
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16")
+                .withDatabaseName("mtg_test")
+                .withUsername("test")
+                .withPassword("test")) {
+            postgres.start();
+
+            Flyway throughV32 = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .target(MigrationVersion.fromVersion("32"))
+                    .load();
+            assertThat(throughV32.migrate().migrationsExecuted).isEqualTo(32);
+
+            final UUID tagId = UUID.randomUUID();
+            final UUID otherTagId = UUID.randomUUID();
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                execute(connection, """
+                        INSERT INTO canonical_card_tags(id, tag_key, label, definition, family, visibility,
+                                                       created_by, updated_by)
+                        VALUES ('%s', 'sample_key', 'Sample key', 'Sample definition.', 'effect', 'public',
+                                'test', 'test'),
+                               ('%s', 'other-tag', 'Other tag', 'Other definition.', 'effect', 'public',
+                                'test', 'test')
+                        """.formatted(tagId, otherTagId));
+                execute(connection, """
+                        INSERT INTO canonical_card_tag_keys(alias_key, tag_id, key_type, created_by)
+                        VALUES ('other-tag', '%s', 'primary', 'test'),
+                               ('sample-key', '%s', 'alias', 'test')
+                        """.formatted(otherTagId, otherTagId));
+
+                assertThat(preflightRows(connection, "normalized_key", "sample_key"))
+                        .anySatisfy(row -> {
+                            assertThat(row.get("tag_key")).isEqualTo("sample_key");
+                            assertThat(row.get("alias_key")).isEqualTo("sample-key");
+                            assertThat(row.get("key_type")).isEqualTo("alias");
+                        });
+            }
+
+            final Flyway latest = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .load();
+            assertThatThrownBy(latest::migrate)
+                    .hasMessageContaining(
+                            "V33 canonical card tag key collision across canonical_card_tags and canonical_card_tag_keys after hyphen normalization")
+                    .hasMessageContaining("sample_key");
+
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                assertThat(readString(connection,
+                        "SELECT tag_key FROM canonical_card_tags WHERE id = '" + tagId + "'"))
+                        .isEqualTo("sample_key");
+                assertThat(readString(connection, """
+                        SELECT alias_key FROM canonical_card_tag_keys
+                        WHERE tag_id = '%s' AND key_type = 'alias'
+                        """.formatted(otherTagId))).isEqualTo("sample-key");
+                assertThat(readString(connection, """
+                        SELECT version FROM flyway_schema_history
+                        ORDER BY installed_rank DESC LIMIT 1
+                        """)).isEqualTo("32");
+            }
+        }
+    }
+
+    @Test
+    void preflightSqlReportsHealthySeedAfterV35() throws Exception {
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16")
+                .withDatabaseName("mtg_test")
+                .withUsername("test")
+                .withPassword("test")) {
+            postgres.start();
+
+            final Flyway flyway = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .load();
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(35);
+
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                assertThat(preflightRows(connection, "conflict_type", null)).isEmpty();
+                final List<Map<String, Object>> keyRows =
+                        preflightRows(connection, "has_matching_primary_key", null);
+                assertThat(keyRows).hasSize(15);
+                assertThat(keyRows).allSatisfy(row -> {
+                    assertThat(row.get("active_public")).isEqualTo(true);
+                    assertThat(row.get("has_matching_primary_key")).isEqualTo(true);
+                    assertThat(row.get("conflicting_key")).isEqualTo(false);
+                    assertThat(row.get("alias_keys_on_tag")).isEqualTo(0L);
+                });
             }
         }
     }
@@ -713,6 +891,44 @@ class FlywayMigrationSmokeIntegrationTest {
                         .isInstanceOf(SQLException.class);
             }
         }
+    }
+
+    private static List<Map<String, Object>> preflightRows(Connection connection, String requiredColumn,
+            String expectedValue) throws Exception {
+        final String script = Files.readString(Path.of("docs/migration-preflight.sql"))
+                .replaceAll("(?m)^\\s*--.*$", "");
+        final List<Map<String, Object>> matches = new ArrayList<>();
+        for (final String rawStatement : script.split(";")) {
+            final String statementText = rawStatement.trim();
+            if (statementText.isEmpty()) {
+                continue;
+            }
+            try (Statement statement = connection.createStatement();
+                    ResultSet resultSet = statement.executeQuery(statementText)) {
+                final ResultSetMetaData metaData = resultSet.getMetaData();
+                boolean hasColumn = false;
+                for (int column = 1; column <= metaData.getColumnCount(); column++) {
+                    if (metaData.getColumnLabel(column).equalsIgnoreCase(requiredColumn)) {
+                        hasColumn = true;
+                    }
+                }
+                if (!hasColumn) {
+                    continue;
+                }
+                while (resultSet.next()) {
+                    final Map<String, Object> row = new LinkedHashMap<>();
+                    for (int column = 1; column <= metaData.getColumnCount(); column++) {
+                        row.put(metaData.getColumnLabel(column), resultSet.getObject(column));
+                    }
+                    final Object value = row.get(requiredColumn);
+                    if (expectedValue == null
+                            || (value != null && value.toString().equals(expectedValue))) {
+                        matches.add(row);
+                    }
+                }
+            }
+        }
+        return matches;
     }
 
     private static void assertCoreTablesExist(Connection connection) throws Exception {
