@@ -87,18 +87,25 @@ applying Flyway and again after it finishes. On a clean install there is no
 8. **Canonical tag vocabulary (`V35`), key convention (`V33`) and run checkpoints (`V34`).**
    V33 normalizes hyphenated keys in canonical tags, tag keys, proposals and
    vocabulary gaps to lowercase underscore slugs and aborts if normalization
-   collides in the canonical tag/key registries. Step 8 counts hyphenated and
-   invalid keys and lists every collision in all four tables; resolve them
-   before rollout. V34 adds `tagging_runs.error_code`,
+   collides in the canonical tag/key registries. A read-only `beforeEachMigrate`
+   Flyway callback validates cross-table key ownership before V33 and V35 run:
+   normalized `canonical_card_tags.tag_key` values may not collide with another
+   tag's `canonical_card_tag_keys.alias_key`, and each of the 15 approved keys
+   must have no existing registry row pointing to another tag, under an alias,
+   or under a different primary key. It aborts before either migration applies
+   partial changes; V33/V35 files remain immutable. Step 8 counts hyphenated and
+   invalid keys, lists same-table collisions and joins cross-table normalized
+   collisions; resolve them before rollout. V34 adds `tagging_runs.error_code`,
    `checkpoint_oracle_id` and `checkpoint_card_id` with its completion and
    checkpoint checks (legacy failed runs receive `LEGACY_FAILURE`). Step 14
    verifies the new columns and that no hyphenated key remains. V35 seeds the
    15 approved playbook tags and their primary keys with idempotent inserts;
    it aborts if an existing seeded key differs in family, label, definition,
    status or visibility, and creates no aliases, assignments, proposals,
-   snapshots or gaps. Step 15 verifies the 15 active/public seeded keys and
-   primary keys after rollout; step 8b lists existing rows for those keys so
-   conflicts can be resolved before deploying.
+   snapshots or gaps. Step 8b lists existing rows and expected-empty registry
+   conflicts for those keys; step 15 reports per key whether the tag is
+   active/public, has its matching primary key and has a conflicting key after
+   rollout (expected 15 healthy rows and zero conflicts).
 9. **Auth email outbox (`V32`).** V32 creates `auth_email_outbox` with its
    message type/purpose and payload checks plus due/expiry indexes. Confirm the
    table, constraints and indexes after rollout (steps 9–13), and configure the
@@ -122,9 +129,10 @@ applying Flyway and again after it finishes. On a clean install there is no
     lists every V29/V31/V32 index as valid, step 12 returns zero invalid color
     identities, step 13 returns zero invalid outbox payload rows, step 14
     returns zero remaining hyphenated keys plus the V34 columns, and step 15
-    returns 15 active/public seed keys and 15 primary keys with zero aliases
-    (re-run step 8 to confirm zero key collisions). Then run the
-    restore-rehearsal tests described in
+    returns 15 rows with `tag_exists`/`active_public`/`has_matching_primary_key`
+    true, `conflicting_key` false and `alias_keys_on_tag` zero (re-run step 8
+    for zero same-table and cross-table collisions and step 8b for zero registry
+    conflicts). Then run the restore-rehearsal tests described in
     [Database backups and rollout](#database-backups-and-rollout).
 
 Migration history remains forward-only. Never edit an applied `V*` file and

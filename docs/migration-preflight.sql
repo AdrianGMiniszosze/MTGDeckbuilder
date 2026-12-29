@@ -124,6 +124,19 @@ SELECT 'tagging_vocabulary_gaps',
        )
 FROM tagging_vocabulary_gaps;
 
+-- Expected empty. V33 also aborts for normalized collisions across
+-- canonical_card_tags.tag_key and canonical_card_tag_keys.alias_key.
+SELECT replace(t.tag_key, '-', '_') AS normalized_key,
+       t.tag_key,
+       k.alias_key,
+       k.key_type,
+       k.tag_id
+FROM canonical_card_tags t
+JOIN canonical_card_tag_keys k
+  ON replace(k.alias_key, '-', '_') = replace(t.tag_key, '-', '_')
+WHERE NOT (k.key_type = 'primary' AND k.tag_id = t.id)
+ORDER BY normalized_key, k.alias_key, t.tag_key;
+
 -- Expected empty. V33 aborts for collisions in canonical_card_tags or
 -- canonical_card_tag_keys; proposal/gap collisions also require manual review.
 SELECT table_name,
@@ -162,6 +175,42 @@ WHERE tag_key IN (
     'opponent_land_taps_for_mana', 'artifact_affinity'
 )
 ORDER BY tag_key;
+
+-- Expected empty. Any row is a registry conflict that aborts V35 before it
+-- inserts tags or keys: an approved key already belongs to another tag, is an
+-- alias instead of a primary key, or the matching tag uses a different primary key.
+WITH expected(tag_key) AS (
+    VALUES
+        ('mana_ramp'), ('draw_cards'), ('loot_cards'), ('rummage_cards'),
+        ('create_creature_tokens'), ('create_treasure_tokens'), ('copy_creature'),
+        ('remove_creature'), ('gain_life'), ('tap_opponent_lands'),
+        ('any_creature_dies'), ('creature_you_control_dies'), ('opponent_creature_dies'),
+        ('opponent_land_taps_for_mana'), ('artifact_affinity')
+)
+SELECT expected.tag_key,
+       CASE
+           WHEN existing.id IS NULL THEN 'key_without_matching_tag'
+           WHEN k.tag_id <> existing.id THEN 'key_points_to_other_tag'
+           ELSE 'key_is_not_primary'
+       END AS conflict_type,
+       existing.tag_key AS existing_tag_key,
+       k.tag_id AS key_tag_id,
+       k.key_type AS key_type
+FROM expected
+LEFT JOIN canonical_card_tags existing ON existing.tag_key = expected.tag_key
+JOIN canonical_card_tag_keys k ON k.alias_key = expected.tag_key
+WHERE existing.id IS NULL OR k.tag_id <> existing.id OR k.key_type <> 'primary'
+UNION ALL
+SELECT expected.tag_key,
+       'primary_key_under_other_name' AS conflict_type,
+       existing.tag_key AS existing_tag_key,
+       p.tag_id AS key_tag_id,
+       p.key_type AS key_type
+FROM expected
+JOIN canonical_card_tags existing ON existing.tag_key = expected.tag_key
+JOIN canonical_card_tag_keys p
+  ON p.tag_id = existing.id AND p.key_type = 'primary' AND p.alias_key <> expected.tag_key
+ORDER BY tag_key, conflict_type;
 
 -- 9. Postflight after Flyway completes:
 -- - flyway_schema_history ends with V35 and success = true;
@@ -285,15 +334,29 @@ WHERE table_schema = current_schema()
   AND column_name IN ('error_code', 'checkpoint_oracle_id', 'checkpoint_card_id')
 ORDER BY column_name;
 
--- 15. V35 postflight: the 15 approved keys are active/public with matching
--- primary key registry rows and no seeded aliases.
-SELECT COUNT(*) FILTER (
-           WHERE t.status = 'active' AND t.visibility = 'public' AND t.merged_into_id IS NULL
-       ) AS active_public_keys,
-       COUNT(*) FILTER (
-           WHERE k.key_type = 'primary' AND k.alias_key = t.tag_key
-       ) AS matching_primary_keys,
-       COUNT(*) FILTER (WHERE k.key_type = 'alias') AS alias_keys
+-- 15. V35 postflight: expected all 15 rows active_public = true,
+-- has_matching_primary_key = true, conflicting_key = false and
+-- alias_keys_on_tag = 0. Any false/true mismatch is a visible failure.
+SELECT expected.tag_key,
+       (t.id IS NOT NULL) AS tag_exists,
+       COALESCE(t.status = 'active' AND t.visibility = 'public' AND t.merged_into_id IS NULL, false)
+           AS active_public,
+       EXISTS (
+           SELECT 1
+           FROM canonical_card_tag_keys k
+           WHERE k.alias_key = expected.tag_key
+             AND k.key_type = 'primary'
+             AND k.tag_id = t.id
+       ) AS has_matching_primary_key,
+       EXISTS (
+           SELECT 1
+           FROM canonical_card_tag_keys k
+           WHERE k.alias_key = expected.tag_key
+             AND (t.id IS NULL OR k.tag_id <> t.id OR k.key_type <> 'primary')
+       ) AS conflicting_key,
+       (SELECT count(*)
+        FROM canonical_card_tag_keys a
+        WHERE a.tag_id = t.id AND a.key_type = 'alias') AS alias_keys_on_tag
 FROM (
     VALUES
         ('mana_ramp'), ('draw_cards'), ('loot_cards'), ('rummage_cards'),
@@ -303,4 +366,4 @@ FROM (
         ('opponent_land_taps_for_mana'), ('artifact_affinity')
 ) expected(tag_key)
 LEFT JOIN canonical_card_tags t ON t.tag_key = expected.tag_key
-LEFT JOIN canonical_card_tag_keys k ON k.tag_id = t.id;
+ORDER BY expected.tag_key;
