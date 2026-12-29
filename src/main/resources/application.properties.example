@@ -106,6 +106,17 @@ app.security.email.password-reset-token-ttl=PT1H
 app.security.email.email-change-token-ttl=PT1H
 app.security.email.token-cleanup-delay=PT1H
 
+# Optional tagging model adapter (disabled by default; no network calls unless enabled).
+# provider=stub is a deterministic offline fake for local tests; provider=openai-compatible
+# requires base-url, path, model, api-key and timeout (fail-closed when incomplete).
+tagging.model.enabled=${TAGGING_MODEL_ENABLED:false}
+tagging.model.provider=${TAGGING_MODEL_PROVIDER:openai-compatible}
+tagging.model.base-url=${TAGGING_MODEL_BASE_URL:}
+tagging.model.path=${TAGGING_MODEL_PATH:/v1/chat/completions}
+tagging.model.model=${TAGGING_MODEL_NAME:}
+tagging.model.api-key=${TAGGING_MODEL_API_KEY:}
+tagging.model.timeout=${TAGGING_MODEL_TIMEOUT:PT30S}
+
 # Optional tagging provider resilience/budget settings (disabled provider by default).
 tagging.provider.timeout=${TAGGING_PROVIDER_TIMEOUT:PT30S}
 tagging.provider.max-retries=${TAGGING_PROVIDER_MAX_RETRIES:2}

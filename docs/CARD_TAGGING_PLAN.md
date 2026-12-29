@@ -177,6 +177,8 @@ sale con `TAGGING_CLIENT_DISABLED`; no se ha ejecutado contra el catálogo. La A
 consultar ejecuciones/recomendaciones/gaps y aprobar o rechazar recomendaciones; solo aprobar
 promueve una asignación canónica.
 
+**Adaptador de proveedor implementado (2026-12-29):** existe un cliente HTTP neutral OpenAI-compatible configurable (`tagging.model.*`: `enabled`, `provider`, `base-url`, `path`, `model`, `api-key` por variable de entorno y `timeout`), desactivado por defecto y fail-closed si se activa con configuración incompleta; además hay un stub offline determinista (`provider=stub`) sin red. No se ha hecho ninguna llamada real a un LLM/proveedor ni se ha elegido modelo; `dry_run` sigue sin llamar al proveedor.
+
 **Endurecimiento batch (#64/V34):**
 - La fuente de cartas pagina por cursor (`oracle_id`/`id`) y solo carga caras/keywords de la página;
   el historial incremental también se consulta por página. El `checkpoint` se persiste en
