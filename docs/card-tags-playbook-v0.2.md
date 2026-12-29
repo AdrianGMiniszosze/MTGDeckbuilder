@@ -5,7 +5,7 @@
 - **Pareja:** `B-CARD-TAGS ↔ F-CARD-TAGS`
 - **Versión:** 0.2
 - **Estado:** revisión de producto de Fase 3.1 cerrada; textos canónicos en inglés aprobados, etiqueta única aplicada en V28/#55, pipeline/revisión API 3.2 en V29/#56, convención única de claves con guiones bajos en V33/#63 y vocabulario v0.2 sembrado de forma determinista en V35. Siguen abiertos el gate de proveedor/modelo y el piloto 3.3/Fase 6.
-- **Golden set asociado:** [`card-tags-golden-set-v0.2.md`](card-tags-golden-set-v0.2.md)
+- **Golden set asociado:** [`card-tags-golden-set-v0.2.md`](card-tags-golden-set-v0.2.md) (aprobado). Propuesta pendiente de aprobación de producto: [`card-tags-golden-set-v0.3.md`](card-tags-golden-set-v0.3.md) (30 casos de borde; conserva los 13 aprobados sin cambios).
 - **Decisiones relacionadas:** D-095 define el modelo canónico y la lectura pública; V28 sustituyó `label_es`/`label_en` por `label` único en inglés en contrato, datos y UI. V35 carga los textos de §3 como vocabulario canónico; este documento no ejecuta agente ni LLM.
 
 ## 1. Propósito y alcance
@@ -164,7 +164,7 @@ Invariantes propuestas:
 ## 7. Gates y estado
 
 1. **Cerrado:** textos canónicos exactos en inglés para las 15 claves, etiqueta única y definiciones aprobados por producto; contrato/datos/UI de `label` único implementados en V28/#55, sin vocabulario bilingüe. La UI general sigue ES/EN; la etiqueta canónica del tag no se traduce. Convención única de claves con guiones bajos aplicada en V33/#63 y vocabulario cargado en V35.
-2. **Cerrado:** producto aprobó la rúbrica, abstención y golden set v0.2. Antes de comparar modelos o iniciar el piloto, ampliar el golden set a unos 25–30 casos de borde (incluidos medium/low, ambigüedad parcial, eliminación por daño, rituales/tierras adicionales y Treasure directo).
+2. **Cerrado:** producto aprobó la rúbrica, abstención y golden set v0.2. Antes de comparar modelos o iniciar el piloto, aprobar la propuesta `docs/card-tags-golden-set-v0.3.md` con 30 casos de borde (incluidos medium/low, ambigüedad parcial, eliminación por daño, rituales/tierras adicionales y Treasure directo).
 3. **Abierto:** decidir proveedor/modelo y aprobar privacidad/residencia, credenciales y presupuesto.
 4. **Pipeline 3.2 hecho en V29/#56:** snapshots, ejecuciones, items, recomendaciones y gaps, CLI aislada desactivada por defecto y API admin de revisión. **Pendientes:** piloto 3.3 y Fase 6 (operación incremental/cierre).
 5. **Siembra ejecutada en V35:** `V35__seed_canonical_card_tags.sql` cargó exactamente las 15 filas de la tabla de §3 (`tag_key`, `family`, `label`, definición y `visibility = public`, `status = active`) con sus claves primarias mediante una migración de datos idempotente que aborta ante conflictos; no crea asignaciones, aliases extra ni propuestas y no depende de Tagger, modelo ni LLM. El detalle está en `docs/CARD_TAGGING_PLAN.md`.
