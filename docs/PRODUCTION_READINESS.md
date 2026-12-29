@@ -31,7 +31,7 @@ The `prod` profile fails startup unless these are configured:
 the production validator logs a warning; use a secret-manager value, create the
 first admin, then disable it and restart.
 `application-prod.properties` disables Flyway auto-baselining; provision a clean
-schema with `V1`–`V34`. Do not set `baseline-on-migrate=true` to make a failed
+schema with `V1`–`V35`. Do not set `baseline-on-migrate=true` to make a failed
 migration appear successful.
 
 ## Migration rollout notes
@@ -84,7 +84,7 @@ applying Flyway and again after it finishes. On a clean install there is no
 7. **Color identity compaction (`V30`).** V30 rebuilds/compacts
    `cards.color_identity` and adds `chk_cards_color_identity_compact` (null or
    only `W`/`U`/`B`/`R`/`G`). Step 12 must report zero invalid values.
-8. **Canonical tag key convention (`V33`) and run checkpoints (`V34`).**
+8. **Canonical tag vocabulary (`V35`), key convention (`V33`) and run checkpoints (`V34`).**
    V33 normalizes hyphenated keys in canonical tags, tag keys, proposals and
    vocabulary gaps to lowercase underscore slugs and aborts if normalization
    collides in the canonical tag/key registries. Step 8 counts hyphenated and
@@ -92,7 +92,13 @@ applying Flyway and again after it finishes. On a clean install there is no
    before rollout. V34 adds `tagging_runs.error_code`,
    `checkpoint_oracle_id` and `checkpoint_card_id` with its completion and
    checkpoint checks (legacy failed runs receive `LEGACY_FAILURE`). Step 14
-   verifies the new columns and that no hyphenated key remains.
+   verifies the new columns and that no hyphenated key remains. V35 seeds the
+   15 approved playbook tags and their primary keys with idempotent inserts;
+   it aborts if an existing seeded key differs in family, label, definition,
+   status or visibility, and creates no aliases, assignments, proposals,
+   snapshots or gaps. Step 15 verifies the 15 active/public seeded keys and
+   primary keys after rollout; step 8b lists existing rows for those keys so
+   conflicts can be resolved before deploying.
 9. **Auth email outbox (`V32`).** V32 creates `auth_email_outbox` with its
    message type/purpose and payload checks plus due/expiry indexes. Confirm the
    table, constraints and indexes after rollout (steps 9–13), and configure the
@@ -102,17 +108,19 @@ applying Flyway and again after it finishes. On a clean install there is no
    default eight attempts span about 64 minutes and a final ~32-minute interval),
    purges `DEAD` rows older than 7 days, and uses a two-thread scheduler pool so
    SMTP timeouts do not block cleanup tasks.
-10. **Verification.** After Flyway completes, confirm step 1 ends at `V34` with
+10. **Verification.** After Flyway completes, confirm step 1 ends at `V35` with
     `success = true`, step 4 reports `indisvalid = true`, step 9 lists all
     expected constraints (including the V21/V22, V29, V30, V32, V33 and V34
     checks), and the V22/V23 checks return zero unnormalized/over-limit rows,
     both V31 indexes are valid, step 10 lists all fifteen V26/V27/V29/V32
     tables and shows `label` present with `label_es`/`label_en` absent, step 11
     lists every V29/V31/V32 index as valid, step 12 returns zero invalid color
-    identities, step 13 returns zero invalid outbox payload rows, and step 14
-    returns zero remaining hyphenated keys plus the V34 columns (re-run step 8
-    to confirm zero key collisions). Then run the restore-rehearsal tests
-    described in [Database backups and rollout](#database-backups-and-rollout).
+    identities, step 13 returns zero invalid outbox payload rows, step 14
+    returns zero remaining hyphenated keys plus the V34 columns, and step 15
+    returns 15 active/public seed keys and 15 primary keys with zero aliases
+    (re-run step 8 to confirm zero key collisions). Then run the
+    restore-rehearsal tests described in
+    [Database backups and rollout](#database-backups-and-rollout).
 
 Migration history remains forward-only. Never edit an applied `V*` file and
 never set `baseline-on-migrate=true` to hide a failed migration.

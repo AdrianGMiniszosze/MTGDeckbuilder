@@ -19,13 +19,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Verifies that a completely empty database can be provisioned by Flyway alone
- * through V34 (baseline, format seed, validation/commander/import/rulings,
+ * through V35 (baseline, format seed, validation/commander/import/rulings,
  * auth tokens/rate limits/account actions, collection, email change, card
  * metadata, folders/covers/order, finish, manual cover, review/notifications,
  * published-public, quantity cap, pending-email normalization, deck version,
  * private share links, canonical card tags, versioned Tagger evidence, card
  * tagging pipeline, compact card color identity, search trigram indexes,
- * auth email outbox, underscore card tag keys and tagging batch checkpoints) and that the resulting
+ * auth email outbox, underscore card tag keys, tagging batch checkpoints and
+ * the deterministic v0.2 canonical tag vocabulary seed) and that the resulting
  * schema keeps data shape while format policy lives in Java.
  */
 class FlywayMigrationSmokeIntegrationTest {
@@ -61,12 +62,12 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(26);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(27);
             assertThat(flyway.info().applied())
                     .extracting(migration -> migration.getVersion().getVersion())
                     .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
                             "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28",
-                            "29", "30", "31", "32", "33", "34");
+                            "29", "30", "31", "32", "33", "34", "35");
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(),
@@ -92,11 +93,211 @@ class FlywayMigrationSmokeIntegrationTest {
                 assertCollectionIntegrity(connection, legacyUserId);
                 assertShareLinkIntegrity(connection, standardFormatId, legacyUserId);
                 assertCanonicalCardTagSchema(connection);
+                assertSeededCanonicalVocabulary(connection);
                 assertTaggerEvidenceSchema(connection);
                 assertTaggingPipelineSchema(connection);
                 assertLargeSearchPlansUseTrigramIndexes(connection, legacyUserId, formatId(connection, "Standard"));
             }
         }
+    }
+
+    @Test
+    void seedsApprovedVocabularyOnEmptyDatabase() throws Exception {
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16")
+                .withDatabaseName("mtg_test")
+                .withUsername("test")
+                .withPassword("test")) {
+            postgres.start();
+
+            final Flyway flyway = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .load();
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(35);
+            assertThat(flyway.info().applied())
+                    .extracting(migration -> migration.getVersion().getVersion())
+                    .hasSize(35)
+                    .contains("35");
+
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                assertSeededCanonicalVocabulary(connection);
+            }
+        }
+    }
+
+    @Test
+    void keepsExistingIdenticalSeedRowAndReusesItsId() throws Exception {
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16")
+                .withDatabaseName("mtg_test")
+                .withUsername("test")
+                .withPassword("test")) {
+            postgres.start();
+
+            Flyway throughV34 = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .target(MigrationVersion.fromVersion("34"))
+                    .load();
+            assertThat(throughV34.migrate().migrationsExecuted).isEqualTo(34);
+
+            final CanonicalVocabularySeedFixture.Entry existing = seedEntry("draw_cards");
+            final UUID existingId = UUID.randomUUID();
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                    PreparedStatement statement = connection.prepareStatement("""
+                            INSERT INTO canonical_card_tags(id, tag_key, label, definition, family, visibility,
+                                                           status, merged_into_id, version, created_by, updated_by,
+                                                           created_at, updated_at)
+                            VALUES (?, ?, ?, ?, ?, 'public', 'active', NULL, 1, 'seed-test', 'seed-test',
+                                    now(), now())
+                            """)) {
+                statement.setObject(1, existingId);
+                statement.setString(2, existing.key());
+                statement.setString(3, existing.label());
+                statement.setString(4, existing.definition());
+                statement.setString(5, existing.family());
+                statement.executeUpdate();
+            }
+
+            Flyway latest = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .load();
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                assertSeededCanonicalVocabulary(connection);
+                assertThat(readString(connection,
+                        "SELECT id::text FROM canonical_card_tags WHERE tag_key = 'draw_cards'"))
+                        .isEqualTo(existingId.toString());
+                assertThat(readString(connection, """
+                        SELECT tag_id::text FROM canonical_card_tag_keys
+                        WHERE alias_key = 'draw_cards' AND key_type = 'primary'
+                        """)).isEqualTo(existingId.toString());
+            }
+        }
+    }
+
+    @Test
+    void abortsV35WhenExistingVocabularyConflicts() throws Exception {
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16")
+                .withDatabaseName("mtg_test")
+                .withUsername("test")
+                .withPassword("test")) {
+            postgres.start();
+
+            Flyway throughV34 = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .target(MigrationVersion.fromVersion("34"))
+                    .load();
+            assertThat(throughV34.migrate().migrationsExecuted).isEqualTo(34);
+
+            insertCanonicalTagConflict(postgres, "draw_cards", "condition", null, null);
+            insertCanonicalTagConflict(postgres, "mana_ramp", null, "Mana ramp edited", null);
+            insertCanonicalTagConflict(postgres, "loot_cards", null, null, "Edited loot definition.");
+
+            Flyway latest = Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("classpath:db/migration")
+                    .load();
+            assertThatThrownBy(latest::migrate)
+                    .hasMessageContaining("V35 canonical card tag conflict for existing key(s):")
+                    .hasMessageContaining("draw_cards")
+                    .hasMessageContaining("loot_cards")
+                    .hasMessageContaining("mana_ramp");
+
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                assertThat(countRows(connection, "canonical_card_tags")).isEqualTo(3);
+                assertThat(countRows(connection, "canonical_card_tag_keys")).isZero();
+                assertThat(readString(connection,
+                        "SELECT family FROM canonical_card_tags WHERE tag_key = 'draw_cards'"))
+                        .isEqualTo("condition");
+                assertThat(readString(connection,
+                        "SELECT label FROM canonical_card_tags WHERE tag_key = 'mana_ramp'"))
+                        .isEqualTo("Mana ramp edited");
+                assertThat(readString(connection,
+                        "SELECT definition FROM canonical_card_tags WHERE tag_key = 'loot_cards'"))
+                        .isEqualTo("Edited loot definition.");
+            }
+        }
+    }
+
+    private static void insertCanonicalTagConflict(PostgreSQLContainer<?> postgres, String key,
+            String overrideFamily, String overrideLabel, String overrideDefinition) throws Exception {
+        final CanonicalVocabularySeedFixture.Entry expected = seedEntry(key);
+        final String family = overrideFamily != null ? overrideFamily : expected.family();
+        final String label = overrideLabel != null ? overrideLabel : expected.label();
+        final String definition = overrideDefinition != null ? overrideDefinition : expected.definition();
+        try (Connection connection = DriverManager.getConnection(
+                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                PreparedStatement statement = connection.prepareStatement("""
+                        INSERT INTO canonical_card_tags(id, tag_key, label, definition, family, visibility,
+                                                       status, merged_into_id, version, created_by, updated_by,
+                                                       created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, 'public', 'active', NULL, 1, 'seed-test', 'seed-test',
+                                now(), now())
+                        """)) {
+            statement.setObject(1, UUID.randomUUID());
+            statement.setString(2, expected.key());
+            statement.setString(3, label);
+            statement.setString(4, definition);
+            statement.setString(5, family);
+            statement.executeUpdate();
+        }
+    }
+
+    private static CanonicalVocabularySeedFixture.Entry seedEntry(String key) {
+        return CanonicalVocabularySeedFixture.PLAYBOOK_VOCABULARY.stream()
+                .filter(entry -> entry.key().equals(key))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static void assertSeededCanonicalVocabulary(Connection connection) throws Exception {
+        assertThat(countRows(connection, "canonical_card_tags")).isEqualTo(15);
+        assertThat(readInt(connection, """
+                SELECT count(*)::int FROM canonical_card_tags
+                WHERE status = 'active' AND visibility = 'public' AND merged_into_id IS NULL AND version = 1
+                """)).isEqualTo(15);
+        try (PreparedStatement statement = connection.prepareStatement("""
+                SELECT family, label, definition, status, visibility, merged_into_id, version
+                FROM canonical_card_tags WHERE tag_key = ?
+                """)) {
+            for (final CanonicalVocabularySeedFixture.Entry entry
+                    : CanonicalVocabularySeedFixture.PLAYBOOK_VOCABULARY) {
+                statement.setString(1, entry.key());
+                try (ResultSet resultSet = statement.executeQuery()) {
+                    assertThat(resultSet.next()).as("seeded tag %s", entry.key()).isTrue();
+                    assertThat(resultSet.getString("family")).as("%s family", entry.key()).isEqualTo(entry.family());
+                    assertThat(resultSet.getString("label")).as("%s label", entry.key()).isEqualTo(entry.label());
+                    assertThat(resultSet.getString("definition")).as("%s definition", entry.key())
+                            .isEqualTo(entry.definition());
+                    assertThat(resultSet.getString("status")).as("%s status", entry.key()).isEqualTo("active");
+                    assertThat(resultSet.getString("visibility")).as("%s visibility", entry.key())
+                            .isEqualTo("public");
+                    assertThat(resultSet.getObject("merged_into_id")).isNull();
+                    assertThat(resultSet.getInt("version")).isEqualTo(1);
+                }
+            }
+        }
+        assertThat(countRows(connection, "canonical_card_tag_keys")).isEqualTo(15);
+        assertThat(countRows(connection, "canonical_card_tag_keys WHERE key_type = 'alias'")).isZero();
+        assertThat(readInt(connection, """
+                SELECT count(*)::int
+                FROM canonical_card_tag_keys k
+                JOIN canonical_card_tags t ON t.id = k.tag_id
+                WHERE k.key_type = 'primary' AND k.alias_key = t.tag_key
+                """)).isEqualTo(15);
+        assertThat(countRows(connection, "canonical_card_tag_assignments")).isZero();
+        assertThat(countRows(connection, "canonical_card_tag_proposals")).isZero();
+        assertThat(countRows(connection, "tag_recommendations")).isZero();
+        assertThat(countRows(connection, "tagging_vocabulary_snapshots")).isZero();
+        assertThat(countRows(connection, "tagging_runs")).isZero();
+        assertThat(countRows(connection, "tagging_vocabulary_gaps")).isZero();
     }
 
     private static void assertLargeSearchPlansUseTrigramIndexes(Connection connection, long userId, long formatId)
@@ -180,7 +381,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(7);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(8);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -221,12 +422,12 @@ class FlywayMigrationSmokeIntegrationTest {
                 execute(connection, """
                         INSERT INTO canonical_card_tags(id, tag_key, label, definition, family, visibility,
                                                        created_by, updated_by)
-                        VALUES ('%s', 'draw-cards', 'Card draw', 'Draws cards.', 'effect', 'public',
-                                'test', 'test')
+                        VALUES ('%s', 'legacy-draw-cards', 'Legacy draw', 'Legacy draw definition.', 'effect',
+                                'public', 'test', 'test')
                         """.formatted(tagId));
                 execute(connection, """
                         INSERT INTO canonical_card_tag_keys(alias_key, tag_id, key_type, created_by)
-                        VALUES ('draw-cards', '%s', 'primary', 'test')
+                        VALUES ('legacy-draw-cards', '%s', 'primary', 'test')
                         """.formatted(tagId));
                 execute(connection, """
                         INSERT INTO canonical_card_tag_proposals(id, proposed_key, label, definition, family,
@@ -253,16 +454,16 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(3);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
                 assertThat(readString(connection,
                         "SELECT tag_key FROM canonical_card_tags WHERE id = '" + tagId + "'"))
-                        .isEqualTo("draw_cards");
+                        .isEqualTo("legacy_draw_cards");
                 assertThat(readString(connection,
                         "SELECT alias_key FROM canonical_card_tag_keys WHERE tag_id = '" + tagId + "'"))
-                        .isEqualTo("draw_cards");
+                        .isEqualTo("legacy_draw_cards");
                 assertThat(readString(connection,
                         "SELECT proposed_key FROM canonical_card_tag_proposals WHERE id = '" + proposalId + "'"))
                         .isEqualTo("extra_turns");
@@ -359,7 +560,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -441,7 +642,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(17);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(18);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
@@ -496,7 +697,7 @@ class FlywayMigrationSmokeIntegrationTest {
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(5);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(6);
 
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
