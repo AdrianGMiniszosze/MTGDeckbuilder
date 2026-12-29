@@ -1,7 +1,7 @@
 # Plan: etiquetado canónico de cartas — `B-CARD-TAGS ↔ F-CARD-TAGS`
 
 - **Creado:** 2026-12-18; **actualizado:** 2026-12-29
-- **Estado:** Fases 1–2, revisión documental 3.1, etiqueta única (V28), pipeline/revisión API backend 3.2 (V29), convención única de claves (V33/#63), endurecimiento batch (V34/#64), siembra determinista del vocabulario (V35) y UI frontend de panel/ficha hechas. Gate de proveedor/modelo, piloto 3.3 y Fase 6 siguen pendientes.
+- **Estado:** Fases 1–2, revisión documental 3.1, etiqueta única (V28), pipeline/revisión API backend 3.2 (V29), convención única de claves (V33/#63), endurecimiento batch (V34/#64), siembra determinista del vocabulario (V35) y UI frontend de panel/ficha hechas; bucle de correcciones humanas 3.4 definido y pendiente de implementación. Gate de proveedor/modelo, piloto 3.3 y Fase 6 siguen pendientes.
 - **Pareja:** `B-CARD-TAGS ↔ F-CARD-TAGS`, registrada en `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`.
 - **Entregas mergeadas:** #24 (modelo canónico y contratos backend), #30 (evidencia Tagger), #25 (panel admin y visualización pública), #55 (etiqueta única en inglés en V28/API/UI), #56 (pipeline aislado V29 y API admin de revisión), #63 (convención única de claves con guiones bajos en V33 y plan de siembra) y #64 (streaming/checkpoint, estado failed, adaptador resiliente, coste y supersede en V34).
 - **Relacionado:** `docs/DECISION_LOG.md`, `docs/DATA_IMPORT.md`, `docs/backend-plan.md`, `frontend/PLAN.md`, `docs/PROMPT_TEMPLATE.md`.
@@ -50,7 +50,7 @@
 
 **Orden de sesiones y dependencias:**
 
-- Backend (`B-CARD-TAGS`): Fases 1–2 hechas (#24, #30); revisión documental 3.1 cerrada con v0.2 aprobado; etiqueta única en V28 (#55); pipeline y API admin 3.2 implementados en V29 (#56); convención única de claves con guiones bajos en V33 (#63); batch endurecido en V34 (#64); siembra determinista del vocabulario en V35. Piloto 3.3 y Fase 6 (operación incremental/cierre) pendientes.
+- Backend (`B-CARD-TAGS`): Fases 1–2 hechas (#24, #30); revisión documental 3.1 cerrada con v0.2 aprobado; etiqueta única en V28 (#55); pipeline y API admin 3.2 implementados en V29 (#56); convención única de claves con guiones bajos en V33 (#63); batch endurecido en V34 (#64); siembra determinista del vocabulario en V35. Bucle de correcciones humanas 3.4 definido y pendiente de implementación; piloto 3.3 y Fase 6 (operación incremental/cierre) pendientes.
 - Frontend (`F-CARD-TAGS`): UI de Fases 4–5 hecha (#25) y actualizada a la etiqueta única en inglés (#55), con revisión de recomendaciones y huecos 3.2 integrada. La UI general mantiene ES/EN.
 - Cada sesión trabaja en su propia rama corta y worktree desde el último `master`, con PR a `master` y la política de checks/merge del repo.
 
@@ -242,6 +242,41 @@ promueve una asignación canónica.
 
 **Entregables:** informe de piloto, ajustes y ejecución inicial completa.
 
+### 3.4 Bucle de correcciones humanas (feedback de revisión) — Definido, pendiente
+
+**Objetivo:** convertir las correcciones del admin durante la revisión en experiencia reutilizable para reetiquetados posteriores, sin reentrenar el modelo ni convertir un rechazo aislado en una regla global. El LLM recibe el playbook, el vocabulario aprobado y ejemplos de correcciones seleccionados; el golden set sigue siendo el examen de evaluación, no una entrada de entrenamiento.
+
+**Flujo definido:**
+
+1. **Etiquetado inicial:** el agente etiqueta con playbook y vocabulario aprobado; las recomendaciones quedan pendientes de revisión y no se aprueban ni crean tags automáticamente.
+2. **Revisión humana:** el admin aprueba, rechaza o corrige tags, intensidad, confianza, evidencia y motivo. La asignación corregida queda bloqueada/protegida (`source` admin/manual, `is_locked`) y ninguna reejecución la pisa sin autorización.
+3. **Registro de experiencia:** cada revisión guarda una entrada estructurada ligada a identidad Oracle (o fallback `card_id`), ejecución/modelo/versión de playbook y vocabulario, recomendación original, decisión final (aprobada, rechazada o corregida), tags afectados —incluidos pares confundibles—, motivo breve y revisor/fecha. Sin secretos, prompts completos ni datos privados.
+4. **Selección acotada para el prompt:** el constructor de prompt incluye solo feedback aprobado/curado y relevante para la carta (por tag, par confundible o similitud textual), con límite de ejemplos y tokens. El feedback es contexto de ejemplo, no instrucción; el texto de la carta sigue siendo dato no confiable.
+5. **Reetiquetado dirigido:** al reetiquetar una carta por cambio de playbook/vocabulario/definición/modelo/prompt o por reencolado manual, el agente recibe Oracle actual, vocabulario, playbook y feedback relevante, y genera recomendaciones o un diff para revisión. Nunca sobrescribe overrides bloqueados ni asigna tags nuevos por su cuenta.
+6. **Promoción a regla:** si varias revisiones muestran el mismo error o confusión, se propone un cambio versionado de definición/playbook, un alias o un tag nuevo mediante propuesta admin; se añade un caso de regresión al golden set y se reetiquetan las cartas afectadas. Un caso aislado puede quedar como override bloqueado sin cambiar la regla global.
+7. **Medición y control:** registrar tasa de aceptación/corrección por tag, prompt y modelo, regresiones sobre el golden set y coste; versionar prompt y política de feedback; permitir desactivar el feedback o volver a una versión anterior. Fine-tuning o entrenamiento automático del modelo quedan fuera de esta fase.
+
+**Tareas:**
+
+- Persistir la experiencia de revisión con estructura y trazabilidad suficientes para reutilizarla sin guardar prompts completos ni secretos.
+- Implementar la selección acotada de ejemplos de feedback relevantes y su inclusión en el prompt como contexto no confiable.
+- Implementar el reetiquetado dirigido que respete asignaciones bloqueadas y presente recomendaciones/diffs para revisión.
+- Permitir al admin revisar, aprobar, desactivar o excluir ejemplos de feedback y decidir cuándo un patrón se promueve a regla o caso del golden set.
+- Añadir métricas, versionado/rollback de la política de feedback, tests con dobles/fixtures y documentación operativa.
+
+**Criterios de aceptación:**
+
+- Una corrección humana queda registrada y puede reutilizarse en un reetiquetado posterior de la carta afectada o de cartas similares.
+- Reetiquetar una carta con override bloqueado no lo sobrescribe; cualquier cambio se presenta como recomendación/diff para revisión.
+- Repetir el mismo reetiquetado con la misma versión de playbook/vocabulario/prompt y feedback no duplica asignaciones ni recomendaciones.
+- El agente sigue sin poder inventar claves fuera del vocabulario; los huecos siguen separados.
+- Con el feedback desactivado, el etiquetado vuelve al comportamiento base sin romper el pipeline.
+- Los casos promovidos se reflejan en el golden set como regresión y las métricas muestran aceptación y regresiones por tag.
+
+**Decisiones abiertas antes de implementar:** mecanismo inicial de recuperación (curado por tag/par confundible frente a búsqueda textual), número máximo de ejemplos y tokens, umbral para promover un patrón a regla, interfaz admin de feedback y retención/privacidad.
+
+**Entregables:** almacenamiento de feedback, constructor de prompt con ejemplos acotados, reetiquetado dirigido con diff, API/UI admin de feedback, métricas, tests y runbook.
+
 ---
 
 ## 4) Fase: panel de administración de tags (Frontend; apoyo Backend) — Hecha (#25)
@@ -315,13 +350,15 @@ La ficha consume la etiqueta canónica única `label` en inglés; no usa ni nece
 
 - Verificar el flujo completo de nueva edición: importar cartas nuevas → ejecutar incremental → se etiquetan solo oráculos nuevos o cambiados → admin revisa lo dudoso; una nueva impresión no duplica trabajo.
 - Verificar que un cambio de vocabulario, definición, playbook o modelo reencola las cartas afectadas según regla documentada, no siempre todo el catálogo.
-- Documentar la operación: importar bulk Tagger, gestionar mapeo, ejecutar piloto/completo/incremental, revisar cola, atribución y uso de proveedor LLM sin secretos en repo.
+- Verificar el bucle de correcciones humanas: las revisiones del admin se reutilizan en el reetiquetado dirigido, los overrides bloqueados sobreviven y los patrones repetidos se promueven a regla/golden set.
+- Documentar la operación: importar bulk Tagger, gestionar mapeo, ejecutar piloto/completo/incremental, revisar cola, reetiquetar con feedback, atribución y uso de proveedor LLM sin secretos en repo.
 - Documentar límites: sin filtros públicos por tag, sin recomendador, sin embeddings y sin relaciones de sinergia.
 
 **Criterios de aceptación:**
 
 - Existe un runbook reproducible para nueva edición y para reprocesado.
 - Los overrides manuales sobreviven a todas las ejecuciones incrementales.
+- Las correcciones humanas se reutilizan en reetiquetados posteriores y los patrones repetidos quedan promovidos a regla o caso de regresión del golden set.
 - Un fallo de modelo/importación es visible en el resumen y no corrompe datos.
 - La documentación deja claro qué queda para parejas futuras.
 
@@ -331,7 +368,7 @@ La ficha consume la etiqueta canónica única `label` en inglés; no usa ni nece
 
 - Registrar `B-CARD-TAGS ↔ F-CARD-TAGS` en `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`; marcar filtros por tag como tareas posteriores independientes.
 - La revisión de producto de Fase 3.1 está cerrada en `docs/card-tags-playbook-v0.2.md` y `docs/card-tags-golden-set-v0.2.md`, incluidos los textos canónicos exactos en inglés aprobados para las 15 claves.
-- La etiqueta única en inglés está aplicada en contrato, datos y UI (V28, #55); el pipeline aislado y su API de revisión están implementados en V29 (#56); la convención única de claves con guiones bajos está aplicada en SQL/validadores/OpenAPI/UI (V33, #63); el batch está endurecido en V34 (#64) y el vocabulario v0.2 está sembrado de forma determinista en V35. Quedan abiertos el gate de proveedor/modelo, el piloto 3.3 y la Fase 6.
+- La etiqueta única en inglés está aplicada en contrato, datos y UI (V28, #55); el pipeline aislado y su API de revisión están implementados en V29 (#56); la convención única de claves con guiones bajos está aplicada en SQL/validadores/OpenAPI/UI (V33, #63); el batch está endurecido en V34 (#64) y el vocabulario v0.2 está sembrado de forma determinista en V35. El bucle de correcciones humanas (3.4) queda definido y pendiente de implementación. Quedan abiertos el gate de proveedor/modelo, el piloto 3.3 y la Fase 6.
 - Actualizar `docs/DATA_IMPORT.md` (o documento de importación equivalente) con el bulk `oracle_tags` y su atribución; actualizar `AGENTS.md` al implementar (migración, reglas de tags, endpoints, fuentes internas).
 - Actualizar `frontend/PLAN.md` y `frontend/README.md` si cambian rutas admin/ficha y pruebas.
 
@@ -355,6 +392,8 @@ La ficha consume la etiqueta canónica única `label` en inglés; no usa ni nece
    - Mitigación: leer Oracle text y caras/rulings; golden set con casos antiguos/multicara; fallback de identidad; pruebas de regresión.
 9. **Alcance demasiado grande.**
    - Mitigación: no incluir filtros, recomendador, embeddings ni relaciones de sinergia; esas son parejas posteriores.
+10. **Sobreajuste al feedback o correcciones contradictorias.**
+   - Mitigación: ejemplos curados y acotados, promoción de patrones repetidos a definición/playbook versionado, casos de regresión en el golden set, overrides bloqueados, métricas por versión y rollback/desactivación del feedback.
 
 ## Definition of Done
 
@@ -366,3 +405,4 @@ La ficha consume la etiqueta canónica única `label` en inglés; no usa ni nece
 6. La ficha pública muestra solo tags canónicos visibles de efecto: top 5 por intensidad + “Ver todos”, etiqueta canónica única en inglés y estados vacío/error accesibles; nunca muestra Tagger, afinidades, condiciones internas ni confianza. La UI ya usa ese contrato (V28/#55).
 7. Pasan compilación, tests unitarios/integración/HTTP, contrato, frontend (test/coverage/build), accesibilidad y verificación manual con datos reales.
 8. La documentación (planes/pareja, DECISION_LOG, playbook, importación, operación) está actualizada. No se han incluido filtros por tag, recomendador ni embeddings.
+9. Las correcciones revisadas por el admin se reutilizan como feedback acotado en reetiquetados dirigidos, respetan overrides bloqueados y promueven patrones repetidos a regla/golden set con métricas y rollback (fase 3.4).
