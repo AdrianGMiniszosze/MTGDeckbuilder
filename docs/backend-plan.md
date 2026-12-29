@@ -101,16 +101,23 @@ normal, pero impiden paridad total o eficiencia a escala.
   - Si hay filtro de validacion, se evalua el conjunto visible en lote con
     `DeckValidationService.evaluateAll`, se filtra en memoria y se pagina despues; nunca se
     llama a `evaluate(id)` por mazo. El coste queda acotado por el numero de formatos y no
-    por el de mazos.
+    por el de mazos. El escaneo de candidatos visibles (tras aplicar `user_id`, `format`,
+    `status` y `name`) admite hasta 1000 mazos inclusive; con mas de 1000 visibles responde
+    `400 INVALID_PARAMETER` con el sobre estandar sin evaluar mas de 1000 mazos. Para
+    evitarlo hay que refinar los otros filtros (`name`, `status`, `user_id`, `format`).
+    El limite, codigo de error y forma de evitarlo quedan documentados en OpenAPI,
+    `docs/api-contract.md` y D-101.
   - `DeckSummary` expone `validation_status` nullable ademas de los contadores.
-  - `400 INVALID_DECK_COMPOSITION` si `validation_status` no es valido.
+  - `400 INVALID_DECK_COMPOSITION` si `status` o `validation_status` no son validos.
 - **Reglas:** misma visibilidad, permisos, `page_info` y clamping que antes; los filtros no
   son autorizacion; `name` vacio se ignora; sin filtros de validacion se conserva el
   comportamiento previo (solo `pending_review` calcula contadores).
 - **Tests/aceptacion:** unitarios de servicio/controlador para filtros, escape, lotes,
-  paginacion y ramas vacias; integracion HTTP/PostgreSQL para nombre literal, `%`/`_`/`\`,
-  `has_issues`, `validation_status`, `include_validation`, combinaciones, permisos de
-  visibilidad y conteo de consultas acotado. Suite completa y JaCoCo verdes.
+  paginacion, borde exacto de 1000 mazos visibles y rechazo de 1001 sin evaluar mas de
+  1000; integracion HTTP/PostgreSQL para nombre literal, `%`/`_`/`\`, `has_issues`,
+  `validation_status`, `include_validation`, combinaciones, borde 1000/1001 con envelope
+  estandar, permisos de visibilidad y conteo de consultas acotado. Suite completa y JaCoCo
+  verdes.
 - **Estado frontend pareja:** `Hecho`; `Mis mazos` consume filtros de servidor y muestra validacion agregada (D-088).
 
 ### `B-API-SCALE` - Busqueda y trabajo de peticion acotados — Hecho
