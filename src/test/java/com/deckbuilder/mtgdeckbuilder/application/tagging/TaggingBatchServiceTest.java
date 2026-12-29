@@ -14,7 +14,16 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,7 +52,13 @@ class TaggingBatchServiceTest {
 	}
 
 	private TaggingBatchService service(TaggingProviderProperties properties) {
-		return new TaggingBatchService(source, vocabulary, writer, client, history, validator, properties);
+		return new TaggingBatchService(source, vocabulary, writer, client, history, validator, properties,
+				allowRunLock());
+	}
+
+	private static TaggingRunLock allowRunLock() {
+		return () -> Optional.of(() -> {
+		});
 	}
 
 	private static TaggingProviderProperties providerProperties() {
@@ -51,6 +66,7 @@ class TaggingBatchServiceTest {
 		properties.setMaxRetries(0);
 		properties.setInitialBackoff(Duration.ZERO);
 		properties.setMaxBackoff(Duration.ZERO);
+		properties.setMaxConcurrency(1);
 		return properties;
 	}
 
@@ -162,7 +178,7 @@ class TaggingBatchServiceTest {
 		final TaggingBatchService disabledService = new TaggingBatchService(
 				mock(TaggingCardSource.class), untouchedVocabulary, mock(TaggingRunWriter.class),
 				disabledClient, mock(TaggingHistoryReader.class), mock(TaggingOutputValidator.class),
-				providerProperties());
+				providerProperties(), allowRunLock());
 
 		assertThatThrownBy(() -> disabledService.execute(new TaggingRunRequest("pilot", true, 1, null)))
 				.isInstanceOf(TaggingClientDisabledException.class)
@@ -174,6 +190,88 @@ class TaggingBatchServiceTest {
 		assertThat(disabled.model()).isEqualTo("disabled");
 		assertThatThrownBy(() -> disabled.generate(request()))
 				.isInstanceOf(TaggingClientDisabledException.class);
+	}
+
+	@Test
+	void rejectsSecondConcurrentRunBeforeReadingCatalogCallingProviderOrWriting() throws Exception {
+		final TaggingCardSource firstSource = mock(TaggingCardSource.class);
+		final TaggingVocabularyReader firstVocabulary = mock(TaggingVocabularyReader.class);
+		final TaggingRunWriter firstWriter = mock(TaggingRunWriter.class);
+		final TaggingModelClient firstClient = mock(TaggingModelClient.class);
+		final TaggingHistoryReader firstHistory = mock(TaggingHistoryReader.class);
+		final TaggingModelRequest modelRequest = request();
+		final TaggingCardInput card = new TaggingCardInput(modelRequest, "a".repeat(64));
+		final TaggingVocabularySnapshot snapshot = snapshot(modelRequest);
+		final TaggingRunContext run = new TaggingRunContext(UUID.randomUUID(), "full", "fake", "fake-model",
+				"0.2", 1, snapshot.fingerprint());
+		when(firstClient.provider()).thenReturn("fake");
+		when(firstClient.model()).thenReturn("fake-model");
+		when(firstVocabulary.current(true)).thenReturn(snapshot);
+		when(firstWriter.startRun(any(), any(), any(), any())).thenReturn(run);
+		when(firstSource.loadPage(any(), any(), isNull(), anyInt()))
+				.thenReturn(new TaggingCardPage(List.of(card), null, false));
+		final CountDownLatch entered = new CountDownLatch(1);
+		final CountDownLatch release = new CountDownLatch(1);
+		when(firstClient.generate(modelRequest)).thenAnswer(invocation -> {
+			entered.countDown();
+			release.await(2, TimeUnit.SECONDS);
+			return new TaggingModelResponse(abstention(modelRequest.oracleId()));
+		});
+		final AtomicBoolean held = new AtomicBoolean();
+		final TaggingRunLock singleRunLock = () -> {
+			if (held.compareAndSet(false, true)) {
+				return Optional.of(() -> held.set(false));
+			}
+			return Optional.empty();
+		};
+
+		final TaggingCardSource secondSource = mock(TaggingCardSource.class);
+		final TaggingVocabularyReader secondVocabulary = mock(TaggingVocabularyReader.class);
+		final TaggingRunWriter secondWriter = mock(TaggingRunWriter.class);
+		final TaggingModelClient secondClient = mock(TaggingModelClient.class);
+		final TaggingHistoryReader secondHistory = mock(TaggingHistoryReader.class);
+		when(secondClient.provider()).thenReturn("fake");
+		when(secondClient.model()).thenReturn("fake-model");
+		final TaggingBatchService firstService = new TaggingBatchService(firstSource, firstVocabulary,
+				firstWriter, firstClient, firstHistory, new TaggingOutputValidator(), providerProperties(),
+				singleRunLock);
+		final TaggingBatchService secondService = new TaggingBatchService(secondSource, secondVocabulary,
+				secondWriter, secondClient, secondHistory, new TaggingOutputValidator(), providerProperties(),
+				singleRunLock);
+		final AtomicReference<TaggingRunSummary> firstResult = new AtomicReference<>();
+		final AtomicReference<Throwable> firstFailure = new AtomicReference<>();
+		final Thread firstThread = new Thread(() -> {
+			try {
+				firstResult.set(firstService.execute(new TaggingRunRequest("full", false, null, null)));
+			} catch (Throwable throwable) {
+				firstFailure.set(throwable);
+			}
+		});
+		firstThread.start();
+		try {
+			assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
+			assertThatThrownBy(() -> secondService.execute(new TaggingRunRequest("full", false, null, null)))
+					.isInstanceOf(TaggingRunInProgressException.class)
+					.hasMessage("TAGGING_RUN_IN_PROGRESS");
+
+			verify(secondVocabulary, never()).current(anyBoolean());
+			verify(secondSource, never()).loadPage(any(), any(), any(), anyInt());
+			verify(secondWriter, never()).startRun(any(), any(), any(), any());
+			verify(secondWriter, never()).writeOutput(any(), any(), any());
+			verify(secondWriter, never()).writeFailure(any(), any(), any());
+			verify(secondWriter, never()).finishRun(any(), any());
+			verify(secondClient, never()).generate(any());
+		} finally {
+			release.countDown();
+			firstThread.join(3000);
+		}
+
+		assertThat(firstFailure.get()).isNull();
+		assertThat(firstResult.get()).isNotNull();
+		assertThat(firstResult.get().processed()).isEqualTo(1);
+		assertThat(firstResult.get().abstained()).isEqualTo(1);
+		assertThat(held.get()).isFalse();
+		verify(firstWriter).writeOutput(eq(run), any(), any());
 	}
 
 	@Test
@@ -297,7 +395,7 @@ class TaggingBatchServiceTest {
 						List.of()));
 
 		final TaggingRunSummary summary = new TaggingBatchService(localSource, localVocabulary, localWriter,
-				localClient, localHistory, localValidator, providerProperties())
+				localClient, localHistory, localValidator, providerProperties(), allowRunLock())
 				.execute(new TaggingRunRequest("incremental", false, null, null));
 
 		assertThat(summary.processed()).isEqualTo(1);
@@ -389,6 +487,115 @@ class TaggingBatchServiceTest {
 		assertThat(summary.processed()).isEqualTo(1);
 		verify(source).loadPage(any(), any(), isNull(), eq(1));
 		verify(writer).updateCheckpoint(run, cursor);
+	}
+
+	@Test
+	void parallelProcessingUsesMaxConcurrencyAndKeepsAccountingDeterministic() {
+		final TaggingProviderProperties properties = providerProperties();
+		properties.setMaxConcurrency(2);
+		properties.setTimeout(Duration.ofSeconds(2));
+		final AtomicInteger inFlight = new AtomicInteger();
+		final AtomicInteger maxInFlight = new AtomicInteger();
+		final CyclicBarrier barrier = new CyclicBarrier(2);
+		final TaggingModelClient parallelClient = new TaggingModelClient() {
+			@Override
+			public String provider() {
+				return "fake";
+			}
+
+			@Override
+			public String model() {
+				return "fake-model";
+			}
+
+			@Override
+			public TaggingModelResponse generate(TaggingModelRequest request) {
+				final int active = inFlight.incrementAndGet();
+				maxInFlight.accumulateAndGet(active, Math::max);
+				try {
+					barrier.await(2, TimeUnit.SECONDS);
+					Thread.sleep(10);
+				} catch (InterruptedException exception) {
+					Thread.currentThread().interrupt();
+					throw new IllegalStateException("Concurrent provider interrupted", exception);
+				} catch (Exception exception) {
+					throw new IllegalStateException("Concurrent provider barrier failed", exception);
+				} finally {
+					inFlight.decrementAndGet();
+				}
+				return new TaggingModelResponse(abstention(request.oracleId()), 2L, 1L, new BigDecimal("0.05"));
+			}
+		};
+		final TaggingCardInput first = new TaggingCardInput(request(), "1".repeat(64));
+		final TaggingCardInput second = new TaggingCardInput(request(), "2".repeat(64));
+		final TaggingCardInput third = new TaggingCardInput(request(), "3".repeat(64));
+		final TaggingCardInput fourth = new TaggingCardInput(request(), "4".repeat(64));
+		final TaggingVocabularySnapshot snapshot = snapshot(first.request());
+		final TaggingRunContext run = new TaggingRunContext(UUID.randomUUID(), "full", "fake", "fake-model",
+				"0.2", 1, snapshot.fingerprint());
+		final var cursor = new TaggingCardCursor(fourth.request().oracleId(), 44L);
+		when(vocabulary.current(true)).thenReturn(snapshot);
+		when(writer.startRun(any(), any(), any(), any())).thenReturn(run);
+		when(source.loadPage(any(), any(), isNull(), anyInt()))
+				.thenReturn(new TaggingCardPage(List.of(first, second, third, fourth), cursor, false));
+
+		final TaggingBatchService parallelService = new TaggingBatchService(source, vocabulary, writer,
+				parallelClient, history, new TaggingOutputValidator(), properties, allowRunLock());
+		final TaggingRunSummary summary = parallelService.execute(new TaggingRunRequest("full", false, null, null));
+
+		assertThat(maxInFlight).hasValue(2);
+		assertThat(inFlight).hasValue(0);
+		assertThat(summary.processed()).isEqualTo(4);
+		assertThat(summary.skipped()).isZero();
+		assertThat(summary.proposed()).isZero();
+		assertThat(summary.abstained()).isEqualTo(4);
+		assertThat(summary.failed()).isZero();
+		assertThat(summary.inputTokens()).isEqualTo(8L);
+		assertThat(summary.outputTokens()).isEqualTo(4L);
+		assertThat(summary.estimatedCost()).isEqualByComparingTo("0.20");
+		verify(writer, org.mockito.Mockito.times(4)).writeOutput(eq(run), any(), any());
+		verify(writer).updateCheckpoint(run, cursor);
+		assertThat(completion()).satisfies(result -> {
+			assertThat(result.status()).isEqualTo("completed");
+			assertThat(result.processed()).isEqualTo(4);
+			assertThat(result.abstained()).isEqualTo(4);
+			assertThat(result.failed()).isZero();
+			assertThat(result.inputTokens()).isEqualTo(8L);
+			assertThat(result.outputTokens()).isEqualTo(4L);
+			assertThat(result.estimatedCost()).isEqualByComparingTo("0.20");
+		});
+	}
+
+	@Test
+	void awaitTranslatesInterruptedAndNonRuntimeWorkerFailures() throws Exception {
+		final java.util.concurrent.Future<TaggingBatchService.ModelCallResult> interrupted =
+				mock(java.util.concurrent.Future.class);
+		when(interrupted.get()).thenThrow(new InterruptedException("stop"));
+		try {
+			assertThatThrownBy(() -> TaggingBatchService.await(interrupted))
+					.isInstanceOf(IllegalStateException.class)
+					.hasMessage("TAGGING_RUN_INTERRUPTED");
+			assertThat(Thread.currentThread().isInterrupted()).isTrue();
+		} finally {
+			Thread.interrupted();
+		}
+
+		final java.util.concurrent.Future<TaggingBatchService.ModelCallResult> nonRuntime =
+				mock(java.util.concurrent.Future.class);
+		when(nonRuntime.get()).thenThrow(new ExecutionException("failed", new AssertionError("fatal worker")));
+		assertThatThrownBy(() -> TaggingBatchService.await(nonRuntime))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("TAGGING_WORKER_FAILED")
+				.hasCauseInstanceOf(AssertionError.class);
+
+		final FutureTask<TaggingBatchService.ModelCallResult> failedTask =
+				new FutureTask<>(() -> {
+					throw new IllegalArgumentException("programming bug");
+				});
+		failedTask.run();
+		assertThatThrownBy(() -> TaggingBatchService.await(failedTask))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessage("programming bug");
 	}
 
 	@Test
@@ -570,6 +777,13 @@ class TaggingBatchServiceTest {
 		final ArgumentCaptor<TaggingRunCompletion> completion = ArgumentCaptor.forClass(TaggingRunCompletion.class);
 		verify(this.writer).finishRun(any(), completion.capture());
 		return completion.getValue();
+	}
+
+	private static String abstention(UUID oracleId) {
+		return """
+				{"playbook_version":"0.2","card_identity":{"oracle_id":"%s","card_id":null},
+				 "assignments":[],"abstain":true,"review_note":null,"vocabulary_gaps":[]}
+				""".formatted(oracleId);
 	}
 
 	private static TaggingModelRequest request() {

@@ -20,6 +20,13 @@ class TaggingRunRequestTest {
 				.isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> new TaggingRunRequest("incremental", true, 1_001, null))
 				.isInstanceOf(IllegalArgumentException.class);
+		final var runId = java.util.UUID.randomUUID();
+		assertThatThrownBy(() -> new TaggingRunRequest("full", true, null, runId, runId))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("retryFailedRunId")
+				.hasMessageContaining("resumeRunId");
+		assertThat(new TaggingRunRequest("full", true, null, runId, null).retryFailedRunId()).isEqualTo(runId);
+		assertThat(new TaggingRunRequest("full", true, null, null, runId).resumeRunId()).isEqualTo(runId);
 		assertThat(new TaggingRunRequest("full", true, null, null).resumeRunId()).isNull();
 	}
 

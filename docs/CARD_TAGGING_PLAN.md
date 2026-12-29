@@ -187,6 +187,13 @@ promueve una asignación canónica.
   `error_code` (`CARD_SOURCE_FAILED`, `BUDGET_EXCEEDED`, `PERSISTENCE_FAILED`, `INTERNAL_ERROR`,
   `ALL_CARDS_FAILED` o `LEGACY_FAILURE` para filas antiguas); nunca quedan ejecuciones `running`
   huérfanas por una excepción no controlada.
+- Concurrencia y exclusión de runs: cada ejecución adquiere un advisory lock PostgreSQL de sesión
+  antes de leer el catálogo o crear la ejecución; si ya hay otra activa se rechaza con
+  `TAGGING_RUN_IN_PROGRESS` antes de escribir recomendaciones. Las cartas de cada página se procesan
+  en lotes paralelos acotados por `tagging.provider.max-concurrency` (en vuelo nunca supera el límite),
+  persistiendo resultados en orden determinista de carta y checkpoint al completar la página.
+  `retry-failed-run-id` y `resume-run-id` son excluyentes y las opciones inválidas fallan antes de
+  crear una ejecución o llamar al proveedor (la CLI sale con código 2).
 - El adaptador `ResilientTaggingModelClient` aplica timeout, reintentos con backoff exponencial,
   límite de concurrencia y presupuesto (`tagging.provider.*`: `timeout`, `max-retries`,
   `initial-backoff`, `max-backoff`, `max-concurrency`, `max-requests`, `max-total-tokens`,
