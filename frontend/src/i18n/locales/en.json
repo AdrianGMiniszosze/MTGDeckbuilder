@@ -288,6 +288,7 @@
     "emptyTitle": "You have no decks yet",
     "emptyText": "Create your first deck above.",
     "error": "Your decks could not be loaded.",
+    "validationFilterLimit": "Too many visible decks match the validation filter (limit: 1000). Narrow the filters, for example with a name or status, and try again.",
     "formatsError": "The formats could not be loaded.",
     "signInTitle": "Sign in to see your decks",
     "signInText": "Decks are private to their owner.",

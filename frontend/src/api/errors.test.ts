@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError, isApiError, toApiError, validationMessagesByField } from './errors';
+import {
+  ApiError,
+  isApiError,
+  isDeckValidationFilterLimit,
+  toApiError,
+  validationMessagesByField,
+} from './errors';
 
 function response(status: number, retryAfter?: string): Response {
   const headers = new Headers();
@@ -79,5 +85,21 @@ describe('isApiError', () => {
     expect(isApiError(new Error('X'))).toBe(false);
     expect(isApiError({ code: 'X', status: 400 })).toBe(false);
     expect(isApiError(null)).toBe(false);
+  });
+});
+
+describe('isDeckValidationFilterLimit', () => {
+  it('only matches the 400 INVALID_PARAMETER error envelope', () => {
+    expect(isDeckValidationFilterLimit(new ApiError({ code: 'INVALID_PARAMETER', status: 400 }))).toBe(
+      true,
+    );
+    expect(isDeckValidationFilterLimit(new ApiError({ code: 'INVALID_PARAMETER', status: 500 }))).toBe(
+      false,
+    );
+    expect(isDeckValidationFilterLimit(new ApiError({ code: 'BAD_REQUEST', status: 400 }))).toBe(
+      false,
+    );
+    expect(isDeckValidationFilterLimit(new Error('bad'))).toBe(false);
+    expect(isDeckValidationFilterLimit(null)).toBe(false);
   });
 });

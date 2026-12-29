@@ -23,6 +23,7 @@ import {
   type Folder,
 } from '../api/folders';
 import { listFormats } from '../api/formats';
+import { isDeckValidationFilterLimit } from '../api/errors';
 import { FormAlert } from '../components/FormAlert';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useErrorMessage } from '../i18n/useErrorMessage';
@@ -289,6 +290,10 @@ export function DecksPage() {
     : hasServerFilters && folderPreview.isError
       ? folderPreview.error
       : null;
+  const validationFilterLimit =
+    decks.isError &&
+    withIssues &&
+    isDeckValidationFilterLimit(decks.error);
   const searching = querySearch.length > 0;
   const visibleDecks = sortDecksByRecent(
     searching
@@ -505,7 +510,11 @@ export function DecksPage() {
 
       {decksError ? (
         <div className={styles.state}>
-          <FormAlert tone="error">{messageFor(decksError)}</FormAlert>
+          <FormAlert tone="error">
+            {validationFilterLimit
+              ? t('decks.validationFilterLimit')
+              : messageFor(decksError)}
+          </FormAlert>
           <button
             className="button"
             type="button"

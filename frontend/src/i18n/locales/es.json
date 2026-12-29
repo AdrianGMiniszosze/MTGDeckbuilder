@@ -288,6 +288,7 @@
     "emptyTitle": "Todavía no tienes mazos",
     "emptyText": "Crea tu primer mazo arriba.",
     "error": "No se pudieron cargar tus mazos.",
+    "validationFilterLimit": "Hay demasiados mazos visibles para el filtro de validación (límite: 1000). Acota los filtros, por ejemplo con un nombre o estado, e inténtalo de nuevo.",
     "formatsError": "No se pudieron cargar los formatos.",
     "signInTitle": "Inicia sesión para ver tus mazos",
     "signInText": "Los mazos son privados de su dueño.",
