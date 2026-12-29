@@ -458,7 +458,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all decks */
+        /**
+         * List all decks
+         * @description Lists visible decks with the same visibility rules as before. When `has_issues` or `validation_status` is supplied, validation filters inspect at most 1000 visible decks after applying the other filters; a larger visible set returns 400 INVALID_PARAMETER without evaluating more than 1000 decks. Narrow filters such as `name`, `status`, `user_id` or `format` to keep the visible set within the limit.
+         */
         get: operations["listDecks"];
         put?: never;
         /** Create a new deck */
@@ -478,7 +481,7 @@ export interface paths {
         };
         /**
          * List deck summaries
-         * @description Lightweight deck list without card rows. Counts are the sum of card_deck.quantity per section. Visibility, filters and pagination match GET /decks.
+         * @description Lightweight deck list without card rows. Counts are the sum of card_deck.quantity per section. Visibility, filters and pagination match GET /decks. When `has_issues` or `validation_status` is supplied, validation filters inspect at most 1000 visible decks after applying the other filters; a larger visible set returns 400 INVALID_PARAMETER without evaluating more than 1000 decks, so clients should narrow the remaining filters.
          */
         get: operations["listDeckSummaries"];
         put?: never;
@@ -3949,9 +3952,9 @@ export interface operations {
                 status?: "draft" | "pending_review" | "published";
                 /** @description Literal case-insensitive substring of the deck name. Percent, underscore and backslash characters are matched literally. */
                 name?: string;
-                /** @description true keeps decks with at least one validation error or warning; false keeps decks with none. Validation is evaluated in batch. */
+                /** @description true keeps decks with at least one validation error or warning; false keeps decks with none. Validation is evaluated in batch over at most 1000 visible decks; a larger visible set returns 400 INVALID_PARAMETER. */
                 has_issues?: boolean;
-                /** @description Only return decks with this calculated validation status */
+                /** @description Only return decks with this calculated validation status. Uses the same 1000-visible-deck limit and 400 INVALID_PARAMETER response as has_issues. */
                 validation_status?: "legal" | "illegal" | "unknown";
             };
             header?: never;
@@ -3967,6 +3970,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeckListResponse"];
+                };
+            };
+            /** @description Invalid filter value (INVALID_DECK_COMPOSITION for an unknown status or validation_status) or more than 1000 visible decks with a validation filter (INVALID_PARAMETER; narrow the other filters). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -4015,9 +4027,9 @@ export interface operations {
                 status?: "draft" | "pending_review" | "published";
                 /** @description Literal case-insensitive substring of the deck name. Percent, underscore and backslash characters are matched literally. */
                 name?: string;
-                /** @description true keeps decks with at least one validation error or warning; false keeps decks with none. Validation is evaluated in batch. */
+                /** @description true keeps decks with at least one validation error or warning; false keeps decks with none. Validation is evaluated in batch over at most 1000 visible decks; a larger visible set returns 400 INVALID_PARAMETER. */
                 has_issues?: boolean;
-                /** @description Only return decks with this calculated validation status */
+                /** @description Only return decks with this calculated validation status. Uses the same 1000-visible-deck limit and 400 INVALID_PARAMETER response as has_issues. */
                 validation_status?: "legal" | "illegal" | "unknown";
                 /** @description When true, error_count, warning_count and validation_status are calculated for every returned summary. They are also filled for pending_review queues and validation filters. */
                 include_validation?: boolean;
@@ -4035,6 +4047,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeckSummaryListResponse"];
+                };
+            };
+            /** @description Invalid filter value (INVALID_DECK_COMPOSITION for an unknown status or validation_status) or more than 1000 visible decks with a validation filter (INVALID_PARAMETER; narrow the other filters). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
