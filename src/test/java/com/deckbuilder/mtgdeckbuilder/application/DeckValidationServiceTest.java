@@ -35,6 +35,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -1436,6 +1437,20 @@ class DeckValidationServiceTest {
 		assertThatThrownBy(() -> this.deckValidationService.checkCopyLimit(this.deck,
 				List.of(entry(10L, 1L, 1, "main")), 1L, "main"))
 			.isInstanceOf(FormatNotFoundException.class);
+	}
+
+	@Test
+	@DisplayName("Should reject a missing format even when there are no copy-limit rows to check")
+	void shouldRejectMissingFormatForEmptyCopyLimitCheck() {
+		when(this.formatRepository.findById(FORMAT_ID)).thenReturn(Optional.empty());
+		assertThatThrownBy(() -> this.deckValidationService.checkCopyLimits(this.deck, List.of(), Set.of(1L)))
+			.isInstanceOf(FormatNotFoundException.class);
+
+		when(this.formatRepository.findById(FORMAT_ID)).thenReturn(Optional.of(
+				format(FORMAT_ID, 0, null, 15, 4, false, false)));
+		assertThat(this.deckValidationService.checkCopyLimits(this.deck, List.of(), Set.of(1L))).isEmpty();
+		assertThat(this.deckValidationService.checkCopyLimits(this.deck, List.of(entry(10L, 1L, 1, "main")),
+				Set.of())).isEmpty();
 	}
 
 	// ==================== FIXTURES ====================

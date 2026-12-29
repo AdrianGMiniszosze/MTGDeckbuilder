@@ -228,11 +228,14 @@ public class DeckValidationServiceImpl implements DeckValidationService {
 	@Override
 	public Optional<CopyLimitViolation> checkCopyLimits(DeckEntity deck, List<CardInDeckEntity> entries,
 			Set<Long> affectedCardIds) {
-		if (deck.getFormatId() == null || entries.isEmpty() || affectedCardIds.isEmpty()) {
+		if (deck.getFormatId() == null) {
 			return Optional.empty();
 		}
 		final FormatEntity format = this.formatRepository.findById(deck.getFormatId())
 			.orElseThrow(() -> new FormatNotFoundException(deck.getFormatId()));
+		if (entries.isEmpty() || affectedCardIds.isEmpty()) {
+			return Optional.empty();
+		}
 		final Set<Long> cardIds = entries.stream()
 			.filter(entry -> COUNTED_SECTIONS.contains(entry.getSection()))
 			.map(CardInDeckEntity::getCardId)

@@ -337,6 +337,118 @@ class DeckEditorOpsHttpIntegrationTest extends PostgresIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("Should reject a format-only PUT that exceeds stored copy limits without writing")
+	void shouldRejectFormatOnlyUpdateExceedingStoredCopyLimits() throws Exception {
+		final String suffix = UUID.randomUUID().toString().substring(0, 8);
+		final FormatEntity singleton = this.formatRepository.save(FormatEntity.builder()
+			.name("Format Only Singleton " + suffix)
+			.description("One copy per card")
+			.minDeckSize(0)
+			.maxCopies(1)
+			.tracksLegality(false)
+			.build());
+		final LocalDateTime addedAt = LocalDateTime.of(2025, 9, 1, 9, 0);
+		final DeckEntity deck = saveDeck("Format Only Limit Deck", this.owner, "draft", true);
+		addRow(deck, this.bolt, 4, "main", "nonfoil", addedAt);
+
+		this.mockMvc.perform(put("/decks/{id}", deck.getId())
+				.header("Authorization", bearer(this.owner))
+				.header("If-Match", "1")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"deck_name":"Now Singleton","format":%d}
+						""".formatted(singleton.getId())))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("DUPLICATE_CARD_LIMIT_EXCEEDED"));
+
+		final DeckEntity stored = this.deckRepository.findById(deck.getId()).orElseThrow();
+		assertThat(stored.getFormatId()).isEqualTo(this.format.getId());
+		assertThat(stored.getName()).isEqualTo("Format Only Limit Deck");
+		assertThat(stored.getVersion()).isEqualTo(1L);
+		assertThat(this.cardInDeckRepository.findByDeckId(deck.getId())).hasSize(1);
+		final CardInDeckEntity row = row(deck, this.bolt, "main", "nonfoil");
+		assertThat(row.getQuantity()).isEqualTo(4);
+		assertThat(row.getAddedAt()).isEqualTo(addedAt);
+	}
+
+	@Test
+	@DisplayName("Should apply a legal format-only PUT preserving cards and honoring If-Match")
+	void shouldApplyLegalFormatOnlyUpdate() throws Exception {
+		final String suffix = UUID.randomUUID().toString().substring(0, 8);
+		final FormatEntity compatible = this.formatRepository.save(FormatEntity.builder()
+			.name("Format Only Compatible " + suffix)
+			.description("Up to four copies per card")
+			.minDeckSize(0)
+			.maxCopies(4)
+			.tracksLegality(false)
+			.build());
+		final LocalDateTime addedAt = LocalDateTime.of(2025, 9, 2, 9, 0);
+		final DeckEntity deck = saveDeck("Format Only Compatible Deck", this.owner, "draft", true);
+		addRow(deck, this.bolt, 4, "main", "nonfoil", addedAt);
+
+		this.mockMvc.perform(put("/decks/{id}", deck.getId())
+				.header("Authorization", bearer(this.owner))
+				.header("If-Match", "2")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"deck_name":"Stale Format Change","format":%d}
+						""".formatted(compatible.getId())))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.error").value("STALE_DECK_VERSION"));
+		assertThat(this.deckRepository.findById(deck.getId()).orElseThrow().getFormatId())
+			.isEqualTo(this.format.getId());
+		assertThat(this.deckRepository.findById(deck.getId()).orElseThrow().getVersion()).isEqualTo(1L);
+
+		this.mockMvc.perform(put("/decks/{id}", deck.getId())
+				.header("Authorization", bearer(this.owner))
+				.header("If-Match", "1")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"deck_name":"Compatible Format","format":%d}
+						""".formatted(compatible.getId())))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.format").value(compatible.getId().intValue()))
+			.andExpect(jsonPath("$.deck_name").value("Compatible Format"))
+			.andExpect(jsonPath("$.version").value(2))
+			.andExpect(jsonPath("$.deck_contents.length()").value(1))
+			.andExpect(jsonPath("$.deck_contents[0].quantity").value(4));
+
+		final DeckEntity stored = this.deckRepository.findById(deck.getId()).orElseThrow();
+		assertThat(stored.getFormatId()).isEqualTo(compatible.getId());
+		assertThat(stored.getVersion()).isEqualTo(2L);
+		assertThat(this.cardInDeckRepository.findByDeckId(deck.getId())).hasSize(1);
+		final CardInDeckEntity row = row(deck, this.bolt, "main", "nonfoil");
+		assertThat(row.getQuantity()).isEqualTo(4);
+		assertThat(row.getAddedAt()).isEqualTo(addedAt);
+	}
+
+	@Test
+	@DisplayName("Should reject a format-only PUT to a missing format without writing")
+	void shouldRejectFormatOnlyUpdateToMissingFormat() throws Exception {
+		final LocalDateTime addedAt = LocalDateTime.of(2025, 9, 3, 9, 0);
+		final DeckEntity deck = saveDeck("Format Only Missing Format Deck", this.owner, "draft", true);
+		addRow(deck, this.bolt, 1, "main", "nonfoil", addedAt);
+
+		this.mockMvc.perform(put("/decks/{id}", deck.getId())
+				.header("Authorization", bearer(this.owner))
+				.header("If-Match", "1")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"deck_name":"Missing Format","format":2147483647}
+						"""))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.error").value("FORMAT_NOT_FOUND"));
+
+		final DeckEntity stored = this.deckRepository.findById(deck.getId()).orElseThrow();
+		assertThat(stored.getFormatId()).isEqualTo(this.format.getId());
+		assertThat(stored.getName()).isEqualTo("Format Only Missing Format Deck");
+		assertThat(stored.getVersion()).isEqualTo(1L);
+		final CardInDeckEntity row = row(deck, this.bolt, "main", "nonfoil");
+		assertThat(row.getQuantity()).isEqualTo(1);
+		assertThat(row.getAddedAt()).isEqualTo(addedAt);
+	}
+
+	@Test
 	@DisplayName("Should reject identical moves, missing rows and destination overflow without writing")
 	void shouldRejectInvalidEditorOperations() throws Exception {
 		final DeckEntity deck = saveDeck("Invalid Moves Deck", this.owner, "draft", true);

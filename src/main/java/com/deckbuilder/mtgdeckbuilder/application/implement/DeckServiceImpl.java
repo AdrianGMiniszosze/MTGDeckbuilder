@@ -445,13 +445,23 @@ public class DeckServiceImpl implements DeckService {
 		final List<Deck.CardInDeck> normalizedCards = deck.getCards() == null
 				? null
 				: normalizeCards(id, deck.getCards());
+		final Long incomingFormatId = deck.getFormatId();
+		final List<CardInDeckEntity> copyLimitRows;
 		if (normalizedCards != null) {
+			copyLimitRows = copyRows(id, normalizedCards);
+		} else if (incomingFormatId != null && !Objects.equals(incomingFormatId, existing.getFormatId())) {
+			copyLimitRows = this.cardInDeckRepository.findByDeckId(id);
+		} else {
+			copyLimitRows = null;
+		}
+		if (copyLimitRows != null) {
 			// Copy limits must use the incoming format without mutating the stored
-			// entity before validation succeeds.
+			// entity before validation succeeds, including format-only updates that
+			// keep the stored deck_contents.
 			final Long previousFormatId = existing.getFormatId();
-			existing.setFormatId(deck.getFormatId());
+			existing.setFormatId(incomingFormatId);
 			try {
-				this.checkCopyLimits(existing, copyRows(id, normalizedCards));
+				this.checkCopyLimits(existing, copyLimitRows);
 			} finally {
 				existing.setFormatId(previousFormatId);
 			}
