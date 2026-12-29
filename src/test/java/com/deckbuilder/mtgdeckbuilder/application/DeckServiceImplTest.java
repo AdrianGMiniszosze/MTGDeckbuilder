@@ -13,6 +13,7 @@ import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.CardNotFoundExcep
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotLegalException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DeckNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.DuplicateCardException;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.FormatNotFoundException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidDeckCompositionException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.InvalidQueryParameterException;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.exception.StaleDeckVersionException;
@@ -1456,6 +1457,91 @@ class DeckServiceImplTest {
 		assertThat(this.testDeckEntity.getReviewedAt()).isNull();
 		assertThat(this.testDeckEntity.getReviewedBy()).isNull();
 		assertThat(this.testDeckEntity.getReviewNote()).isNull();
+	}
+
+	@Test
+	@DisplayName("Should revalidate stored copy limits when PUT changes only the format")
+	void shouldRevalidateStoredCopyLimits_WhenFormatOnlyUpdateExceedsLimit() {
+		this.testDeckEntity.setVersion(1L);
+		final CardInDeckEntity storedRow = CardInDeckEntity.builder().id(5L).deckId(1L).cardId(100L).quantity(4)
+				.section("main").finish("nonfoil").build();
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of(storedRow));
+		when(this.deckValidationService.checkCopyLimits(eq(this.testDeckEntity), anyList(), anySet()))
+				.thenAnswer(invocation -> {
+					assertThat(this.testDeckEntity.getFormatId()).isEqualTo(2L);
+					return Optional.of(new DeckValidationService.CopyLimitViolation("Bolt", 4, 1, 100L));
+				});
+		final Deck update = Deck.builder().name("Now Singleton").formatId(2L).build();
+
+		assertThatThrownBy(() -> this.deckService.updateWithValidation(1L, update))
+				.isInstanceOf(DuplicateCardException.class)
+				.hasMessageContaining("Maximum allowed: 1");
+
+		assertThat(this.testDeckEntity.getFormatId()).isEqualTo(1L);
+		assertThat(this.testDeckEntity.getVersion()).isEqualTo(1L);
+		verify(this.deckEntityMapper, never()).updateEntity(any(), any());
+		verify(this.deckRepository, never()).save(any());
+		verify(this.cardInDeckRepository, never()).deleteByDeckId(anyLong());
+		verify(this.cardInDeckRepository, never()).save(any());
+	}
+
+	@Test
+	@DisplayName("Should apply a legal format-only update without replacing stored cards")
+	void shouldApplyCompatibleFormatOnlyUpdate_WithoutReplacingCards() {
+		this.testDeckEntity.setVersion(1L);
+		final CardInDeckEntity storedRow = CardInDeckEntity.builder().id(5L).deckId(1L).cardId(100L).quantity(4)
+				.section("main").finish("nonfoil").build();
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of(storedRow));
+		when(this.cardInDeckRepository.findLatestNonLandMainCard(1L)).thenReturn(List.of(100L));
+		when(this.cardRepository.findAllById(any())).thenReturn(List.of());
+		when(this.deckCommanderRepository.findByDeckId(1L)).thenReturn(List.of());
+		when(this.deckValidationService.checkCopyLimits(eq(this.testDeckEntity), anyList(), anySet()))
+				.thenAnswer(invocation -> {
+					assertThat(this.testDeckEntity.getFormatId()).isEqualTo(2L);
+					return Optional.empty();
+				});
+		when(this.deckValidationService.evaluate(any(DeckEntity.class), anyList(), anyMap(), anyList()))
+				.thenReturn(validationResult());
+		when(this.deckRepository.save(any(DeckEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		doAnswer(invocation -> {
+			final Deck requested = invocation.getArgument(0);
+			final DeckEntity entity = invocation.getArgument(1);
+			entity.setFormatId(requested.getFormatId());
+			entity.setName(requested.getName());
+			return null;
+		}).when(this.deckEntityMapper).updateEntity(any(Deck.class), any(DeckEntity.class));
+		final Deck update = Deck.builder().name("Compatible Format").formatId(2L).build();
+
+		this.deckService.updateWithValidation(1L, update);
+
+		assertThat(this.testDeckEntity.getFormatId()).isEqualTo(2L);
+		assertThat(this.testDeckEntity.getName()).isEqualTo("Compatible Format");
+		assertThat(this.testDeckEntity.getVersion()).isEqualTo(2L);
+		verify(this.deckValidationService).checkCopyLimits(eq(this.testDeckEntity), eq(List.of(storedRow)),
+				eq(Set.of(100L)));
+		verify(this.deckRepository, times(1)).save(this.testDeckEntity);
+		verify(this.cardInDeckRepository, never()).deleteByDeckId(anyLong());
+		verify(this.cardInDeckRepository, never()).save(any());
+	}
+
+	@Test
+	@DisplayName("Should reject a format-only update to an unknown format before writing")
+	void shouldRejectFormatOnlyUpdate_WhenFormatDoesNotExist() {
+		this.testDeckEntity.setVersion(1L);
+		when(this.cardInDeckRepository.findByDeckId(1L)).thenReturn(List.of());
+		when(this.deckValidationService.checkCopyLimits(eq(this.testDeckEntity), anyList(), anySet()))
+				.thenThrow(new FormatNotFoundException(999L));
+		final Deck update = Deck.builder().name("Missing Format").formatId(999L).build();
+
+		assertThatThrownBy(() -> this.deckService.updateWithValidation(1L, update))
+				.isInstanceOf(FormatNotFoundException.class)
+				.hasMessageContaining("999");
+
+		assertThat(this.testDeckEntity.getFormatId()).isEqualTo(1L);
+		assertThat(this.testDeckEntity.getVersion()).isEqualTo(1L);
+		verify(this.deckEntityMapper, never()).updateEntity(any(), any());
+		verify(this.deckRepository, never()).save(any());
+		verify(this.cardInDeckRepository, never()).deleteByDeckId(anyLong());
 	}
 
 	@Test
