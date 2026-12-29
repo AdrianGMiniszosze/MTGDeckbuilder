@@ -1,3 +1,10 @@
+import {
+  assert,
+  assertCookieAttributes,
+  cookieFrom,
+  resolveExpectedCookiePath,
+} from './staging-smoke-lib.mjs';
+
 const required = (name) => {
   const value = process.env[name];
   if (!value) {
@@ -10,30 +17,7 @@ const webUrl = required('STAGING_WEB_URL').replace(/\/+$/, '');
 const apiUrl = (process.env.STAGING_API_URL ?? `${webUrl}/api`).replace(/\/+$/, '');
 const username = required('STAGING_ADMIN_USERNAME');
 const password = required('STAGING_ADMIN_PASSWORD');
-const expectedCookiePath = process.env.STAGING_COOKIE_PATH ?? '/auth';
-
-function assert(condition, message) {
-  if (!condition) {
-    throw new Error(message);
-  }
-}
-
-function cookieFrom(response) {
-  const cookies = typeof response.headers.getSetCookie === 'function'
-    ? response.headers.getSetCookie()
-    : [response.headers.get('set-cookie') ?? ''];
-  return cookies.find((cookie) => cookie.startsWith('mtg_refresh_token=')) ?? null;
-}
-
-function assertCookieAttributes(cookie, label) {
-  assert(cookie, `${label} did not set mtg_refresh_token`);
-  assert(/;\s*HttpOnly(?:;|$)/i.test(cookie), `${label} cookie lacks HttpOnly`);
-  assert(/;\s*Secure(?:;|$)/i.test(cookie), `${label} cookie lacks Secure`);
-  assert(/;\s*SameSite=Strict(?:;|$)/i.test(cookie), `${label} cookie lacks SameSite=Strict`);
-  const escapedPath = expectedCookiePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  assert(new RegExp(`;\\s*Path=${escapedPath}(?:;|$)`, 'i').test(cookie),
-    `${label} cookie Path is not ${expectedCookiePath}`);
-}
+const expectedCookiePath = resolveExpectedCookiePath(process.env.STAGING_COOKIE_PATH);
 
 async function checkSecurityHeaders() {
   const response = await fetch(`${webUrl}/`, { redirect: 'follow' });
@@ -61,7 +45,7 @@ async function checkRefreshCookieLifecycle() {
   assert(login.status === 200, `Login returned ${login.status}`);
   assert(/no-store/i.test(login.headers.get('cache-control') ?? ''), 'Login response lacks Cache-Control: no-store');
   const loginCookie = cookieFrom(login);
-  assertCookieAttributes(loginCookie, 'Login');
+  assertCookieAttributes(loginCookie, expectedCookiePath, 'Login');
 
   const refresh = await fetch(`${apiUrl}/auth/refresh`, {
     method: 'POST',
@@ -70,7 +54,7 @@ async function checkRefreshCookieLifecycle() {
   assert(refresh.status === 200, `Refresh returned ${refresh.status}`);
   assert(/no-store/i.test(refresh.headers.get('cache-control') ?? ''), 'Refresh response lacks Cache-Control: no-store');
   const rotatedCookie = cookieFrom(refresh);
-  assertCookieAttributes(rotatedCookie, 'Refresh');
+  assertCookieAttributes(rotatedCookie, expectedCookiePath, 'Refresh');
   assert(rotatedCookie.split(';')[0] !== loginCookie.split(';')[0], 'Refresh did not rotate the token');
 
   const logout = await fetch(`${apiUrl}/auth/logout`, {

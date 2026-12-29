@@ -23,13 +23,16 @@ jobs:
           node-version: '22'
 
       # Run manually after a staging deployment. The environment `staging` must
-      # provide STAGING_WEB_URL/STAGING_API_URL variables and an existing admin
-      # credential in STAGING_ADMIN_USERNAME/STAGING_ADMIN_PASSWORD secrets.
+      # provide STAGING_WEB_URL/STAGING_API_URL/STAGING_COOKIE_PATH variables and
+      # an existing admin credential in STAGING_ADMIN_USERNAME/STAGING_ADMIN_PASSWORD
+      # secrets. STAGING_COOKIE_PATH defaults to /api/auth for the documented
+      # same-origin /api proxy; set it to /auth when the API is exposed at the root.
       - name: Verify staging security headers and refresh cookie
         run: node staging-smoke.mjs
         working-directory: e2e
         env:
           STAGING_WEB_URL: ${{ vars.STAGING_WEB_URL }}
           STAGING_API_URL: ${{ vars.STAGING_API_URL }}
+          STAGING_COOKIE_PATH: ${{ vars.STAGING_COOKIE_PATH || '/api/auth' }}
           STAGING_ADMIN_USERNAME: ${{ secrets.STAGING_ADMIN_USERNAME }}
           STAGING_ADMIN_PASSWORD: ${{ secrets.STAGING_ADMIN_PASSWORD }}
