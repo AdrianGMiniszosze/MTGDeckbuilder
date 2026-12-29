@@ -31,6 +31,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
@@ -575,6 +576,149 @@ class GlobalExceptionHandlerTest {
                             "Unexpected error occurred; requestId=req-unit-123", "IllegalStateException"));
         } finally {
             MDC.remove(RequestIdFilter.MDC_KEY);
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+    }
+
+    @Test
+    @DisplayName("Should log a sanitized nested cause and stack trace for unexpected 500 errors")
+    void shouldLogSanitizedCauseTraceForGenericFailure() {
+        final String rootDetail = "internal-db-detail-107";
+        final String nestedDetail = "nested-cause-detail-107";
+        final IllegalStateException exception = new IllegalStateException(rootDetail,
+                new IllegalArgumentException(nestedDetail));
+        final Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.setContext((LoggerContext) LoggerFactory.getILoggerFactory());
+        appender.start();
+        logger.addAppender(appender);
+        MDC.put(RequestIdFilter.MDC_KEY, "req-generic-107");
+        try {
+            final ResponseEntity<ErrorResponse> response = this.handler.handleGenericException(exception, request());
+
+            assertMapped(response, HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR");
+            assertThat(body(response).getMessage()).isEqualTo("An unexpected error occurred. Please try again later.");
+            final String json = this.objectMapper.writeValueAsString(response.getBody());
+            assertThat(json).doesNotContain(rootDetail, nestedDetail, "IllegalStateException",
+                    "IllegalArgumentException", "Internal Server Error", "at com.deckbuilder");
+            assertThat(appender.list).hasSize(1);
+            final ILoggingEvent event = appender.list.getFirst();
+            assertThat(event.getFormattedMessage())
+                    .contains("Unexpected error occurred; requestId=req-generic-107", "IllegalStateException",
+                            "trace=", "Caused by: java.lang.IllegalArgumentException", "GlobalExceptionHandlerTest")
+                    .doesNotContain(rootDetail, nestedDetail);
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+            MDC.remove(RequestIdFilter.MDC_KEY);
+        }
+    }
+
+    @Test
+    @DisplayName("Should log sanitized integrity failure cause without leaking SQL values to the response")
+    void shouldLogSanitizedIntegrityCauseWithoutLeakingData() {
+        final String sql = "insert into users (email) values ('leak@example.test')";
+        final String nestedDetail = "Bearer integrity-token-sentinel";
+        final DataIntegrityViolationException exception = new DataIntegrityViolationException(
+                "duplicate key value violates unique constraint users_email_key; SQL [" + sql
+                        + "]; detail Key (email)=(leak@example.test)",
+                new IllegalStateException(nestedDetail));
+        final Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.setContext((LoggerContext) LoggerFactory.getILoggerFactory());
+        appender.start();
+        logger.addAppender(appender);
+        MDC.put(RequestIdFilter.MDC_KEY, "req-integrity-107");
+        try {
+            final ResponseEntity<ErrorResponse> response = this.handler.handleDataIntegrityViolation(exception, request());
+
+            assertMapped(response, HttpStatus.CONFLICT, "DATA_INTEGRITY_VIOLATION");
+            assertThat(body(response).getMessage()).isEqualTo("A record with this unique identifier already exists");
+            final String json = this.objectMapper.writeValueAsString(response.getBody());
+            assertThat(json).doesNotContain("users_email_key", "insert into", "leak@example.test", "email",
+                    nestedDetail, "IllegalStateException", "at com.deckbuilder");
+            assertThat(appender.list).hasSize(1);
+            final ILoggingEvent event = appender.list.getFirst();
+            assertThat(event.getFormattedMessage())
+                    .contains("Data integrity violation; requestId=req-integrity-107", "DataIntegrityViolationException",
+                            "trace=", "Caused by: java.lang.IllegalStateException", "GlobalExceptionHandlerTest")
+                    .doesNotContain(sql, "users_email_key", "leak@example.test", nestedDetail, "duplicate key");
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+            MDC.remove(RequestIdFilter.MDC_KEY);
+        }
+    }
+
+    @Test
+    @DisplayName("Should correlate the logged requestId with the X-Request-ID response header through RequestIdFilter")
+    void shouldCorrelateLoggedRequestIdWithFilterResponseHeader() throws Exception {
+        final MockHttpServletRequest request = request();
+        request.addHeader(RequestIdFilter.HEADER, "client-filter-107");
+        final MockHttpServletResponse response = new MockHttpServletResponse();
+        final Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.setContext((LoggerContext) LoggerFactory.getILoggerFactory());
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            new RequestIdFilter().doFilter(request, response, (req, res) -> {
+                final ResponseEntity<ErrorResponse> handled = this.handler.handleGenericException(
+                        new IllegalStateException("filter-detail-107"), (HttpServletRequest) req);
+                assertMapped(handled, HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR");
+            });
+
+            assertThat(response.getHeader(RequestIdFilter.HEADER)).isEqualTo("client-filter-107");
+            assertThat(MDC.get(RequestIdFilter.MDC_KEY)).isNull();
+            assertThat(appender.list).hasSize(1);
+            final ILoggingEvent event = appender.list.getFirst();
+            assertThat(event.getFormattedMessage()).contains("requestId=client-filter-107", "trace=");
+            assertThat(event.getMDCPropertyMap().get(RequestIdFilter.MDC_KEY)).isEqualTo("client-filter-107");
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+            MDC.remove(RequestIdFilter.MDC_KEY);
+        }
+    }
+
+    @Test
+    @DisplayName("Should never expose request body, bearer, cookie, email or token in logs or responses")
+    void shouldNeverLogSensitiveRequestOrExceptionDetails() {
+        final List<String> sentinels = List.of(
+                "Bearer bearer-sentinel-107",
+                "mtg_refresh_token=cookie-sentinel-107",
+                "user@example.test",
+                "token-sentinel-107",
+                "{\"password\":\"body-sentinel-107\"}",
+                "sql-detail-107");
+        final MockHttpServletRequest request = request();
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer bearer-sentinel-107");
+        request.addHeader(HttpHeaders.COOKIE, "mtg_refresh_token=cookie-sentinel-107");
+        request.setContent("{\"email\":\"user@example.test\",\"password\":\"body-sentinel-107\"}".getBytes());
+        final Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.setContext((LoggerContext) LoggerFactory.getILoggerFactory());
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            final ResponseEntity<ErrorResponse> generic = this.handler.handleGenericException(
+                    new IllegalStateException(String.join("; ", sentinels)), request);
+            final ResponseEntity<ErrorResponse> integrity = this.handler.handleDataIntegrityViolation(
+                    new DataIntegrityViolationException(String.join("; ", sentinels)), request);
+            final String combinedResponses = this.objectMapper.writeValueAsString(generic.getBody())
+                    + this.objectMapper.writeValueAsString(integrity.getBody());
+
+            final String[] forbidden = sentinels.toArray(String[]::new);
+            assertThat(appender.list).hasSize(2);
+            assertThat(appender.list).allSatisfy(event -> {
+                assertThat(event.getFormattedMessage()).doesNotContain(forbidden);
+                if (event.getThrowableProxy() != null) {
+                    assertThat(event.getThrowableProxy().getMessage()).doesNotContain(forbidden);
+                }
+            });
+            assertThat(combinedResponses).doesNotContain(forbidden);
+        } finally {
             logger.detachAppender(appender);
             appender.stop();
         }

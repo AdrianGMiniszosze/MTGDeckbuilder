@@ -333,8 +333,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(DataIntegrityViolationException ex,
 			HttpServletRequest request) {
-		log.error("Data integrity violation; requestId={} exception={}",
-				MDC.get(RequestIdFilter.MDC_KEY), ex.getClass().getName());
+		log.error("Data integrity violation; requestId={} exception={} trace={}",
+				MDC.get(RequestIdFilter.MDC_KEY), ex.getClass().getName(), sanitizedStackTrace(ex));
 
 		String message = "Data integrity violation occurred";
 		if (ex.getMessage() != null) {
@@ -432,6 +432,22 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return request instanceof ServletWebRequest servletWebRequest ? servletWebRequest.getRequest() : null;
 	}
 
+	private static String sanitizedStackTrace(Throwable error) {
+		final StringBuilder trace = new StringBuilder();
+		Throwable current = error;
+		while (current != null) {
+			if (trace.length() > 0) {
+				trace.append("\nCaused by: ");
+			}
+			trace.append(current.getClass().getName());
+			for (final StackTraceElement element : current.getStackTrace()) {
+				trace.append("\n\tat ").append(element);
+			}
+			current = current.getCause();
+		}
+		return trace.toString();
+	}
+
 	private static String mvcErrorCode(Exception ex, HttpStatusCode status) {
 		if (ex instanceof HttpRequestMethodNotSupportedException) {
 			return "METHOD_NOT_ALLOWED";
@@ -491,8 +507,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	 */
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<ErrorResponse> handleGenericException(Exception ex, HttpServletRequest request) {
-		log.error("Unexpected error occurred; requestId={} exception={}",
-				MDC.get(RequestIdFilter.MDC_KEY), ex.getClass().getName());
+		log.error("Unexpected error occurred; requestId={} exception={} trace={}",
+				MDC.get(RequestIdFilter.MDC_KEY), ex.getClass().getName(), sanitizedStackTrace(ex));
 
 		final ErrorResponse error = ErrorResponse.builder().success(false)
 				.message("An unexpected error occurred. Please try again later.").error("INTERNAL_SERVER_ERROR")
