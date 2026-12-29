@@ -1,17 +1,18 @@
-# Golden set de tags canónicos — v0.3 (propuesta)
+# Golden set de tags canónicos — v0.3
 
-> **PROPUESTA PENDIENTE DE APROBACIÓN DE PRODUCTO — v0.3.** Amplía el golden set aprobado v0.2 conservando sus 13 casos sin cambios y añade 17 casos nuevos de borde (30 en total). No es ground truth de modelo, fixture de CI ni permiso para etiquetar cartas automáticamente o ejecutar un agente.
+> **APROBADO POR PRODUCTO — v0.3.** Es el golden set vigente: amplía el golden set v0.2 conservando sus 13 casos sin cambios y añade 17 casos nuevos de borde (30 en total). v0.2 se mantiene como histórico/referencia. Referencia documental revisable e iterable más adelante; no es ground truth de modelo, fixture de CI, benchmark estadístico ni permiso para etiquetar cartas automáticamente o ejecutar un agente/LLM.
 
 - **Pareja:** `B-CARD-TAGS ↔ F-CARD-TAGS`
 - **Playbook:** [`card-tags-playbook-v0.2.md`](card-tags-playbook-v0.2.md)
-- **Golden set aprobado vigente:** [`card-tags-golden-set-v0.2.md`](card-tags-golden-set-v0.2.md)
+- **Golden set aprobado vigente:** [`card-tags-golden-set-v0.3.md`](card-tags-golden-set-v0.3.md) (este documento)
+- **Golden set anterior (histórico/referencia):** [`card-tags-golden-set-v0.2.md`](card-tags-golden-set-v0.2.md)
 - **Fuentes:** páginas públicas de Scryfall enlazadas en cada caso; Oracle actual verificado el 2026-12-29.
 - **Identidad:** cartas identificadas por referencia de impresión para revisión humana. Una integración futura resuelve por `oracle_id`; nunca por nombre.
 
 ## Cómo revisar
 
 - Evaluar si el playbook conduce a la interpretación aprobada, no si la carta es buena en un formato.
-- Los esperados son propuestos como golden set documental; no son benchmark estadístico, fixture de CI ni resultados de modelo.
+- Los esperados están aprobados como golden set documental; no son benchmark estadístico, fixture de CI ni resultados de modelo, y podrán iterarse más adelante con nuevos casos o ajustes justificados por producto.
 - Las citas Oracle son extractos breves. Abrir la referencia para texto completo, caras y contexto.
 - No asignar UUID ni asumir que exista una fila canónica. Las claves apuntan al vocabulario documental del playbook v0.2; los casos no son asignaciones persistidas.
 
@@ -112,48 +113,48 @@
 - **Aprobado:** `opponent_creature_dies` (`condition`), `strong/high`; ningún otro tag del vocabulario.
 - **Razón:** el disparador se limita explícitamente a criaturas controladas por oponentes; los cambios temporales de fuerza y habilidades no coinciden con otro tag del vocabulario.
 
-## Casos nuevos propuestos en v0.3 (17)
+## Casos nuevos aprobados en v0.3 (17)
 
 ### GS-14 — Dark Ritual (ritual de un solo uso)
 
 - **Referencia:** [Scryfall, LEA #98](https://scryfall.com/card/lea/98/dark-ritual)
 - **Oracle:** `Add {B}{B}{B}.`
-- **Propuesto:** `mana_ramp` (`effect`), intensidad `strong`, confianza `high`.
+- **Aprobado:** `mana_ramp` (`effect`), intensidad `strong`, confianza `high`.
 - **Razón:** ritual de un solo uso incluido expresamente en `mana_ramp`; es el propósito central de la carta. No confundir con producción de maná al ritmo normal de una tierra.
 
 ### GS-15 — Mountain (maná normal de tierra, no ramp)
 
 - **Referencia:** [Scryfall, LEA #292](https://scryfall.com/card/lea/292/mountain)
 - **Oracle:** `({T}: Add {R}.)`
-- **Propuesto:** abstenerse; cero tags.
+- **Aprobado:** abstenerse; cero tags.
 - **Razón:** producir un maná al ritmo normal de una tierra, sin aceleración, queda excluido de `mana_ramp` (“Do not apply merely for producing mana at the normal rate without acceleration, for being an artifact or land by type”). No es un gap: es un límite negativo explícito.
 
 ### GS-16 — Sign in Blood (robar sin descarte y pérdida de vida)
 
 - **Referencia:** [Scryfall, M10 #112](https://scryfall.com/card/m10/112/sign-in-blood)
 - **Oracle:** `Target player draws two cards and loses 2 life.`
-- **Propuesto:** `draw_cards` (`effect`), intensidad `strong`, confianza `high`.
+- **Aprobado:** `draw_cards` (`effect`), intensidad `strong`, confianza `high`.
 - **Razón:** hace que un jugador robe sin descarte asociado; el objetivo puede ser el controlador u otro jugador. La pérdida de 2 vidas no es `gain_life` y no hay descarte, así que no es `loot_cards` ni `rummage_cards`.
 
 ### GS-17 — Thrill of Possibility (rummage con descarte como coste)
 
 - **Referencia:** [Scryfall, ELD #146](https://scryfall.com/card/eld/146/thrill-of-possibility)
 - **Oracle:** `As an additional cost to cast this spell, discard a card.` / `Draw two cards.`
-- **Propuesto:** `rummage_cards` (`effect`), intensidad `strong`, confianza `high`; no asignar `loot_cards` ni `draw_cards` adicional.
+- **Aprobado:** `rummage_cards` (`effect`), intensidad `strong`, confianza `high`; no asignar `loot_cards` ni `draw_cards` adicional.
 - **Razón:** descartar antes de robar como coste entra en `rummage_cards` (“including when discarding is a cost of the ability that then draws”). `draw_cards` excluye el robo que forma parte de `loot_cards` o `rummage_cards`. Es rummage, no loot, porque el descarte ocurre antes del robo.
 
 ### GS-18 — Flame Slash (eliminación por daño)
 
 - **Referencia:** [Scryfall, ROE #145](https://scryfall.com/card/roe/145/flame-slash)
 - **Oracle:** `Flame Slash deals 4 damage to target creature.`
-- **Propuesto:** `remove_creature` (`effect`), intensidad `strong`, confianza `high`.
+- **Aprobado:** `remove_creature` (`effect`), intensidad `strong`, confianza `high`.
 - **Razón:** el daño dirigido a una criatura que puede matarla entra en `remove_creature` (“through destruction, exile, sacrifice, damage…”). No es `gain_life` ni una condición; el objetivo es solo criatura.
 
 ### GS-19 — Frost Breath (girar criaturas, no eliminarlas)
 
 - **Referencia:** [Scryfall, M12 #54](https://scryfall.com/card/m12/54/frost-breath)
 - **Oracle:** `Tap up to two target creatures. Those creatures don't untap during their controller's next untap step.`
-- **Propuesto:** abstenerse; cero tags.
+- **Aprobado:** abstenerse; cero tags.
 - **Razón:** girar criaturas y evitar que se desgiren no es `remove_creature`, y `tap_opponent_lands` se limita a tierras; además, evitar que se desgiren no es girar tierras ni restringir su producción de maná.
 - **Gap separado (no asignado):** `creature_tap_untap_denial` (efecto de tempo sobre criaturas no cubierto por las 15 claves).
 
@@ -161,7 +162,7 @@
 
 - **Referencia:** [Scryfall, 8ED #225](https://scryfall.com/card/8ed/225/stone-rain)
 - **Oracle:** `Destroy target land.`
-- **Propuesto:** abstenerse; cero tags.
+- **Aprobado:** abstenerse; cero tags.
 - **Razón:** `tap_opponent_lands` excluye expresamente destruir tierras (“Do not apply … to destroying lands, preventing them from untapping, or restricting their mana production unless the text also taps them”). No se asigna ningún tag de las 15 claves.
 - **Gap separado (no asignado):** `land_destruction`.
 
@@ -169,35 +170,35 @@
 
 - **Referencia:** [Scryfall, AVR #86](https://scryfall.com/card/avr/86/blood-artist)
 - **Oracle:** `Whenever this creature or another creature dies, target player loses 1 life and you gain 1 life.`
-- **Propuesto:** `any_creature_dies` (`condition`), intensidad `strong`, confianza `high`; `gain_life` (`effect`), intensidad `strong`, confianza `high`.
+- **Aprobado:** `any_creature_dies` (`condition`), intensidad `strong`, confianza `high`; `gain_life` (`effect`), intensidad `strong`, confianza `high`.
 - **Razón:** el disparador acepta cualquier criatura, incluida esta, sin restringir el bando; no es `creature_you_control_dies` ni `opponent_creature_dies`. El texto gana 1 vida explícitamente; el objetivo que pierde 1 vida no activa `gain_life` por sí solo.
 
 ### GS-22 — Tragic Slip (Morbid y eliminación con -X/-X)
 
 - **Referencia:** [Scryfall, DKA #76](https://scryfall.com/card/dka/76/tragic-slip)
 - **Oracle:** `Target creature gets -1/-1 until end of turn.` / `Morbid — That creature gets -13/-13 until end of turn instead if a creature died this turn.`
-- **Propuesto:** `remove_creature` (`effect`), intensidad `strong`, confianza `high`; `any_creature_dies` (`condition`), intensidad `medium`, confianza `medium`.
+- **Aprobado:** `remove_creature` (`effect`), intensidad `strong`, confianza `high`; `any_creature_dies` (`condition`), intensidad `medium`, confianza `medium`.
 - **Razón:** la reducción de resistencia puede eliminar una criatura. Morbid depende de que haya muerto cualquier criatura ese turno, sin restricción de controlador; la condición es condicional/secundaria y el evento histórico “this turn” baja la confianza a `medium`. No asignar `creature_you_control_dies` ni `opponent_creature_dies`.
 
 ### GS-23 — Thoughtcast (afinidad explícita a artefactos y robo)
 
 - **Referencia:** [Scryfall, MRD #54](https://scryfall.com/card/mrd/54/thoughtcast)
 - **Oracle:** `Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)` / `Draw two cards.`
-- **Propuesto:** `artifact_affinity` (`affinity`), intensidad `strong`, confianza `high`; `draw_cards` (`effect`), intensidad `strong`, confianza `high`.
+- **Aprobado:** `artifact_affinity` (`affinity`), intensidad `strong`, confianza `high`; `draw_cards` (`effect`), intensidad `strong`, confianza `high`.
 - **Razón:** `Affinity for artifacts` expresa dependencia explícita de contar artefactos, no una mera sinergia. Robar dos cartas sin descarte es `draw_cards`; no es `mana_ramp` ni `create_treasure_tokens`.
 
 ### GS-24 — Ornithopter (ser artefacto no implica afinidad)
 
 - **Referencia:** [Scryfall, 10E #336](https://scryfall.com/card/10e/336/ornithopter)
 - **Oracle:** `Flying`
-- **Propuesto:** abstenerse; cero tags.
+- **Aprobado:** abstenerse; cero tags.
 - **Razón:** ser artefacto por tipo y tener `Flying` como keyword no activa `artifact_affinity` (“Do not apply merely for being an artifact or for an unrelated ability”) ni ningún otro tag de efecto, condición o afinidad.
 
 ### GS-25 — Cackling Counterpart (copia de criatura, no ficha fija)
 
 - **Referencia:** [Scryfall, ISD #46](https://scryfall.com/card/isd/46/cackling-counterpart)
 - **Oracle:** `Create a token that's a copy of target creature you control.` / `Flashback {5}{U}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)`
-- **Propuesto:** `copy_creature` (`effect`), intensidad `strong`, confianza `high`; no asignar `create_creature_tokens`.
+- **Aprobado:** `copy_creature` (`effect`), intensidad `strong`, confianza `high`; no asignar `create_creature_tokens`.
 - **Razón:** crea una ficha copia de una criatura; `create_creature_tokens` excluye expresamente fichas que copian una criatura (`use copy_creature`). Flashback es una keyword fuera de las 15 claves.
 
 ### GS-26 — Brazen Borrower // Petty Theft (aventura y rebote, no eliminación)
@@ -206,7 +207,7 @@
 - **Oracle oficial relevante:**
   - **Brazen Borrower:** `Flash` / `Flying` / `This creature can block only creatures with flying.`
   - **Petty Theft (Adventure):** `Return target nonland permanent an opponent controls to its owner's hand.`
-- **Propuesto:** abstenerse; cero tags.
+- **Aprobado:** abstenerse; cero tags.
 - **Razón:** devolver una criatura a la mano está excluido expresamente de `remove_creature` (“Do not apply for returning a creature to its owner's hand…”). `Flash`, `Flying` y la restricción de bloqueo son keywords/reglas fuera de las 15 claves; la aventura no añade tags por sí sola.
 - **Gap separado (no asignado):** `bounce_nonland_permanent`.
 
@@ -216,7 +217,7 @@
 - **Oracle oficial relevante:**
   - **Murderous Rider:** `Lifelink` / `When this creature dies, put it on the bottom of its owner's library.`
   - **Swift End (Adventure):** `Destroy target creature or planeswalker. You lose 2 life. (Then exile this card. You may cast the creature later from exile.)`
-- **Propuesto:** `remove_creature` (`effect`), intensidad `strong`, confianza `high`; no asignar `gain_life`.
+- **Aprobado:** `remove_creature` (`effect`), intensidad `strong`, confianza `high`; no asignar `gain_life`.
 - **Razón:** Swift End destruye criatura o planeswalker, por lo que es eliminación de criatura. `Lifelink` es keyword excluida y `You lose 2 life` es pérdida de vida, no ganancia; la muerte de la criatura solo se refiere a sí misma, así que no es `any_creature_dies`. Leer ambas caras de la aventura.
 
 ### GS-28 — Wear // Tear (split y destrucción fuera de vocabulario)
@@ -225,7 +226,7 @@
 - **Oracle oficial relevante:**
   - **Wear:** `Destroy target artifact.` / `Fuse (You may cast one or both halves of this card from your hand.)`
   - **Tear:** `Destroy target enchantment.` / `Fuse (You may cast one or both halves of this card from your hand.)`
-- **Propuesto:** abstenerse; cero tags.
+- **Aprobado:** abstenerse; cero tags.
 - **Razón:** destruir artefactos o encantamientos no está entre las 15 claves y no es `remove_creature`, que se limita a criaturas. Leer las dos mitades; `Fuse` no aporta tag.
 - **Gap separado (no asignado):** `destroy_artifact_or_enchantment`.
 
@@ -233,21 +234,21 @@
 
 - **Referencia:** [Scryfall, RIX #94](https://scryfall.com/card/rix/94/brasss-bounty)
 - **Oracle:** `For each land you control, create a Treasure token. (It's an artifact with "{T}, Sacrifice this token: Add one mana of any color.")`
-- **Propuesto:** `create_treasure_tokens` (`effect`), intensidad `strong`, confianza `high`; `mana_ramp` (`effect`), intensidad `strong`, confianza `high`.
+- **Aprobado:** `create_treasure_tokens` (`effect`), intensidad `strong`, confianza `high`; `mana_ramp` (`effect`), intensidad `strong`, confianza `high`.
 - **Razón:** crea Treasures directamente, sin depender de una ficha con habilidad desencadenada. `mana_ramp` incluye expresamente recursos obtenidos mediante tokens creados por la propia carta, como Treasures (precedente en GS-04); ambos efectos son centrales. No es `create_creature_tokens`.
 
 ### GS-30 — Beast Within (removal versátil y ficha para el controlador del objetivo)
 
 - **Referencia:** [Scryfall, NPH #103](https://scryfall.com/card/nph/103/beast-within)
 - **Oracle:** `Destroy target permanent. Its controller creates a 3/3 green Beast creature token.`
-- **Propuesto:** `remove_creature` (`effect`), intensidad `strong`, confianza `high`; `create_creature_tokens` (`effect`), intensidad `medium`, confianza `low`.
+- **Aprobado:** `remove_creature` (`effect`), intensidad `strong`, confianza `high`; `create_creature_tokens` (`effect`), intensidad `medium`, confianza `low`.
 - **Razón:** puede destruir una criatura (aunque también otros permanentes) y por tanto aplica `remove_creature`. Crea una ficha 3/3 con características fijas definidas por el texto, pero la crea el controlador del objetivo, que puede ser el oponente; la intensidad `medium` y la confianza `low` reflejan esa ambigüedad parcial para revisión de producto. No es `copy_creature`.
 
 ## Cobertura y gates
 
-Los 30 casos (13 aprobados en v0.2 conservados sin cambios + 17 propuestos en v0.3) cubren las 15 claves del playbook y amplían los bordes pendientes: cartas antiguas, aventuras/split/caras, condiciones y afinidades, límites negativos de las definiciones, efectos fuera de las 15 claves, abstención, eliminación por daño, rituales, Treasure directo y pares confundibles (`loot` vs `rummage`, `draw` vs `loot`/`rummage`, maná normal vs `mana_ramp`, removal vs tap, `copy_creature` vs `create_creature_tokens`, afinidad explícita vs ser artefacto). GS-09 conserva el texto hostil sintético aprobado en v0.2. No constituyen una muestra estadística ni fixture de CI y no autorizan ejecutar un agente.
+Los 30 casos (13 aprobados en v0.2 conservados sin cambios + 17 aprobados en v0.3) cubren las 15 claves del playbook y amplían los bordes identificados en v0.2: cartas antiguas, aventuras/split/caras, condiciones y afinidades, límites negativos de las definiciones, efectos fuera de las 15 claves, abstención, eliminación por daño, rituales, Treasure directo y pares confundibles (`loot` vs `rummage`, `draw` vs `loot`/`rummage`, maná normal vs `mana_ramp`, removal vs tap, `copy_creature` vs `create_creature_tokens`, afinidad explícita vs ser artefacto). GS-09 conserva el texto hostil sintético aprobado en v0.2. No constituyen una muestra estadística ni fixture de CI y no autorizan ejecutar un agente.
 
-Los 17 casos nuevos son una **propuesta pendiente de aprobación de producto**; el golden set aprobado vigente sigue siendo [`card-tags-golden-set-v0.2.md`](card-tags-golden-set-v0.2.md). Una vez aprobados, sustituirán la referencia canónica del plan.
+Los 17 casos nuevos quedan **aprobados por producto** y v0.3 es el golden set documental vigente; [`card-tags-golden-set-v0.2.md`](card-tags-golden-set-v0.2.md) permanece como histórico/referencia de los 13 casos originales. Ambos son referencia documental revisable, no benchmark estadístico, fixture de CI ni autorización para ejecutar un agente/LLM, y podrán iterarse más adelante con nuevos casos o ajustes justificados por producto.
 
 ### Gaps de vocabulario observados (separados, no asignados)
 
