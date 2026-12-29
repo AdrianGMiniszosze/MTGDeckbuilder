@@ -1,11 +1,11 @@
 # Plan: etiquetado canónico de cartas — `B-CARD-TAGS ↔ F-CARD-TAGS`
 
 - **Creado:** 2026-12-18; **actualizado:** 2026-12-29
-- **Estado:** Fases 1–2, revisión documental 3.1, etiqueta única (V28), pipeline/revisión API backend 3.2 (V29), convención única de claves (V33/#63), endurecimiento batch (V34/#64), siembra determinista del vocabulario (V35) y UI frontend de panel/ficha hechas; bucle de correcciones humanas 3.4 definido y pendiente de implementación; propuesta de ampliación del golden set v0.3 (30 casos) pendiente de aprobación de producto. Gate de proveedor/modelo, piloto 3.3 y Fase 6 siguen pendientes.
+- **Estado:** Fases 1–2, revisión documental 3.1, etiqueta única (V28), pipeline/revisión API backend 3.2 (V29), convención única de claves (V33/#63), endurecimiento batch (V34/#64), siembra determinista del vocabulario (V35) y UI frontend de panel/ficha hechas; bucle de correcciones humanas 3.4 definido y pendiente de implementación; golden set v0.3 (30 casos) aprobado por producto y vigente (v0.2 queda como histórico/referencia). Gate de proveedor/modelo, piloto 3.3 y Fase 6 siguen pendientes.
 - **Pareja:** `B-CARD-TAGS ↔ F-CARD-TAGS`, registrada en `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`.
 - **Entregas mergeadas:** #24 (modelo canónico y contratos backend), #30 (evidencia Tagger), #25 (panel admin y visualización pública), #55 (etiqueta única en inglés en V28/API/UI), #56 (pipeline aislado V29 y API admin de revisión), #63 (convención única de claves con guiones bajos en V33 y plan de siembra) y #64 (streaming/checkpoint, estado failed, adaptador resiliente, coste y supersede en V34).
 - **Relacionado:** `docs/DECISION_LOG.md`, `docs/DATA_IMPORT.md`, `docs/backend-plan.md`, `frontend/PLAN.md`, `docs/PROMPT_TEMPLATE.md`.
-- **Documentos aprobados por producto:** [`docs/card-tags-playbook-v0.2.md`](card-tags-playbook-v0.2.md) y [`docs/card-tags-golden-set-v0.2.md`](card-tags-golden-set-v0.2.md). No son ground truth de modelo/CI ni autorización para ejecutar agente o sembrar vocabulario. **Propuesta pendiente de aprobación:** [`docs/card-tags-golden-set-v0.3.md`](card-tags-golden-set-v0.3.md) (30 casos de borde; amplía v0.2 sin cambiar sus 13 casos; v0.2 sigue siendo el golden set aprobado vigente).
+- **Documentos aprobados por producto:** [`docs/card-tags-playbook-v0.2.md`](card-tags-playbook-v0.2.md), [`docs/card-tags-golden-set-v0.3.md`](card-tags-golden-set-v0.3.md) (golden set vigente: 30 casos; conserva los 13 de v0.2 sin cambios y añade 17 nuevos de borde) y [`docs/card-tags-golden-set-v0.2.md`](card-tags-golden-set-v0.2.md) (histórico/referencia). Son referencia documental revisable e iterable, no ground truth de modelo/CI, benchmark estadístico ni autorización para ejecutar agente/LLM o sembrar vocabulario.
 - **Fuera de esta pareja:** `B-SEMANTIC-AI ↔ F-SEMANTIC-AI` (CR/RAG, aparcado), filtros públicos por tag, recomendador de mazos, embeddings/pgvector.
 - **Regla de trabajo:** este documento es el contexto de producto y fases para las sesiones backend y frontend; no contiene código de implementación. El esquema exacto, endpoints, DTOs internos y framework de LLM los decide la sesión receptora respetando las decisiones fijas y la arquitectura del repo.
 
@@ -46,11 +46,10 @@
 **Gates abiertos (no los decide una sesión):**
 
 1. Elegir **proveedor/modelo**, y aprobar privacidad/residencia, credenciales y presupuesto antes de comparar modelos o iniciar el piloto.
-2. Aprobar la propuesta `docs/card-tags-golden-set-v0.3.md` (30 casos de borde; amplía los 13 casos aprobados de v0.2 sin cambios) antes de comparar modelos/piloto.
 
 **Orden de sesiones y dependencias:**
 
-- Backend (`B-CARD-TAGS`): Fases 1–2 hechas (#24, #30); revisión documental 3.1 cerrada con v0.2 aprobado; etiqueta única en V28 (#55); pipeline y API admin 3.2 implementados en V29 (#56); convención única de claves con guiones bajos en V33 (#63); batch endurecido en V34 (#64); siembra determinista del vocabulario en V35. Bucle de correcciones humanas 3.4 definido y pendiente de implementación; piloto 3.3 y Fase 6 (operación incremental/cierre) pendientes.
+- Backend (`B-CARD-TAGS`): Fases 1–2 hechas (#24, #30); revisión documental 3.1 cerrada con playbook v0.2 y golden set v0.3 aprobados (v0.2 histórico/referencia); etiqueta única en V28 (#55); pipeline y API admin 3.2 implementados en V29 (#56); convención única de claves con guiones bajos en V33 (#63); batch endurecido en V34 (#64); siembra determinista del vocabulario en V35. Bucle de correcciones humanas 3.4 definido y pendiente de implementación; piloto 3.3 y Fase 6 (operación incremental/cierre) pendientes.
 - Frontend (`F-CARD-TAGS`): UI de Fases 4–5 hecha (#25) y actualizada a la etiqueta única en inglés (#55), con revisión de recomendaciones y huecos 3.2 integrada. La UI general mantiene ES/EN.
 - Cada sesión trabaja en su propia rama corta y worktree desde el último `master`, con PR a `master` y la política de checks/merge del repo.
 
@@ -137,24 +136,24 @@ a respuestas públicas. Uso, límites, resumen, tratamiento de pesos y atribuci�
 
 ### 3.1 Playbook versionado y golden set
 
-**Hecho — revisión de producto cerrada:** playbook y golden set v0.2 están aprobados (`docs/card-tags-playbook-v0.2.md`, `docs/card-tags-golden-set-v0.2.md`), incluidos los textos canónicos exactos en inglés de las 15 claves. Los 13 casos cubren las 15 claves; son referencia documental, no fixture de CI ni benchmark, y no autorizan ejecutar un agente. La propuesta `docs/card-tags-golden-set-v0.3.md` amplía a 30 casos de borde (conserva los 13 aprobados sin cambios) y está pendiente de aprobación de producto antes de comparar modelos o piloto.
+**Hecho — revisión de producto cerrada:** playbook v0.2 y golden set v0.3 están aprobados (`docs/card-tags-playbook-v0.2.md`, `docs/card-tags-golden-set-v0.3.md`), incluidos los textos canónicos exactos en inglés de las 15 claves. El golden set vigente tiene 30 casos (los 13 aprobados de v0.2 conservados sin cambios + 17 nuevos de borde) y v0.2 queda como histórico/referencia. Son referencia documental revisable e iterable, no fixture de CI, benchmark estadístico ni autorización para ejecutar un agente/LLM.
 
 **Gates abiertos tras sembrar el vocabulario:** el vocabulario ya está sembrado de forma determinista por V35 (sin modelo/LLM ni Tagger); siguen abiertos proveedor/modelo, privacidad/residencia, credenciales y presupuesto. No se ha ejecutado agente/LLM.
 
 **Tareas:**
 
 - **Hecho:** playbook v0.2 aprobado, con 15 claves y sus etiquetas únicas y definiciones canónicas exactas en inglés, rúbrica de intensidad/confianza, abstención, formato de entrada/salida documental, gaps de vocabulario, datos hostiles y límites candidatos.
-- **Hecho:** golden set v0.2 aprobado con 13 casos y cobertura de las 15 claves. No es ground truth de modelo, benchmark estadístico ni fixture CI; tampoco autoriza ejecutar un agente.
-- **Propuesta pendiente de aprobación:** golden set v0.3 con 30 casos (13 de v0.2 sin cambios + 17 nuevos de borde: antiguas, aventuras/split, condiciones/afinidades, límites negativos, gaps separados, ambigüedad y pares confundibles). Hasta su aprobación, v0.2 sigue siendo el golden set aprobado.
+- **Hecho (histórico/referencia):** golden set v0.2 aprobado con 13 casos y cobertura de las 15 claves; se conserva como antecedente de v0.3. No es ground truth de modelo, benchmark estadístico ni fixture CI; tampoco autoriza ejecutar un agente.
+- **Hecho:** golden set v0.3 aprobado por producto y vigente: 30 casos (13 de v0.2 sin cambios + 17 nuevos de borde: antiguas, aventuras/split, condiciones/afinidades, límites negativos, gaps separados, ambigüedad y pares confundibles). Es referencia documental revisable e iterable, no fixture de CI, benchmark estadístico ni autorización para ejecutar un agente/LLM.
 - **Hecho:** contrato/datos/UI de etiqueta única en inglés (`label`) aplicado en V28 y #55, eliminando `label_es`/`label_en`.
 - **Hecho (#63/V33):** convención única de claves con guiones bajos (`^[a-z0-9]+(_[a-z0-9]+)*$`) alineada con las 15 claves aprobadas del playbook en SQL (checks de `canonical_card_tags.tag_key`, `canonical_card_tag_keys.alias_key`, `canonical_card_tag_proposals.proposed_key`, `tagging_vocabulary_gaps.suggested_key`), `KEY_PATTERN`, `TaggingOutputValidator`, OpenAPI, UI e i18n; V33 normaliza guiones heredados y aborta ante colisiones. Un test de integración carga exactamente las 15 claves aprobadas y valida una salida con todas ellas.
 - **Siembra determinista hecha en V35:** `V35__seed_canonical_card_tags.sql` carga las 15 claves aprobadas como vocabulario canónico (`status = active`, `visibility = public`, `family`, `label` y definición en inglés del playbook) y sus 15 claves primarias; usa `INSERT ... ON CONFLICT (tag_key) DO NOTHING`, aborta si una clave existente difiere en familia/etiqueta/definición o no está activa/pública, y no usa datos de modelo/LLM ni Tagger ni crea asignaciones, aliases extra, propuestas o gaps. Detalle en «Plan de siembra del vocabulario» más abajo.
-- **Pendiente antes de comparar modelos/piloto:** aprobar la propuesta de golden set v0.3 (30 casos de borde) y decidir proveedor/modelo, privacidad/residencia, credenciales y presupuesto.
+- **Pendiente antes de comparar modelos/piloto:** decidir proveedor/modelo, privacidad/residencia, credenciales y presupuesto.
 
 **Criterios de aceptación:**
 
 - Existe el playbook aprobado v0.2, criterios de abstención y ejemplos de intensidad/confianza.
-- El golden set v0.2 está aprobado como referencia documental; la propuesta v0.3 con 30 casos de borde está pendiente de aprobación antes de evaluar modelos/piloto. No se ejecutan llamadas en CI.
+- El golden set v0.3 está aprobado como referencia documental vigente (30 casos; v0.2 se mantiene como histórico/referencia) antes de evaluar modelos/piloto; podrá iterarse más adelante. No se ejecutan llamadas en CI.
 - Las definiciones dejan claro qué casos quedan fuera de cada tag y no incluyen arquetipos/sinergias.
 
 **Entregables:** playbook, definiciones iniciales, golden set y criterios de evaluación.
@@ -370,7 +369,7 @@ La ficha consume la etiqueta canónica única `label` en inglés; no usa ni nece
 ## Documentación
 
 - Registrar `B-CARD-TAGS ↔ F-CARD-TAGS` en `docs/backend-plan.md`, `frontend/PLAN.md` y `docs/PLAN_PAIRS.md`; marcar filtros por tag como tareas posteriores independientes.
-- La revisión de producto de Fase 3.1 está cerrada en `docs/card-tags-playbook-v0.2.md` y `docs/card-tags-golden-set-v0.2.md`, incluidos los textos canónicos exactos en inglés aprobados para las 15 claves; la propuesta `docs/card-tags-golden-set-v0.3.md` (30 casos de borde) queda pendiente de aprobación de producto.
+- La revisión de producto de Fase 3.1 está cerrada en `docs/card-tags-playbook-v0.2.md` y `docs/card-tags-golden-set-v0.3.md` (golden set aprobado vigente: 30 casos, 13 de v0.2 conservados sin cambios + 17 nuevos de borde), incluidos los textos canónicos exactos en inglés aprobados para las 15 claves; `docs/card-tags-golden-set-v0.2.md` queda como histórico/referencia. Es referencia documental revisable e iterable, no fixture de CI, benchmark ni autorización para ejecutar un agente/LLM.
 - La etiqueta única en inglés está aplicada en contrato, datos y UI (V28, #55); el pipeline aislado y su API de revisión están implementados en V29 (#56); la convención única de claves con guiones bajos está aplicada en SQL/validadores/OpenAPI/UI (V33, #63); el batch está endurecido en V34 (#64) y el vocabulario v0.2 está sembrado de forma determinista en V35. El bucle de correcciones humanas (3.4) queda definido y pendiente de implementación. Quedan abiertos el gate de proveedor/modelo, el piloto 3.3 y la Fase 6.
 - Actualizar `docs/DATA_IMPORT.md` (o documento de importación equivalente) con el bulk `oracle_tags` y su atribución; actualizar `AGENTS.md` al implementar (migración, reglas de tags, endpoints, fuentes internas).
 - Actualizar `frontend/PLAN.md` y `frontend/README.md` si cambian rutas admin/ficha y pruebas.
