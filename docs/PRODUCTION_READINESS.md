@@ -170,13 +170,20 @@ wildcard/non-HTTPS CORS, disabled shared rate limits, and auto-baselining.
   wildcard. Credentials are enabled because the browser must send the refresh
   cookie, so every origin must be trusted.
 - The refresh token is an HttpOnly cookie named `mtg_refresh_token` with
-  `Secure`, `SameSite=Strict` and `Path=/auth`. HTTPS is mandatory: without it the
-  browser rejects the cookie. The proxy must preserve the public origin so CORS
-  and cookie scoping stay correct.
-- Verify in a real browser DevTools that the cookie shows `HttpOnly`, `Secure` and
-  `SameSite=Strict`, that login/refresh responses include `Cache-Control: no-store`,
-  and that logout clears it. If `SameSite=None` or a cross-site frontend is ever
-  required, add double-submit CSRF protection first.
+  `Secure`, `SameSite=Strict` and `Path=/auth` as emitted by the backend. HTTPS is
+  mandatory: without it the browser rejects the cookie. The proxy must preserve the
+  public origin so CORS and cookie scoping stay correct.
+- Cookie `Path` depends on how the API is published:
+  - **Same-origin `/api` proxy (documented frontend delivery below):** rewrite
+    `Path=/auth` to `Path=/api/auth` (as `infra/frontend-nginx.conf.example` does
+    with `proxy_cookie_path`); browsers must receive `Path=/api/auth`.
+  - **API exposed at the root:** keep the backend path; browsers must receive
+    `Path=/auth`.
+- Verify in a real browser DevTools that the cookie shows `HttpOnly`, `Secure`,
+  `SameSite=Strict` and the `Path` for the chosen deployment (`/api/auth` behind the
+  `/api` proxy, `/auth` for a root API), that login/refresh responses include
+  `Cache-Control: no-store`, and that logout clears it. If `SameSite=None` or a
+  cross-site frontend is ever required, add double-submit CSRF protection first.
 - `GET /actuator/health` and readiness/liveness status are public, with details
   hidden. Other actuator endpoints, including metrics and Prometheus, require
   `ADMIN`; expose/scrape them only on a trusted network. `SecurityIntegrationTest`
@@ -295,7 +302,8 @@ production release.
   repository/image SBOM artifacts and a Gitleaks secret scan; the image build
   also verifies the non-root user and healthcheck metadata. The manual
   `Staging Smoke` workflow and `e2e/staging-smoke.mjs` check HTTPS security
-  headers and the refresh cookie attributes on a real deployed URL.
+  headers and the refresh cookie attributes (including the deployment-specific
+  `Path`) on a real deployed URL.
 - Frontend coverage thresholds are ratcheted to 80/73/73/83
   (statements/branches/functions/lines).
 - Production logs use ECS JSON lines (`logback-prod.xml`) and every HTTP
@@ -320,9 +328,12 @@ production release.
       `E2E Smoke`) rather than bypass.
 - [ ] Deploy staging with HTTPS and run `Staging Smoke` (or `npm run
       test:staging` in `e2e/`) to verify `mtg_refresh_token` attributes
-      (`HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/auth`), rotation/clearing
-      on refresh/logout, and HSTS/CSP/X-Content-Type-Options/Referrer-Policy
-      headers. Also run the authenticated staging Playwright flow for
+      (`HttpOnly`, `Secure`, `SameSite=Strict`, and `Path=/api/auth` behind the
+      documented same-origin `/api` proxy or `Path=/auth` when the API is served at
+      the root; the workflow forwards `STAGING_COOKIE_PATH` with `/api/auth` as the
+      default and can be set to `/auth`), rotation/clearing on refresh/logout, and
+      HSTS/CSP/X-Content-Type-Options/Referrer-Policy headers. Also run the
+      authenticated staging Playwright flow for
       register/verify/login/refresh/deck/share/copy/logout.
 
 ## Observability, metrics and alerts

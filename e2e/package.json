@@ -5,7 +5,8 @@
   "scripts": {
     "test": "playwright test",
     "test:headed": "playwright test --headed",
-    "test:staging": "node staging-smoke.mjs"
+    "test:staging": "node staging-smoke.mjs",
+    "test:staging-helper": "node --test staging-smoke.test.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1"

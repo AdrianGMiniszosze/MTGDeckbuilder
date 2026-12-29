@@ -145,6 +145,10 @@ jobs:
         run: npm run test:coverage
         working-directory: frontend
 
+      - name: Run staging smoke helper tests
+        run: node --test staging-smoke.test.mjs
+        working-directory: e2e
+
       # tsc --noEmit runs first, then vite build.
       - name: Typecheck and build
         run: npm run build
