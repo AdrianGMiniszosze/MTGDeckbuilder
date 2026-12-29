@@ -14,8 +14,12 @@ import com.deckbuilder.mtgdeckbuilder.application.tagging.TaggingRunWriter;
 import com.deckbuilder.mtgdeckbuilder.application.tagging.TaggingVocabularyReader;
 import com.deckbuilder.mtgdeckbuilder.application.tagging.TaggingVocabularySnapshot;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.TagRecommendationRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.TaggingRunItemRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.TaggingRunRepository;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.TaggingVocabularySnapshotRepository;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.TagRecommendationEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.TaggingRunEntity;
+import com.deckbuilder.mtgdeckbuilder.infrastructure.model.TaggingRunItemEntity;
 import com.deckbuilder.mtgdeckbuilder.infrastructure.model.TaggingVocabularySnapshotEntity;
 import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingModelFace;
 import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingModelRequest;
@@ -23,6 +27,7 @@ import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingModelResponse;
 import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingRunRequest;
 import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingRunSummary;
 import com.deckbuilder.mtgdeckbuilder.model.tagging.TaggingVocabularyEntry;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.ObjectMapper;
@@ -58,9 +63,35 @@ class TaggingBatchLockIntegrationTest extends PostgresIntegrationTest {
 	@Autowired
 	private TagRecommendationRepository recommendationRepository;
 	@Autowired
+	private TaggingRunItemRepository itemRepository;
+	@Autowired
 	private TaggingRunRepository runRepository;
 	@Autowired
 	private ObjectMapper objectMapper;
+
+	private Long createdSnapshotVersion;
+
+	@AfterEach
+	void cleanupPersistedRows() {
+		if (this.createdSnapshotVersion == null) {
+			return;
+		}
+		final List<TaggingRunEntity> runs = this.runRepository.findAll().stream()
+				.filter(run -> this.createdSnapshotVersion.equals(run.getVocabularyVersion()))
+				.toList();
+		final Set<UUID> runIds = runs.stream().map(TaggingRunEntity::getId).collect(java.util.stream.Collectors.toSet());
+		final List<TagRecommendationEntity> recommendations = this.recommendationRepository.findAll().stream()
+				.filter(row -> runIds.contains(row.getRunId()))
+				.toList();
+		final List<TaggingRunItemEntity> items = this.itemRepository.findAll().stream()
+				.filter(item -> runIds.contains(item.getRunId()))
+				.toList();
+		this.recommendationRepository.deleteAllInBatch(recommendations);
+		this.itemRepository.deleteAllInBatch(items);
+		this.runRepository.deleteAllInBatch(runs);
+		this.snapshotRepository.deleteById(this.createdSnapshotVersion);
+		this.createdSnapshotVersion = null;
+	}
 
 	@Test
 	void advisoryLockAllowsOneSessionAndReleasesAfterClose() {
@@ -86,6 +117,7 @@ class TaggingBatchLockIntegrationTest extends PostgresIntegrationTest {
 		snapshotEntity.setSnapshot(this.objectMapper.readTree("[]"));
 		snapshotEntity.setCreatedAt(OffsetDateTime.now());
 		final var savedSnapshot = this.snapshotRepository.saveAndFlush(snapshotEntity);
+		this.createdSnapshotVersion = savedSnapshot.getVersion();
 		final TaggingVocabularySnapshot vocabulary = new TaggingVocabularySnapshot(savedSnapshot.getVersion(),
 				savedSnapshot.getFingerprint(), List.of(entry));
 		final TaggingCardInput firstCard = new TaggingCardInput(cardRequest(firstOracle, entry), "1".repeat(64));
