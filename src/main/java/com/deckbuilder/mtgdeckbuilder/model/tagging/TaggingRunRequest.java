@@ -10,6 +10,10 @@ public record TaggingRunRequest(String mode, boolean dryRun, Integer limit, UUID
 	}
 
 	public TaggingRunRequest {
+		if (retryFailedRunId != null && resumeRunId != null) {
+			throw new IllegalArgumentException(
+					"Invalid tagging run options: retryFailedRunId and resumeRunId are mutually exclusive");
+		}
 		if (mode == null || !Set.of("pilot", "full", "incremental").contains(mode)
 				|| (limit != null && (limit < 1 || limit > 1_000))
 				|| ("pilot".equals(mode) && limit == null)) {

@@ -59,6 +59,9 @@ public class TaggingOptions {
 	}
 
 	public void validate() {
+		if (this.retryFailedRunId != null && this.resumeRunId != null) {
+			throw new IllegalArgumentException("retryFailedRunId and resumeRunId are mutually exclusive");
+		}
 		if (this.mode == null || !Set.of("pilot", "full", "incremental").contains(this.mode)
 				|| (this.limit != null && (this.limit < 1 || this.limit > 1_000))
 				|| ("pilot".equals(this.mode) && this.limit == null)) {

@@ -92,4 +92,18 @@ class TaggingRunRunnerTest {
 		assertThat(exits).containsExactly(2);
 		org.mockito.Mockito.verifyNoInteractions(service);
 	}
+
+	@Test
+	void conflictingResumeAndRetryOptionsAbortBeforeCallingBatchService() {
+		final TaggingBatchService service = mock(TaggingBatchService.class);
+		final TaggingOptions options = new TaggingOptions();
+		options.setRetryFailedRunId(java.util.UUID.randomUUID());
+		options.setResumeRunId(java.util.UUID.randomUUID());
+		final List<Integer> exits = new ArrayList<>();
+
+		new TaggingRunRunner(options, service, exits::add).run(new DefaultApplicationArguments());
+
+		assertThat(exits).containsExactly(2);
+		org.mockito.Mockito.verifyNoInteractions(service);
+	}
 }

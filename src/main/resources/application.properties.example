@@ -118,6 +118,7 @@ tagging.model.api-key=${TAGGING_MODEL_API_KEY:}
 tagging.model.timeout=${TAGGING_MODEL_TIMEOUT:PT30S}
 
 # Optional tagging provider resilience/budget settings (disabled provider by default).
+# max-concurrency bounds parallel card/provider calls; one tagging run per database is active.
 tagging.provider.timeout=${TAGGING_PROVIDER_TIMEOUT:PT30S}
 tagging.provider.max-retries=${TAGGING_PROVIDER_MAX_RETRIES:2}
 tagging.provider.initial-backoff=${TAGGING_PROVIDER_INITIAL_BACKOFF:PT0.25S}
